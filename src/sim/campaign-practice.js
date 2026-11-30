@@ -29,7 +29,8 @@
 // deterministic run. The tick the last target is down ends it: the mission's clock counts from that tick, so every
 // timing the stage declares in ms runs as it would from a match start.
 // No enemy soldier stands from the first tick but the targets: a practice cannot be declared with
-// `mission.formations` (their soldiers would march on or fight the player while it runs).
+// `mission.formations` (their soldiers would march on or fight the player while it runs), unless every one of them is
+// the player's own soldiers keeping their post (`side: 0, hold: true`).
 // `sim.campaignPractice { doneTick }` (null while it runs) is the only state and `unit.practiceTarget` marks a target.
 // Both exist only in a stage that declares a practice, so every other match's state and checksum are what they were.
 import { UnitDefinition } from '../definitions/units.js';
@@ -46,7 +47,7 @@ export class CampaignPractice {
         const { card, cue, building, built, forwardCannon, clamp } = practice ?? {};
         const targets = practice.targets ?? [];
         const campaign = sim.rules.campaign;
-        if (campaign.mission?.formations)
+        if (campaign.mission?.formations?.some(({ side, hold }) => side !== 0 || !hold))
             throw new Error(
                 '익히기는 경기 시작부터 서 있는 적 병사(mission.formations)와 함께 둘 수 없습니다.',
             );

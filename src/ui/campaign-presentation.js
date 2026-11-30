@@ -1,16 +1,21 @@
 import { t, msg } from '../i18n/locale.js';
+import { BlightBoss } from '../sim/blight-boss.js';
 import { CampaignMission } from '../sim/campaign-mission.js';
 
 const CUE_SECONDS = 3;
 const ATTACK_GOAL = '적 본진 파괴';
 const BOSS_GOAL = '감염된 영웅 처치';
+const FOG_GOAL = '검은 안개 흩어 놓기';
 function formatCountdown(seconds) {
     const value = Math.max(0, Math.ceil(seconds));
     return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
 }
 
 function missionGoal(stage) {
-    if (stage.boss) return t('감염된 영웅 처치 · 본진 사수');
+    if (stage.boss)
+        return BlightBoss.field(stage.boss.type)
+            ? t('검은 안개 흩어 놓기 · 본진 사수')
+            : t('감염된 영웅 처치 · 본진 사수');
     if (stage.mission?.surviveMs)
         return msg(
             '{0} 버티기 · 본진·방어 거점 사수',
@@ -31,7 +36,7 @@ export function sideGoalBrief(goal) {
         return goal.count === undefined
             ? t('포로 모두 구하기')
             : msg('포로 {0}명 구하기', goal.count);
-    if (goal.kind === 'burnFields') return t('감염 밭 모두 태우기');
+    if (goal.kind === 'breakRoots') return t('감염 밭 모두 정화');
     if (goal.kind === 'withinMs') return msg('{0} 안에 이기기', formatCountdown(goal.ms / 1000));
     if (goal.kind === 'lossesAtMost') return msg('병력 손실 {0}명 이하로 이기기', goal.count);
     if (goal.kind === 'allReinforcements') return t('주머니를 모두 깨서 지원군 가득 받기');
@@ -47,9 +52,9 @@ function sideGoalLine(goal, tick, tps) {
     let text, detail;
     if (goal.kind === 'freeCaptives') {
         text = msg('포로 구하기 {0}/{1}', goal.freed, goal.need);
-    } else if (goal.kind === 'burnFields') {
-        text = t('감염 밭 태우기');
-        if (goal.blighted) detail = msg('남은 {0}칸', goal.blighted);
+    } else if (goal.kind === 'breakRoots') {
+        text = t('감염 밭 정화');
+        if (goal.roots) detail = msg('남은 {0}개', goal.roots);
     } else if (goal.kind === 'withinMs') {
         text = msg('{0} 안에 이기기', formatCountdown(goal.ms / 1000));
         detail = msg(
@@ -96,8 +101,22 @@ function currentGoal(stage, snapshot) {
         };
     // The boss (BlightBoss, the snapshot's `blightBoss`): the objective's second line counts the kills left to its
     // awakening, and the awakening is the next goal with its own cue.
+    if (stage.boss && BlightBoss.field(stage.boss.type)) {
+        const fog = snapshot.blightBoss;
+        return {
+            key: 'boss',
+            label: t(FOG_GOAL),
+            detail:
+                fog &&
+                (fog.retreating
+                    ? t('뿌리로 물러나 회복해요')
+                    : msg('안개 {0}% 남음', Math.ceil((100 * fog.hp) / fog.maxHp))),
+        };
+    }
     if (stage.boss) {
         const left = snapshot.blightBoss?.untilAwaken ?? 0;
+        if (snapshot.blightBoss?.retreating)
+            return { key: 'boss', label: t(BOSS_GOAL), detail: t('본진으로 물러나 회복해요') };
         return left
             ? { key: 'boss', label: t(BOSS_GOAL), detail: msg('각성까지 {0}명', left) }
             : {

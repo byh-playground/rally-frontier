@@ -2,7 +2,7 @@
 // SUNSHINE.sideGoal). Winning is still winning without it. A stage declares at most one (campaign.js):
 //     sideGoal: { kind: 'freeCaptives' }                 every captive of the stage's spore sacs freed
 //     sideGoal: { kind: 'freeCaptives', count: 6 }       at least `count` of them
-//     sideGoal: { kind: 'burnFields' }                   no blighted cell of the stage's blight fields left
+//     sideGoal: { kind: 'breakRoots' }                   no blight root left standing
 //     sideGoal: { kind: 'withinMs', ms: 180_000 }        won within `ms` on the mission's clock
 //     sideGoal: { kind: 'lossesAtMost', count: 12 }       won with no more than `count` of the player's soldiers lost
 //     sideGoal: { kind: 'allReinforcements' }             every sac of a boss stage broken by the time the reinforcements
@@ -12,7 +12,7 @@
 //                                                                      the player holds at the start
 // `KINDS` below is the one table of the kinds: what each declares and checks, and how the simulation judges it.
 // The simulation judges it, deterministically, on every tick (StrategySim.stepSimulation, after the match's winner):
-// - `freeCaptives` and `burnFields` are met the first tick their condition holds, whatever comes after;
+// - `freeCaptives` and `breakRoots` are met the first tick their condition holds, whatever comes after;
 // - `withinMs` is missed the first tick the mission's clock (CampaignMission.clock) passes `ms`, and met on the tick
 //   the player wins before that;
 // - `lossesAtMost` is missed the first tick more than `count` of the player's soldiers have died (the enemy's kills of
@@ -59,12 +59,6 @@ function freedCaptives(sim) {
     return captiveTotal(sim) - bound;
 }
 
-function blightedCells(sim) {
-    let count = 0;
-    for (const cell of sim.blightField.cells) if (cell === BlightField.BLIGHTED) count++;
-    return count;
-}
-
 // Each kind: `check(sim, goal)` throws on a declaration it cannot judge; `judge(sim, goal, won)` returns 'met',
 // 'missed' or null (still open) for one tick; `progress(sim, goal)` is what the battle screen shows.
 const KINDS = Object.freeze({
@@ -90,15 +84,15 @@ const KINDS = Object.freeze({
             need: goal.count ?? captiveTotal(sim),
         }),
     },
-    burnFields: {
+    breakRoots: {
         check(sim) {
-            if (!sim.blightField)
+            if (!BlightField.livingRoots(sim))
                 throw new Error(
-                    '감염 밭 정화 보조 목표는 감염 밭(blightFields)을 선언한 판에만 둘 수 있습니다.',
+                    '뿌리 부수기 보조 목표는 뿌리(blightRoots)를 선언한 판에만 둘 수 있습니다.',
                 );
         },
-        judge: (sim) => (blightedCells(sim) === 0 ? 'met' : null),
-        progress: (sim) => ({ blighted: blightedCells(sim) }),
+        judge: (sim) => (BlightField.livingRoots(sim) === 0 ? 'met' : null),
+        progress: (sim) => ({ roots: BlightField.livingRoots(sim) }),
     },
     withinMs: {
         check(sim, goal) {

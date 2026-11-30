@@ -100,7 +100,7 @@ function flag(scene, name, text) {
 // A match on one of the PvP maps (game-rules.js presets), with both sides' decks at the starter deck, or both at
 // `deck` (comma-separated cards, LaunchRules.normalizeDeck checks it). `upgrades` and `blight` (see stagedMatch) turn
 // on the host side's campaign upgrades and the guest side's blight; `sporeSacs` is the stage's spore sac declaration,
-// `fields` its blight fields and braziers (blightFieldDeclaration), `sporeClouds` its spore clouds
+// `fields` its blight roots (blightRootDeclaration), `sporeClouds` its spore clouds
 // (sporeCloudDeclaration) and `boss` its boss (bossDeclaration): the guest deck then carries the boss as its hero.
 // `practice` is the stage's practice (practiceDeclaration, a function of the host deck and the map's spawns) and
 // `sideGoal` its side goal (sideGoalDeclaration).
@@ -121,7 +121,8 @@ function createMatchSim(
     const rules = GameRuleRuntime.resolveMatchRules({ presetId: map }),
         cards = deck === undefined ? LaunchRules.starterDeck : String(deck).split(','),
         guest =
-            boss === undefined
+            // A hero boss is in the guest deck; a field boss is no card.
+            boss === undefined || BlightBoss.field(boss.type)
                 ? cards
                 : [boss.type, ...cards.filter((type) => !LaunchRules.isHeroType(type))].slice(
                       0,
@@ -161,14 +162,14 @@ function practiceDeclaration(scene, params, place) {
 
 // `sideGoal=<kind>[,<value>]`: the stage's side goal (SideGoal). The value is `count` of freeCaptives, `ms` of
 // withinMs and `hpRatio` of keepAlive (the main base), e.g. `sideGoal=freeCaptives`, `sideGoal=freeCaptives,6`,
-// `sideGoal=burnFields`, `sideGoal=withinMs,60000`, `sideGoal=keepAlive,0.9`, `sideGoal=lossesAtMost,10`. Returns that declaration, or undefined.
+// `sideGoal=breakRoots`, `sideGoal=withinMs,60000`, `sideGoal=keepAlive,0.9`, `sideGoal=lossesAtMost,10`. Returns that declaration, or undefined.
 function sideGoalDeclaration(scene, params) {
     if (params.sideGoal === undefined) return undefined;
     const [kind, value] = String(params.sideGoal).split(','),
         number = () => positive(scene, 'sideGoal', value);
     if (kind === 'freeCaptives')
         return { kind, ...(value !== undefined && { count: integer(scene, 'sideGoal', value) }) };
-    if (kind === 'burnFields') return { kind };
+    if (kind === 'breakRoots') return { kind };
     if (kind === 'withinMs') return { kind, ms: number() };
     if (kind === 'lossesAtMost') return { kind, count: integer(scene, 'sideGoal', value) };
     if (kind === 'keepAlive') return { kind, hpRatio: number() };
@@ -189,21 +190,28 @@ function missionDevicesState(sim) {
     };
 }
 
-// `boss=<hero>&bossX&bossY` (the `unit` scene, with `blight=1`): the stage's boss (BlightBoss) at level `bossLevel`
+// `boss=<hero>&bossX&bossY` (the `unit` scene, with `blight=1`; `boss=black-fog` is the field boss, without a level, with an optional whole health `bossHp`): the stage's boss (BlightBoss) at level `bossLevel`
 // (default 5), fired from the enemy main base at (bossX, bossY) at the start, with `escort=<type>&escortCount=N`
 // escorts standing 120 toward the enemy base from it (none without `escort`). Returns that declaration, or undefined
 // without `boss`.
 function bossDeclaration(scene, params) {
     if (params.boss === undefined) return undefined;
     const type = unitType(scene, 'boss', params.boss);
-    if (!LaunchRules.isHeroType(type)) throw new Error(`${scene} needs a hero for boss: ${type}`);
+    const field = BlightBoss.field(type);
+    if (!field && !LaunchRules.isHeroType(type))
+        throw new Error(`${scene} needs a hero or a field boss for boss: ${type}`);
     const x = integer(scene, 'bossX', params.bossX),
         y = integer(scene, 'bossY', params.bossY);
     return {
         type,
-        level: params.bossLevel === undefined ? 5 : integer(scene, 'bossLevel', params.bossLevel),
+        ...(!field && {
+            level:
+                params.bossLevel === undefined ? 5 : integer(scene, 'bossLevel', params.bossLevel),
+        }),
         x,
         y,
+        ...(field &&
+            params.bossHp !== undefined && { hp: integer(scene, 'bossHp', params.bossHp) }),
         ...(params.escort !== undefined && {
             escorts: [
                 {
@@ -230,6 +238,8 @@ function createBossProbe() {
         seenTick = -1;
     const ultimates = [],
         levelUps = [];
+    // A hero boss's switches (`heroAi`): [tick, 'advance'|'return'|'away'|'dead'] each time it changed.
+    const modes = [];
     return {
         observe(sim) {
             if (!sim.blightBoss || seenTick === sim.tick) return;
@@ -247,6 +257,11 @@ function createBossProbe() {
                 else if (event.type === 'blightFreed' && event.unitType === type)
                     freedTick ??= sim.tick;
             }
+            const declared = sim.rules.campaign.boss;
+            if (!BlightBoss.field(declared.type)) {
+                const mode = sim.heroes[Blight.ENEMY_SIDE][declared.type]?.mode ?? 'away';
+                if (modes.at(-1)?.[1] !== mode) modes.push([sim.tick, mode]);
+            }
             if (outcome) return;
             const winner = BlightBoss.resolve(sim, sim.baseOutcome());
             if (winner)
@@ -262,8 +277,9 @@ function createBossProbe() {
         state(sim) {
             const unit = BlightBoss.unit(sim);
             return {
+                modes,
                 ...BlightBoss.view(sim),
-                atk: unit ? HeroGrowth.atk(unit) : null,
+                atk: unit?.heroGrowth ? HeroGrowth.atk(unit) : null,
                 x: unit ? round(unit.x) : null,
                 y: unit ? round(unit.y) : null,
                 target: unit ? unit.target : null,
@@ -357,70 +373,70 @@ function createSporeCloudProbe() {
     };
 }
 
-// `field=<x>,<y>` (several: `field=<x>,<y>;<x>,<y>`) and `brazier=<x>,<y>,<radius>` (several the same way), in the
-// `unit` and `launch` scenes with `blight=1`: the stage's blight fields and braziers, as its `blightFields` and
-// `braziers` declarations (BlightField). Returns those two declarations, or undefined without either; a `brazier`
-// without a field is passed on so the match start rejects it as it rejects a stage's.
-function blightFieldDeclaration(scene, params) {
-    const places = (name, pattern, read) =>
-        params[name] === undefined
-            ? undefined
-            : String(params[name])
-                  .split(';')
-                  .map((text) => {
-                      const place = pattern.exec(text);
-                      if (!place) throw new Error(`${scene} cannot read ${name}=${params[name]}`);
-                      return read(place);
-                  });
-    const blightFields = places('field', /^(\d+),(\d+)$/, ([, x, y]) => ({
-            x: Number(x),
-            y: Number(y),
-        })),
-        braziers = places('brazier', /^(\d+),(\d+),(\d+)$/, ([, x, y, radius]) => ({
-            x: Number(x),
-            y: Number(y),
-            radius: Number(radius),
-        }));
-    if (!blightFields && !braziers) return undefined;
-    return { ...(blightFields && { blightFields }), ...(braziers && { braziers }) };
+// `root=<x>,<y>` (several: `root=<x>,<y>;<x>,<y>`), in the `unit` and `launch` scenes with `blight=1`: the stage's
+// blight roots, as its `blightRoots` declaration (BlightField). Returns that declaration, or undefined without `root`.
+function blightRootDeclaration(scene, params) {
+    if (params.root === undefined) return undefined;
+    return {
+        blightRoots: String(params.root)
+            .split(';')
+            .map((text) => {
+                const place = /^(\d+),(\d+)$/.exec(text);
+                if (!place) throw new Error(`${scene} cannot read root=${params.root}`);
+                return { x: Number(place[1]), y: Number(place[2]) };
+            }),
+    };
 }
 
-// What a stage's blight fields did (every scene with fields, `blightField`): the cells blighted and purified now,
-// the radius now and each tick it changed (`radiusLog`: [tick, radius]), the braziers with whether each is lit and
-// the tick it lit, the field's hits: damage dealt (`dealt`), hits (`hits`), units hurt (`hurtUnits`), the most one
-// unit lost (`mostOnOneUnit`), hits by the target's side (`hitsBySide`), on a flying unit (`airHits`) and on a
-// building (`buildingHits`), 0 for the guest side, the air and buildings by the rule; who stands on a blighted cell
-// now (`standing`: the host's ground units the field hurts `hurt`, the guest's `guest`, flying units of either side
-// `flying`); and the cells that were purified once and are not now (`reblighted`, 0 by the rule).
+// What the blight roots and their fields did (every scene where one has stood, `blightField`): the living roots now
+// (`roots`), every field now (`patches`), how many roots stood in all (`stood`), the ticks a root was planted by a
+// soldier (`planted`), broken (`broken`) and a dried field was gone (`gone`), each field's radius changes
+// (`radiusLog`: id -> [tick, radius]), the field's hits: damage dealt (`dealt`), hits (`hits`), units hurt
+// (`hurtUnits`), the most one unit lost (`mostOnOneUnit`), hits by the target's side (`hitsBySide`), on a flying unit
+// (`airHits`) and on a building (`buildingHits`), 0 for the guest side, the air and buildings by the rule; who stands
+// on a field now (`standing`: the host's ground units the field hurts `hurt`, the guest's it shelters `sheltered`,
+// flying units of either side `flying`), the unit ticks the guest's soldiers were sheltered (`shelteredTicks`) and the
+// hits on guest soldiers by amount, sheltered or not (`taken`).
 function createBlightFieldProbe() {
     const lost = new Map(),
-        radiusLog = [],
-        litTicks = [],
+        radiusLog = {},
+        planted = [],
+        broken = [],
+        gone = [],
         hitsBySide = [0, 0],
-        purified = new Set();
+        taken = { sheltered: {}, open: {} };
     let dealt = 0,
         hits = 0,
         airHits = 0,
         buildingHits = 0,
-        reblighted = 0;
+        shelteredTicks = 0;
     return {
         observe(sim) {
             const state = sim.blightField;
             if (!state) return;
-            if (radiusLog.at(-1)?.[1] !== state.radius) radiusLog.push([sim.tick, state.radius]);
-            state.lit.forEach((lit, i) => {
-                if (lit && litTicks[i] === undefined) litTicks[i] = sim.tick;
-            });
-            for (const index of purified)
-                if (state.cells[index] !== BlightField.PURIFIED) {
-                    reblighted++;
-                    purified.delete(index);
-                }
-            state.cells.forEach((cell, index) => {
-                if (cell === BlightField.PURIFIED) purified.add(index);
-            });
+            const ids = new Set(state.patches.map((patch) => patch.id));
+            for (const id of Object.keys(radiusLog))
+                if (!ids.has(id) && !gone.some(([, goneId]) => goneId === id))
+                    gone.push([sim.tick, id]);
+            for (const patch of state.patches) {
+                const log = (radiusLog[patch.id] ||= []);
+                if (log.at(-1)?.[1] !== patch.radius) log.push([sim.tick, patch.radius]);
+                if (patch.broken && !broken.some(([, id]) => id === patch.id))
+                    broken.push([sim.tick, patch.id]);
+            }
+            for (const unit of sim.units) if (BlightField.shelters(sim, unit)) shelteredTicks++;
             for (const event of sim.events) {
-                if (event.type !== 'hit' || event.sourceId !== BlightField.SOURCE) continue;
+                if (event.type === 'blightRootPlanted') planted.push(sim.tick);
+                if (event.type !== 'hit') continue;
+                if (event.sourceId !== BlightField.SOURCE) {
+                    const target = !event.isBuilding && sim.unitById.get(event.targetId);
+                    if (!target || target.side !== Blight.ENEMY_SIDE) continue;
+                    const bucket = BlightField.at(sim, target.x, target.y)
+                        ? taken.sheltered
+                        : taken.open;
+                    bucket[event.amount] = (bucket[event.amount] || 0) + 1;
+                    continue;
+                }
                 hits++;
                 dealt += event.amount;
                 if (event.isBuilding) buildingHits++;
@@ -432,27 +448,24 @@ function createBlightFieldProbe() {
             }
         },
         state(sim) {
-            const state = sim.blightField,
-                count = (cell) => state.cells.reduce((n, value) => n + (value === cell ? 1 : 0), 0),
-                standing = { hurt: 0, guest: 0, flying: 0 };
+            const standing = { hurt: 0, sheltered: 0, healing: 0, flying: 0 };
             for (const unit of sim.units) {
-                if (!unit.alive || BlightField.at(sim, unit.x, unit.y) !== BlightField.BLIGHTED)
-                    continue;
+                if (!unit.alive || !BlightField.at(sim, unit.x, unit.y)) continue;
                 if (UnitFlight.airborne(unit)) standing.flying++;
                 else if (BlightField.harms(sim, unit)) standing.hurt++;
-                else standing.guest++;
+                else if (BlightField.shelters(sim, unit)) {
+                    standing.sheltered++;
+                    if (unit.hp < unit.maxHp) standing.healing++;
+                }
             }
             return {
-                blighted: count(BlightField.BLIGHTED),
-                purified: count(BlightField.PURIFIED),
-                reblighted,
-                radius: state.radius,
+                roots: BlightField.livingRoots(sim),
+                patches: BlightField.view(sim).patches,
+                stood: Object.keys(radiusLog).length,
+                planted,
+                broken,
+                gone,
                 radiusLog,
-                braziers: (sim.rules.campaign.braziers ?? []).map((brazier, i) => ({
-                    ...brazier,
-                    lit: state.lit[i],
-                    litTick: litTicks[i] ?? null,
-                })),
                 dealt,
                 hits,
                 hurtUnits: lost.size,
@@ -461,6 +474,8 @@ function createBlightFieldProbe() {
                 airHits,
                 buildingHits,
                 standing,
+                shelteredTicks,
+                taken,
             };
         },
     };
@@ -2815,6 +2830,60 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
         };
     }
 
+    // The whisper (UnitWhisper) in a scene that has a whisperer, `whisper`: soldiers turned (`turned`), the first tick
+    // one turned (`firstTick`), by type (`types`), the most whispered to at once (`most`), those whispered to now (`now`),
+    // and each whisperer alive now (`fogs`: health, whole health, place, whisper radius).
+    function createWhisperProbe() {
+        let turned = 0,
+            firstTick = null,
+            most = 0,
+            now = 0,
+            seenTick = -1;
+        const types = {};
+        // [tick, fog id, 'retreat'|'advance', health] each time a fog turned back or walked on (FieldRetreat).
+        const retreats = [],
+            retreating = new Set();
+        return {
+            observe(sim) {
+                if (!sim.whispering || seenTick === sim.tick) return;
+                seenTick = sim.tick;
+                for (const event of sim.events) {
+                    if (event.type !== 'whisperTurn') continue;
+                    turned++;
+                    firstTick ??= sim.tick;
+                    types[event.unitType] = (types[event.unitType] || 0) + 1;
+                }
+                for (const unit of sim.units) {
+                    if (!unit.alive || !!unit.retreating === retreating.has(unit.id)) continue;
+                    if (unit.retreating) retreating.add(unit.id);
+                    else retreating.delete(unit.id);
+                    const turn = unit.retreating ? 'retreat' : 'advance';
+                    retreats.push([sim.tick, unit.id, turn, unit.hp]);
+                }
+                now = 0;
+                for (const unit of sim.units) if (unit.alive && unit.whispered) now++;
+                most = Math.max(most, now);
+            },
+            state: (sim) => ({
+                turned,
+                retreats,
+                firstTick,
+                types,
+                most,
+                now,
+                fogs: sim.units
+                    .filter((unit) => unit.alive && UnitDefinition.get(unit.type).whisper)
+                    .map((unit) => ({
+                        hp: unit.hp,
+                        maxHp: unit.maxHp,
+                        x: round(unit.x),
+                        y: round(unit.y),
+                        radius: unit.whisperRadius ?? UnitDefinition.get(unit.type).whisper.radius,
+                    })),
+            }),
+        };
+    }
+
     // The debug-host handle of one scene. `open(advanceTick, onError)` builds the prepareSimScene handle.
     function host(stage, name, params, open, extra = () => ({}), freeable = () => true) {
         const log = createTickLog();
@@ -2824,8 +2893,13 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
             field = createBlightFieldProbe(),
             cloud = createSporeCloudProbe(),
             boss = createBossProbe(),
+            whisper = createWhisperProbe(),
             freeAtMs =
-                params.freeAtMs === undefined ? null : integer(name, 'freeAtMs', params.freeAtMs);
+                params.freeAtMs === undefined ? null : integer(name, 'freeAtMs', params.freeAtMs),
+            restoreAtMs =
+                params.restoreAtMs === undefined
+                    ? null
+                    : integer(name, 'restoreAtMs', params.restoreAtMs);
         let failure = null;
         let run;
         // Real time to build the scene (staging, any ticks run before it shows, the first snapshot).
@@ -2838,10 +2912,17 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                     if (freeAtMs !== null && run.sim.tick === run.sim.time.ceilTicks(freeAtMs))
                         for (const unit of run.sim.units)
                             if (freeable(unit)) Blight.free(run.sim, unit);
+                    // The match state is saved and put back into the same simulation after that tick.
+                    if (
+                        restoreAtMs !== null &&
+                        run.sim.tick === run.sim.time.ceilTicks(restoreAtMs)
+                    )
+                        run.sim.importState(run.sim.exportState());
                     blight.observe(run.sim);
                     field.observe(run.sim);
                     cloud.observe(run.sim);
                     boss.observe(run.sim);
+                    whisper.observe(run.sim);
                     log.record(run.sim);
                 },
                 (error) => {
@@ -2879,6 +2960,7 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 ...(run.sim.blightField ? { blightField: field.state(run.sim) } : {}),
                 ...(run.sim.sporeCloud ? { sporeCloud: cloud.state(run.sim) } : {}),
                 ...(run.sim.blightBoss ? { boss: boss.state(run.sim) } : {}),
+                ...(run.sim.whispering ? { whisper: whisper.state(run.sim) } : {}),
                 ...missionDevicesState(run.sim),
                 ...extra(run.sim),
                 ...log.state(times),
@@ -3410,7 +3492,7 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 params.upgrades,
                 params.blight,
                 sporeSacDeclaration(scene, params),
-                blightFieldDeclaration(scene, params),
+                blightRootDeclaration(scene, params),
                 sporeCloudDeclaration(scene, params),
                 bossDeclaration(scene, params),
                 // practice=<type>&practiceCount=N: the targets stand where the enemy block would (`gap` toward the
@@ -3428,6 +3510,13 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 sideGoalDeclaration(scene, params),
             );
             if (flag(scene, 'outposts', params.outposts)) completeOutposts(sim);
+            // `bossNow=<hp>`: a field boss starts hurt, at that health of its whole (its retreat to a root).
+            if (params.bossNow !== undefined)
+                sim.units.find((unit) => unit.id === sim.blightBoss.unitId).hp = integer(
+                    scene,
+                    'bossNow',
+                    params.bossNow,
+                );
             const sac = createSporeSacProbe(scene, sim);
             const { guest } = baseAxis(sim);
             const at = { x: integer(scene, 'x', params.x), y: integer(scene, 'y', params.y) };
@@ -3628,7 +3717,7 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                     upgrades: params.upgrades,
                     blight: params.blight,
                     sporeSacs: sporeSacDeclaration(scene, params),
-                    fields: blightFieldDeclaration(scene, params),
+                    fields: blightRootDeclaration(scene, params),
                     sporeClouds: sporeCloudDeclaration(scene, params),
                 },
             );
@@ -3987,6 +4076,7 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
          * 경기 AI(기본 결정 간격)가 둔다. 상태의 `result`는 처음 정해진 승패와 그 틱, `fired`는 양쪽이 쏜 카드별 발사
          * 수, `points`는 점령 지점별 소유(0 플레이어, 1 적), `mission`은 캠페인 임무 상태다. 승패가 난 뒤에도 틱은
          * 계속 돈다. 예: `?debug=1&scene=campaign&stage=potato-uproot&tick=600`
+         * `zoom`(기본 1)과 `follow=<병종>`(전투 대신 그 병종을 따라감, 예: `follow=black-fog`)은 보는 자리만 바꾼다.
          * `upgrades=rice,pea`는 플레이어 편에 그 카드의 병종 강화를 켠다(경기 시작 때 한 번 복사되는 값).
          * `difficulty=easy|normal|hard`(없으면 normal)와 `regionPlace=1|2|3`(그 고장이 몇 번째로 열렸는지, 없으면 고장 없음)은
          * 적 세기(`campaignPace`)를 정한다. 상태의 `pace`: 적용된 수입 배율 `applied`, 적 AI의 결정 간격 틱 `decisionTicks`(마지막으로
@@ -4045,9 +4135,13 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 if (winner && !result) result = { winner, tick: sim.tick };
                 return winner;
             };
+            // follow=<type>: the camera stays on that kind of soldier instead of the battle (where it was last seen).
+            const follow =
+                params.follow &&
+                followUnits(sim, battleFocus(sim), (unit) => unit.type === params.follow);
             return matchScene('campaign', params, sim, {
-                zoom: 1,
-                focus: () => battleFocus(sim),
+                zoom: params.zoom === undefined ? 1 : positive('campaign', 'zoom', params.zoom),
+                focus: follow || (() => battleFocus(sim)),
                 beforeStep: () => {
                     ammo.observe();
                     bots();

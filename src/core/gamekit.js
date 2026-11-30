@@ -212,6 +212,8 @@ try {
         globalThis.RallySpriteCanvases = await loadGrainSpriteCanvases(RallyBoot);
         const { loadPaintedShellImage } = await import('../render/painted-shells.js');
         globalThis.RallyShellImage = await loadPaintedShellImage();
+        const { loadBlackFogImage } = await import('../render/black-fog-look.js');
+        globalThis.RallyBlackFogImage = await loadBlackFogImage();
     }
     RallyNetcode = Object.freeze({
         ...namespaces.rollback,

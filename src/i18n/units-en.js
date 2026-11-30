@@ -275,6 +275,7 @@ export default {
     '전진 대포는 거점 대포처럼 병력을 쏠 수 있지만 포탑·생산·점령 기능은 없어요. 체력이 1초에 10씩 줄어 15초쯤 버티고, 적에게 맞으면 더 빨리 무너져요. 체력이 줄수록 대포가 시들어 보여요.':
         'Forward cannons launch troops like outposts but have no turret, resource production, or capture ability. They lose 10 HP per second and last about 15 seconds, or less if attacked. They wilt as their HP drops.',
     검은콩: 'Black Bean',
+    '검은 안개': 'Black Fog',
     '넓은 착탄': 'Wider Shockwave',
     '착탄 충격이 더 넓게 퍼져요.': 'The impact shockwave covers a larger area.',
     '재발사 근접': 'Cannon-riding melee',
@@ -330,10 +331,10 @@ export default {
     '불줄기가 1.5배 길어져요. 폭(각도)은 그대로예요.':
         'The flame reaches 1.5× farther at the same angle.',
     '화염 방사': 'Flamethrower',
-    '좁고 긴 불줄기 · 1초 뿜고 1초 쉼 · 안의 적 모두 태움':
-        'Long, narrow flame · fires for 1 second, rests for 1 second · hits everything in its path',
-    '멈춰 서서 앞쪽으로 길고 좁은 불줄기를 1초 동안 뿜고, 1초 쉬었다가 다시 뿜어요. 줄기 안의 적은 모두 함께 타요.':
-        'Stops to spray a long, narrow flame ahead for 1 second, then rests for 1 second. Every enemy in the flame takes damage.',
+    '좁은 부채꼴 불(30°) · 1초 뿜고 1초 쉼 · 범위 내 적 모두 태움':
+        'Narrow 30° fan of fire · 1s burst, 1s rest · burns all enemies in range',
+    '멈춰 서서 앞으로 뻗는 좁은 부채꼴(30°) 불을 1초 동안 뿜고, 1초 쉬었다가 다시 뿜어요. 부채꼴 안의 적은 모두 함께 타요.':
+        'Stops and breathes a narrow 30° fan of fire ahead for 1 second, rests 1 second, then breathes again. Every enemy inside the fan burns together.',
     '방향을 천천히 돌려서 옆이나 뒤로 돌아오는 적, 빠른 적에 약해요.':
         'Turns slowly, making it vulnerable to fast enemies and attacks from the sides or rear.',
     '지상 적만 태우며, 공중 적과 포탄에는 닿지 않아요. 건물에는 피해가 절반만 들어가요.':
@@ -521,6 +522,7 @@ export default {
     본진: 'Main Base',
     '전진 거점': 'Forward Outpost',
     '포자 주머니': 'Spore Sac',
+    '깜부기 뿌리': 'Blight Root',
     앞마당: 'Front Yard',
     전진: 'Forward',
     측면: 'Flank',

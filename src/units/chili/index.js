@@ -34,9 +34,6 @@ export const Chili = defineUnit({
             arcDegrees: 30,
             turnDegreesPerSecond: 90,
             buildingDamageScale: 0.5,
-            // 감염 밭(BlightField)을 태운다: 피해 틱 한 번에 감염 칸 하나를 정화하고, 공격할 적이 사거리에 없으면
-            // 불줄기가 닿는 가장 가까운 감염 칸을 겨눠 스스로 뿜는다.
-            blightBurn: Object.freeze({ cellsPerPulse: 1 }),
         }),
         // 캠페인 강화: 불줄기 길이가 1.5배(225 → 337.5)가 된다. 각도 30°는 그대로다.
         campaignUpgrade: {
@@ -61,11 +58,11 @@ export const Chili = defineUnit({
     },
     card: {
         role: '화염 방사',
-        feature: '좁고 긴 불줄기 · 1초 뿜고 1초 쉼 · 안의 적 모두 태움',
+        feature: '좁은 부채꼴 불(30°) · 1초 뿜고 1초 쉼 · 범위 내 적 모두 태움',
         land: '착지점에서 사방으로 튀어나옴',
         fire: '단발',
         notes: [
-            '멈춰 서서 앞쪽으로 길고 좁은 불줄기를 1초 동안 뿜고, 1초 쉬었다가 다시 뿜어요. 줄기 안의 적은 모두 함께 타요.',
+            '멈춰 서서 앞으로 뻗는 좁은 부채꼴(30°) 불을 1초 동안 뿜고, 1초 쉬었다가 다시 뿜어요. 부채꼴 안의 적은 모두 함께 타요.',
             '방향을 천천히 돌려서 옆이나 뒤로 돌아오는 적, 빠른 적에 약해요.',
             '지상 적만 태우며, 공중 적과 포탄에는 닿지 않아요. 건물에는 피해가 절반만 들어가요.',
         ],
