@@ -18,6 +18,7 @@
 //   berryRadius 안의 지상 적에게 damage를 준다. 떨어질 자리에 예고 원을 그린다. 비는 영웅 상태(`heroUltimate.rain`)라
 //   영웅이 전사·회수되면 함께 그친다.
 // - 한 방의 처치도 영웅의 막타다(HeroGrowth). 쓸 때마다 `heroUltimate` 사건을 낸다.
+import { BlightBoss } from '../blight-boss.js';
 import { UnitDefinition } from '../../definitions/units.js';
 import { HeroGrowth } from '../hero-growth.js';
 import { IndexList } from '../index-list.js';
@@ -145,6 +146,10 @@ export class HeroUltimate {
         const length = Math.hypot(sx, sy);
         const dx = length ? sx / length : -home.dx,
             dy = length ? sy / length : -home.dy;
+        // A boss does not rush in alone (BlightBoss `advance`).
+        const endX = unit.x + dx * spec.distance,
+            endY = unit.y + dy * spec.distance;
+        if (sim.blightBoss && !BlightBoss.allowsDash(sim, unit, endX, endY)) return null;
         HeroRollAttack.siege(sim, unit, dx, dy, spec);
         return { count, x: unit.x + dx * spec.distance, y: unit.y + dy * spec.distance };
     }

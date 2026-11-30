@@ -1298,11 +1298,7 @@ class GameSession {
             frame.terminalState = RallyStateCodec.encode(this.simulationAdapter.saveValue());
             frame.reason =
                 this.sim.netcodeMatchResult?.reason ||
-                (frame.winner === 'draw'
-                    ? 'draw'
-                    : frame.winner === 'host' && this.sim.blightBoss?.subduedTick != null
-                      ? 'boss-subdued'
-                      : 'base-destroyed');
+                (frame.winner === 'draw' ? 'draw' : 'base-destroyed');
         }
         if (
             this.publishConfirmedSnapshots &&

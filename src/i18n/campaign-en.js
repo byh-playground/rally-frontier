@@ -110,12 +110,12 @@ export default {
     '수박 숲지기': 'Watermelon, Guardian of Nutwood',
     '홀로 가루를 막던 수박 영웅마저 감염되어 숲길을 가로막았다.':
         'Even the watermelon hero, who had held off the dust alone, fell ill and barred the path.',
-    '5레벨 영웅 수박은 아군 병사 30명을 쓰러뜨리면 각성한다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진하며, 쓰러뜨려 깜부기를 떼어 내면 승리한다.':
-        'The level 5 watermelon hero awakens after taking down 30 of your soldiers. Each of the three black spore sacs you break within 75 seconds brings reinforcements. When low on health it falls back, recovers, and advances again; take it down to knock the blight off and win.',
+    '5레벨 영웅 수박은 아군 병사 30명을 쓰러뜨리면 각성한다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 영웅은 곁에 병사가 모여야 전진하고, 아군 대포 사거리에는 병사가 앞설 때만 들어온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진한다. 적 본진을 부수면 승리한다.':
+        'The level 5 watermelon hero awakens after taking down 30 of your soldiers. Each of the three black spore sacs you break within 75 seconds brings reinforcements. The hero advances only with soldiers gathered around it, and steps into the range of your cannons only behind them. When low on health it falls back, recovers, and advances again. Destroy the enemy base to win.',
     '병력을 아끼며 75초 안에 포자 주머니 셋을 노려 보세요.':
         'Spare your troops and go for the three spore sacs within 75 seconds.',
-    '감염을 이겨낸 수박 영웅은 속삭임에 맞서는 법을 깨달았다.':
-        'The watermelon hero beat the infection and learned how to stand against the whisper.',
+    '적 본진이 무너지자 감염을 이겨낸 수박 영웅은 속삭임에 맞서는 법을 깨달았다.':
+        'With the enemy base down, the watermelon hero beat the infection and learned how to stand against the whisper.',
     '알맹이 비': 'Kernel Rain',
     '밭 마을 낮은 분지에 검은 가루를 뒤집어쓴 무리가 진을 쳤다.':
         'A band caked in black dust has dug in at the low basin of Field Village.',
@@ -185,12 +185,12 @@ export default {
     '돌아오는 칼날': 'Returning Blade',
     '마을을 지키던 바나나 영웅마저 감염되어 부메랑을 휘둘렀다.':
         'Even the banana hero who guarded the village fell ill and swung its boomerang.',
-    '5레벨 영웅 바나나는 기본 공격 4번마다 오가는 부메랑을 던진다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진하며, 쓰러뜨려 깜부기를 떼어 내면 승리한다.':
-        'The level 5 banana hero throws a there-and-back boomerang every 4th basic attack. Each of the three black spore sacs you break within 75 seconds brings reinforcements. When low on health it falls back, recovers, and advances again; take it down to knock the blight off and win.',
+    '5레벨 영웅 바나나는 기본 공격 4번마다 오가는 부메랑을 던진다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 영웅은 곁에 병사가 모여야 전진하고, 아군 대포 사거리에는 병사가 앞설 때만 들어온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진한다. 적 본진을 부수면 승리한다.':
+        'The level 5 banana hero throws a there-and-back boomerang every 4th basic attack. Each of the three black spore sacs you break within 75 seconds brings reinforcements. The hero advances only with soldiers gathered around it, and steps into the range of your cannons only behind them. When low on health it falls back, recovers, and advances again. Destroy the enemy base to win.',
     '부메랑에 쓸리지 않게 거리를 두고 쏘아 주머니를 노려요.':
         'Fire from a distance so the boomerang misses, and go for the sacs.',
-    '정신을 차린 바나나 영웅이 부메랑을 쥐고 아군 곁에 섰다.':
-        'Back to its senses, the banana hero took up its boomerang beside your troops.',
+    '적 본진이 무너지자 정신을 차린 바나나 영웅이 부메랑을 쥐고 아군 곁에 섰다.':
+        'With the enemy base down, the banana hero came back to its senses and took up its boomerang beside your troops.',
     '벽 너머 한 줌': 'Across the Cliff',
     '가파른 절벽 위에 자리 잡은 적들이 언덕 길을 막았다.':
         'Enemies perched on a steep cliff blocked the road up the hill.',
@@ -249,12 +249,12 @@ export default {
     '보랏빛 왕관': 'Purple Crown',
     '꼭대기를 지키던 포도 영웅마저 감염되어 곡사탄을 날려댔다.':
         'Even the grape hero guarding the summit fell ill and lobbed grapes everywhere.',
-    '5레벨 영웅 포도는 4회 공격마다 표적의 앞·가운데·뒤에 곡사탄을 날린다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진하며, 쓰러뜨려 깜부기를 떼어 내면 승리한다.':
-        'The level 5 grape hero lobs shots in front of, on, and behind its target every 4th attack. Each of the three black spore sacs you break within 75 seconds brings reinforcements. When low on health it falls back, recovers, and advances again; take it down to knock the blight off and win.',
+    '5레벨 영웅 포도는 4회 공격마다 표적의 앞·가운데·뒤에 곡사탄을 날린다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 영웅은 곁에 병사가 모여야 전진하고, 아군 대포 사거리에는 병사가 앞설 때만 들어온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진한다. 적 본진을 부수면 승리한다.':
+        'The level 5 grape hero lobs shots in front of, on, and behind its target every 4th attack. Each of the three black spore sacs you break within 75 seconds brings reinforcements. The hero advances only with soldiers gathered around it, and steps into the range of your cannons only behind them. When low on health it falls back, recovers, and advances again. Destroy the enemy base to win.',
     '곡사탄을 피해 병력을 넓게 흩어 쏘며 주머니 셋을 부숴요.':
         'Spread your troops wide to dodge the lobbed grapes and break the three sacs.',
-    '깊은 감염에서 깨어난 포도 영웅이 언덕을 내려와 합류했다.':
-        'Waking from the deep infection, the grape hero came down the hill and joined you.',
+    '적 본진이 무너지자 깊은 감염에서 깨어난 포도 영웅이 언덕을 내려와 합류했다.':
+        'With the enemy base down, the grape hero woke from the deep infection, came down the hill, and joined you.',
     '검은 장막': 'The Black Veil',
     '어두운 골짜기에서 검은 가루가 뭉쳐 거대한 안개가 되었다.':
         'In a dark valley the black dust gathered into a giant fog.',
@@ -283,12 +283,12 @@ export default {
     '씨앗 창고 사수': 'Defend the Seed Granary',
     '씨 뿌리는 날을 앞두고 검은 안개가 창고 앞까지 들이닥쳤다.':
         'With sowing day near, the black fog surged right up to the granary.',
-    '적은 수의 지원 병력이 비용 없이 나뉘어 도착한다. 검은 안개는 혼자 있는 병사를 적으로 만들고 뿌리를 심는다. 그 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 뿌리를 부수고 물러나 회복하는 안개를 모두 흩으면 승리하며, 씨앗 창고가 부서지면 패배한다.':
-        'A few support troops arrive in parts at no cost. The black fog turns lone soldiers into enemies and plants roots. On their blighted fields, blighted soldiers move faster, get tougher, and heal. Break the roots and scatter the fog, which falls back to recover, to win; you lose if the seed granary is destroyed.',
-    '뿌리를 부수고 병사를 같은 자리에 쏘아 안개를 흩어요.':
-        'Break the roots and fire soldiers to the same spot to scatter the fog.',
-    '서로 곁을 지킨 병사들의 포탄에 검은 안개가 흩어졌다.':
-        'Struck by shells from soldiers who stayed by each other, the black fog scattered.',
+    '적은 수의 지원 병력이 비용 없이 나뉘어 도착한다. 검은 안개는 혼자 있는 병사를 적으로 만들고 뿌리를 심는다. 그 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 안개는 곁에 병사가 모여야 전진하고, 아군 대포 사거리에는 병사가 앞설 때만 들어온다. 뿌리를 부수고 적 본진을 부수면 승리하며, 씨앗 창고가 부서지면 패배한다.':
+        'A few support troops arrive in parts at no cost. The black fog turns lone soldiers into enemies and plants roots. On their blighted fields, blighted soldiers move faster, get tougher, and heal. The fog advances only with soldiers gathered around it, and steps into the range of your cannons only behind them. Break the roots and destroy the enemy base to win; you lose if the seed granary is destroyed.',
+    '병사를 같은 자리에 쏘아 안개를 막고 적 본진을 부숴요.':
+        'Fire soldiers to the same spot to hold off the fog, and destroy the enemy base.',
+    '서로 곁을 지킨 병사들의 포탄에 검은 안개의 본진이 무너졌다.':
+        'Struck by shells from soldiers who stayed by each other, the base of the black fog fell.',
     '1막 · 출현과 대응': 'Act 1 · Outbreak and Response',
     '3막 · 검은 안개와 결전': 'Act 3 · The Black Fog Showdown',
     쉬움: 'Easy',
@@ -348,13 +348,11 @@ export default {
     '{0} 강화를 해금했어요.': '{0} upgrade unlocked.',
     '강화를 해금하지 못했어요.': "Couldn't unlock the upgrade.",
     '적 본진 파괴': 'Destroy the enemy base',
-    '감염된 영웅 처치': 'Defeat the blighted hero',
-    '검은 안개 흩어 놓기': 'Scatter the black fog',
-    '검은 안개 흩어 놓기 · 본진 사수': 'Scatter the black fog · Protect your base',
+    '영웅이 정신을 차렸어요': 'The hero has come to its senses',
+    '검은 안개가 흩어졌어요': 'The black fog is gone',
     '안개 {0}% 남음': 'Fog left: {0}%',
     '뿌리로 물러나 회복해요': 'Falling back to a root to heal',
-    '본진으로 물러나 회복해요': 'Falling back to its base to heal',
-    '감염된 영웅 처치 · 본진 사수': 'Defeat the blighted hero · Protect your base',
+    '영웅이 본진으로 물러나 회복해요': 'The hero is falling back to its base to heal',
     '{0} 버티기 · 대포 {1}곳 사수': 'Hold for {0} · Keep all {1} cannons',
     '전진 거점 완공': 'Build the forward outpost',
     '전진 거점 짓고 적 본진 파괴': 'Build the forward outpost, then destroy the enemy base',
@@ -380,11 +378,11 @@ export default {
     '표적 쪽을 길게 누르고, 조준 원이 닿으면 떼세요.':
         'Press and hold on the battlefield in the direction of the target. Release when the aiming circle reaches it.',
     '써 보기': 'Practice',
-    '각성까지 {0}명': 'Remaining before awakening: {0}',
-    각성했어요: 'Awakened',
+    '영웅 각성까지 {0}명': 'Hero awakens after {0} more',
+    '영웅이 각성했어요': 'The hero has awakened',
     '영웅 각성': 'Hero Awakened',
-    '깜부기 영웅이 각성했어요. 계속 몰아붙이세요!':
-        'The blighted hero has awakened. Keep up the pressure!',
+    '깜부기 영웅이 각성했어요. 병사를 모아 막아요!':
+        'The blighted hero has awakened. Gather your troops and hold it off!',
     '버티기 성공': 'Defense Complete',
     버티기: 'Hold the Line',
     '{0}차 공격': 'Wave {0}',

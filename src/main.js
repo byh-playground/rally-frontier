@@ -12275,7 +12275,7 @@ class MatchLifecycle {
             mine = !draw && winner === viewRole;
         if (!draw) audioSystem.matchResult(mine);
         const stage = campaignStage(MatchLifecycle.selectedCampaign);
-        const cleared = stage && mine && (reason === 'base-destroyed' || reason === 'boss-subdued');
+        const cleared = stage && mine && reason === 'base-destroyed';
         const next = cleared ? campaignProgress.nextAfter(stage) : null;
         // A new-campaign stage (`act`) records its result in the roster and shows the sunshine it paid. The side goal
         // comes from the confirmed end state (SideGoal, the snapshot's `sideGoal`). The debug unlock records nothing.
@@ -12315,13 +12315,6 @@ class MatchLifecycle {
             UiRegistry.refs.resultText.textContent = translate(
                 '연결을 60초 안에 복구하지 못해 경기가 중단되었어요.',
             );
-        // A stage won on its boss (BlightBoss) says so first: it outranks the defence and every other text.
-        else if (reason === 'boss-subdued')
-            UiRegistry.refs.resultText.textContent = translate(
-                UnitDefinition.get(stage?.boss?.type)?.fieldBoss
-                    ? '검은 안개가 흩어지고 씨앗 창고를 무사히 지켜냈어요.'
-                    : '깜부기가 떨어져 나가 영웅이 정신을 차렸어요.',
-            );
         else if (reason === 'draw')
             UiRegistry.refs.resultText.textContent = translate('양쪽 본진이 동시에 파괴되었어요.');
         else
@@ -12337,7 +12330,7 @@ class MatchLifecycle {
                   ? msg('{0}가 무너졌어요.', translate(cannon.name))
                   : translate('내 본진이 파괴되었어요.');
         }
-        if (cleared && !next && !stage.act && reason !== 'boss-subdued')
+        if (cleared && !next && !stage.act)
             UiRegistry.refs.resultText.textContent = translate('캠페인을 모두 완료했어요.');
         const end = ActiveViewState.snap,
             stats = end?.launchStats,

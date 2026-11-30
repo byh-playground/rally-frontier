@@ -572,6 +572,13 @@ class BotController {
                 if (unit && this.fire(shot, unit, level, state.tick, true)) return;
             }
         }
+        // A campaign boss that waits for its soldiers (BlightBoss `advance`) gets them where it asks.
+        const call = side === 1 && state.blightBoss?.call;
+        if (call) {
+            const shot = BotController.shotAt(cannons, call, groundDeck, level),
+                unit = shot && this.chooseCombatUnit(shot, state, budget, hasIncome, enemies);
+            if (unit && this.fire(shot, unit, level, state.tick, true)) return;
+        }
         const rules = { state, side, cards, cannons, hostile, enemyBase, level, distance };
         if (!this.operation && this.runCapabilityLaunch('opening', rules)) return;
 
