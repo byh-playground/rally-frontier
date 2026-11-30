@@ -897,6 +897,10 @@ const FOG_COLOR = Object.freeze({
     replay: Object.freeze([0.008, 0.012, 0.018, 0.96]),
 });
 // A declared unit's body flashes white for this long when struck (drawn over its own colours).
+// World distance over which a lowered lob (sprite `lobShot.lower`) eases back to its sim path.
+const LOB_LOWER_BLEND = 60;
+const PELLET_NUDGE_GAP_MS = 240,
+    PELLET_NUDGE_STRENGTH = 0.45;
 const GRAIN_HIT_FLASH_MS = 60,
     GRAIN_HIT_FLASH = Object.freeze({
         alpha: 1,
@@ -2240,6 +2244,8 @@ class GLRenderer {
             struck = this.grainActors.get(e.targetId),
             source = this.grainActors.get(e.sourceId);
         if (!style || !struck?.fxSize || !source?.fxSize) return false;
+        if (style.impact === 'pellet')
+            return this.pelletHit(e, snapshot, index, style, source, struck);
         const dx = struck.groundX - source.groundX,
             dy = struck.groundY - source.groundY,
             length = Math.hypot(dx, dy) || 1,
@@ -2278,6 +2284,38 @@ class GLRenderer {
             color: style.spark,
             clock: snapshot.presentationClock,
             seed: HashUtil.hash(`${snapshot.tick}|${index}|${e.targetId}`),
+        });
+        return true;
+    }
+    // A rapid shooter's pellet (sprite `motion.impact: 'pellet'`): a small mark and a few crumbs on the struck body.
+    // Dozens of these land on one body, so its flash and nudge are spaced out rather than repeated per pellet.
+    pelletHit(e, snapshot, index, style, source, struck) {
+        const dx = struck.groundX - source.groundX,
+            dy = struck.groundY - source.groundY,
+            length = Math.hypot(dx, dy) || 1,
+            dir = { x: dx / length, y: dy / length },
+            size = Math.min(struck.fxSize, source.fxSize),
+            now = this.presentationNow();
+        if (!(struck.pelletUntil > now)) {
+            struck.pelletUntil = now + PELLET_NUDGE_GAP_MS;
+            if (struck.sway)
+                UnitMotionLook.struck(struck.sway, dir.x < 0 ? -1 : 1, PELLET_NUDGE_STRENGTH);
+            if (struck.sprite && (UnitDefinition.get(e.targetType)?.size || 0) < LARGE_BODY_SIZE) {
+                struck.flashUntil = now + GRAIN_HIT_FLASH_MS;
+                const juice = this.juiceOf(e.targetType);
+                struck.flashPaint =
+                    juice[0] + juice[1] + juice[2] > 2.4 ? GRAIN_HIT_FLASH_PALE : GRAIN_HIT_FLASH;
+            }
+        }
+        this.combatFxLook.pellet({
+            at: { x: e.x, y: e.y, side: e.side },
+            size,
+            shift: { x: -dir.x * 10, y: -dir.y * 6 },
+            dir,
+            juice: style.juice,
+            color: style.spark,
+            clock: snapshot.presentationClock,
+            seed: HashUtil.hash(`${snapshot.tick}|${index}|${e.sourceId}`),
         });
         return true;
     }
@@ -3112,12 +3150,14 @@ class GLRenderer {
             if (e.type === 'hit') {
                 if (UnitDefinition.get(e.sourceType)?.rapidHitscan) {
                     // Light infantry fire owns a short cue, shared with the hit's presentation clock.
-                    if (!e.suppressImpactFx && !e.ambient)
+                    if (!e.suppressImpactFx && !e.ambient) {
                         this.addClientFx('rapidHitscanTravel', e, snapshot, index, {
                             fromX: e.presentationSource?.x,
                             fromY: e.presentationSource?.y,
                             sourceSide: e.sourceSide,
                         });
+                        if (!e.isBuilding) this.motionHit(e, snapshot, index);
+                    }
                     index++;
                     continue;
                 }
@@ -3356,6 +3396,13 @@ class GLRenderer {
             } else if (e.type === 'upgradeFirstStrike') {
                 // A campaign upgrade's doubled strike (UpgradeFirstStrike): the heavier hit mark, on that hit alone.
                 this.addClientFx('meleeImpact', e, snapshot, index, { impactScale: 1.5 });
+            } else if (e.type === 'leapLand' && this.leapMarkOf(e)) {
+                // A soldier's own landing mark (sprite `leapLandMark`): small and short, under its blows' stars.
+                this.addClientFx('leapLandMark', e, snapshot, index, {
+                    impactHeightFP: e.impactHeightFP,
+                    mark: this.leapMarkOf(e),
+                });
+                if (e.widened) this.addClientFx('upgradeLeapRing', e, snapshot, index);
             } else if (
                 e.type === 'leapLand' ||
                 e.type === 'heroRollLand' ||
@@ -3387,6 +3434,11 @@ class GLRenderer {
             }
             index++;
         }
+    }
+    // The landing mark declared by the leaping soldier's art; undefined draws the shared landing blast.
+    leapMarkOf(e) {
+        const type = this.grainActors.get(e.sourceId)?.lastUnit?.type;
+        return GRAIN_SPRITES[type]?.leapLandMark;
     }
     antiAirHitFx(e, snapshot, index) {
         const cannon = !!BuildingDefinition.get(e.sourceType);
@@ -4571,13 +4623,16 @@ class GLRenderer {
                     0.5 * (1 - t),
                 );
             } else if (fx.kind === 'rapidHitscanTravel') {
-                const fade = 1 - t;
+                const fade = 1 - t * t;
                 // The flash follows the drawn weapon. A hidden shooter does not reveal its point of fire.
                 const shooter = this.grainActors.get(fx.sourceId),
-                    mouth = GRAIN_SPRITES[fx.sourceType]?.hitscanMuzzle;
+                    art = GRAIN_SPRITES[fx.sourceType],
+                    mouth = art?.hitscanMuzzle,
+                    look = art?.hitscanLook;
                 if (
                     shooter?.frame === this.grainActorFrame &&
                     mouth &&
+                    look &&
                     Number.isFinite(fx.fromX) &&
                     Number.isFinite(fx.fromY) &&
                     (fx.sourceSide === this.mySide() || this.visibleRaw(fx.fromX, fx.fromY))
@@ -4587,18 +4642,41 @@ class GLRenderer {
                         sy = oy + mouth.x * xy + mouth.y * yy,
                         dx = x - sx,
                         dy = y - sy,
-                        length = Math.hypot(dx, dy),
-                        segment = length > 0 ? Math.min((26 * sc) / length, 0.75) : 0;
-                    ctx.globalAlpha = 0.58 * fade;
-                    ctx.strokeStyle = '#dfb879';
-                    ctx.lineWidth = Math.max(0.8, 1.25 * sc);
+                        length = Math.hypot(dx, dy) || 1,
+                        // A short streak that runs from the muzzle to the struck body.
+                        head = Math.min(1, 0.3 + t * 1.6),
+                        tail = Math.max(0, head - Math.min(0.6, (look.length * sc) / length));
+                    ctx.lineCap = 'round';
+                    ctx.globalAlpha = 0.9 * fade;
                     ctx.beginPath();
-                    ctx.moveTo(sx, sy);
-                    ctx.lineTo(sx + dx * segment, sy + dy * segment);
+                    ctx.moveTo(sx + dx * tail, sy + dy * tail);
+                    ctx.lineTo(sx + dx * head, sy + dy * head);
+                    ctx.strokeStyle = look.edge;
+                    ctx.lineWidth = Math.max(2, (look.width + 1.8) * sc);
                     ctx.stroke();
-                    dot(sx, sy, 2.6 * sc, '#efce90', 0.58 * fade);
+                    ctx.strokeStyle = look.core;
+                    ctx.lineWidth = Math.max(1, look.width * sc);
+                    ctx.stroke();
+                    if (t < 0.6) {
+                        // A four-pointed flash, longer along the barrel.
+                        const r = look.flash * sc * (1 - 0.5 * t),
+                            aim = Math.atan2(dy, dx);
+                        ctx.globalAlpha = 1 - t;
+                        ctx.beginPath();
+                        for (let i = 0; i < 8; i++) {
+                            const angle = aim + (i * Math.PI) / 4,
+                                reach = i === 0 ? r * 1.7 : i % 2 ? r * 0.36 : r;
+                            ctx.lineTo(sx + Math.cos(angle) * reach, sy + Math.sin(angle) * reach);
+                        }
+                        ctx.closePath();
+                        ctx.lineWidth = Math.max(1, 1.6 * sc);
+                        ctx.strokeStyle = look.edge;
+                        ctx.stroke();
+                        ctx.fillStyle = look.core;
+                        ctx.fill();
+                    }
                 }
-                if (fx.side === this.mySide() || this.visibleRaw(fx.x, fx.y))
+                if (fx.isBuilding && (fx.side === this.mySide() || this.visibleRaw(fx.x, fx.y)))
                     dot(x, y, 1.9 * sc, '#dfb879', 0.5 * fade);
             } else if (fx.kind === 'hitscanTravel') {
                 const source = { id: fx.sourceId, x: fx.x, y: fx.y, side: fx.side };
@@ -4832,6 +4910,16 @@ class GLRenderer {
                         );
                     strongImpact(x, y, radius, peak, t, ease, 0.05 * damage);
                 }
+            } else if (fx.kind === 'leapLandMark') {
+                const { color, edge, reach } = fx.mark,
+                    radius = fx.radius * reach * sc,
+                    width = 2.6 * sc,
+                    yScale = BattlefieldProjection.groundScale,
+                    grown = radius * (0.35 + 0.65 * ease),
+                    alpha = 1 - t * t;
+                ring(x, y, grown, width + 2 * sc, edge, 0.55 * alpha, yScale);
+                ring(x, y, grown, width, color, 0.95 * alpha, yScale);
+                burst(fx, x, y, t, 5, color, radius / sc, 2, yScale * 0.7);
             } else if (fx.kind === 'launchBlast') {
                 // Leap and roll landings use their original ability effect without an artillery impact profile.
                 const radius = Math.max(30, Number(fx.radius) || 100) * sc,
@@ -7262,7 +7350,7 @@ class GLRenderer {
         const screenMotion = this.projectileScreenMotion(p, x, y);
         PROJECTILE_VISUAL_RENDER_FNS.launchAmmo(this, { p, sc, x, y, screenMotion });
     }
-    sampleCornTrail(id, side, world, tint = null) {
+    sampleCornTrail(id, side, world, tint = null, style = null) {
         const displayMs = this.cornPresentationTime();
         if (!Number.isFinite(displayMs)) return;
         const anchor = this.cornTrailAnchors.get(id);
@@ -7295,7 +7383,7 @@ class GLRenderer {
                 this.cornTrails.delete(this.cornTrails.keys().next().value);
             this.cornTrails.set(id, (trail = []));
         }
-        trail.push({ ...anchor, at: displayMs, side, tint });
+        trail.push({ ...anchor, at: displayMs, side, tint, style });
         if (trail.length > 6) trail.shift();
         anchor.x = world.x;
         anchor.y = world.y;
@@ -7405,20 +7493,39 @@ class GLRenderer {
             model = this.renderState.model('unitLob', projectile.id, now),
             sampled = model?.entity || projectile,
             definition = UnitDefinition.get(projectile.sourceType),
-            cloudShot = !!definition?.ginkgoCloud,
+            look = GRAIN_SPRITES[projectile.sourceType]?.lobShot,
             acidShot = !!definition?.plumAcid;
+        // A body drawn smaller than the sim's launch height (sprite `lobShot.lower`) lets the shot leave that much
+        // lower, easing back to its true path over the first stretch from the shooter.
+        const shooter = look?.lower && this.grainActors.get(sampled.sourceId)?.lastUnit;
+        if (shooter && !sampled.grounded) {
+            const away =
+                Math.hypot(sampled.x - shooter.x, sampled.y - shooter.y) -
+                definition.lobAttack.launchOffsetX;
+            const share = RangeUtil.clamp(1 - away / LOB_LOWER_BLEND, 0, 1);
+            if (share)
+                world = {
+                    x: world.x,
+                    y: Math.max(world.groundY, world.y - look.lower * share),
+                    z: world.z,
+                    groundY: world.groundY,
+                };
+        }
         if (!sampled.grounded && world.y > world.groundY + 1)
             this.sampleCornTrail(
                 'lob:' + projectile.id,
                 projectile.side,
                 world,
-                cloudShot ? [0.97, 0.76, 0.29] : acidShot ? PlumLook.trail : null,
+                look?.trail?.color ?? (acidShot ? PlumLook.trail : null),
+                look?.trail,
             );
         const point = this.projectRenderWorldPosition(world),
             radius = Number(definition?.lobAttack?.radius) || 5,
-            size = Math.max(acidShot ? 5 : 3, radius * 2 * this.sc()),
+            size = Math.max(acidShot ? 5 : 3, radius * 2 * this.sc()) * (look?.scale ?? 1),
             matrix = this.cornQuadMatrix,
-            angle = cloudShot ? ((this.cornPresentationTime() || 0) / 160) % (Math.PI * 2) : 0,
+            angle = look?.spinMs
+                ? ((this.cornPresentationTime() || 0) / look.spinMs) % (Math.PI * 2)
+                : 0,
             C = this.vectorContext;
         matrix[0] = Math.cos(angle) * size;
         matrix[1] = Math.sin(angle) * size;
@@ -7518,6 +7625,7 @@ class GLRenderer {
             'chips',
             'puffs',
             'shock',
+            'pellet',
         ];
         if (!this.combatFxLook.active(...air)) return;
         this.begin();
@@ -7544,13 +7652,19 @@ class GLRenderer {
                 trail[write++] = p;
                 if (age < 0 || (p.side !== this.mySide() && !this.visibleRaw(p.x, p.z))) continue;
                 const point = this.projectRenderWorldPosition(p),
-                    fade = 1 - age / trailLife;
+                    fade = 1 - age / trailLife,
+                    // A declared trail (sprite `lobShot.trail`) spreads and wavers; the plain one thins out.
+                    style = p.style,
+                    radius = style
+                        ? style.from + (style.to - style.from) * (1 - fade)
+                        : 2 + 2 * fade,
+                    sway = style ? Math.sin(p.at / 47) * style.sway * (1 - fade) * sc : 0;
                 this.withWorldSpriteDepth(p, () =>
                     this.circle(
-                        point.x,
+                        point.x + sway,
                         point.y,
-                        Math.max(1, (2 + 2 * fade) * sc),
-                        [...(p.tint || [1, 0.73, 0.16]), 0.55 * fade],
+                        Math.max(1, radius * sc),
+                        [...(p.tint || [1, 0.73, 0.16]), (style?.alpha ?? 0.55) * fade],
                         8,
                     ),
                 );

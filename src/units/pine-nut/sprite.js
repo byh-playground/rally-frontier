@@ -13,7 +13,6 @@ const cells = {
     neutral: { slot: [163, 107, 100, 44], pivot: [50, 22] },
     attack: { slot: [267, 107, 100, 44], pivot: [50, 22] },
     hurt: { slot: [371, 107, 100, 44], pivot: [50, 22] },
-    shell: { slot: [173, 166, 130, 104], pivot: [64, 53] },
 };
 
 const bodyParts = [
@@ -199,7 +198,6 @@ class PineNutSpriteRenderer {
                 build(frontParts.map((part) => ({ ...part, cell: part.cell || face }))),
             ]),
         );
-        this.shell = build([{ cell: 'shell', point: [0, 0] }], 116);
         context.onDispose(() => this.dispose());
     }
 
@@ -277,10 +275,6 @@ class PineNutSpriteRenderer {
         this.draw(this.faces[face] || this.faces.neutral, matrix, depth, actor);
     }
 
-    drawAmmo(matrix, depth) {
-        this.draw(this.shell, matrix, depth);
-    }
-
     dispose() {
         if (this.disposed) return false;
         this.disposed = true;
@@ -296,14 +290,23 @@ export const SPRITE = Object.freeze({
     renderer: PineNutSpriteRenderer,
     portrait: pineNutPortrait,
     groundY: 0,
-    artScale: 343.5 / 177,
+    // Drawn at 0.8 of the grain height: between a rice or pea soldier and a sunflower seed.
+    artScale: (343.5 / 177) * 0.8,
     hitscanMuzzle: Object.freeze({ x: CARBINE[0] + 81, y: CARBINE[1] - 3 }),
     fireHoldMs: FIRE_MS,
-    shell: Object.freeze({ draw: 'drawAmmo', depthTest: true }),
+    // The shot itself (lengths in world units): a dark-edged bright streak and a muzzle flash that read on grass.
+    hitscanLook: Object.freeze({
+        core: '#fff6d2',
+        edge: '#6a3f1d',
+        width: 1.9,
+        length: 38,
+        flash: 6.5,
+    }),
     motion: Object.freeze({
         juice: [0.86, 0.69, 0.45],
         stain: [0.59, 0.44, 0.3],
-        spark: [0.99, 0.9, 0.65],
+        spark: [1, 0.88, 0.56],
+        impact: 'pellet',
         walkMs: 680,
     }),
 });

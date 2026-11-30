@@ -5,8 +5,6 @@ import { drawUnitQuads } from '../../render/dead-unit-look.js';
 
 const ROOT = new URL('../../../assets/sprites/ginkgo/', import.meta.url);
 const SHEET = [576, 304];
-// The ImageGen original includes transparent margins. Keep the fruit centre on the flight trajectory.
-const SHELL_CROP = [366, 260, 580, 692];
 const RELEASE_MS = 620;
 const FORK = [63, -69];
 const TIPS = [
@@ -30,7 +28,6 @@ const cells = {
     kernel: { slot: [442, 16, 52, 52], pivot: [26, 26] },
     pit: { slot: [513, 16, 52, 52], pivot: [26, 26] },
     husk: { slot: [442, 69, 52, 35], pivot: [26, 15] },
-    shell: { slot: [338, 156, 122, 146], pivot: [53, 98] },
 };
 const atFork = ([x, y]) => [FORK[0] + x, FORK[1] + y];
 const bodyParts = [
@@ -111,54 +108,45 @@ const rig = {
 
 export async function loadGinkgoSprite() {
     const manifestUrl = new URL('manifest.json', ROOT);
-    const assets = await requireAsset(manifestUrl, async () => {
+    const entry = await requireAsset(manifestUrl, async () => {
         const response = await fetchAsset(manifestUrl, { cache: 'no-cache' });
         const manifest = await response.json();
+        const asset = manifest?.assets?.['parts.svg'];
         if (
             manifest?.schemaVersion !== 1 ||
-            !['parts.svg', 'shell.png'].every((name) => {
-                const asset = manifest?.assets?.[name];
-                return Number.isSafeInteger(asset?.bytes) && /^[a-f0-9]{64}$/.test(asset.sha256);
-            })
+            !Number.isSafeInteger(asset?.bytes) ||
+            !/^[a-f0-9]{64}$/.test(asset?.sha256 || '')
         )
             throw new Error('은행 스프라이트 목록이 올바르지 않습니다.');
-        return manifest.assets;
+        return asset;
     });
-    const load = (name, mime, size) => {
-        const assetUrl = new URL(name, ROOT);
-        return requireAsset(assetUrl, async () => {
-            const response = await fetchAsset(assetUrl, { cache: 'no-cache' });
-            const bytes = await response.arrayBuffer();
-            const hash = Array.from(
-                new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-                (value) => value.toString(16).padStart(2, '0'),
-            ).join('');
-            if (assets[name].bytes !== bytes.byteLength || assets[name].sha256 !== hash)
-                throw new Error('은행 스프라이트 무결성 오류');
-            const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-            try {
-                const image = new Image();
-                image.src = url;
-                await image.decode();
-                if (image.naturalWidth !== size[0] || image.naturalHeight !== size[1])
-                    throw new Error('은행 스프라이트 크기가 다릅니다.');
-                return image;
-            } finally {
-                URL.revokeObjectURL(url);
-            }
-        });
-    };
-    const [sheet, shell] = await Promise.all([
-        load('parts.svg', 'image/svg+xml', SHEET),
-        load('shell.png', 'image/png', [1261, 1247]),
-    ]);
-    const canvas = document.createElement('canvas');
-    [canvas.width, canvas.height] = SHEET;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(sheet, 0, 0);
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(shell, ...SHELL_CROP, ...cells.shell.slot);
-    return canvas;
+    const sheetUrl = new URL('parts.svg', ROOT);
+    return requireAsset(sheetUrl, async () => {
+        const response = await fetchAsset(sheetUrl, { cache: 'no-cache' });
+        const bytes = await response.arrayBuffer();
+        const hash = Array.from(
+            new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+            (value) => value.toString(16).padStart(2, '0'),
+        ).join('');
+        if (entry.bytes !== bytes.byteLength || entry.sha256 !== hash)
+            throw new Error('은행 스프라이트 무결성 오류');
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
+        try {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            const [width, height] = SHEET;
+            if (image.naturalWidth !== width || image.naturalHeight !== height)
+                throw new Error('은행 스프라이트 시트 크기가 다릅니다.');
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d').drawImage(image, 0, 0);
+            return canvas;
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    });
 }
 
 // Bend both halves of the elastic toward the same pouch. Coordinates are in the sling's
@@ -263,7 +251,6 @@ class GinkgoSpriteRenderer {
         this.kernel = build([{ cell: 'kernel', point: [0, 0] }], 45);
         this.pit = build([{ cell: 'pit', point: [0, 0] }], 45);
         this.husk = build([{ cell: 'husk', point: [0, 0] }], 45);
-        this.shell = build([{ cell: 'shell', point: [0, 0] }], 125);
         context.onDispose(() => this.dispose());
     }
 
@@ -371,10 +358,6 @@ class GinkgoSpriteRenderer {
         this.draw(this.husk, matrix, depth, null, alpha);
     }
 
-    drawAmmo(matrix, depth) {
-        this.draw(this.shell, matrix, depth);
-    }
-
     prepareExtraArt(matrix) {
         this.drawKernel(matrix, 0);
         this.drawPit(matrix, 0);
@@ -396,9 +379,23 @@ export const SPRITE = Object.freeze({
     renderer: GinkgoSpriteRenderer,
     portrait: ginkgoPortrait,
     groundY: 0,
-    artScale: 343.5 / 184,
+    // Drawn at 0.8 of the grain height: between a rice or pea soldier and a sunflower seed.
+    artScale: (343.5 / 184) * 0.8,
     pose: 'kernel-thrower',
-    shell: Object.freeze({ draw: 'drawAmmo', depthTest: true }),
+    // The lobbed nut (main.js drawLobKernel): drawn larger than its body in the sim, turning, with a murky olive
+    // stink behind it that spreads as it ages, so it cannot be taken for a corn kernel.
+    lobShot: Object.freeze({
+        scale: 1.55,
+        spinMs: 160,
+        lower: 5,
+        trail: Object.freeze({
+            color: Object.freeze([0.41, 0.41, 0.07]),
+            from: 3,
+            to: 8,
+            alpha: 0.7,
+            sway: 4,
+        }),
+    }),
     motion: Object.freeze({
         juice: [0.94, 0.73, 0.28],
         stain: [0.57, 0.4, 0.19],

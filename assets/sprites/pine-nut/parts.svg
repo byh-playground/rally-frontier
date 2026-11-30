@@ -73,11 +73,4 @@
     <use href="#blush"/>
     <path d="M-19-8l9 5-9 4 M22-8l-9 5 9 4 M-3 9q5-5 9-1" fill="none" stroke="#493729" stroke-width="3" stroke-linecap="round"/>
   </g>
-
-  <!-- Deployment payload, distinct from the unit's instant hit. -->
-  <g id="shell" transform="translate(237 219)">
-    <use href="#seed" transform="rotate(83) translate(0 56) scale(.63)"/>
-    <path d="M-11-30q11-1 18 2l-1 63q-9 4-20 0z" fill="#7e945d" stroke="#5d5737" stroke-width="3.5" stroke-linejoin="round"/>
-    <path d="M-10-10q7 5 14 3M-11 4q7 5 15 3M-12 18q6 5 16 3" fill="none" stroke="#cad893" stroke-width="2.6" stroke-linecap="round" opacity=".88"/>
-  </g>
 </svg>

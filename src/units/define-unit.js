@@ -90,6 +90,10 @@
 //              motion?     { juice: rgb, stain: rgb, swing?: 'slash'|'smash', spark?: rgb, lunge?: n,
 //                            grainSwing?, walkMs?, siege?, ownFacing?, rigid?, bob? } livelier motion and combat effects
 //                          (src/render/unit-motion-look.js, combat-fx.js); sprite renderers on the grain rig.
+//              hitscanMuzzle?, fireHoldMs?, hitscanLook? { core, edge, width, length, flash }  a rapidHitscan
+//                          unit's shot; `motion.impact: 'pellet'` draws its small mark on the struck body
+//              lobShot?    { scale?, spinMs?, lower?, trail? { color, from, to, alpha, sway } }  the lobbed shot in flight
+//              leapLandMark? { color, edge, reach }  its leap landing in place of the shared blast
 //              effectArt?  ['grain-particles'|'self-destruct-burst'|'thorn']
 //              breath?     { drawFlame(ctx, flame) }: paints a breathAttack unit's flame (UnitBreathAttack)
 //                          on main.js's 2D effect canvas from the screen geometry main.js measures

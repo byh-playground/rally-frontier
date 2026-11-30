@@ -25,6 +25,9 @@ const SLOTS = Object.freeze({
     watermelon: [1027, 389, 250, 182],
     banana: [3, 586, 250, 172],
     grape: [259, 597, 250, 149],
+    ginkgo: [515, 581, 250, 181],
+    plum: [771, 599, 250, 146],
+    'pine-nut': [1027, 595, 250, 154],
 });
 // A shell's width in launch shell lengths (the length every shell is drawn by).
 const WIDTH = 1.1,

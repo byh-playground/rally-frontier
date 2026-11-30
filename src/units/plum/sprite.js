@@ -16,7 +16,6 @@ const cells = {
     attack: { slot: [278, 110, 100, 45], pivot: [50, 22] },
     hurt: { slot: [386, 110, 100, 45], pivot: [50, 22] },
     drop: { slot: [172, 163, 52, 48], pivot: [26, 28] },
-    shell: { slot: [325, 156, 121, 119], pivot: [60, 65] },
 };
 
 const bodyParts = [
@@ -215,7 +214,6 @@ class PlumSpriteRenderer {
         );
         this.held = build([heldDrop]);
         this.drop = build([{ cell: 'drop', point: [0, 0] }], 45);
-        this.shell = build([{ cell: 'shell', point: [0, 0] }], 112);
         context.onDispose(() => this.dispose());
     }
 
@@ -305,10 +303,6 @@ class PlumSpriteRenderer {
         this.drawJuiceDrop(matrix, depth);
     }
 
-    drawAmmo(matrix, depth) {
-        this.draw(this.shell, matrix, depth);
-    }
-
     prepareExtraArt(matrix) {
         this.drawJuiceDrop(matrix, 0);
     }
@@ -328,9 +322,10 @@ export const SPRITE = Object.freeze({
     renderer: PlumSpriteRenderer,
     portrait: plumPortrait,
     groundY: 0,
-    artScale: 343.5 / 187,
+    // Drawn at 0.8 of the grain height: between a rice or pea soldier and a sunflower seed.
+    artScale: (343.5 / 187) * 0.8,
+    lobShot: Object.freeze({ lower: 5 }),
     pose: 'kernel-thrower',
-    shell: Object.freeze({ draw: 'drawAmmo', depthTest: true }),
     motion: Object.freeze({
         juice: [0.72, 0.82, 0.32],
         stain: [0.41, 0.54, 0.22],

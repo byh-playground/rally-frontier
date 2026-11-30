@@ -81,6 +81,7 @@ class EffectObjectFactory {
         constructionHit: 220,
         hitscanTravel: 180,
         rapidHitscanTravel: 125,
+        leapLandMark: 240,
         antiAirHit: 320,
         unitBurstShot: 160,
         shellIntercepted: 420,
