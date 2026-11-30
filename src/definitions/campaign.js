@@ -9,6 +9,10 @@ const SCRIPTED_ONLY = Object.freeze({ disabled: true });
 // enemy's main cannon at each formation's place (CampaignMission.launchWave; a `hold` garrison is placed on the ground).
 const attack = (atMs, ...formations) => ({ atMs, formations });
 const premiumFor = (type) => LaunchRules.payload(type).premiumCost;
+// How a boss hero is played (sim/blight-boss.js): back to its base at this share of its health, out again at that.
+const BOSS_HERO_AI = Object.freeze({ retreatHp: 0.3, advanceHp: 0.9 });
+// The black fog's health in the stages before its last one (definitions/creatures.js has the whole 30000 of 27).
+const FOG_HP = Object.freeze({ veil: 6_000, gates: 9_000, line: 12_000 });
 
 // A stage may declare `blight: true`: every soldier and hero then created for its enemy side is blighted
 // (sim/blight.js). The new campaign's stages declare it.
@@ -18,17 +22,13 @@ const premiumFor = (type) => LaunchRules.payload(type).premiumCost;
 // the fight while it stands: they do not move or attack, nobody targets them and nothing hurts or pushes them.
 // When it is destroyed every living captive is freed and joins the player's side. A captive is any soldier but a
 // hero. The match start rejects a declaration on a stage without `blight: true`. paddy-stained-beans declares one.
-// A blighted stage may declare its blight fields (sim/blight-field.js, numbers in definitions/blight-field.js) and,
-// for a stage without fire of its own, braziers:
-//     blightFields: [{ x: 1500, y: 2790 }],
-//     braziers: [{ x: 1580, y: 2700, radius: 125 }],
-// A field is blighted ground in 25-unit cells: radius 100 at the start, 25 wider every 10 seconds up to 200. The
-// player's ground soldiers and heroes standing on it lose 5 health a second; flying units, buildings and the enemy
-// lose none. The player's chili burns it: each damage tick of its flame purifies the one nearest blighted cell the
-// flame reaches, for good, and with no enemy in reach it stops at the field's edge and burns it by itself. A brazier lights
-// when the player's side alone holds its place (the capture point's presence rule) and then keeps every cell within
-// its `radius` purified. The match start rejects fields on a stage without `blight: true` and braziers on a stage
-// without fields. No stage declares either yet.
+// A blighted stage may declare its blight roots (sim/blight-field.js, numbers in definitions/blight-field.js):
+//     blightRoots: [{ x: 1500, y: 2790 }],
+// A root is an enemy building (health 300, no attack) any soldier or shell may hit. The ground around it is its
+// field: radius 50 at the start, 25 wider every 3 seconds up to 200. The player's ground soldiers and heroes on it
+// lose 5 health a second; the blight's own ground soldiers on it walk 25% faster and take three quarters of every
+// hit. Breaking the root is the only way to remove the field, which then dries up from its edge. The black fog
+// plants roots of its own as it walks. The match start rejects roots on a stage without `blight: true`.
 // A blighted stage may declare its spore clouds (sim/spore-cloud.js): a cloud is a defence wave (`mission.waves`,
 // `{ atMs, formations }`) that repeats and is announced.
 //     sporeClouds: [{ atMs: 10_000, everyMs: 30_000, warnMs: 5_000, times: 4,
@@ -49,7 +49,12 @@ const premiumFor = (type) => LaunchRules.payload(type).premiumCost;
 // falling still loses it, on that same tick too. `type` must be a hero card of `enemyDeck`. A stage that
 // rewards the hero it frees (`rewardCard`) names the same card. The match start rejects a boss on a stage without
 // `blight: true`, a soldier card or a card the enemy deck lacks, a place outside the map, and a boss beside a
-// survival defence (`mission.surviveMs`), a hero lesson or volley goals. No stage declares one yet.
+// survival defence (`mission.surviveMs`), a hero lesson or volley goals.
+// A boss may instead be a field boss, a creature no deck has (definitions/creatures.js, the black fog):
+//     boss: { type: 'black-fog', x: 1900, y: 2100, escorts: [...] },
+// It stands from the mission's start and dies at 0 health, which wins the stage. A formation (wave, cloud or escort)
+// and a field boss may give `hp` and `whisperRadius` for a weaker one, and a formation `whisperDelayMs` and
+// `maxRoots` (0: it plants none). A hero boss declares `heroAi` (BOSS_HERO_AI) to go back to its base when hurt and come out again.
 // A stage where a new card joins may declare a practice step (sim/campaign-practice.js): the player first tries the
 // card on targets that stand still, and the stage's own mission begins when they are all down. The stage stays one
 // match:
@@ -67,11 +72,11 @@ const premiumFor = (type) => LaunchRules.payload(type).premiumCost;
 // x, y }]`; the sacs broken when that time comes bring theirs (nuts-watermelon-warden).
 // A stage may declare one side goal (sim/side-goal.js), paid once with sunshine (SUNSHINE.sideGoal) beside the clear;
 // winning without it is still winning. Its kinds: `{ kind: 'freeCaptives', count? }` (the spore sacs' captives freed,
-// all or at least `count`), `{ kind: 'burnFields' }` (no blighted cell left), `{ kind: 'withinMs', ms }` (won within
+// all or at least `count`), `{ kind: 'breakRoots' }` (no blight root left standing), `{ kind: 'withinMs', ms }` (won within
 // `ms` on the mission's clock) and `{ kind: 'keepAlive', hpRatio, point? }` (won with the main base, or the player's
 // starting outpost on `point`, never below `hpRatio` of its health). `{ kind: 'lossesAtMost', count }` (won with at most `count` of the player's soldiers lost) and
 // `{ kind: 'allReinforcements' }` (a boss stage's sacs all broken when its reinforcements come). The match start rejects another kind and a goal
-// its stage cannot judge (captives without sacs, fields without fields, a point the player does not hold). The new
+// its stage cannot judge (captives without sacs, roots without roots, a point the player does not hold). The new
 // campaign's act 1 stages declare one each.
 // A stage of the new campaign declares `act` (1, 2 or 3, the act it belongs to): its won result is recorded in the
 // roster (Roster.recordClear: progress, sunshine, owned cards) and the result screen shows the sunshine it paid. Those
@@ -88,19 +93,19 @@ export const CAMPAIGN_REGIONS = Object.freeze([
     {
         id: 'nut-forest',
         title: '견과 숲',
-        blurb: '밤톨·도토리·땅콩·호두·코코넛. 적 초소를 지나 숲에 갇힌 포로를 구해요.',
+        blurb: '밤톨·도토리·땅콩·호두·코코넛이 합류해 숲길을 뚫고 단단히 지켜요.',
         theme: 'nut-forest',
     },
     {
         id: 'field-town',
         title: '밭 마을',
-        blurb: '옥수수·팝콘·감자·참깨·메밀·고추. 갇힌 참깨 공사대를 찾고 감염 밭으로 막힌 길을 열어요.',
+        blurb: '옥수수·팝콘·감자·참깨·메밀·고추가 합류해 전선을 넓히고 길을 열어요.',
         theme: 'field-town',
     },
     {
         id: 'wind-hill',
         title: '바람 언덕',
-        blurb: '민들레씨·해바라기씨·목화솜·검은콩·찹쌀. 절벽을 넘어 포자 구름이 몰려오는 언덕을 되찾아요.',
+        blurb: '민들레씨·해바라기씨·목화솜·검은콩·찹쌀이 합류해 절벽과 하늘을 넘어요.',
         theme: 'wind-hill',
     },
 ]);
@@ -112,10 +117,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'small-field',
         title: '첫 발사',
         story: {
-            text: '깜부기 든 곡식들이 논두렁 길을 막는다. 정찰병 쌀이 대포에 오른다.',
+            text: '변방 밭에 검은 가루가 묻은 쌀 병사들이 서 있다.',
             brief: '쌀 포탄을 적 무리에 떨어뜨리면 주변에 피해를 주고, 쌀 병사들이 그 자리에서 싸운다. 전진 거점을 완공해 대포를 한 대 더 확보한 뒤 적 본진을 부순다.',
-            captain: '깜부기 든 쌀이 한곳에 모였어요. 저 한가운데에 첫발을 쏘세요.',
-            after: '논두렁의 포성이 멎었다. 쌀은 고개 너머 콩밭을 살핀다.',
+            captain: '쌀을 쏘고 전진 거점을 지어 대포를 늘린 뒤 본진을 부숴요.',
+            after: '전진 거점을 세운 끝에 변방의 적 본진을 무너뜨렸다.',
         },
         deck: ['rice'],
         enemyDeck: ['rice'],
@@ -137,10 +142,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'small-field',
         title: '물든 콩밭',
         story: {
-            text: '첫 거점을 되찾은 부대가 콩밭에 닿는다. 콩들이 포자 주머니에 묶여 있다.',
+            text: '감염된 병사들이 대포를 돌리며 이웃 콩밭까지 덮쳐왔다.',
             brief: '본진과 전진 거점의 대포 사거리가 겹치는 곳에 쏘면 대포가 최대 3대까지 함께 발사한다. 포자 주머니를 부수면 묶여 있던 콩이 아군이 된다.',
-            captain: '비용은 같고, 대포가 한 대 더해질 때마다 총병력이 20% 늘어나요.',
-            after: '콩밭을 지키던 적 포성이 잦아들었다. 고개 너머에서는 아직 대포 소리가 들린다.',
+            captain: '대포 사거리가 겹친 자리에 콩을 쏘면 함께 발사돼요.',
+            after: '함께 발사한 포탄으로 적 본진을 부수며 합동 포격을 익혔다.',
         },
         deck: ['pea', 'rice'],
         enemyDeck: ['rice', 'millet'],
@@ -166,10 +171,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'twin-gates',
         title: '팥죽 고개',
         story: {
-            text: '콩밭을 지난 부대 앞을 고개가 막아선다. 고개 뒤에 적 포대가 있다.',
+            text: '고개 너머 해바라기씨 병사들이 멀리서 씨를 날려왔다.',
             brief: '팥은 같은 자리에 세 번 연달아 떨어지고, 병사는 적에게 뛰어올라 착지하며 충격을 준다. 해바라기씨는 사거리가 길지만 거의 움직이지 못한다. 팥을 가까이 떨어뜨려 덮치면 된다.',
-            captain: '팥은 적 바로 앞에 떨어뜨리세요.',
-            after: '고개 너머 적 포대가 잠잠해졌다. 바람에는 검은 포자가 섞여 온다.',
+            captain: '팥을 적 바로 앞에 쏘면 뛰어올라 진형을 무너뜨려요.',
+            after: '팥의 돌격으로 고개를 뚫고 바람에 실린 가루를 쫓았다.',
         },
         deck: ['redbean', 'rice', 'pea'],
         enemyDeck: ['sunflower-seed', 'chestnut'],
@@ -205,10 +210,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'small-field',
         title: '논두렁 사수',
         story: {
-            text: '고개를 넘자 바람이 포자를 실어 온다. 깜부기의 포자 구름이 처음 나타난다.',
-            brief: '조는 20명이 두 곳으로 나뉘어 떨어지고 걸음이 빠르다. 포자 구름이 세 방향에서 차례로 도착하며, 5초 전에 예고 표시가 뜬다. 120초 동안 전진 거점을 지킨다.',
-            captain: '구름이 내릴 자리에 포탄을 먼저 떨어뜨리세요.',
-            after: '포자 구름이 지나간 뒤에도 전진 거점의 깃발은 그대로였다. 세 고장으로 향할 길이 열렸다.',
+            text: '세 방향에서 검은 포자 구름이 다가오며 거점을 에워싼다.',
+            brief: '조는 20명이 두 곳으로 나뉘어 떨어지며 걸음이 빠르다. 세 방향에서 5초 전 예고와 함께 검은 포자 구름이 온다. 흩어진 병사는 작은 검은 안개의 속삭임에 넘어가 적이 되며, 안개는 맞으면 작아져 흩어진다. 120초간 거점을 지킨다.',
+            captain: '안개 속에선 병사를 같은 자리에 쏘아 곁을 지켜요.',
+            after: '흩어진 병사가 속삭임에 넘어갔지만 뭉쳐 버텨 안개를 흩었다.',
         },
         deck: ['millet', 'pea', 'redbean', 'rice'],
         enemyDeck: ['corn', 'rice'],
@@ -223,7 +228,17 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             cue: '조를 옥수수 바로 옆에 쏴서 들이받아요',
             targets: [{ type: 'corn', x: 800, y: 3290, count: 2, columns: 2, spacing: 40 }],
         },
-        mission: { surviveMs: 120_000, guardPoint: 'west-1', waves: [] },
+        mission: {
+            surviveMs: 120_000,
+            guardPoint: 'west-1',
+            // 검은 안개가 내릴 자리 앞에 아군 몇이 흩어져 서 있다: 혼자인 병사가 넘어가는 것을 한 번은 본다.
+            formations: [
+                { type: 'buckwheat', x: 700, y: 2400, count: 1, side: 0, hold: true },
+                { type: 'buckwheat', x: 610, y: 2260, count: 1, side: 0, hold: true },
+                { type: 'buckwheat', x: 790, y: 2260, count: 1, side: 0, hold: true },
+            ],
+            waves: [],
+        },
         // Three attacks from three ways, each announced 5 s ahead, on the low ground before the guarded hill's north
         // and east ramps. The places sit off the opening screen, so each warning shows as a screen-edge badge with the
         // seconds left, a minimap ping and the cloud itself (also in the fog).
@@ -231,6 +246,14 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             sporeAttack(20_000, 340, 1500),
             sporeAttack(50_000, 590, 1490),
             sporeAttack(80_000, 910, 1930),
+            // 검은 안개를 처음 만나는 자리: 체력과 속삭임 반경을 낮춘 작은 개체 하나.
+            // 대포가 닿기 전에 첫 전향이 보이도록 속삭임이 짧다. 뿌리는 심지 않는다.
+            fogCloud(35_000, 700, 2300, {
+                hp: 800,
+                whisperRadius: 110,
+                whisperDelayMs: 1000,
+                maxRoots: 0,
+            }),
         ],
         sideGoal: { kind: 'keepAlive', hpRatio: 0.5, point: 'west-1' },
     },
@@ -241,10 +264,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'twin-gates',
         title: '가시 초소',
         story: {
-            text: '견과 숲 어귀에서 적 초소의 포탄이 부대를 향해 날아온다. 포탄에서 나온 병력은 모두 깜부기에 감염돼 있다.',
+            text: '견과 숲 초입까지 검은 가루를 뒤집어쓴 적들이 들이닥쳤다.',
             brief: '적 대포가 아군 본진 가까이에 깜부기 병력을 쏘아 보낸다. 밤톨을 내려, 적이 다가오기 전에 가시로 막는다.',
-            captain: '밤톨을 본진 앞에 먼저 내려 주세요. 적이 닿기 전에 가시를 쏠 수 있어요.',
-            after: '초소에서 날아오던 포탄이 멎었다. 부대는 좁은 숲길 안으로 들어간다.',
+            captain: '본진 앞에 밤톨을 먼저 내리면 가시를 쏘아 적을 막아요.',
+            after: '밤톨이 쏜 가시로 적을 막고 숲 초입의 적 본진까지 부수었다.',
         },
         deck: ['chestnut', 'pea', 'redbean', 'rice'],
         enemyDeck: ['pea', 'acorn'],
@@ -269,10 +292,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'small-field',
         title: '빙글 숲길',
         story: {
-            text: '초소를 지나 숲길로 들어서자 좁은 길마다 감염 병력이 떼를 지어 있다.',
+            text: '좁은 숲길을 따라 감염된 병사들이 무리를 지어 밀려왔다.',
             brief: '도토리는 한 발에 두 명씩, 범위가 좁아지며 3연사로 떨어진 뒤 회전해 주변 적을 밀어낸다. 좁은 길에 뭉친 적을 노린다.',
-            captain: '뭉친 적일수록 회전 한 번에 많이 맞아요.',
-            after: '숲길을 메우던 무리가 흩어졌다. 길 끝에는 포로들이 갇힌 문이 보인다.',
+            captain: '뭉친 적 한가운데 도토리를 쏘면 회전하며 적을 밀어내요.',
+            after: '함께 회전하며 밀고 나간 도토리들이 숲길을 뚫어냈다.',
         },
         deck: ['acorn', 'chestnut', 'pea', 'rice', 'redbean'],
         enemyDeck: ['rice', 'millet'],
@@ -295,12 +318,12 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         paceScale: 0.8,
         region: 'nut-forest',
         map: 'artillery-basin',
-        title: '껍질 문을 깨라',
+        title: '거점 돌파',
         story: {
-            text: '숲길 끝의 문 안쪽에 포로들이 갇혀 있고, 문 앞을 적 거점들이 지키고 있다.',
+            text: '적들이 숲 곳곳에 세운 거점에서 계속 병력을 쏘아 보냈다.',
             brief: '땅콩은 적 병사를 공격하지 못하는 대신 건물만 노려 들이받고, 한 번의 피해가 일반 병종보다 훨씬 크다. 병사가 길을 막으면 다른 병종이 엄호해야 한다. 포자 주머니를 부수면 땅콩 포로 5명이 합류한다.',
-            captain: '땅콩이 건물에 닿을 때까지 앞길을 먼저 치워 주세요.',
-            after: '문 앞을 지키던 적 포성이 멎었다. 문 너머 둑길에는 감염 밭이 번져 있다.',
+            captain: '다른 병종이 앞길을 열고 땅콩은 건물에 쏘아 함께 뚫어요.',
+            after: '적의 거점과 본진을 모두 무너뜨리며 포위망을 뚫어냈다.',
         },
         deck: ['peanut', 'acorn', 'chestnut', 'pea', 'rice'],
         enemyDeck: ['chestnut', 'rice'],
@@ -338,10 +361,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'causeway-flats',
         title: '마지막 껍질',
         story: {
-            text: '문을 지나 둑길로 나서니 길목마다 감염 밭이 번져 있다.',
-            brief: '호두는 받는 피해가 절반인 탱커로, 앞줄을 맡고 맞은 적 주변도 함께 때린다. 감염 밭 위에서는 아군 지상 병력이 초당 피해를 입는다. 화로 자리를 아군이 점령하면 그 주변 밭이 정화된다.',
-            captain: '호두가 버티는 동안 화로를 켜세요.',
-            after: '둑길을 막던 적이 물러갔다. 두 관문 사이에서 발소리가 울린다.',
+            text: '숲 안쪽 밭까지 검은 가루에 물들어 아군의 발목을 잡았다.',
+            brief: '호두는 받는 피해가 절반이라 앞줄에서 오래 버티며 주변 적도 때린다. 감염 밭 위의 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 가운데 뿌리를 부수면 밭이 사라진다. 감염 밭 정화는 선택 목표이며, 적 본진을 부수면 승리한다.',
+            captain: '튼튼한 호두를 앞세우고 뿌리를 부숴 감염 밭을 없애요.',
+            after: '호두가 버티고 아군이 곁을 채워 숲 깊은 본진을 부수었다.',
         },
         deck: ['walnut', 'chestnut', 'peanut', 'pea', 'rice', 'redbean'],
         enemyDeck: ['rice', 'buckwheat'],
@@ -356,9 +379,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'buckwheat', x: 811, y: 3559, count: 3, columns: 3 }],
         },
         mission: { startingPremium: [premiumFor('chestnut') * 3, 0] },
-        blightFields: [{ x: 1020, y: 1840 }],
-        braziers: [{ x: 1020, y: 1840, radius: 200 }],
-        sideGoal: { kind: 'burnFields' },
+        blightRoots: [{ x: 1020, y: 1840 }],
+        sideGoal: { kind: 'breakRoots' },
     },
     {
         id: 'nuts-rolling-hollow',
@@ -367,10 +389,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'twin-gates',
         title: '굴러가는 골짜기',
         story: {
-            text: '둑길을 되찾자 두 관문 사이 골짜기에 감염 병력이 줄지어 있다.',
+            text: '가파른 골짜기 길을 따라 감염된 적들이 줄지어 내려왔다.',
             brief: '코코넛은 착지하면 발사 방향으로 굴러 가속하며 닿는 적을 쳐서 날려 보낸다. 멈춰서 싸우지 않고, 가벼운 적일수록 멀리 날아간다.',
-            captain: '적이 일렬로 늘어선 곳을 향해 쏘세요.',
-            after: '관문 사이 길이 열렸다. 숲 깊은 곳에서 수박 숲지기가 모습을 드러낸다.',
+            captain: '줄지은 적 방향으로 코코넛을 쏘면 굴러가며 날려 보내요.',
+            after: '골짜기 병력을 뚫고 수박 영웅이 있는 숲 중심에 닿았다.',
         },
         deck: ['coconut', 'walnut', 'chestnut', 'peanut', 'pea', 'redbean'],
         enemyDeck: ['rice', 'millet'],
@@ -395,10 +417,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'small-field',
         title: '수박 숲지기',
         story: {
-            text: '한때 견과 숲을 지키던 수박이 숲길 한가운데 서 있다. 깜부기에 지배당한 숲지기가 이번에는 부대를 막아선다.',
-            brief: '5레벨 영웅 수박은 아군 병사를 30명 쓰러뜨리면 각성한다. 포자 주머니는 세 개다. 75초 안에 주머니를 부술 때마다 지원군이 온다. 수박을 쓰러뜨려 깜부기를 떼어 낸다.',
-            captain: '수박 앞에 병력을 한꺼번에 내리면 각성이 빨라져요. 나눠서 보내세요.',
-            after: '수박 숲지기의 깜부기가 떨어져 나갔다. 수박이 부대에 합류한다.',
+            text: '홀로 가루를 막던 수박 영웅마저 감염되어 숲길을 가로막았다.',
+            brief: '5레벨 영웅 수박은 아군 병사 30명을 쓰러뜨리면 각성한다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진하며, 쓰러뜨려 깜부기를 떼어 내면 승리한다.',
+            captain: '병력을 아끼며 75초 안에 포자 주머니 셋을 노려 보세요.',
+            after: '감염을 이겨낸 수박 영웅은 속삭임에 맞서는 법을 깨달았다.',
         },
         // The hero the stage frees is not lent beforehand: the guardian is its own lesson.
         deck: ['redbean', 'chestnut', 'walnut', 'peanut', 'pea', 'rice'],
@@ -409,7 +431,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         seed: 209,
         blight: true,
         enemyPacing: SCRIPTED_ONLY,
-        boss: { type: 'watermelon', level: 5, x: 1900, y: 1300 },
+        boss: { type: 'watermelon', level: 5, x: 1900, y: 1300, heroAi: BOSS_HERO_AI },
         mission: {
             startingPremium: [premiumFor('chestnut') * 3, 0],
             waves: [
@@ -433,10 +455,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'artillery-basin',
         title: '알맹이 비',
         story: {
-            text: '밭 마을 어귀에 이르자 낮은 분지가 내려다보인다. 그 안에 깜부기 병력이 빽빽이 모여 있다.',
+            text: '밭 마을 낮은 분지에 검은 가루를 뒤집어쓴 무리가 진을 쳤다.',
             brief: '옥수수 병사는 착지한 뒤 알을 던져 0.5초 뒤 폭발시킨다. 폭발은 뭉친 적을 한꺼번에 맞히며, 공중의 적에게도 닿는다.',
-            captain: '옥수수가 알을 던질 수 있게, 앞에서 버텨 줄 병력을 먼저 내려 주세요.',
-            after: '분지에 모여 있던 무리가 흩어졌다. 마을 안쪽 길이 보인다.',
+            captain: '앞에서 버틸 병력을 먼저 세우고 옥수수를 함께 쏘아 올려요.',
+            after: '분지의 적진을 쓸어버리고 마을 안쪽 길목까지 들어섰다.',
         },
         deck: ['corn', 'pea', 'redbean', 'rice'],
         enemyDeck: ['pea', 'rice'],
@@ -466,10 +488,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'small-field',
         title: '팡! 하고 빈틈',
         story: {
-            text: '감염 병력이 전열을 이뤄 길을 막고 있다.',
+            text: '길목을 내준 적들이 촘촘하게 대열을 짜서 앞을 가로막았다.',
             brief: '팝콘은 한 번 터지면 사라지는 대신, 자폭 반경 안의 지상 적을 모두 같은 힘으로 날려 보내 촘촘한 전열에 구멍을 낸다.',
-            captain: '팝콘으로 틈을 낸 뒤 바로 후속 병력을 투입하세요.',
-            after: '길을 막던 전열이 무너졌다. 이제 고지 위 적 거점을 노릴 수 있다.',
+            captain: '팝콘으로 촘촘한 전열에 틈을 낸 뒤 바로 후속 병력을 쏘세요.',
+            after: '굳게 닫힌 방어선에 틈을 내며 마을 중심부로 파고들었다.',
         },
         deck: ['popcorn', 'corn', 'pea', 'redbean', 'rice'],
         enemyDeck: ['pea', 'millet'],
@@ -494,10 +516,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'artillery-basin',
         title: '한 발 더 앞으로',
         story: {
-            text: '고지 위의 적 거점에는 아군 대포의 사거리가 닿지 않는다.',
+            text: '후퇴한 적들이 대포조차 닿지 않는 높은 고지에 거점을 세웠다.',
             brief: '감자는 착지한 자리에 파고들어 5초 뒤 전진 대포가 된다. 전진 대포는 체력이 서서히 줄어 약 15초 뒤 사라지고, 뿌리내리는 동안 쓰러지면 생기지 않는다. 먼 거점을 전진 대포로 노린다.',
-            captain: '사거리가 겹친 대포가 많을수록 전진 대포도 한꺼번에 늘어나요.',
-            after: '고지의 적 포대가 잠잠해졌다. 이제 마을 안쪽까지 들어갈 수 있다.',
+            captain: '감자를 적진 근처에 쏘아 임시 대포로 고지 거점을 노려요.',
+            after: '임시 포격으로 고지 거점을 무너뜨리고 마을 일대를 장악했다.',
         },
         deck: ['potato', 'popcorn', 'corn', 'pea', 'redbean', 'rice'],
         enemyDeck: ['chestnut', 'rice'],
@@ -527,10 +549,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'standard',
         title: '깨알 공사대',
         story: {
-            text: '마을 한쪽에서 포로가 된 참깨 공사대를 찾았다.',
+            text: '넓은 전선을 잇기 위해 빈 거점 자리에 대포를 세운다.',
             brief: '참깨는 거점을 두 배 빠르게 짓고 건설 중 받는 피해가 4분의 1로 줄지만 싸우지 못한다. 포자 주머니를 부수면 참깨 30명이 합류한다.',
-            captain: '참깨는 빈 거점에 내려 공사부터 하세요.',
-            after: '참깨 공사대가 갇혀 있던 길목이 조용해졌다. 외곽 언덕으로 향할 수 있다.',
+            captain: '싸우지 못하는 참깨는 안전하게 빈 거점 자리에 쏘아 주세요.',
+            after: '새 거점을 빠르게 세운 힘으로 마을 적 본진을 부수었다.',
         },
         deck: ['sesame', 'potato', 'corn', 'pea', 'redbean', 'rice'],
         enemyDeck: ['rice', 'buckwheat'],
@@ -554,10 +576,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'small-field',
         title: '세모 탄막',
         story: {
-            text: '마을 외곽 언덕의 거점으로 적이 몰려온다.',
+            text: '전선을 잃은 적들이 거점을 되찾으려 파상공세를 펼쳤다.',
             brief: '메밀은 20명이 착지해 가까운 적에게 0.5초마다 씨앗을 던진다. 원거리 병종 중 사거리가 가장 짧고 몸이 약하다. 적 본진이 30초마다 쌀과 조를 번갈아 쏘아 보낸다. 150초 동안 전진 거점을 지킨다.',
-            captain: '메밀은 앞줄 뒤에 내려 주세요. 적이 가까이 오면 씨앗을 던질 수 있어요.',
-            after: '마지막 포탄까지 막아 내자 언덕이 조용해졌다. 아래쪽 길에는 감염 밭이 남아 있다.',
+            captain: '약한 메밀은 앞줄 뒤에 세워 150초 동안 거점을 지켜요.',
+            after: '앞줄과 메밀이 서로 곁을 지키며 150초 공세를 막아냈다.',
         },
         deck: ['buckwheat', 'sesame', 'corn', 'pea', 'redbean', 'rice'],
         enemyDeck: ['rice', 'millet'],
@@ -591,12 +613,12 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         act: 2,
         region: 'field-town',
         map: 'causeway-flats',
-        title: '불길로 낸 길',
+        title: '부채꼴 불길',
         story: {
-            text: '마을 길목 두 곳이 감염 밭으로 막혀 있다.',
-            brief: '고추는 좁고 긴 불줄기를 뿜어 줄기 안의 적을 모두 태운다. 밭 위에서는 아군 지상 병력이 초당 피해를 입고, 고추는 적이 없으면 사거리 안의 밭을 스스로 태운다.',
-            captain: '불줄기는 옆이나 뒤로 돌아오는 적에 약해요. 고추 옆을 지킬 병력을 두세요.',
-            after: '마을 안쪽으로 갈 길이 열렸다. 길 끝에는 바나나 수호자가 기다리고 있다.',
+            text: '본진으로 향하는 두 갈래 길목에 감염 밭이 깔려 있다.',
+            brief: '고추는 멈춰 서서 앞으로 뻗는 좁은 부채꼴(30°) 불을 1초 뿜고 1초 쉬며 범위 안의 적을 모두 태운다. 감염 밭 위의 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 밭은 가운데 뿌리를 부숴야 사라진다. 길 두 곳의 감염 밭 정화는 선택 목표이며, 적 본진을 무너뜨리면 승리한다.',
+            captain: '고추의 불길로 몰려온 적을 태우고 뿌리부터 부수세요.',
+            after: '짙은 오염이 깔린 길목을 돌파해 마을의 적 본진을 무너뜨렸다.',
         },
         deck: ['chili', 'pea', 'buckwheat', 'sesame', 'potato', 'redbean', 'rice'],
         enemyDeck: ['rice', 'millet'],
@@ -607,16 +629,26 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         blight: true,
         practice: {
             card: 'chili',
-            cue: '고추를 내려 불줄기로 깜부기 쌀 여섯을 태워요',
+            cue: '고추를 내려 좁은 부채꼴 불로 깜부기 쌀 여섯을 태워요',
             targets: [{ type: 'rice', x: 811, y: 3559, count: 6, columns: 3 }],
         },
-        mission: { startingPremium: [premiumFor('chili') * 3 + premiumFor('potato') * 2, 0] },
+        mission: {
+            startingPremium: [premiumFor('chili') * 3 + premiumFor('potato') * 2, 0],
+            // A crowd of rice stands before each root: what one flame burns together.
+            waves: [
+                attack(
+                    1_000,
+                    { type: 'rice', x: 1050, y: 2190, count: 12, columns: 4, hold: true },
+                    { type: 'rice', x: 2210, y: 3300, count: 12, columns: 3, hold: true },
+                ),
+            ],
+        },
         // One on each causeway road, both outside the opening view.
-        blightFields: [
+        blightRoots: [
             { x: 1050, y: 2100 },
             { x: 2300, y: 3300 },
         ],
-        sideGoal: { kind: 'burnFields' },
+        sideGoal: { kind: 'breakRoots' },
     },
     {
         id: 'fields-banana-bend',
@@ -625,10 +657,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'small-field',
         title: '돌아오는 칼날',
         story: {
-            text: '깜부기에 지배당한 바나나가 밭 마을의 길 끝을 막는다. 부메랑이 부대 앞을 스치고 다시 바나나에게 돌아간다.',
-            brief: '5레벨 영웅 바나나는 기본 공격 4번마다 오가며 병력을 꿰뚫는 부메랑을 던진다. 포자 주머니는 세 개다. 75초 안에 주머니를 부술 때마다 지원군이 온다. 바나나를 쓰러뜨려 깜부기를 떼어 낸다.',
-            captain: '부메랑은 돌아올 때도 위험해요. 병력을 한 줄에 모으지 마세요.',
-            after: '바나나 수호자가 깜부기에서 풀려나 부대에 합류한다.',
+            text: '마을을 지키던 바나나 영웅마저 감염되어 부메랑을 휘둘렀다.',
+            brief: '5레벨 영웅 바나나는 기본 공격 4번마다 오가는 부메랑을 던진다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진하며, 쓰러뜨려 깜부기를 떼어 내면 승리한다.',
+            captain: '부메랑에 쓸리지 않게 거리를 두고 쏘아 주머니를 노려요.',
+            after: '정신을 차린 바나나 영웅이 부메랑을 쥐고 아군 곁에 섰다.',
         },
         deck: ['redbean', 'pea', 'buckwheat', 'corn', 'sesame', 'chili'],
         enemyDeck: ['banana', 'rice'],
@@ -638,7 +670,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         seed: 216,
         blight: true,
         enemyPacing: SCRIPTED_ONLY,
-        boss: { type: 'banana', level: 5, x: 1900, y: 1300 },
+        boss: { type: 'banana', level: 5, x: 1900, y: 1300, heroAi: BOSS_HERO_AI },
         mission: {
             startingPremium: [premiumFor('corn') * 2 + premiumFor('chili') * 3, 0],
             waves: [
@@ -661,10 +693,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'wind-ravines',
         title: '벽 너머 한 줌',
         story: {
-            text: '바람 언덕에서 깎아지른 절벽이 길을 막는다. 건너편에는 감염 밭이 보인다.',
-            brief: '민들레씨는 발사되면 떠올라 벽·절벽·건물을 곧장 넘는다. 비행 중에는 공격하지 못하고, 적이 사거리에 들어오면 내려앉아 땅에서 싸운다. 화로 자리를 아군이 점령하면 주변 밭이 정화된다.',
-            captain: '민들레씨를 보내면 저 절벽을 바로 넘을 수 있어요.',
-            after: '절벽 너머로 길을 냈다. 언덕 위로는 또 포자 구름이 밀려온다.',
+            text: '가파른 절벽 위에 자리 잡은 적들이 언덕 길을 막았다.',
+            brief: '민들레씨는 날아가며 벽과 절벽, 건물을 넘고 적이 사거리에 들어오면 내려앉아 싸운다. 감염 밭 위의 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 밭은 가운데 뿌리를 부숴야 없어진다. 밭 정화는 선택 목표이며, 절벽 너머 적 본진을 부수면 승리한다.',
+            captain: '절벽을 넘는 민들레씨를 날려 뿌리와 본진을 공략해요.',
+            after: '절벽 너머 방어선을 허물고 언덕 중턱의 적 본진까지 부수었다.',
         },
         deck: ['dandelion', 'redbean', 'pea', 'rice'],
         enemyDeck: ['rice', 'pea'],
@@ -680,9 +712,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'rice', x: 1500, y: 2080, count: 4, columns: 2, spacing: 40 }],
         },
         mission: {},
-        blightFields: [{ x: 2000, y: 1700 }],
-        braziers: [{ x: 2000, y: 1700, radius: 200 }],
-        sideGoal: { kind: 'burnFields' },
+        blightRoots: [{ x: 2000, y: 1700 }],
+        sideGoal: { kind: 'breakRoots' },
     },
     {
         id: 'winds-sky-watch',
@@ -691,10 +722,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'small-field',
         title: '하늘을 지켜라',
         story: {
-            text: '바람 언덕에 포자 구름이 날아든다. 이번에는 구름에서 공중 병력이 내려온다.',
+            text: '빼앗긴 언덕을 되찾으려 검은 포자 구름이 하늘을 뒤덮었다.',
             brief: '해바라기씨는 적 투입탄과 공중 적부터 쏘고, 공중에 적이 없으면 지상을 쏜다. 구름은 5초 전에 예고되고 세 번 오며 갈수록 공중 병력이 늘어난다. 150초 동안 전진 거점을 지킨다.',
-            captain: '해바라기씨를 전진 거점 근처에 먼저 투입해 두세요.',
-            after: '구름이 걷힌 뒤에도 전진 거점의 깃발은 그대로였다. 부대는 언덕 위를 살핀다.',
+            captain: '거점 근처에 해바라기씨를 먼저 세워 150초간 공중을 막아요.',
+            after: '하늘에서 쏟아지는 공세를 모두 꺾고 언덕의 거점을 지켜냈다.',
         },
         deck: ['sunflower-seed', 'pea', 'dandelion', 'redbean', 'rice'],
         enemyDeck: ['dandelion', 'rice'],
@@ -731,10 +762,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'kings-hill',
         title: '이어지는 번개',
         story: {
-            text: '언덕 위에서 지상과 공중의 감염 병력이 함께 접근한다.',
+            text: '하늘길이 막히자 적들이 지상과 공중 병력을 동시에 내보냈다.',
             brief: '목화솜의 번개는 가까운 적으로 튀어 4명까지 이어져 1초 동안 감전시키고 1초 쉰다. 공중 적에게도 닿는다. 몸이 약해, 쓰러지면 번개가 끊긴다.',
-            captain: '목화솜이 멈춰 서서 번개를 이을 수 있게 앞에 수비 병력을 내려 주세요.',
-            after: '언덕 위 적 포성이 멎었다. 아래 분지에는 아군 대포가 이어져 있다.',
+            captain: '수비 병력 뒤에 목화솜을 쏘아 서로 곁을 지키며 싸워요.',
+            after: '지상과 공중의 협공을 뚫고 언덕 너머의 넓은 능선에 올라섰다.',
         },
         deck: ['cotton', 'sunflower-seed', 'pea', 'dandelion', 'redbean', 'rice'],
         enemyDeck: ['rice', 'dandelion'],
@@ -760,10 +791,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'artillery-basin',
         title: '대포 징검다리',
         story: {
-            text: '언덕 사이 분지에 아군 거점이 둘 있다. 앞쪽 거점이 전선 가까이에 있다.',
+            text: '능선 끝 적 본진이 너무 멀어 기존 대포로는 닿지 않는다.',
             brief: '검은콩은 단독 전투력은 약하지만, 적에게 떨어져 2.5초 싸운 뒤 앞쪽 아군 대포를 타고 다시 적 쪽으로 날아간다. 이때는 비용도 재장전 시간도 들지 않는다.',
-            captain: '아군 거점이 이어져 있을수록 검은콩이 멀리 가요.',
-            after: '분지를 건너니 적 거점의 대포가 나란히 길을 겨누고 있다.',
+            captain: '이어진 아군 대포를 타고 다시 날아가는 검은콩을 쏘아 보내요.',
+            after: '대포를 징검다리 삼아 이어진 공격으로 적 본진을 부수었다.',
         },
         deck: ['black-bean', 'cotton', 'sunflower-seed', 'pea', 'redbean', 'rice'],
         enemyDeck: ['rice', 'millet'],
@@ -791,10 +822,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'artillery-basin',
         title: '입 다물 대포',
         story: {
-            text: '적 거점마다 대포가 있어 포격망이 촘촘하다.',
+            text: '본진을 감싼 적의 대포 거점들이 쉴 새 없이 포탄을 퍼부었다.',
             brief: '찹쌀은 적 건물로 달려가 완공된 거점의 포구에 붙으면 그 거점의 발사와 포탑을 1초 멈춘다. 붙은 병사는 5초 뒤 다시 붙을 수 있다.',
-            captain: '포구가 막힌 거점은 포탑도 멈춰요. 그때 병력을 투입하세요.',
-            after: '길목을 겨누던 적 본진의 포성이 멎었다. 언덕 위엔 포도 수호자가 남아 있다.',
+            captain: '대포 입구에 찹쌀을 붙여 발사가 멈춘 틈에 병력을 투입해요.',
+            after: '찹쌀이 대포를 묶고 아군이 함께 들이쳐 본진을 무너뜨렸다.',
         },
         deck: ['sticky-rice', 'black-bean', 'cotton', 'sunflower-seed', 'redbean', 'pea', 'rice'],
         enemyDeck: ['black-bean', 'rice'],
@@ -824,10 +855,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'small-field',
         title: '보랏빛 왕관',
         story: {
-            text: '언덕 위에서 포도알이 쏟아진다. 깜부기에 지배당한 포도 수호자가 길을 막고 서 있다.',
-            brief: '5레벨 영웅 포도는 기본 공격 4회마다 표적의 앞·가운데·뒤에 곡사탄을 쏜다. 포자 주머니는 세 개다. 75초 안에 주머니를 부술 때마다 지원군이 온다. 포도를 쓰러뜨려 깜부기를 떼어 낸다.',
-            captain: '표적 앞뒤에도 포도알이 떨어져요. 병력을 한곳에 모으지 마세요.',
-            after: '포도 수호자가 깜부기에서 풀려나 부대에 합류한다.',
+            text: '꼭대기를 지키던 포도 영웅마저 감염되어 곡사탄을 날려댔다.',
+            brief: '5레벨 영웅 포도는 4회 공격마다 표적의 앞·가운데·뒤에 곡사탄을 날린다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진하며, 쓰러뜨려 깜부기를 떼어 내면 승리한다.',
+            captain: '곡사탄을 피해 병력을 넓게 흩어 쏘며 주머니 셋을 부숴요.',
+            after: '깊은 감염에서 깨어난 포도 영웅이 언덕을 내려와 합류했다.',
         },
         deck: ['redbean', 'sunflower-seed', 'cotton', 'sticky-rice', 'pea', 'rice'],
         enemyDeck: ['grape', 'rice'],
@@ -837,7 +868,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         seed: 222,
         blight: true,
         enemyPacing: SCRIPTED_ONLY,
-        boss: { type: 'grape', level: 5, x: 1900, y: 1300 },
+        boss: { type: 'grape', level: 5, x: 1900, y: 1300, heroAi: BOSS_HERO_AI },
         mission: {
             startingPremium: [
                 premiumFor('sunflower-seed') * 3 +
@@ -863,12 +894,12 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         act: 3,
         theme: 'black-granary',
         map: 'small-field',
-        title: '끊긴 무전',
+        title: '검은 장막',
         story: {
-            text: '세 고장의 수호자를 구하고 돌아오는 길. 후미를 지키던 대장 쪽으로 포자 구름이 몰려온다.',
-            brief: '포자 구름이 세 방향에서 차례로 도착하고, 구름마다 쌀·조·민들레씨가 섞여 있다. 5초 전에 예고 표시가 뜬다. 100초 동안 전진 거점을 지킨다.',
-            captain: '공중 병력은 해바라기씨와 목화솜으로 막으세요.',
-            after: '포자 구름이 걷혔는데도 대장의 응답이 없다. 후미를 지키던 자리에는 검은 가루만 남았다.',
+            text: '어두운 골짜기에서 검은 가루가 뭉쳐 거대한 안개가 되었다.',
+            brief: '세 방향의 검은 포자 구름에서 쌀·조·민들레씨가 내린다. 검은 안개는 곁에 동료가 없는 병사를 적으로 만들며 영웅은 넘어가지 않는다. 안개가 심은 뿌리의 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 뿌리를 부수면 밭이 사라지며, 100초간 거점을 지키면 승리한다.',
+            captain: '해바라기씨와 목화솜으로 막고, 안개를 흩으면 속삭임이 멎어요.',
+            after: '100초간 버텨내자 검은 가루가 씨앗 창고를 향해 움직였다.',
         },
         deck: ['watermelon', 'pea', 'redbean', 'sunflower-seed', 'cotton', 'sesame', 'rice'],
         enemyDeck: ['rice', 'millet', 'dandelion'],
@@ -883,11 +914,14 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             guardPoint: 'west-1',
             waves: [],
         },
-        // Three announced attacks from three ways, rice, millet and dandelion seeds in each.
+        // Three announced attacks from three ways, rice, millet and dandelion seeds in each: with the fog that
+        // comes early, enough to take the guarded outpost when the player does nothing.
         sporeClouds: [
             mixedAttack(20_000, 340, 1500),
             mixedAttack(50_000, 590, 1490),
             mixedAttack(80_000, 910, 1930),
+            // 검은 안개: 흩어 버리면 속삭임이 멎는다. 판은 버티면 이긴다.
+            fogCloud(10_000, 590, 1500, { hp: FOG_HP.veil }),
         ],
         sideGoal: { kind: 'keepAlive', hpRatio: 0.5, point: 'west-1' },
     },
@@ -896,12 +930,12 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         act: 3,
         theme: 'black-granary',
         map: 'twin-gates',
-        title: '대장을 찾아서',
+        title: '두 갈래 관문',
         story: {
-            text: '구출한 병사들이 대장은 검은 곳간으로 끌려갔다고 전한다. 관문 사이 포자 주머니에는 아직 포로가 남아 있다.',
-            brief: '갈림길의 포자 주머니 세 개를 부수면 땅콩, 검은콩, 호두 포로가 각각 합류한다. 적은 두 관문을 나누어 지킨다.',
-            captain: '구출한 병종마다 역할이 달라요. 땅콩은 건물 공략, 호두는 전방 방어에 쓰세요.',
-            after: '두 관문을 지나 곳간 앞까지 왔다. 마지막 통로는 감염 밭으로 덮여 있다.',
+            text: '검은 안개가 씨 뿌리는 날을 노리고 창고 가는 관문을 막았다.',
+            brief: '갈림길의 포자 주머니 세 개를 부수면 땅콩, 검은콩, 호두 포로가 각각 합류한다. 북서 관문에서 내려오는 검은 안개는 곁에 동료가 없는 병사를 적으로 만든다. 적은 두 관문을 나누어 지킨다.',
+            captain: '안개를 흩으며 관문을 돌파해 적 본진을 부숴요.',
+            after: '창고를 덮으려는 깜부기의 정체가 바로 이 검은 안개였다.',
         },
         deck: ['banana', 'peanut', 'black-bean', 'walnut', 'chestnut', 'redbean', 'sesame', 'rice'],
         enemyDeck: ['chestnut', 'pea', 'rice'],
@@ -919,6 +953,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             formations: [
                 { type: 'rice', x: 480, y: 1150, count: 4, columns: 4 },
                 { type: 'pea', x: 3320, y: 3050, count: 4, columns: 4 },
+                // 검은 안개는 북서 관문에서 걸어 내려온다.
+                { type: 'black-fog', x: 520, y: 1500, count: 1, hp: FOG_HP.gates },
             ],
         },
         // Three sacs at the forks, each holding a different help.
@@ -934,12 +970,12 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         act: 3,
         theme: 'black-granary',
         map: 'causeway-flats',
-        title: '까만 들판',
+        title: '불꽃 방어선',
         story: {
-            text: '검은 곳간이 보인다. 문까지 이어진 길은 감염 밭에 뒤덮였고, 뒤에서는 포자 구름이 밀려온다.',
-            brief: '고추 6명이 전진 거점 앞의 감염 밭을 태운다. 감염 밭 위에서는 아군 지상 병력이 초당 피해를 입는다. 구름은 5초 전에 예고되고 쌀·조·민들레씨가 차례로 온다. 180초 동안 전진 거점을 지킨다.',
-            captain: '고추가 밭을 태우는 동안 구름을 막아 주세요.',
-            after: '포자 구름을 막아 냈다. 부대는 검은 곳간 문을 향한다.',
+            text: '창고로 향하는 길목까지 검은 안개가 짙게 밀려왔다.',
+            brief: '처음부터 배치된 고추와 함께 세 방향에서 오는 검은 포자 구름을 막는다. 검은 안개 근처의 홀로 된 병사는 적이 되며, 안개가 심은 뿌리의 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 뿌리를 부수며 180초 동안 전진 거점을 지키면 승리한다.',
+            captain: '고추 곁에 병사를 모으고, 안개를 흩으면 버티기 편해요.',
+            after: '180초간 길목을 막자 가루가 병력을 버리고 창고로 갔다.',
         },
         deck: ['grape', 'chili', 'walnut', 'sesame', 'sunflower-seed', 'cotton', 'redbean', 'rice'],
         enemyDeck: ['rice', 'millet', 'dandelion'],
@@ -957,33 +993,38 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             ],
             surviveMs: 180_000,
             guardPoint: 'west-head-1',
-            // Six chili soldiers stand by the guarded outpost from the start: they clear the way ahead of it.
-            formations: [{ type: 'chili', x: 960, y: 2150, count: 6, columns: 3, side: 0 }],
+            // Six chili soldiers keep their post by the guarded outpost from the start: they burn what comes into reach
+            // and leave the roots ahead to the player.
+            formations: [
+                { type: 'chili', x: 960, y: 2150, count: 6, columns: 3, side: 0, hold: true },
+            ],
             waves: [],
         },
-        // One field on each road to the guarded outpost.
-        blightFields: [
-            { x: 1000, y: 1850 },
-            { x: 1150, y: 2350 },
+        // One root on each road to the guarded outpost, beyond its tower's reach: only the player's troops and shells
+        // break them.
+        blightRoots: [
+            { x: 480, y: 1700 },
+            { x: 1450, y: 2400 },
         ],
         sporeClouds: [
             sporeCloudOf(30_000, 1100, 1700, 'rice', 8),
             sporeCloudOf(70_000, 700, 1900, 'millet', 6),
             sporeCloudOf(110_000, 1300, 2200, 'dandelion', 4),
+            fogCloud(45_000, 1100, 1500, { hp: FOG_HP.line }),
         ],
-        sideGoal: { kind: 'burnFields' },
+        sideGoal: { kind: 'breakRoots' },
     },
     {
         id: 'granary-black-ear',
         act: 3,
         theme: 'black-granary',
         map: 'kings-hill',
-        title: '검은 이삭',
+        title: '씨앗 창고 사수',
         story: {
-            text: '곳간 깊은 곳에서 대장을 찾았다. 불러도 대답이 없다. 몸에 붙은 검은 이삭이 대장을 조종하고 있다.',
-            brief: '고추 6명이 감염 밭을 태워 길을 연다. 뒤이어 팥 100명과 호두 2명이 합류한다. 5레벨 영웅인 대장을 쓰러뜨리면 검은 이삭이 떨어지고 감염이 풀린다.',
-            captain: '밭은 10초마다 넓어져요. 고추로 길부터 열고 대장이 있는 곳까지 가세요.',
-            after: '검은 이삭이 대장에게서 떨어졌다. 모두 논두렁으로 돌아와 한 솥에 밥을 지었다.',
+            text: '씨 뿌리는 날을 앞두고 검은 안개가 창고 앞까지 들이닥쳤다.',
+            brief: '적은 수의 지원 병력이 비용 없이 나뉘어 도착한다. 검은 안개는 혼자 있는 병사를 적으로 만들고 뿌리를 심는다. 그 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 뿌리를 부수고 물러나 회복하는 안개를 모두 흩으면 승리하며, 씨앗 창고가 부서지면 패배한다.',
+            captain: '뿌리를 부수고 병사를 같은 자리에 쏘아 안개를 흩어요.',
+            after: '서로 곁을 지킨 병사들의 포탄에 검은 안개가 흩어졌다.',
         },
         deck: [
             'grape',
@@ -995,16 +1036,15 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             'cotton',
             'black-bean',
         ],
-        // The infected captain is the watermelon boss again, grown over by the blight.
-        enemyDeck: ['watermelon', 'rice'],
+        // 마지막 보스는 검은 안개다(BlightBoss의 필드 보스).
+        enemyDeck: ['rice'],
         enemyOutposts: [],
         friendlyOutposts: ['natural-1'],
         seed: 226,
         blight: true,
         enemyPacing: SCRIPTED_ONLY,
         boss: {
-            type: 'watermelon',
-            level: 5,
+            type: 'black-fog',
             x: 1900,
             y: 2100,
             escorts: [{ type: 'rice', x: 1900, y: 1960, count: 8, columns: 4 }],
@@ -1017,28 +1057,49 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
                     premiumFor('black-bean') * 2,
                 0,
             ],
-            // Six chili soldiers first, to open the road; redbeans and walnuts follow once the fire has had its time.
+            // The free help is small and comes in parts: it holds the first attacks, not the whole fight. The enemy
+            // main cannon keeps firing at the road to the player's outpost, heavier each time.
             waves: [
                 attack(1_000, { type: 'chili', x: 1500, y: 3000, count: 6, columns: 3, side: 0 }),
+                darkRain(20_000, 'rice', 16),
+                attack(45_000, {
+                    type: 'redbean',
+                    x: 1200,
+                    y: 3100,
+                    count: 20,
+                    columns: 5,
+                    side: 0,
+                }),
+                darkRain(50_000, 'millet', 14),
+                darkRain(75_000, 'rice', 30),
                 attack(
-                    45_000,
-                    { type: 'redbean', x: 1500, y: 3000, count: 100, columns: 10, side: 0 },
-                    { type: 'walnut', x: 1500, y: 3100, count: 2, columns: 2, side: 0 },
+                    90_000,
+                    { type: 'redbean', x: 1200, y: 3100, count: 20, columns: 5, side: 0 },
+                    { type: 'walnut', x: 1200, y: 3000, count: 1, side: 0 },
                 ),
+                darkRain(100_000, 'millet', 30),
+                darkRain(125_000, 'rice', 45),
+                darkRain(150_000, 'millet', 45),
+                darkRain(175_000, 'rice', 60),
+                darkRain(200_000, 'millet', 60),
+                darkRain(225_000, 'rice', 80),
+                darkRain(250_000, 'millet', 80),
+                darkRain(275_000, 'rice', 100),
+                darkRain(300_000, 'millet', 100),
             ],
         },
-        // The two roads up to the boss, each with a field and a brazier to light.
-        blightFields: [
+        // One root on each of the two roads up to the boss; the fog plants more as it comes.
+        blightRoots: [
             { x: 1500, y: 2650 },
             { x: 2300, y: 2650 },
         ],
-        braziers: [
-            { x: 1400, y: 2720, radius: 125 },
-            { x: 2400, y: 2720, radius: 125 },
-        ],
-        sideGoal: { kind: 'burnFields' },
+        sideGoal: { kind: 'breakRoots' },
     },
 ]);
+// One shot of the black granary's last stage: `count` enemy soldiers fired onto the road to the player's outpost.
+function darkRain(atMs, type, count) {
+    return attack(atMs, { type, x: 1250, y: 2950, count, columns: Math.ceil(Math.sqrt(count)) });
+}
 // What one broken sac of the nut forest's boss stage brings the player: 30 redbeans and 3 chestnuts where it stood.
 function sacHelp(x, y) {
     return [
@@ -1078,9 +1139,9 @@ function mixedAttack(atMs, x, y) {
         warnMs: 5_000,
         times: 1,
         formations: [
-            { type: 'rice', x, y: y - 40, count: 5, columns: 5 },
-            { type: 'millet', x, y: y + 20, count: 4, columns: 4 },
-            { type: 'dandelion', x, y: y + 80, count: 3, columns: 3 },
+            { type: 'rice', x, y: y - 40, count: 7, columns: 5 },
+            { type: 'millet', x, y: y + 20, count: 5, columns: 4 },
+            { type: 'dandelion', x, y: y + 80, count: 4, columns: 3 },
         ],
     };
 }
@@ -1092,6 +1153,16 @@ function sporeCloudOf(atMs, x, y, type, count) {
         warnMs: 5_000,
         times: 1,
         formations: [{ type, x, y, count, columns: Math.min(count, 4) }],
+    };
+}
+// One black fog brought by a spore cloud that comes once; `fog` is what its formation declares besides its place.
+function fogCloud(atMs, x, y, fog) {
+    return {
+        atMs,
+        everyMs: atMs,
+        warnMs: 5_000,
+        times: 1,
+        formations: [{ type: 'black-fog', x, y, count: 1, ...fog }],
     };
 }
 // One announced attack of act 1's defence: corn 2 and rice 6 brought by a spore cloud that comes once.

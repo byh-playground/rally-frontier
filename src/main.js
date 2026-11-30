@@ -64,6 +64,7 @@ import { HeroGrowth } from './sim/hero-growth.js';
 import { CombatFxLook } from './render/combat-fx.js';
 import { NumberLook } from './render/number-look.js';
 import { SiegeLook } from './render/siege-look.js';
+import { BLACK_FOG_LOOK, BlackFogLook } from './render/black-fog-look.js';
 import { UnitMotionLook } from './render/unit-motion-look.js';
 import { drawUnitHealthBar, UnitHealthLook } from './render/unit-health-look.js';
 import { HudOccupancy } from './render/hud-occupancy.js';
@@ -87,6 +88,7 @@ import { heroBasicAttackElapsedMs } from './render/hero-basic-motion.js';
 import { LaunchImpactArt } from './render/launch-impact-art.js';
 import { DEAD_UNIT_LOOK, DeadUnitLook } from './render/dead-unit-look.js';
 import { BLIGHT_LOOK, BlightFieldLook, BlightLook } from './render/blight-look.js';
+import { BlightField } from './sim/blight-field.js';
 import { GinkgoLook } from './render/ginkgo-look.js';
 import { PlumLook } from './render/plum-look.js';
 import { mapLookFor } from './render/map-look.js';
@@ -446,6 +448,7 @@ const BUILDING_VISUAL_RENDER_FNS = Object.freeze({
     'forward-cannon': (renderer, { b }) =>
         renderer.buildingArt.draw(b, renderer.cannonArtOptions(b)),
     'spore-sac': (renderer, { b }) => renderer.drawSporeSac(b),
+    'blight-root': (renderer, { b }) => renderer.drawBlightRoot(b),
 });
 class TerrainPresentation {
     static colors = Object.freeze({
@@ -978,6 +981,7 @@ class GLRenderer {
                             ...RallyGamekit.VECTOR_RENDERER_ATLAS_REGIONS,
                             ...new Set(Object.values(globalThis.RallySpriteCanvases)),
                             globalThis.RallyShellImage,
+                            globalThis.RallyBlackFogImage,
                         ],
                         { width: 2048, height: 1024, gutter: 1 },
                     ) + 1,
@@ -1024,7 +1028,11 @@ class GLRenderer {
         // disc it draws with.
         this.blightFieldArt = new BlightFieldLook();
         this.blightFieldDisc = (x, y, radius, color) => this.groundDisc(x, y, radius, color, 8);
+        this.blightFieldVisible = (x, y, radius) => this.onScreenAuth(x, y, radius);
         this.blightTimeMs = 0;
+        // Healing marks of this frame (collectCreepHeals), records reused.
+        this.creepHeals = [];
+        this.creepHealCount = 0;
         // A spore cloud's ground mark (drawSporeCloudGround): one colour record for every cloud.
         this.sporeCloudColor = [0, 0, 0, 0];
         this.grainFaces = new RallyGamekit.FaceOverlay(this.vectorContext, {
@@ -1044,6 +1052,8 @@ class GLRenderer {
         this.stickyWrapPoses = [];
         this.spriteRenderers = {};
         this.paintedShells = null;
+        // The black fog and the whisper's marks (BlackFogLook).
+        this.blackFogLook = null;
         this.effectArt = {};
         this.riceBodyGroup = [];
         // One actor per grain: a shared actor re-seeked per grain rewrites its pose row and splits the instanced batch.
@@ -1285,6 +1295,8 @@ class GLRenderer {
         for (const hold of this.gameResourceHolds || []) hold.release();
         this.paintedShells?.dispose();
         this.paintedShells = null;
+        this.blackFogLook?.dispose();
+        this.blackFogLook = null;
         this.spriteRenderers = {};
         this.effectArt = {};
         this.gameResourceHolds = null;
@@ -1406,6 +1418,7 @@ class GLRenderer {
                     this.effectArt[role] = this.spriteRenderers[type];
             }
             this.paintedShells ||= new PaintedShells(C, globalThis.RallyShellImage);
+            this.blackFogLook ||= new BlackFogLook(C, globalThis.RallyBlackFogImage);
             this.grainFaces.prepare();
             this.combatFxLook.prepare();
             if (!C.beginFrame()) throw new Error(translate('그래픽 장치를 준비할 수 없습니다.'));
@@ -1486,6 +1499,8 @@ class GLRenderer {
             for (const type of PaintedShells.types)
                 this.paintedShells.record(type).renderer.drawAmmo([32, 0, 0, 32, 0, 0], 0);
             C.flush('painted-shell-resource-preparation');
+            this.blackFogLook.prepare();
+            C.flush('black-fog-resource-preparation');
             C.depthTest = false;
             this.buildingArt.prune([]);
             C.endFrame();
@@ -1502,6 +1517,8 @@ class GLRenderer {
             for (const sprites of Object.values(this.spriteRenderers)) sprites.dispose();
             this.paintedShells?.dispose();
             this.paintedShells = null;
+            this.blackFogLook?.dispose();
+            this.blackFogLook = null;
             this.spriteRenderers = {};
             this.effectArt = {};
             throw error;
@@ -2839,10 +2856,10 @@ class GLRenderer {
             this.blightFieldArt.reset();
         }
         if (snapTargets || !old) this.resetFogTransition();
-        // The blight field's cells that changed on this tick (BlightFieldLook), at the tick's own time.
+        // The blight fields that changed on this tick (BlightFieldLook), at the tick's own time.
         if (s.blightField)
             this.blightFieldArt.follow(
-                s.blightField,
+                s.blightField.patches,
                 s.tick * this.presentationTargetIntervalMs(s),
             );
         this.world = WorldContext.forState(s);
@@ -3320,7 +3337,15 @@ class GLRenderer {
                     !DeadUnitLook.flying(this.renderState.entity('unit', e.id)) &&
                     !this.motionDeath(e, snapshot, index)
                 )
-                    this.addClientFx('deathBurst', e, snapshot, index);
+                    // A creature of its own picture (the black fog) scatters into soot.
+                    this.addClientFx(
+                        UnitVisualDefinition.get(e.entity)?.look ? 'sporeSacBurst' : 'deathBurst',
+                        e,
+                        snapshot,
+                        index,
+                    );
+            } else if (e.type === 'whisperTurn' || e.type === 'blightRootPlanted') {
+                this.addClientFx('whisperTurn', e, snapshot, index);
             } else if (e.type === 'unitSelfDestruct') {
                 this.addClientFx('selfDestructBurst', e, snapshot, index, {
                     impactHeightFP: e.zFP,
@@ -3332,9 +3357,10 @@ class GLRenderer {
                     index++;
                     continue;
                 }
-                // A spore sac bursts into soot; every other building breaks into rubble.
+                // A spore sac and a blight root burst into soot; every other building breaks into rubble.
+                const struck = BuildingDefinition.get(e.entity);
                 this.addClientFx(
-                    BuildingDefinition.get(e.entity)?.sporeSac ? 'sporeSacBurst' : 'buildingBurst',
+                    struck?.sporeSac || struck?.blightRoot ? 'sporeSacBurst' : 'buildingBurst',
                     e,
                     snapshot,
                     index,
@@ -4597,6 +4623,11 @@ class GLRenderer {
                 burst(fx, x, y, t, 11, '#3b2152', 74, 3.6, 0.6, fx.seed + 1);
                 burst(fx, x, y, t, 5, '#8a4a96', 58, 2.6, 0.6, fx.seed + 2);
                 ring(x, y, (14 + 60 * ease) * sc, 3 * sc, '#3b2152', 0.5 * (1 - t), 0.72);
+            } else if (fx.kind === 'whisperTurn') {
+                // A soldier the whisper turned (UnitWhisper): a puff of soot closes over it.
+                burst(fx, x, y, t, 12, '#1a0f22', 54, 3.6, 0.6);
+                burst(fx, x, y, t, 6, '#c98ae0', 40, 2.4, 0.6, fx.seed + 1);
+                ring(x, y, (8 + 30 * ease) * sc, 3 * sc, '#c98ae0', 0.8 * (1 - t), 0.6);
             } else if (fx.kind === 'sporeCloudLift') {
                 // A spore cloud lifting off the soldiers it brought (SporeCloud): its soot is blown outward and
                 // thins, and the ring that closed on the place opens again.
@@ -5075,8 +5106,10 @@ class GLRenderer {
         const bars = this.unitHudBars;
         bars.length = 0;
         for (const u of snap.units || []) {
-            const hero = LaunchRules.isHeroType(u.type);
-            const bar = this.unitHealthLook.bar(u, snap.tick, tickMs, hero);
+            const hero = LaunchRules.isHeroType(u.type),
+                // A creature of its own picture keeps its bar, above that picture.
+                creature = !!UnitVisualDefinition.get(u.type)?.look;
+            const bar = this.unitHealthLook.bar(u, snap.tick, tickMs, hero || creature);
             if (!bar) continue;
             if (u.side !== side && !this.visibleRaw(u.x, u.y)) continue;
 
@@ -5100,7 +5133,10 @@ class GLRenderer {
             bars.push({
                 hero,
                 x: position.x,
-                y: position.y - radius * (hero ? 1.9 : 2.15) - 4 * pixelRatio,
+                y:
+                    position.y -
+                    (creature ? this.blackFogHeight(u) : radius * (hero ? 1.9 : 2.15)) -
+                    4 * pixelRatio,
                 width,
                 height,
                 pixelRatio,
@@ -5144,6 +5180,7 @@ class GLRenderer {
             ctx.fillRect(barX, barY, width * ratio, height);
         }
         for (const bar of bars) drawUnitHealthBar(ctx, bar);
+        this.drawCreepHeals(ctx);
 
         ctx.restore();
     }
@@ -6711,6 +6748,94 @@ class GLRenderer {
         C.depthWrite = false;
         C.depthFunc = 'lequal';
     }
+    // The ring of light under every soldier standing on creep (BlightField.shelteredBy, the rule the sim buffs by),
+    // one stretch of the mesh batch before the team rings, which stay on top of it.
+    drawCreepGlows(units) {
+        const patches = this.snapshot.blightField?.patches;
+        if (!patches?.length) return;
+        const C = this.vectorContext,
+            previousColor = C.forceColor,
+            previousAlpha = C.globalAlpha,
+            previousDepth = C.depth,
+            now = this.renderState.frame(this.presentationNow()).timeMs;
+        let drawn = false;
+        for (const u of units) {
+            if (this.corpseIds.has(u.id) || !BlightField.shelteredBy(patches, u)) continue;
+            if (!drawn) {
+                if (this.frame.length) {
+                    this.flush();
+                    this.begin();
+                }
+                C.depthTest = !!this.passState.depthEnabled;
+                C.depthWrite = false;
+                C.depthFunc = this.passState.depthFunc || 'lequal';
+                drawn = true;
+            }
+            const groundWorld = this.resolveGroundShadowPosition(u, 'unit'),
+                ground = this.projectRenderWorldPosition(groundWorld),
+                r = this.unitRenderRadius(u),
+                rx = r * 1.05;
+            C.depth = this.spriteDepthForWorld(groundWorld, 0.0002);
+            this.blightArt.drawCreepGlow(
+                C,
+                ground.x,
+                ground.y + r * 0.55,
+                rx,
+                rx * BattlefieldProjection.groundScale,
+                now,
+            );
+        }
+        if (!drawn) return;
+        C.forceColor = previousColor;
+        C.globalAlpha = previousAlpha;
+        C.depth = previousDepth;
+        C.depthTest = false;
+    }
+    // The soldiers healing on creep (hurt and standing on a field), asked in the world pass; their green plus signs
+    // are drawn on the 2D layer over the health bars (drawWorldHudOverlay).
+    collectCreepHeals(entries) {
+        this.creepHealCount = 0;
+        const patches = this.snapshot.blightField?.patches;
+        if (!patches?.length) return;
+        for (const { kind, entity: u } of entries) {
+            if (
+                kind !== 'unit' ||
+                !(u.hp < u.maxHp) ||
+                this.corpseIds.has(u.id) ||
+                !BlightField.shelteredBy(patches, u)
+            )
+                continue;
+            const mark = (this.creepHeals[this.creepHealCount++] ||= {
+                    seed: 0,
+                    x: 0,
+                    y: 0,
+                    half: 0,
+                }),
+                grain = this.grainActors.get(u.id);
+            if (grain && grain.frame === this.grainActorFrame) {
+                mark.seed = grain.idSeed;
+                mark.x = grain.anchorX;
+                mark.y = grain.anchorY;
+                mark.half = grain.bodyHalf;
+            } else {
+                // A body of its own picture (the black fog).
+                const feet = this.unitFeetOnScreen(u),
+                    half = this.unitRenderRadius(u);
+                mark.seed = HashUtil.hash(u.id);
+                mark.x = feet.x;
+                mark.y = feet.y - half;
+                mark.half = half;
+            }
+        }
+    }
+    drawCreepHeals(ctx) {
+        const px = this.canvas.clientWidth > 0 ? this.canvas.width / this.canvas.clientWidth : 1,
+            unit = this.sc();
+        for (let i = 0; i < this.creepHealCount; i++) {
+            const { seed, x, y, half } = this.creepHeals[i];
+            this.blightArt.drawPluses(ctx, seed, x, y, half, px, unit, this.blightTimeMs);
+        }
+    }
     // The blight's broken rings, one stretch of the ring batch after every team ring (noted by drawUnitShadow).
     drawBlightRings() {
         const rings = this.blightRings;
@@ -7113,7 +7238,129 @@ class GLRenderer {
         const own = u.side === this.mySide();
         if (!renderOptions?.visibilityChecked && !own && !this.visibleRaw(u.x, u.y)) return;
         // Health/status bars are drawn by drawWorldHudOverlay(), never in the unit pass.
-        this.drawGrainUnit(u);
+        if (UnitVisualDefinition.get(u.type)?.look) this.drawBlackFog(u);
+        else this.drawGrainUnit(u);
+    }
+    // Its size beside the Definition's: a stage's weaker fog (a smaller `whisperRadius`) is drawn smaller.
+    blackFogScale(u) {
+        const { radius } = UnitDefinition.get(u.type).whisper;
+        return (u.whisperRadius ?? radius) / radius;
+    }
+    // How far above its ground point the drawn fog reaches, in canvas pixels (its feet lie a little below it).
+    blackFogHeight(u) {
+        const art =
+            BlackFogLook.bodyHeight(RangeUtil.clamp(u.hp / u.maxHp, 0, 1)) *
+            BLACK_FOG_LOOK.bodyUnit *
+            this.blackFogScale(u);
+        return art * this.sc() - this.unitRenderRadius(u) * 0.55;
+    }
+    // A unit's feet on screen, where its team ring lies.
+    unitFeetOnScreen(u) {
+        const ground = this.projectRenderWorldPosition(this.resolveGroundShadowPosition(u, 'unit'));
+        return { x: ground.x, y: ground.y + this.unitRenderRadius(u) * 0.55, ground };
+    }
+    // A blight root (sim/blight-field.js): one picture of the fog's own image, standing at its place.
+    drawBlightRoot(b) {
+        if (this.frame.length) {
+            this.flushVectorMesh('frame-to-vector-switch');
+            this.flush(this.frame, true);
+            this.begin();
+        }
+        const C = this.vectorContext;
+        C.depthTest = !!this.passState.depthEnabled;
+        C.depthWrite = false;
+        C.depthFunc = this.passState.depthFunc || 'lequal';
+        const [x, y] = this.worldToPx(this.viewX(b.x), this.viewY(b.y)),
+            unit = BLACK_FOG_LOOK.rootUnit * this.sc();
+        this.blackFogLook.draw('root', x, y, unit, unit, this._renderDepth ?? 0);
+    }
+    drawBlackFog(u) {
+        if (this.frame.length) {
+            this.flushVectorMesh('frame-to-vector-switch');
+            this.flush(this.frame, true);
+            this.begin();
+        }
+        const C = this.vectorContext;
+        C.depthTest = !!this.passState.depthEnabled;
+        C.depthWrite = false;
+        C.depthFunc = this.passState.depthFunc || 'lequal';
+        const feet = this.unitFeetOnScreen(u);
+        this.blackFogLook.drawBody(
+            feet.x,
+            feet.y,
+            BLACK_FOG_LOOK.bodyUnit * this.blackFogScale(u) * this.sc(),
+            RangeUtil.clamp(u.hp / u.maxHp, 0, 1),
+            this._renderDepth ?? 0,
+        );
+    }
+    // On the ground under every unit: each fog's whisper range and the rings under the soldiers it whispers to.
+    drawWhisperGround(units) {
+        const C = this.vectorContext,
+            sc = this.sc();
+        let drawn = false;
+        for (const u of units) {
+            if (u.alive === false) continue;
+            const range = UnitDefinition.get(u.type)?.whisper;
+            if (!range && !u.whispered) continue;
+            if (!drawn) {
+                if (this.frame.length) {
+                    this.flush();
+                    this.begin();
+                }
+                C.depth = 0;
+                C.depthTest = false;
+                C.depthWrite = false;
+                drawn = true;
+            }
+            const feet = this.unitFeetOnScreen(u);
+            if (range) {
+                const size = ((u.whisperRadius ?? range.radius) * sc) / BLACK_FOG_LOOK.rangeRadius;
+                // The picture is the ground ellipse of the projection already (208 by 125).
+                this.blackFogLook.draw('range', feet.ground.x, feet.ground.y, size, size, 0);
+            } else
+                this.blackFogLook.drawRing(
+                    this.whisperStep(u),
+                    feet.x,
+                    feet.y,
+                    BLACK_FOG_LOOK.markUnit * sc,
+                );
+        }
+        if (drawn) this.flushVectorMesh('whisper-ground-end');
+    }
+    // How far the whisper has gone, 0..2: a third of its delay each.
+    whisperStep(u) {
+        const { since, due } = u.whispered;
+        return RangeUtil.clamp(
+            Math.floor((3 * (this.snapshot.tick - since)) / (due - since)),
+            0,
+            2,
+        );
+    }
+    // Over every sprite: the three dots above each whispered soldier's head.
+    drawWhisperDots(units) {
+        const C = this.vectorContext;
+        let first = true;
+        for (const u of units) {
+            if (!u.whispered || u.alive === false) continue;
+            if (first) {
+                if (this.frame.length) {
+                    this.flushVectorMesh('frame-to-vector-switch');
+                    this.flush(this.frame, true);
+                    this.begin();
+                }
+                C.depth = 0;
+                C.depthTest = false;
+                C.depthWrite = false;
+                first = false;
+            }
+            const feet = this.unitFeetOnScreen(u);
+            this.blackFogLook.drawDots(
+                this.whisperStep(u),
+                feet.x,
+                feet.y,
+                BLACK_FOG_LOOK.markUnit * this.sc(),
+            );
+        }
     }
     launchShellVisualPose(projectile, angle) {
         const { lifeMs, tilt, squash } = EffectObjectFactory.shellFlinch;
@@ -8055,7 +8302,7 @@ class GLRenderer {
         this.begin();
         this.setRenderDepth(0.969);
         this.mapLook.drawGroundMarks(this);
-        // The blight field and its braziers go into this same triangle stream: no draw of their own.
+        // The blight fields go into this same triangle stream: no draw of their own.
         this.drawBlightField();
         this.drawSporeCloudGround();
         this.ginkgoLook.drawGround(
@@ -8066,81 +8313,14 @@ class GLRenderer {
         this.flush();
         this.passState.depthWrite = true;
     }
-    // A stage's blight field (sim/blight-field.js, the snapshot's `blightField`): the stained ground and the
-    // braziers, placeholders (BlightFieldLook, BLIGHT_LOOK.brazier), flat on the ground under every unit.
+    // A stage's blight fields (sim/blight-field.js, the snapshot's `blightField`): the stained ground, a placeholder
+    // (BlightFieldLook), flat on the ground under every unit.
     drawBlightField() {
-        const field = this.snapshot?.blightField;
-        if (!field) return;
+        if (!this.snapshot?.blightField) return;
         // The display's place in tick time, so the same tick draws the same stain.
         const now = this.renderState.frame(this.presentationNow()).timeMs;
-        this.blightFieldArt.draw(field, now, this.blightFieldDisc);
-        const look = BLIGHT_LOOK.brazier,
-            sc = this.sc(),
-            previous = this._renderDepth,
-            surfaces = this.world.terrain.surfaces;
-        for (const [index, { x, y, radius, lit }] of field.braziers.entries()) {
-            if (!this.onScreenAuth(x, y, radius)) continue;
-            // The line around the ground it purifies, piece by piece at each piece's own height and depth.
-            const { segments, width, litWidth } = look.reach,
-                color = lit ? look.reach.lit : look.reach.unlit,
-                stroke = Math.max(1, width * sc) * (lit ? litWidth : 1);
-            let from = null,
-                fromDepth = 0;
-            for (let i = 0; i <= segments; i++) {
-                const angle = (i / segments) * Math.PI * 2,
-                    wx = x + Math.cos(angle) * radius,
-                    wz = y + Math.sin(angle) * radius,
-                    to = this.worldToPx(this.viewX(wx), this.viewY(wz), surfaces.heightAt(wx, wz));
-                // Unlit, every other piece is left out: a dashed line.
-                // Each piece at the depth of its nearer end, so neither end sinks into raised ground.
-                const depth = this.renderDepthForWorld({ z: wz });
-                if (from && (lit || i % 2)) {
-                    this.setRenderDepth(Math.min(depth, fromDepth) - 0.0004);
-                    this.line(from[0], from[1], to[0], to[1], stroke, color);
-                }
-                from = to;
-                fromDepth = depth;
-            }
-            this.groundDisc(x, y, look.stone.radius, look.stone.color, 14);
-            this.groundDisc(x, y, look.bowl.radius, look.bowl.color, 14);
-            this.groundDisc(x, y, look.coal.radius, lit ? look.coal.lit : look.coal.unlit, 12);
-            if (!lit) continue;
-            // Three tongues of flame standing on the coals, each swaying on its own beat.
-            const flame = look.flame,
-                half = (flame.width * sc) / 2,
-                [px, py] = this.worldToPx(this.viewX(x), this.viewY(y));
-            this.setRenderDepth(this.renderDepthForWorld({ z: y }) - 0.0006);
-            for (let tongue = -1; tongue <= 1; tongue++) {
-                const beat = Math.sin(
-                        (now / flame.swayMs) * Math.PI * 2 + tongue * 2.1 + index * 1.3,
-                    ),
-                    baseX = px + tongue * half * 1.5,
-                    height = flame.height * sc * (tongue ? 0.68 : 1) * (0.86 + 0.14 * beat),
-                    tipX = baseX + beat * half * 0.7;
-                this.tri(baseX - half, py, baseX + half, py, tipX, py - height, flame.outer);
-                this.tri(
-                    baseX - half * 0.5,
-                    py,
-                    baseX + half * 0.5,
-                    py,
-                    tipX,
-                    py - height * 0.6,
-                    flame.inner,
-                );
-            }
-        }
-        this._renderDepth = previous;
-    }
-    // How far a spore cloud's warning has run on the display clock, 0..1 (SporeCloud, the snapshot's
-    // `sporeCloud.coming`): 0 as the warning begins, 1 as its soldiers appear.
-    sporeCloudProgress(cloud, displayMs) {
-        const tickMs = this.presentationTargetIntervalMs();
-        return RangeUtil.clamp(
-            (displayMs - cloud.warnTick * tickMs) /
-                Math.max(1, (cloud.arriveTick - cloud.warnTick) * tickMs),
-            0,
-            1,
-        );
+        this.blightFieldArt.size(this.world.width, this.world.height);
+        this.blightFieldArt.draw(now, this.blightFieldDisc, this.blightFieldVisible);
     }
     // The ground a spore cloud is about to settle on, a placeholder (BLIGHT_LOOK.cloud): a darkening stain and a
     // ring closing on it, in the ground pass's own triangle stream. Hidden where the viewer cannot see, as an
@@ -8168,7 +8348,7 @@ class GLRenderer {
             color[1] = look.ring[1];
             color[2] = look.ring[2];
             color[3] = look.ringAlpha[0] + (look.ringAlpha[1] - look.ringAlpha[0]) * near;
-            // The ring, piece by piece at each piece's own height and depth (as a brazier's line is).
+            // The ring, piece by piece at each piece's own height and depth.
             const reach = radius * (look.ringFrom - (look.ringFrom - 1) * near);
             let fromX = 0,
                 fromY = 0,
@@ -8202,6 +8382,7 @@ class GLRenderer {
         // Death stains lie on the ground under every ring and body.
         this.combatFxLook.drawGround(this);
         this.vectorContext.flush('combat-stains');
+        this.drawCreepGlows(visibleUnits);
         // Team rings (one mesh batch) first, plain triangle-stream shadows after: interleaving them would close the
         // ring batch and the shadow stream at every switch (DEV-034: draws follow corpses between living grains).
         for (const ringPhase of [true, false]) {
@@ -8224,6 +8405,7 @@ class GLRenderer {
             if (ringPhase) {
                 this.drawBlightRings();
                 this.flushVectorMesh('grain-ring-end');
+                this.drawWhisperGround(visibleUnits);
             }
         }
         for (const { kind, entity, world } of this.worldSpriteFrame) {
@@ -8517,7 +8699,9 @@ class GLRenderer {
                 kind === 'unitLob' ||
                 kind === 'thorn' ||
                 kind === 'thornImpact' ||
-                (kind === 'unit' && this.hasGrainArt(entity))
+                (kind === 'unit' &&
+                    (this.hasGrainArt(entity) || !!UnitVisualDefinition.get(entity.type)?.look)) ||
+                (kind === 'building' && !!BuildingDefinition.get(entity.type)?.blightRoot)
                     ? 'vector'
                     : 'frame';
             if (lastPainter && nextPainter !== lastPainter) {
@@ -8546,6 +8730,8 @@ class GLRenderer {
             });
         }
         this.drawBlightSoot(entries);
+        this.collectCreepHeals(entries);
+        this.drawWhisperDots(visibleUnits);
         this.flushVectorMesh('world-pass-end');
         this.pruneGrainActors();
         const C = this.vectorContext;
@@ -11896,7 +12082,9 @@ class MatchLifecycle {
         // A stage won on its boss (BlightBoss) says so first: it outranks the defence and every other text.
         else if (reason === 'boss-subdued')
             UiRegistry.refs.resultText.textContent = translate(
-                '깜부기가 떨어져 나가 영웅이 정신을 차렸어요.',
+                UnitDefinition.get(stage?.boss?.type)?.fieldBoss
+                    ? '검은 안개가 흩어지고 씨앗 창고를 무사히 지켜냈어요.'
+                    : '깜부기가 떨어져 나가 영웅이 정신을 차렸어요.',
             );
         else if (reason === 'draw')
             UiRegistry.refs.resultText.textContent = translate('양쪽 본진이 동시에 파괴되었어요.');

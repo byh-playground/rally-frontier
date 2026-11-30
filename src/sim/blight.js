@@ -5,6 +5,8 @@
 // never blighted. Being blighted is not being hostile: a versus opponent is hostile and not blighted.
 // This class is the only writer of the cell. `free` is where a soldier leaves the blight; `convert` frees it and
 // has it join the freeing side (a spore sac's captives, sim/spore-sac.js).
+import { UnitDefinition } from '../definitions/units.js';
+
 export class Blight {
     // The side a blighted stage's enemy plays (the campaign player is side 0).
     static ENEMY_SIDE = 1;
@@ -18,9 +20,14 @@ export class Blight {
         return unit.blighted === true;
     }
 
-    // A unit created now (StrategySim.spawnUnit): blighted when the stage says so and it is the enemy's.
+    // A unit created now (StrategySim.spawnUnit) or turned (UnitWhisper): blighted when the stage says so and it is the enemy's.
     static mark(sim, unit) {
-        if (unit.side === this.ENEMY_SIDE && this.declared(sim)) unit.blighted = true;
+        if (
+            unit.side === this.ENEMY_SIDE &&
+            this.declared(sim) &&
+            !UnitDefinition.get(unit.type).unblightable
+        )
+            unit.blighted = true;
     }
 
     // Frees one unit from the blight: the cell is removed and `blightFreed` tells the presentation. Returns whether

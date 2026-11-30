@@ -252,8 +252,8 @@ export default {
     '이어진 적이 쓰러지거나 멀어지면 그 고리부터 끊기고 근처의 다른 적에게 다시 이어요. 공중 적에게도 닿아 땅과 하늘 사이를 오가며 튀지만 투입탄은 맞히지 못해요. 건물에는 피해가 절반만 들어가고, 아군은 맞지 않아요. 쓰러지면 번개가 끊기고 1초를 다시 기다려요.':
         'When a linked enemy dies or moves away, the chain breaks at that point and reconnects to a nearby enemy. Lightning jumps between ground and airborne enemies, deals half damage to buildings, and leaves allies and shells untouched. If Cotton is knocked down, the chain breaks and its one-second rest starts over.',
     '불 뿜는 병종': 'Fire Breath',
-    '고추는 멈춰 서서 앞쪽으로 길고 좁은 불줄기를 1초 동안 뿜고, 1초 쉬었다가 다시 뿜어요. 불줄기 안의 적은 모두 함께 타고, 고추 셋이 겹치면 그만큼 더 뜨거워요. 한 번 뿜기 시작하면 적이 쓰러져도 1초를 다 뿜어요.':
-        'Chili Peppers stop and breathe a long, narrow stream of fire for one second, then rest for one second. Every enemy in the stream burns, and overlapping streams deal damage together. Peppers finish the full burst even if their target dies.',
+    '고추는 멈춰 서서 앞으로 뻗는 좁은 부채꼴(30°) 불을 1초 동안 뿜고, 1초 쉬었다가 다시 뿜어요. 부채꼴 안의 적은 모두 함께 타고, 고추 셋이 겹치면 그만큼 더 뜨거워요. 한 번 뿜기 시작하면 적이 쓰러져도 1초를 다 뿜어요.':
+        'Chili Peppers stop and breathe a narrow 30° fan of fire ahead for one second, then rest for one second. Every enemy in the fan burns, and overlapping fans deal damage together. Peppers finish the full burst even if their target dies.',
     '방향은 천천히 돌려요. 벽·절벽 너머와 공중 적, 투입탄에는 닿지 않고, 건물에는 피해가 절반만 들어가요. 아군은 타지 않아요.':
         "Peppers turn slowly. Their flames stop at walls and cliffs, pass through allies, and can't hit flying units or shells. Buildings take half damage.",
     '영웅 카드': 'Hero Cards',

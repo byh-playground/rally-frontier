@@ -394,7 +394,8 @@ class UnitMotion {
         } = {},
     ) {
         // A flying unit is out of every ground push (knockback, blasts, rolls, contacts).
-        if (UnitMotion.locked(u) || UnitFlight.airborne(u)) return;
+        if (UnitMotion.locked(u) || UnitFlight.airborne(u) || UnitDefinition.get(u.type).unshovable)
+            return;
         const mass = this.navigation.sim.mass(u),
             m = this.impactRecord(u, initialHeightFP);
         m.vxFP += Math.round(((Number(impulse.x) || 0) / mass) * FP);

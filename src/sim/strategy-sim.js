@@ -41,7 +41,9 @@ import {
 } from './entities.js';
 import { StateContract, StateValue } from './components.js';
 import { BlightBoss } from './blight-boss.js';
+import { UnitWhisper } from './capabilities/unit-whisper.js';
 import { BlightField } from './blight-field.js';
+import { FieldRetreat } from './capabilities/field-retreat.js';
 import { CampaignMission } from './campaign-mission.js';
 import { CampaignPractice } from './campaign-practice.js';
 import { Blight } from './blight.js';
@@ -330,7 +332,7 @@ class StrategySim {
         if (missionState) this.campaignMission = missionState;
         // A blighted stage's spore sacs and their captives (SporeSac): only in a stage that declares them.
         SporeSac.initialize(this);
-        // A blighted stage's blight fields and braziers (BlightField): only in a stage that declares them.
+        // A blighted stage's blight roots and their fields (BlightField): only in a stage that declares them.
         BlightField.initialize(this);
         // A blighted stage's spore clouds (SporeCloud): only in a stage that declares them.
         SporeCloud.initialize(this);
@@ -1015,7 +1017,7 @@ class StrategySim {
 
     // The side that alone holds the place (x, y) this tick, or null: living ground soldiers within CAPTURE_RADIUS
     // in clear terrain line count, and a side holds it when it has one there and the other side has none. The one
-    // presence rule of a capture point and of a blight field's brazier (BlightField).
+    // presence rule of a capture point.
     capturePresence(x, y) {
         let hostPresence = 0,
             guestPresence = 0;
@@ -1089,6 +1091,8 @@ class StrategySim {
         this.giveCampaignUpgrade(u);
         // A blighted stage's enemy is created blighted (Blight): only in a stage that declares it.
         Blight.mark(this, u);
+        UnitWhisper.created(this, d);
+        if (d.rooting) this.rooting = true;
         this.units.push(u);
         this.ensureCollisionBuffers(this.units.length);
         const birth = this.units.length - 1;
@@ -2149,7 +2153,10 @@ class StrategySim {
                 (!taken.whileBuilding ||
                     (target.constructionWork && this.constructionSite(target)?.construction))
                     ? taken.scale
-                    : 1) * HeroAllyAura.takenScale(this, target);
+                    : 1) *
+                HeroAllyAura.takenScale(this, target) *
+                // The blight on its own field (BlightField).
+                BlightField.takenScale(this, target);
             if (scale < 1) dmg = Math.max(1, Math.floor(dmg * scale));
         }
 
@@ -2254,6 +2261,9 @@ class StrategySim {
             this.releaseCaptureForOutpost(target.id);
         // A spore sac frees its captives the moment it bursts (SporeSac).
         if (BuildingDefinition.get(target.type)?.sporeSac) SporeSac.burst(this, target);
+        // A blight root's field dries up once the root is broken (BlightField).
+        if (BuildingDefinition.get(target.type)?.blightRoot)
+            BlightField.rootDestroyed(this, target);
         if (BuildingDefinition.get(target.type)?.isMainBase)
             return target.side === 0 ? 'guest' : 'host';
         return null;
@@ -2357,9 +2367,12 @@ class StrategySim {
             const one = Math.max(100, Number(m[field]) || 100);
             pct = Math.max(pct, 100 + (one - 100) * stacks);
         }
-        // A hero's ally aura (HeroAllyAura movePct) counts as one more move speed modifier.
+        // A hero's ally aura (HeroAllyAura movePct) and the blight's own field (BlightField) each count as one more
+        // move speed modifier.
         if (field === 'movePct')
-            pct = Math.max(pct, HeroAllyAura.movePct(this, u)) * GinkgoCloud.moveScale(this, u);
+            pct =
+                Math.max(pct, HeroAllyAura.movePct(this, u), BlightField.movePct(this, u)) *
+                GinkgoCloud.moveScale(this, u);
         return pct;
     }
     engagementGoal(u, target, attackRange) {
@@ -2525,6 +2538,8 @@ class StrategySim {
         if (u.heroRoll) return null;
         if (d.cannonRider && CannonRider.update(this, u, d.cannonRider, vision[u.side]))
             return null;
+        // A soldier that retreats to a blight root (FieldRetreat) does not fight meanwhile.
+        if (d.retreat && FieldRetreat.move(this, u, d)) return null;
         if (HeroDeployment.moveReturningUnit(this, u, d)) {
             UnitSpinAttack.cancel(this, u);
             return null;
@@ -2654,33 +2669,6 @@ class StrategySim {
                 u.constructionWork = null;
                 u.target = air.id;
                 return UnitChainAttack.update(this, u, air, false, d, vision[u.side]);
-            }
-        }
-
-        // A flame that burns the blight (BlightField): with no enemy in its attack reach it stands and burns the
-        // nearest blighted cell its flame reaches, instead of walking on into the field.
-        if (
-            d.breathAttack &&
-            BlightField.burner(this, u, d.breathAttack) &&
-            !activeSite &&
-            !(found && this.combatTargetInAttackRange(u, found))
-        ) {
-            const cell = BlightField.nearestBlighted(
-                this,
-                u,
-                UnitBreathAttack.length(u, d.breathAttack),
-            );
-            if (cell >= 0) {
-                u.combat.cancelWindup();
-                u.constructionWork = null;
-                u.target = null;
-                return UnitBreathAttack.burnGround(
-                    this,
-                    u,
-                    BlightField.cellX(this, cell),
-                    BlightField.cellY(this, cell),
-                    d,
-                );
             }
         }
 
@@ -3208,6 +3196,10 @@ class StrategySim {
         LaunchImpact.deploy(this);
         this.resolveConstructionHits();
         HeroDeployment.settle(this);
+        // A boss hero is switched between walking on and going back, and comes out again (BlightBoss).
+        BlightBoss.update(this);
+        // Soldiers left alone beside a whisperer change side (UnitWhisper).
+        UnitWhisper.update(this);
         // The tick the last practice target is down starts the mission's clock (CampaignPractice) and the boss comes.
         if (CampaignPractice.update(this)) BlightBoss.start(this);
         const projectileMs = profile ? now() - mark : 0;

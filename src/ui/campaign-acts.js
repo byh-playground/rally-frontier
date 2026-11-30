@@ -9,7 +9,7 @@ import { CAMPAIGN_ACT_STAGES, CAMPAIGN_REGIONS } from '../definitions/campaign.j
 const stagesWhere = (pick) => CAMPAIGN_ACT_STAGES.filter(pick);
 const CHAPTERS = Object.freeze(
     [
-        { id: 'act1', act: 1, title: '1막 논두렁', stages: stagesWhere((s) => s.act === 1) },
+        { id: 'act1', act: 1, title: '1막 · 출현과 대응', stages: stagesWhere((s) => s.act === 1) },
         ...CAMPAIGN_REGIONS.map((region) => ({
             id: region.id,
             act: 2,
@@ -20,7 +20,7 @@ const CHAPTERS = Object.freeze(
         {
             id: 'act3',
             act: 3,
-            title: '막간 · 3막 검은 곳간',
+            title: '3막 · 검은 안개와 결전',
             stages: stagesWhere((s) => s.act === 3),
         },
     ].filter((chapter) => chapter.stages.length),

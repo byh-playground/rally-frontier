@@ -22,7 +22,7 @@ const TOWER_ATTACK = Object.freeze({
 const CANNON_LAUNCH = Object.freeze({ muzzleReach: LaunchImpactRules.muzzleReach });
 
 // Building definitions: each side's main base, the outposts spawned on captured points, the
-// forward cannons that potatoes grow into and the blight's spore sacs.
+// forward cannons that potatoes grow into, the blight's spore sacs and its roots.
 class BuildingDefinition {
     static all = {
         base: {
@@ -79,6 +79,17 @@ class BuildingDefinition {
             hp: 100,
             // 초안: 전진 대포와 같은 몸 크기.
             size: 30,
+        },
+        // The blight's root (sim/blight-field.js): it does nothing of its own; the ground around it is a blight
+        // field, and breaking it is the only way to remove that field.
+        'blight-root': {
+            name: '깜부기 뿌리',
+            visualCategory: 'blight-root',
+            blightRoot: true,
+            // 초안. The body is as wide as the root's drawn bulb (BLACK_FOG_LOOK.rootUnit): what is seen is what
+            // blocks, is struck and is hit by a shell.
+            hp: 300,
+            size: 37,
         },
     };
     static get(type) {

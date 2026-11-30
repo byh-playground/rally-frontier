@@ -3,9 +3,13 @@
 import { COLLISION_RADIUS_SCALE } from './world-rules.js';
 import { FP } from '../core/config.js';
 import { UNITS } from '../units/index.js';
+import { CREATURES } from './creatures.js';
 
 class UnitDefinition {
-    static all = Object.fromEntries(UNITS.map((card) => [card.id, card.unit]));
+    static all = Object.fromEntries([
+        ...UNITS.map((card) => [card.id, card.unit]),
+        ...Object.entries(CREATURES).map(([id, creature]) => [id, creature.unit]),
+    ]);
     static get(type) {
         return this.all[type] || null;
     }
@@ -35,7 +39,10 @@ const UNIT_RUNTIME_GEOMETRY = Object.freeze(
 );
 
 class UnitVisualDefinition {
-    static all = Object.fromEntries(UNITS.map((card) => [card.id, card.visual]));
+    static all = Object.fromEntries([
+        ...UNITS.map((card) => [card.id, card.visual]),
+        ...Object.entries(CREATURES).map(([id, creature]) => [id, creature.visual]),
+    ]);
     static get(id) {
         return this.all[id] || null;
     }

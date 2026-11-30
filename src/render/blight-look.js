@@ -7,6 +7,11 @@
 // picture and nothing is stored per mote. Not the corpse paint (dead-unit-look.js) and not a faction colour.
 // Motes reuse the shared tintable atlas particle (effect art `thorn`) and the ring is one mesh on the team ring's
 // pipeline, both prepared at boot: no new art, atlas, program or shader during a match.
+// Standing on creep (감염 밭, BlightField.shelteredBy) is a buff and is marked apart from the blight itself: a soft
+// bright violet ring of light under the team ring (`creep.glow`), and, only while that soldier is hurt and so
+// healing, small green plus signs rising off its body (`creep.plus`). The ring is one more mesh of the same pipeline,
+// drawn in one stretch, so the draws do not follow the number of soldiers; the plus signs are flat rectangles on the
+// 2D layer, drawn after the health bars so the bars never hide them.
 import { HashUtil } from '../sim/map-generation.js';
 
 const rgb = (hex, alpha = 1) => [
@@ -31,6 +36,34 @@ const BLIGHT_LOOK = Object.freeze({
     eventWaitMs: 300,
     ringAlpha: 0.9,
     ringHalfPx: 1.25,
+    creep: Object.freeze({
+        // The ring of light, in team ring radii: nothing at `from`, brightest at `peak`, gone at `to`. It breathes
+        // between the two alphas every `pulseMs`.
+        glow: Object.freeze({
+            color: '#b65cff',
+            core: '#e6c2ff',
+            from: 0.9,
+            peak: 1.4,
+            to: 2,
+            alpha: Object.freeze([0.78, 1]),
+            pulseMs: 1100,
+            segments: 28,
+        }),
+        // One plus per soldier (two on a body at least `largeHalf` view units half high), `size` body half heights
+        // from middle to tip with a floor in CSS pixels. Each starts low on one side of the body, rises `rise` half
+        // heights over `lifeMs` and fades. Drawn on the 2D layer, over the health bars.
+        plus: Object.freeze({
+            fill: '#7dff6b',
+            edge: '#0d3a14',
+            size: 0.51,
+            minSizePx: 8.25,
+            sizeHalfCap: 48,
+            rise: 1.3,
+            minRisePx: 14,
+            lifeMs: 900,
+            largeHalf: 32,
+        }),
+    }),
     // The ring's radius over the team ring's, how much wider it ends when freed, and its arcs (start, length in
     // degrees): three unequal dashes.
     ringScale: 1.42,
@@ -95,7 +128,9 @@ const BLIGHT_LOOK = Object.freeze({
     }),
     // The blight field's ground (sim/blight-field.js), a placeholder. Radii are in cells, colours are RGBA.
     field: Object.freeze({
-        // Every blighted cell is one dark blot wide enough to close over its neighbours, with a smaller violet lump
+        // The stain is drawn on a grid of this many world units.
+        cellSize: 25,
+        // Every cell on a field is one dark blot wide enough to close over its neighbours, with a smaller violet lump
         // and, on some cells, a dull glint: at a hashed place in the cell, so the ground reads as one stain.
         blot: 0.9,
         blotColor: Object.freeze([0.115, 0.055, 0.16, 0.94]),
@@ -110,21 +145,22 @@ const BLIGHT_LOOK = Object.freeze({
             spread: 0.36,
             color: Object.freeze([0.54, 0.29, 0.59, 0.85]),
         }),
-        // A cell the field has just spread to swells up from a small blot over this long, under a violet flash.
-        spreadMs: 700,
-        spreadFrom: 0.25,
-        spreadFlash: Object.freeze([0.62, 0.3, 0.72, 0.7]),
-        // A cell fire has just purified glows as an ember for this long, then stays as a pale ash mark (a cell a
-        // brazier kept clean has only the fainter mark).
-        burnMs: 600,
-        ember: Object.freeze([1, 0.52, 0.12, 0.9]),
-        emberCore: Object.freeze([1, 0.86, 0.4, 0.9]),
+        // A field's edge moves to its new radius over this long, widening or drying.
+        moveMs: 900,
+        // A broken root's field turns this dry colour, its outer `rim` cells paler still, and leaves ash where it
+        // has gone; what is left when the field is gone fades over `fadeMs`.
+        dry: Object.freeze({
+            blot: Object.freeze([0.27, 0.22, 0.2, 0.82]),
+            rimBlot: Object.freeze([0.5, 0.44, 0.36, 0.8]),
+            crack: Object.freeze([0.12, 0.09, 0.09, 0.85]),
+            rim: 1.4,
+        }),
         ash: Object.freeze({
             radius: 0.4,
             spread: 0.2,
-            color: Object.freeze([0.3, 0.27, 0.24, 0.3]),
+            color: Object.freeze([0.45, 0.41, 0.35, 0.42]),
         }),
-        keptAlpha: 0.16,
+        fadeMs: 900,
     }),
     // The spore cloud (sim/spore-cloud.js), a placeholder: soot drifting in on the wind to where blighted soldiers
     // are about to stand. Distances are world units.
@@ -161,33 +197,6 @@ const BLIGHT_LOOK = Object.freeze({
         ringWidth: 4,
         ringSegments: 40,
     }),
-    // The field's brazier, a placeholder. Radii are world units: a stone ring, its bowl, coals; a line marks the
-    // ground it purifies. Lit, the coals glow, the ground inside the line is warm and a flame flickers.
-    brazier: Object.freeze({
-        stone: Object.freeze({ radius: 30, color: Object.freeze([0.2, 0.19, 0.18, 0.92]) }),
-        bowl: Object.freeze({ radius: 22, color: Object.freeze([0.36, 0.33, 0.3, 1]) }),
-        coal: Object.freeze({
-            radius: 15,
-            unlit: Object.freeze([0.1, 0.09, 0.09, 1]),
-            lit: Object.freeze([1, 0.5, 0.1, 1]),
-        }),
-        reach: Object.freeze({
-            width: 2,
-            unlit: Object.freeze([1, 0.72, 0.3, 0.65]),
-            lit: Object.freeze([1, 0.6, 0.18, 0.8]),
-            // The line is this many straight pieces, and this many times as wide once lit.
-            segments: 48,
-            litWidth: 2,
-        }),
-        // The flame: tongues `width` wide and up to `height` tall (world units), swaying every `swayMs`.
-        flame: Object.freeze({
-            width: 13,
-            height: 46,
-            swayMs: 420,
-            outer: Object.freeze([1, 0.45, 0.08, 0.95]),
-            inner: Object.freeze([1, 0.85, 0.35, 0.95]),
-        }),
-    }),
 });
 
 function mesh(vertices, indices) {
@@ -219,6 +228,33 @@ function buildRing() {
     return mesh(vertices, indices);
 }
 
+// The creep ring of light on a unit circle scaled by the team ring: soft on both sides of a bright middle.
+function buildCreepGlow() {
+    const { color, core, from, peak, to, segments } = BLIGHT_LOOK.creep.glow,
+        bands = [
+            [from, rgb(color, 0)],
+            [peak - 0.22, rgb(color, 0.65)],
+            [peak, rgb(core, 0.95)],
+            [peak + 0.22, rgb(color, 0.65)],
+            [to, rgb(color, 0)],
+        ],
+        vertices = [],
+        indices = [];
+    for (let i = 0; i <= segments; i++) {
+        const angle = (i / segments) * Math.PI * 2,
+            x = Math.cos(angle),
+            y = Math.sin(angle);
+        for (const [radius, band] of bands)
+            vertices.push(x * radius, y * radius, ...band, 0, 0, 0, 0, 0);
+        if (!i) continue;
+        for (let k = 0; k < bands.length - 1; k++) {
+            const a = (i - 1) * bands.length + k,
+                b = i * bands.length + k;
+            indices.push(a, b, b + 1, a, b + 1, a + 1);
+        }
+    }
+    return mesh(vertices, indices);
+}
 // Three integers to a number in [0, 1), without building a string.
 function chance(a, b, c) {
     const h = HashUtil.word(HashUtil.word(HashUtil.word(HashUtil.OFFSET, a), b), c);
@@ -245,10 +281,59 @@ class BlightLook {
         this.matrix = new Float32Array(6);
         // One options record for every ring draw (nothing is allocated per ring).
         this.ringDraw = { transform: this.matrix };
+        this.glow = context.createMesh(buildCreepGlow());
     }
-    // Boot: the ring mesh is uploaded and drawn once, so a match never prepares it.
+    // Boot: the meshes are uploaded and drawn once, so a match never prepares them.
     prepare(C) {
         C.drawMesh(this.ring);
+        C.drawMesh(this.glow);
+    }
+    // The creep ring of light around a team ring's place (rx, ry: the team ring's radii on screen) at `timeMs`.
+    drawCreepGlow(C, x, y, rx, ry, timeMs) {
+        const { alpha, pulseMs } = BLIGHT_LOOK.creep.glow,
+            m = this.matrix;
+        m[0] = rx;
+        m[1] = 0;
+        m[2] = 0;
+        m[3] = ry;
+        m[4] = x;
+        m[5] = y;
+        C.forceColor = null;
+        C.globalAlpha =
+            alpha[0] +
+            (alpha[1] - alpha[0]) * (0.5 + 0.5 * Math.sin((timeMs / pulseMs) * Math.PI * 2));
+        C.drawMesh(this.glow, this.ringDraw);
+    }
+    // The plus signs rising off a healing body at `timeMs`, on the 2D layer (a dark plus with a bright one inside
+    // it). (cx, cy), `half`, `px`, `unit` as in drawMotes.
+    drawPluses(ctx, seed, cx, cy, half, px, unit, timeMs) {
+        const spec = BLIGHT_LOOK.creep.plus,
+            count = half >= spec.largeHalf * unit ? 2 : 1,
+            size = Math.max(
+                spec.minSizePx * px,
+                Math.min(half, spec.sizeHalfCap * unit) * spec.size,
+            ),
+            rise = Math.max(spec.minRisePx * px, half * spec.rise);
+        for (let i = 0; i < count; i++) {
+            const at = timeMs / spec.lifeMs + chance(seed, 70, 0) + i / count,
+                cycle = Math.floor(at),
+                u = at - cycle,
+                // Left or right of the face, at least a plus's own half width out.
+                away = chance(seed, 71 + i, cycle) * 2 - 1,
+                side = Math.sign(away) * Math.max(size, half * (0.45 + 0.3 * Math.abs(away)));
+            const x = cx + side,
+                y = cy + half * 0.8 - rise * u;
+            ctx.globalAlpha = Math.max(0, Math.min(1, u / 0.12, (1 - u) / 0.35));
+            for (let layer = 0; layer < 2; layer++) {
+                const grow = layer ? 0 : 0.22,
+                    thin = (0.28 + grow) * size,
+                    long = (0.84 + grow) * size;
+                ctx.fillStyle = layer ? spec.fill : spec.edge;
+                ctx.fillRect(x - thin, y - long, thin * 2, long * 2);
+                ctx.fillRect(x - long, y - thin, long * 2, thin * 2);
+            }
+        }
+        ctx.globalAlpha = 1;
     }
     // The emitting half width of a body whose half height is `half`.
     static halfWidth(type, half) {
@@ -456,61 +541,69 @@ class BlightLook {
     }
 }
 
-// The blight field's ground on screen (sim/blight-field.js, the snapshot's `blightField`), a placeholder made of
-// plain discs. It keeps which state each cell was last shown in and when that changed (the tick's time), so a cell the
-// field spread to swells in and a purified one glows out; a cell's lump, glint and ash places are hashes of its grid
-// position, so the same tick draws the same stain. Nothing is drawn per cell on its own: every disc goes into the
-// ground pass's one triangle stream.
+// The blight fields' ground on screen (sim/blight-field.js, the snapshot's `blightField`), a placeholder made of
+// plain discs. Per field it keeps the radius last shown and when it changed (the tick's time), so the edge moves
+// smoothly, and the widest it has been, so a drying field leaves ash. A cell's lump, glint and ash places are hashes
+// of its grid position, so the same tick draws the same stain. A cell two fields cover is drawn once. Nothing is
+// drawn per cell on its own: every disc goes into the ground pass's one triangle stream.
 class BlightFieldLook {
     constructor() {
-        this.cells = null;
-        this.grid = -1;
-        this.shown = new Uint8Array(0);
-        this.from = new Uint8Array(0);
-        this.changedAt = new Float64Array(0);
-        // The cells that are not clean, in index order: marked[0 .. markedCount). Remade when a cell changes, so a
-        // frame walks only the stained cells.
-        this.marked = new Int32Array(0);
-        this.markedCount = 0;
+        // Field id -> { x, y, from, to, changedAt, peak, broken, goneAt }.
+        this.fields = new Map();
+        this.list = null;
+        // Which draw last stained each cell of the map's grid.
+        this.stamp = new Uint32Array(0);
+        this.pass = 0;
+        this.cols = 0;
         this.color = [0, 0, 0, 0];
     }
-    mark() {
-        const shown = this.shown;
-        if (this.marked.length < shown.length) this.marked = new Int32Array(shown.length);
-        let count = 0;
-        for (let i = 0; i < shown.length; i++) if (shown[i] !== CLEAN) this.marked[count++] = i;
-        this.markedCount = count;
-    }
-    // The next grid followed starts unchanged (a match restarted or wound back).
+    // The next fields followed start unchanged (a match restarted or wound back).
     reset() {
-        this.cells = null;
-        this.grid = -1;
+        this.fields.clear();
+        this.list = null;
     }
-    // Each new snapshot: notes the cells that changed since the last one, at `now` (the snapshot's own time on the
-    // display clock). A new grid (another match) starts unchanged.
-    follow(field, now) {
-        const cells = field.cells;
-        if (cells === this.cells) return;
-        this.cells = cells;
-        // One number for the grid's place and width (cells are 25 units, a map is a few hundred cells a side).
-        const grid = (field.col0 * 4096 + field.row0) * 4096 + field.cols;
-        if (grid !== this.grid || cells.length !== this.shown.length) {
-            this.grid = grid;
-            this.shown = Uint8Array.from(cells);
-            this.from = Uint8Array.from(cells);
-            this.changedAt = new Float64Array(cells.length).fill(-Infinity);
-            this.mark();
-            return;
+    // The map the stain is drawn on (world units).
+    size(width, height) {
+        const size = BLIGHT_LOOK.field.cellSize,
+            cols = Math.ceil(width / size),
+            cells = cols * Math.ceil(height / size);
+        if (cols === this.cols && this.stamp.length === cells) return;
+        this.cols = cols;
+        this.stamp = new Uint32Array(cells);
+    }
+    // Each new snapshot: notes the fields that changed since the last one, at `now` (the snapshot's own time on the
+    // display clock). The first fields seen are shown as they are.
+    follow(patches, now) {
+        if (patches === this.list) return;
+        const first = this.list === null;
+        this.list = patches;
+        for (const { id, x, y, radius, broken } of patches) {
+            let field = this.fields.get(id);
+            if (!field) {
+                field = { x, y, from: first ? radius : 0, to: radius, peak: radius, goneAt: null };
+                field.changedAt = first ? -Infinity : now;
+                this.fields.set(id, field);
+            } else if (field.to !== radius) {
+                field.from = this.radius(field, now);
+                field.to = radius;
+                field.changedAt = now;
+            }
+            field.broken = broken;
+            field.peak = Math.max(field.peak, radius);
         }
-        let changed = false;
-        for (let i = 0; i < cells.length; i++) {
-            if (cells[i] === this.shown[i]) continue;
-            this.from[i] = this.shown[i];
-            this.shown[i] = cells[i];
-            this.changedAt[i] = now;
-            changed = true;
+        for (const [id, field] of this.fields) {
+            if (patches.some((patch) => patch.id === id)) continue;
+            if (field.goneAt === null) {
+                field.from = this.radius(field, now);
+                field.to = 0;
+                field.changedAt = field.goneAt = now;
+                field.broken = true;
+            } else if (now - field.goneAt > BLIGHT_LOOK.field.fadeMs * 2) this.fields.delete(id);
         }
-        if (changed) this.mark();
+    }
+    radius(field, now) {
+        const share = Math.min(1, Math.max(0, now - field.changedAt) / BLIGHT_LOOK.field.moveMs);
+        return field.from + (field.to - field.from) * easeOut(share);
     }
     tint(color, alpha) {
         const c = this.color;
@@ -520,90 +613,87 @@ class BlightFieldLook {
         c[3] = color[3] * alpha;
         return c;
     }
-    // `disc(wx, wy, radius, colour)` draws a disc lying on the ground at a world point, `radius` world units.
-    draw(field, now, disc) {
-        if (field.cells !== this.cells) return;
+    // `disc(wx, wy, radius, colour)` draws a disc lying on the ground at a world point, `radius` world units;
+    // `visible(x, y, radius)` says whether a circle of the ground is on screen.
+    draw(now, disc, visible) {
+        // The blots first, so no lump is covered by the next cell's blot; standing fields before drying ones, so a
+        // cell both cover looks alive.
+        this.cover(now, disc, visible, false, 0);
+        this.cover(now, disc, visible, true, 0);
+        this.cover(now, disc, visible, false, 1);
+        this.cover(now, disc, visible, true, 1);
+    }
+    cover(now, disc, visible, broken, layer) {
         const look = BLIGHT_LOOK.field,
-            { cellSize: size, col0, row0, cols } = field,
-            { shown, from, changedAt, marked, markedCount } = this;
-        // The blots first, so no lump is covered by the next cell's blot.
-        for (let k = 0; k < markedCount; k++) {
-            const i = marked[k];
-            if (shown[i] !== BLIGHTED) continue;
-            const col = i % cols,
-                age = now - changedAt[i],
-                grown =
-                    age < look.spreadMs
-                        ? look.spreadFrom +
-                          (1 - look.spreadFrom) * easeOut(Math.max(0, age) / look.spreadMs)
-                        : 1;
-            disc(
-                (col0 + col + 0.5) * size,
-                (row0 + (i - col) / cols + 0.5) * size,
-                size * look.blot * grown,
-                look.blotColor,
-            );
-        }
-        for (let k = 0; k < markedCount; k++) {
-            const i = marked[k],
-                state = shown[i],
-                col = i % cols,
-                gx = col0 + col,
-                gy = row0 + (i - col) / cols,
-                age = now - changedAt[i];
-            if (state === BLIGHTED) {
-                const spreading = age < look.spreadMs ? 1 - Math.max(0, age) / look.spreadMs : 0;
-                disc(
-                    (gx + 0.5 + (chance(gx, gy, 1) - 0.5) * look.lump.spread) * size,
-                    (gy + 0.5 + (chance(gx, gy, 2) - 0.5) * look.lump.spread) * size,
-                    size * look.lump.radius * (1 - spreading * 0.5),
-                    look.lump.color,
-                );
-                if (spreading > 0)
+            size = look.cellSize,
+            cols = this.cols,
+            rows = this.stamp.length / cols;
+        // One stamp value per layer of one frame, shared by the standing and the drying pass of that layer.
+        if (!broken) this.pass++;
+        const pass = this.pass;
+        for (const field of this.fields.values()) {
+            if (field.broken !== broken || !visible(field.x, field.y, field.peak + size)) continue;
+            const radius = this.radius(field, now),
+                reach = broken ? field.peak : radius,
+                fade =
+                    field.goneAt === null ? 1 : 1 - Math.min(1, (now - field.goneAt) / look.fadeMs);
+            if (fade <= 0) continue;
+            const fromCol = Math.max(0, Math.floor((field.x - reach) / size)),
+                toCol = Math.min(cols - 1, Math.floor((field.x + reach) / size)),
+                fromRow = Math.max(0, Math.floor((field.y - reach) / size)),
+                toRow = Math.min(rows - 1, Math.floor((field.y + reach) / size));
+            for (let row = fromRow; row <= toRow; row++)
+                for (let col = fromCol; col <= toCol; col++) {
+                    const dx = (col + 0.5) * size - field.x,
+                        dy = (row + 0.5) * size - field.y,
+                        distance = Math.sqrt(dx * dx + dy * dy),
+                        index = row * cols + col;
+                    if (distance > reach || this.stamp[index] === pass) continue;
+                    const on = distance <= radius;
+                    // Ash lies only under the first layer.
+                    if (!on && layer) continue;
+                    this.stamp[index] = pass;
+                    if (!on) {
+                        disc(
+                            (col + 0.5 + (chance(col, row, 6) - 0.5) * look.ash.spread) * size,
+                            (row + 0.5 + (chance(col, row, 7) - 0.5) * look.ash.spread) * size,
+                            size * look.ash.radius,
+                            this.tint(look.ash.color, fade),
+                        );
+                        continue;
+                    }
+                    // A cell the edge has just reached is still small.
+                    const grown = Math.min(1, 0.45 + (radius - distance) / size);
+                    if (!layer) {
+                        const color = !broken
+                            ? look.blotColor
+                            : distance > radius - size * look.dry.rim
+                              ? look.dry.rimBlot
+                              : look.dry.blot;
+                        disc(
+                            (col + 0.5) * size,
+                            (row + 0.5) * size,
+                            size * look.blot * grown,
+                            this.tint(color, fade),
+                        );
+                        continue;
+                    }
                     disc(
-                        (gx + 0.5) * size,
-                        (gy + 0.5) * size,
-                        size * look.blot * 0.7,
-                        this.tint(look.spreadFlash, spreading),
+                        (col + 0.5 + (chance(col, row, 1) - 0.5) * look.lump.spread) * size,
+                        (row + 0.5 + (chance(col, row, 2) - 0.5) * look.lump.spread) * size,
+                        size * look.lump.radius * grown * (broken ? 0.45 : 1),
+                        this.tint(broken ? look.dry.crack : look.lump.color, fade),
                     );
-                if (chance(gx, gy, 3) < look.glint.chance)
-                    disc(
-                        (gx + 0.5 + (chance(gx, gy, 4) - 0.5) * look.glint.spread) * size,
-                        (gy + 0.5 + (chance(gx, gy, 5) - 0.5) * look.glint.spread) * size,
-                        size * look.glint.radius,
-                        look.glint.color,
-                    );
-                continue;
-            }
-            // Purified: the ash mark, and over it the ember while the burn is fresh.
-            const x = (gx + 0.5 + (chance(gx, gy, 6) - 0.5) * look.ash.spread) * size,
-                y = (gy + 0.5 + (chance(gx, gy, 7) - 0.5) * look.ash.spread) * size,
-                burned = from[i] === BLIGHTED,
-                burning = burned && age < look.burnMs ? 1 - Math.max(0, age) / look.burnMs : 0;
-            disc(
-                x,
-                y,
-                size * look.ash.radius,
-                this.tint(
-                    look.ash.color,
-                    burned ? 1 - burning : look.keptAlpha / look.ash.color[3],
-                ),
-            );
-            if (burning > 0) {
-                disc(
-                    x,
-                    y,
-                    size * look.blot * (0.55 + 0.45 * burning),
-                    this.tint(look.ember, burning),
-                );
-                disc(x, y, size * look.blot * 0.45 * burning, this.tint(look.emberCore, burning));
-            }
+                    if (!broken && chance(col, row, 3) < look.glint.chance)
+                        disc(
+                            (col + 0.5 + (chance(col, row, 4) - 0.5) * look.glint.spread) * size,
+                            (row + 0.5 + (chance(col, row, 5) - 0.5) * look.glint.spread) * size,
+                            size * look.glint.radius,
+                            look.glint.color,
+                        );
+                }
         }
     }
 }
-// The cell states of sim/blight-field.js (BlightField.CLEAN, BLIGHTED; anything else is purified), as the snapshot
-// carries them.
-const CLEAN = 0,
-    BLIGHTED = 1;
 
 export { BLIGHT_LOOK, BlightFieldLook, BlightLook };

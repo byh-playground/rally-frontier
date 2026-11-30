@@ -89,6 +89,7 @@ class EffectObjectFactory {
         buildingBurst: 620,
         sporeSacBurst: 760,
         sporeCloudLift: 900,
+        whisperTurn: 560,
         launchMuzzle: 900,
         launchBlast: 820,
         launchBundleBreak: 680,

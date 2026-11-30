@@ -8,8 +8,12 @@
 // passive, ally aura, automatic strike), blighted as every unit of the blight's side is (Blight.mark). It levels on
 // the player's soldiers it strikes down as any hero does, so a level-5 boss awakens (level 6) at the 100th kill,
 // 30 after its 70. The escorts are ordinary enemy formations (CampaignMission.spawnFormations). Both come at the
-// mission's start (`start`): the first tick, or in a stage with a practice the tick it ends. The boss must be a hero card of the stage's enemy deck; the enemy AI never launches or recalls a hero,
-// so the boss is never recovered and never comes out again.
+// mission's start (`start`): the first tick, or in a stage with a practice the tick it ends. The boss must be a hero
+// card of the stage's enemy deck. The enemy AI never launches or recalls a hero; a hero boss that declares
+// `heroAi { retreatHp, advanceHp }` is switched as a player switches a hero (`update`): at `retreatHp` of its whole
+// health or less it turns back to its cannon under the ordinary return rule (HeroDeployment: it walks home, leaves
+// the field and heals as a recovered hero does), and once it has `advanceHp` the main base fires it at its place
+// again. With its main base gone while it is away it has nowhere to come back from and counts as subdued.
 // The boss's shell is the ordinary hero shell (LaunchRules.volley: no shock of its own). Its landing strike shows its
 // shock but hurts and shoves nobody (`landsHarmless`, HeroLandingStrike.land): the fight starts with the player's
 // soldiers standing. A boss with no open ground where its shell came down keeps waiting there for it
@@ -19,7 +23,11 @@
 // turn, uses no hero ability and counts no kill (HeroGrowth.recordKill), nobody targets it and nothing hurts it.
 // Only a subdued boss wins the stage (`resolve`): the enemy main base falling does not end it, the player's own main
 // base falling loses it (that same tick too). A boss stage has no survival defence.
-// `sim.blightBoss { subduedTick }` is the only state (null until subdued) and `unit.subdued` marks the body. Both
+// A stage may instead name a field boss (`field`, the black fog): `boss: { type: 'black-fog', x, y, hp?,
+// whisperRadius?, escorts? }`. It stands on the ground from the mission's start, needs no deck card or level, and
+// dies at 0 health, which wins the stage.
+// `sim.blightBoss { subduedTick }` (a field boss's `unitId` beside it) is the only state (null until subdued) and
+// `unit.subdued` marks a subdued hero's body. Both
 // exist only in a stage that declares a boss, so every other match's state and checksum are what they were.
 import { UnitDefinition } from '../definitions/units.js';
 import { HERO_LEVEL_KILLS } from '../units/baseline.js';
@@ -42,13 +50,27 @@ export class BlightBoss {
         if (boss === undefined) return null;
         if (!Blight.declared(sim))
             throw new Error('보스는 감염(blight: true)을 선언한 판에만 둘 수 있습니다.');
-        const { type, level, x, y, escorts } = boss ?? {};
-        if (!LaunchRules.isHeroType(type))
-            throw new Error(`보스는 영웅 병종이어야 합니다: ${type}`);
-        if (!sim.decks[SIDE].includes(type))
-            throw new Error(`보스 영웅은 적 덱(enemyDeck)에 있어야 합니다: ${type}`);
-        if (!Number.isSafeInteger(level) || level < 1 || level > HeroGrowth.maxLevel)
-            throw new Error(`보스 레벨은 1~${HeroGrowth.maxLevel}의 정수여야 합니다: ${level}`);
+        const { type, level, x, y, escorts, heroAi } = boss ?? {};
+        if (!this.field(type)) {
+            if (!LaunchRules.isHeroType(type))
+                throw new Error(`보스는 영웅 병종이거나 필드 보스여야 합니다: ${type}`);
+            if (!sim.decks[SIDE].includes(type))
+                throw new Error(`보스 영웅은 적 덱(enemyDeck)에 있어야 합니다: ${type}`);
+            if (!Number.isSafeInteger(level) || level < 1 || level > HeroGrowth.maxLevel)
+                throw new Error(`보스 레벨은 1~${HeroGrowth.maxLevel}의 정수여야 합니다: ${level}`);
+        }
+        if (
+            heroAi !== undefined &&
+            !(
+                !this.field(type) &&
+                heroAi.retreatHp > 0 &&
+                heroAi.retreatHp < heroAi.advanceHp &&
+                heroAi.advanceHp <= 1
+            )
+        )
+            throw new Error(
+                '보스의 heroAi는 영웅 보스에만 두고 0 < retreatHp < advanceHp <= 1이어야 합니다.',
+            );
         if (!this.onMap(sim, x, y)) throw new Error('보스 선언에는 맵 안의 x, y가 필요합니다.');
         const { mission } = sim.rules.campaign;
         if (mission?.surviveMs)
@@ -75,6 +97,12 @@ export class BlightBoss {
         return boss;
     }
 
+    // A field boss (UnitDefinition `fieldBoss`) is no hero: it stands on the ground at its place when the mission
+    // starts, without a level, and the hit that takes its health to 0 kills it and wins the stage.
+    static field(type) {
+        return UnitDefinition.get(type)?.fieldBoss === true;
+    }
+
     static onMap(sim, x, y) {
         return (
             Number.isFinite(x) &&
@@ -92,10 +120,11 @@ export class BlightBoss {
         const boss = this.declared(sim);
         if (!boss) return;
         sim.blightBoss = { subduedTick: null };
-        sim.heroGrowth[SIDE][boss.type] = {
-            kills: HERO_LEVEL_KILLS[boss.level - 1],
-            level: boss.level,
-        };
+        if (!this.field(boss.type))
+            sim.heroGrowth[SIDE][boss.type] = {
+                kills: HERO_LEVEL_KILLS[boss.level - 1],
+                level: boss.level,
+            };
         if (!CampaignPractice.declared(sim)) this.start(sim);
     }
 
@@ -105,7 +134,14 @@ export class BlightBoss {
         if (!sim.blightBoss) return;
         const boss = sim.rules.campaign.boss;
         CampaignMission.spawnFormations(sim, boss.escorts);
-        this.fire(sim, boss);
+        if (!this.field(boss.type)) {
+            this.fire(sim, boss);
+            return;
+        }
+        const { type, x, y, hp, whisperRadius } = boss;
+        [sim.blightBoss.unitId] = CampaignMission.spawnFormations(sim, [
+            { type, x, y, hp, whisperRadius, count: 1 },
+        ]);
     }
 
     // The enemy main base fires the boss at its place with the ordinary hero shell (LaunchRules.volley).
@@ -125,6 +161,38 @@ export class BlightBoss {
             arcDistance: null,
             ...shot,
         });
+    }
+
+    // One tick (StrategySim.stepSimulation, after HeroDeployment.settle): the boss hero's switch between walking on
+    // and going back (`heroAi`). Its slot and recovery record (HeroDeployment) are the only state.
+    static update(sim) {
+        const state = sim.blightBoss;
+        if (!state || state.subduedTick !== null) return;
+        const boss = sim.rules.campaign.boss,
+            ai = boss.heroAi;
+        if (!ai || CampaignMission.startTick(sim) === null) return;
+        const slot = sim.heroes[SIDE][boss.type],
+            base = sim.buildingById.get(BASE_ID),
+            // It relaunches from the main base alone: an outpost cannon left standing is no home.
+            home = !!base && base.alive !== false && base.hp > 0;
+        if (!slot) {
+            // It is away at its base (or its shell was shot down).
+            if (!home) state.subduedTick = sim.tick;
+            else if (
+                HeroDeployment.reserveHp(sim, SIDE, boss.type) >=
+                HeroGrowth.slotMaxHp(sim, SIDE, boss.type) * ai.advanceHp
+            )
+                this.fire(sim, boss);
+            return;
+        }
+        const unit = this.unit(sim);
+        if (!unit?.alive) return;
+        const back =
+            home &&
+            (slot.mode === 'return'
+                ? unit.hp < unit.maxHp * ai.advanceHp
+                : unit.hp <= unit.maxHp * ai.retreatHp);
+        if (back !== (slot.mode === 'return')) HeroDeployment.toggle(sim, SIDE, slot.sortieId);
     }
 
     // Is this landing deployment the boss's sortie? (HeroDeployment.landingFailed: it keeps waiting for open ground.)
@@ -147,8 +215,8 @@ export class BlightBoss {
     // The boss on the field, or null (before it lands).
     static unit(sim) {
         const type = sim.rules.campaign.boss.type,
-            unitId = sim.heroes[SIDE][type]?.unitId;
-        return unitId == null ? null : sim.unitById.get(unitId);
+            unitId = this.field(type) ? sim.blightBoss.unitId : sim.heroes[SIDE][type]?.unitId;
+        return unitId == null ? null : (sim.unitById.get(unitId) ?? null);
     }
 
     // `unit` is at 0 health (StrategySim.applyDamage, before a death). The boss is subdued instead of killed: returns
@@ -156,6 +224,10 @@ export class BlightBoss {
     static subdue(sim, unit) {
         const state = sim.blightBoss;
         if (!state || unit.side !== SIDE || unit !== this.unit(sim)) return false;
+        if (this.field(unit.type)) {
+            state.subduedTick = sim.tick;
+            return false;
+        }
         unit.hp = 0;
         if (state.subduedTick !== null) return true;
         state.subduedTick = sim.tick;
@@ -188,7 +260,20 @@ export class BlightBoss {
     static view(sim) {
         const state = sim.blightBoss;
         if (!state) return undefined;
-        const type = sim.rules.campaign.boss.type,
+        const { type, hp } = sim.rules.campaign.boss;
+        if (this.field(type)) {
+            const body = this.unit(sim),
+                maxHp = hp ?? UnitDefinition.get(type).hp;
+            return {
+                type,
+                // Full before it stands (a practice), 0 once it is gone.
+                hp: body ? Math.max(0, body.hp) : state.unitId === undefined ? maxHp : 0,
+                maxHp,
+                subduedTick: state.subduedTick,
+                retreating: !!body?.retreating,
+            };
+        }
+        const slot = sim.heroes[SIDE][type],
             unit = this.unit(sim),
             growth = unit ? unit.heroGrowth : sim.heroGrowth[SIDE][type],
             awakenKills = HERO_LEVEL_KILLS[HeroGrowth.maxLevel - 1];
@@ -200,6 +285,19 @@ export class BlightBoss {
             hp: unit ? unit.hp : HeroDeployment.reserveHp(sim, SIDE, type),
             maxHp: unit ? unit.maxHp : HeroGrowth.slotMaxHp(sim, SIDE, type),
             subduedTick: state.subduedTick,
+            // Going back, or away at its base (`heroAi`).
+            retreating: slot ? slot.mode === 'return' : this.away(sim),
         };
+    }
+
+    // Is the boss hero at its base now, to come out again? (Not before it first came out.)
+    static away(sim) {
+        const { type, heroAi } = sim.rules.campaign.boss;
+        return (
+            !!heroAi &&
+            sim.blightBoss.subduedTick === null &&
+            !sim.heroes[SIDE][type] &&
+            CampaignMission.startTick(sim) !== null
+        );
     }
 }

@@ -49,6 +49,10 @@ export class CampaignMission {
                 spacing = FORMATION_SPACING,
                 side = 1,
                 hold,
+                hp,
+                whisperRadius,
+                whisperDelayMs,
+                maxRoots,
             } = formation;
             const rows = Math.ceil(count / columns);
             for (let i = 0; i < count; i++) {
@@ -57,6 +61,12 @@ export class CampaignMission {
                     dx = ((i % columns) - (rowCount - 1) / 2) * spacing,
                     dy = (row - (rows - 1) / 2) * spacing;
                 const unit = sim.spawnUnit(side, type, x + dx, y + dy);
+                // A weaker one than its Definition (a stage's small black fog).
+                if (hp) unit.hp = unit.maxHp = hp;
+                if (whisperRadius) unit.whisperRadius = whisperRadius;
+                if (whisperDelayMs) unit.whisperDelayMs = whisperDelayMs;
+                // A fog's own limit on its roots (BlightField), 0 for none.
+                if (maxRoots !== undefined) unit.maxRoots = maxRoots;
                 // A garrison keeps its post and fights what comes into reach; it does not march on the base.
                 if (hold) unit.holdPost = { x: unit.x, y: unit.y };
                 if (side === 1) enemies.push(unit.id);
@@ -91,7 +101,7 @@ export class CampaignMission {
     }
 
     // The mission's clock, the one place every mission timing a stage declares in ms reads its tick from (defence
-    // waves, the survival countdown, spore clouds, blight field growth, the enemy AI's start, a side goal's time).
+    // waves, the survival countdown, spore clouds, blight field growth and root planting, the enemy AI's start, a side goal's time).
     // `startTick` is the match tick the mission started: 0, or in a stage with a practice (CampaignPractice) the tick
     // the practice ended, null while it runs. `clock` is the ticks since then: the match tick itself in every match
     // without a practice, held at 0 while a practice runs. Both read `tick` and `campaignPractice` only, so they take

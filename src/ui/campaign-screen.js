@@ -114,9 +114,9 @@ export class CampaignScreen {
             freed: true,
             size: 96,
         })}${this.portrait('rice', { freed: false, size: 96 })}</div>
-        <h3 id="csIntroTitle" class="cs-title">${escape(t('논두렁에 번진 깜부기'))}</h3>
-        <p><strong>${escape(t('깜부기는 곡식에 번지는 병이다.'))}</strong> ${escape(t('병에 걸린 곡식은 깜부기에 조종당해 동료까지 공격한다.'))}</p>
-        <p>${escape(t('논두렁에도 깜부기가 번졌다. 정찰병 쌀은 논두렁을 되찾고 동료들을 구하러 나선다.'))}</p>
+        <h3 id="csIntroTitle" class="cs-title">${escape(t('검은 가루의 습격'))}</h3>
+        <p><strong>${escape(t('곡식 병사들은 씨 뿌리는 날까지 씨앗 창고를 지키는 일을 자랑스러워한다.'))}</strong> ${escape(t('평화롭던 밭에 곡식을 물들이는 깜부기 가루가 날아들었다.'))}</p>
+        <p>${escape(t('검은 가루가 묻으면 속삭임이 들린다.'))} ${escape(t('마음이 흔들린 병사는 대포를 돌려 어제의 동료를 향한다.'))}</p>
     </section>
 </div>
 <div class="cs-go-row"><button type="button" class="launch-btn primary cs-go">${escape(t('캠페인으로'))}</button></div>`;
@@ -187,7 +187,7 @@ export class CampaignScreen {
                 (done / total) * 100
             }%"></i></span><span class="cs-order">${escape(open ? order : t('1막을 해방하면 열려요'))}</span></button>`;
         });
-        return `<p class="cs-label"><b>${escape(t('2막 · 세 고장'))}</b><span>${escape(t('늦게 가는 고장일수록 적이 세져요'))}</span></p><div class="cs-regions">${cards.join('')}</div>`;
+        return `<p class="cs-label"><b>${escape(t('2막 · 세 고장 조사'))}</b><span>${escape(t('늦게 가는 고장일수록 적이 세져요'))}</span></p><div class="cs-regions">${cards.join('')}</div>`;
     }
 
     static renderChapter(chapter, stageId, scrollTop = 0) {
