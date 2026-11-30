@@ -2740,7 +2740,7 @@ class StrategySim {
             if (
                 !found.isBuilding &&
                 d.leapAttack &&
-                UnitLeapAttack.start(this, u, t, d.leapAttack, max)
+                UnitLeapAttack.start(this, u, t, d.leapAttack, max, vision[u.side])
             )
                 return null;
             this.moveToGoal(

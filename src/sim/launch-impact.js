@@ -64,16 +64,31 @@ class LaunchImpact {
     static update(sim) {
         for (const u of sim.units) sim.navigation.motion.integrateImpulse(u);
     }
-    static distanceToBody(sim, entity, x, y, impactHeightFP, isBuilding = false) {
-        const radius = isBuilding
+    static bodyRadius(sim, entity, isBuilding) {
+        return isBuilding
             ? BuildingDefinition.get(entity.type)?.size || 30
             : sim.unitRadius(entity);
+    }
+    // How far `impactHeightFP` lies above or below the body's height span.
+    static verticalGap(sim, entity, radius, impactHeightFP, isBuilding) {
         const bottom = isBuilding
             ? sim.world.terrain.surfaces.heightAt(entity.x, entity.y)
             : UnitMotion.bottom(sim, entity);
         const top = bottom + 2 * radius,
-            z = impactHeightFP / FP,
-            verticalGap = Math.max(bottom - z, z - top, 0);
+            z = impactHeightFP / FP;
+        return Math.max(bottom - z, z - top, 0);
+    }
+    // distanceToBody's surfaceDistance alone, for a caller that tests many bodies and keeps no record.
+    static surfaceDistance(sim, entity, x, y, impactHeightFP, isBuilding = false) {
+        const radius = this.bodyRadius(sim, entity, isBuilding);
+        return Math.hypot(
+            Math.max(0, Math.hypot(entity.x - x, entity.y - y) - radius),
+            this.verticalGap(sim, entity, radius, impactHeightFP, isBuilding),
+        );
+    }
+    static distanceToBody(sim, entity, x, y, impactHeightFP, isBuilding = false) {
+        const radius = this.bodyRadius(sim, entity, isBuilding),
+            verticalGap = this.verticalGap(sim, entity, radius, impactHeightFP, isBuilding);
         const planar = Math.hypot(entity.x - x, entity.y - y);
         const surfaceDistance = Math.hypot(Math.max(0, planar - radius), verticalGap);
         return {

@@ -180,8 +180,10 @@ export default {
     '낮게 도약 · 착지 자폭': 'A low leap followed by an explosion on landing',
     '좌우에 5명씩 투입': 'Five troops land on each side',
     '좌우 2발': 'Two side-by-side shells',
-    '좌우에 착지한 뒤 적에게 뛰어들어 자폭해요.':
-        'Lands on both sides, then leaps at the enemy and explodes.',
+    '좌우에 착지한 뒤 적이 많이 모인 곳으로 뛰어들어 자폭해요.':
+        'Lands on both sides, then leaps into the thickest group of enemies and explodes.',
+    '터지기 전에 쓰러져도 절반 피해로 폭발해요.':
+        'Defeated before it can explode, it still bursts for half damage.',
     조: 'Millet',
     '첫 일격': 'First Strike',
     '병사마다 첫 공격이 두 배로 들어가요.': "Each troop's first attack deals double damage.",
