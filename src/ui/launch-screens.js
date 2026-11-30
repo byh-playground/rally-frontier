@@ -194,8 +194,8 @@ export class LaunchScreens {
             own = this.$('friendDeckOwn');
         own.disabled = size === 0;
         this.$('friendDeckOwnLabel').textContent = size
-            ? msg('본인 덱 · {0}장', size)
-            : t('본인 덱 · 비어 있음');
+            ? msg('내 덱 · {0}장', size)
+            : t('내 덱 · 비어 있음');
         if (own.disabled) this.$('friendDeckRandom').checked = true;
     }
     // A tap opens the settings; a long press goes to the debug mode's address.
@@ -479,7 +479,7 @@ export class LaunchScreens {
             `<p class="unit-stat-note">${t('대포 1대 · 현재 사거리 강화 기준')}</p>${renderStats(stats.shell)}`,
         ];
         host.innerHTML = `<div class="launch-detail"><img data-portrait="${type}" alt=""><div><h2>${t(A.grainName(type))}</h2><p>${t(copy.role)}</p></div></div>
-<div class="deck-tabs" role="tablist" aria-label="${t('유닛 정보')}">${sections.map((label, index) => `<button type="button" role="tab" id="${host.id}-tab-${index}" aria-controls="${host.id}-panel-${index}" aria-selected="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${label}</button>`).join('')}</div>
+<div class="deck-tabs" role="tablist" aria-label="${t('병종 정보')}">${sections.map((label, index) => `<button type="button" role="tab" id="${host.id}-tab-${index}" aria-controls="${host.id}-panel-${index}" aria-selected="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${label}</button>`).join('')}</div>
 ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" id="${host.id}-panel-${index}" aria-labelledby="${host.id}-tab-${index}"${index === 0 ? '' : ' hidden'}>${body}</section>`).join('')}
 <button type="button" class="launch-btn primary" data-sheet-close>${t('닫기')}</button>`;
         this.bindCardDetailTabs(detail);
@@ -654,21 +654,21 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
             BONUS = passengerCount - STATS.count,
             TEXT = SHARED
                 ? msg(
-                      '{0} {1}기{2} · 대포 {3}문',
+                      '{0} {1}기{2} · 대포 {3}대',
                       NAME,
                       passengerCount,
                       BONUS > 0 ? ` (+${BONUS})` : '',
                       cannonCount,
                   )
                 : msg(
-                      '{0} ×{1} · {2} · 최대 발사 {3}',
+                      '{0} ×{1} · {2} · 최대 사거리 {3}',
                       NAME,
                       passengerCount,
                       t(unitCard(type)?.card.fire || this.landingLabel(type)),
                       formatNumber(maxReach),
                   ),
             COST = SHARED ? ResourceDisplay.costText(STATS) : '',
-            HINT = showVolleyHint ? t('대포의 사거리가 겹치면 같은 값으로 병력이 더 나와요.') : '';
+            HINT = showVolleyHint ? t('대포 사거리가 겹치면 같은 비용으로 병력이 더 나와요.') : '';
         LABEL.classList.toggle('shared', SHARED);
         if (LABEL.textContent !== TEXT + COST + HINT) {
             LABEL.textContent = TEXT;
@@ -690,7 +690,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
     static renderResult({ durationMs, launches, sent, kills, unitStats, deck, partial = false }) {
         const $ = this.$;
         $('resultStats').innerHTML =
-            `<div>${t('경기 시간')}<b>${formatClock(durationMs)}</b></div><div>${t('발사', 'stats')}<b>${msg('{0}회', launches)}</b></div><div>${t('발사 배정 병사')}<b>${sent}</b></div><div>${t('처치')}<b>${kills}</b></div>`;
+            `<div>${t('경기 시간')}<b>${formatClock(durationMs)}</b></div><div>${t('발사', 'stats')}<b>${msg('{0}회', launches)}</b></div><div>${t('내보낸 병사')}<b>${sent}</b></div><div>${t('처치')}<b>${kills}</b></div>`;
         const section = $('resultByUnit'),
             rows = $('resultByUnitRows');
         rows.replaceChildren();

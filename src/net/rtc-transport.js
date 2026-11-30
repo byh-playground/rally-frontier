@@ -73,7 +73,7 @@ class RoomTransport {
         ) {
             this.onError({
                 type: 'nostr-module-unavailable',
-                message: t('Nostr 모듈이 준비되지 않았습니다.'),
+                message: t('온라인 연결을 준비하지 못했어요.'),
             });
             return false;
         }
@@ -102,7 +102,7 @@ class RoomTransport {
                     type: error?.code || 'room-create-failed',
                     message:
                         error?.code === 'room-in-use'
-                            ? t('이미 사용 중인 방 코드입니다. 다른 코드로 다시 만들어 주세요.')
+                            ? t('이미 사용 중인 방 코드예요. 다른 코드로 다시 만들어 주세요.')
                             : String(error?.message || error),
                     error,
                 });
@@ -192,7 +192,7 @@ class RoomTransport {
             expectedVersion: PRODUCT_VERSION,
             remoteVersion: remote,
             message: msg(
-                '게임 버전이 다릅니다. 내 v{0} / 상대 {1}. 양쪽 모두 같은 최신 게임으로 새로고침하세요.',
+                '게임 버전이 달라요. 내 v{0} / 상대 {1}. 양쪽 모두 같은 최신 게임으로 새로고침하세요.',
                 PRODUCT_VERSION,
                 remote ?? t('확인 불가'),
             ),

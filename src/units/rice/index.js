@@ -45,7 +45,7 @@ export const Rice = defineUnit({
         feature: '빠른 이동 · 산탄 투입',
         land: '넓게 흩어짐',
         fire: '5갈래 산탄',
-        notes: ['산탄 다섯 발로 좌우 전열을 훑어요.'],
+        notes: ['산탄 5발로 좌우 전열을 훑어요.'],
     },
     sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

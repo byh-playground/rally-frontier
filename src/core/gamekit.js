@@ -40,7 +40,7 @@ const RALLY_BOOT_STAGES = Object.freeze([
 const bootCopy = globalThis.__RALLY_LANGUAGE__?.copy ?? ((ko) => ko);
 const RALLY_BOOT_LABELS = Object.freeze({
     sdk: bootCopy('게임 모듈', 'Game modules'),
-    units: bootCopy('유닛 그림', 'Unit artwork'),
+    units: bootCopy('병종 그림', 'Unit artwork'),
     sprites: bootCopy('병종 스프라이트', 'Unit sprites'),
     graphics: bootCopy('그래픽 준비 중', 'Preparing graphics'),
     title: bootCopy('타이틀 장면 준비 중', 'Preparing the title screen'),

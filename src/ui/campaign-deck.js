@@ -140,7 +140,7 @@ export class CampaignDeck {
                     '{0}, {1}',
                     t(this.nameOf(type)),
                     t(locked ? '이 판의 필수 카드' : chosen ? '덱에서 제외' : '덱에 추가'),
-                ) + (this.roster.hasUpgrade(type) ? t(', 캠페인 강화 열림') : ''),
+                ) + (this.roster.hasUpgrade(type) ? t(', 캠페인 강화 해금') : ''),
             );
             button.append(this.portrait(type), name, detail, check);
             button.addEventListener('click', () => this.toggle(type));
@@ -148,7 +148,7 @@ export class CampaignDeck {
             if (!this.isHero(type) && this.roster.hasUpgrade(type)) {
                 const star = document.createElement('i');
                 star.className = 'campaign-deck-star';
-                star.title = t('캠페인 강화 열림');
+                star.title = t('캠페인 강화 해금');
                 star.setAttribute('aria-hidden', 'true');
                 star.textContent = '★';
                 tile.append(star);
@@ -165,7 +165,7 @@ export class CampaignDeck {
             this.slots.filter((card) => this.isHero(card)).length >= CAMPAIGN_DECK_HERO_LIMIT
         )
             return msg(
-                '영웅은 최대 {0}명이에요. 장착한 영웅을 먼저 빼 주세요.',
+                '영웅은 최대 {0}명이에요. 기존 영웅을 먼저 빼 주세요.',
                 CAMPAIGN_DECK_HERO_LIMIT,
             );
         return '';

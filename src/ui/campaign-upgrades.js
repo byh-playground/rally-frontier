@@ -38,7 +38,7 @@ export class CampaignUpgradeSheet {
         if (!listed.length) {
             const empty = document.createElement('p');
             empty.className = 'campaign-upgrade-empty';
-            empty.textContent = t('병종을 얻으면 그 병종의 강화가 여기에 나와요.');
+            empty.textContent = t('병종을 얻으면 강화 목록이 여기에 표시돼요.');
             host.append(empty);
             return;
         }
@@ -64,7 +64,7 @@ export class CampaignUpgradeSheet {
         row.append(image, text);
         if (this.roster.hasUpgrade(type)) {
             const state = document.createElement('em');
-            state.textContent = t('열림');
+            state.textContent = t('해금');
             row.append(state);
             return row;
         }
@@ -75,12 +75,12 @@ export class CampaignUpgradeSheet {
         button.className = 'launch-btn campaign-upgrade-open';
         button.disabled = missing > 0 || this.temporary();
         button.textContent =
-            missing > 0 ? msg('☀ {0} · {1} 모자라요', price, missing) : msg('☀ {0} · 열기', price);
+            missing > 0 ? msg('☀ {0} · 햇살 {1} 부족', price, missing) : msg('☀ {0} · 해금', price);
         button.addEventListener('click', async () => {
             button.disabled = true;
             this.$('campaignUpgradeNotice').textContent = (await this.roster.openUpgrade(type))
-                ? msg('{0} 강화를 열었어요.', t(this.nameOf(type)))
-                : t('강화를 열지 못했어요.');
+                ? msg('{0} 강화를 해금했어요.', t(this.nameOf(type)))
+                : t('강화를 해금하지 못했어요.');
             this.paint();
         });
         row.append(button);

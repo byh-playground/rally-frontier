@@ -115,7 +115,7 @@ export class CampaignScreen {
             size: 96,
         })}${this.portrait('rice', { freed: false, size: 96 })}</div>
         <h3 id="csIntroTitle" class="cs-title">${escape(t('논두렁에 번진 깜부기'))}</h3>
-        <p><strong>${escape(t('깜부기는 곡식에 번지는 병이다.'))}</strong> ${escape(t('병에 걸린 곡식들은 깜부기에 지배당해 자기 동료까지 공격한다.'))}</p>
+        <p><strong>${escape(t('깜부기는 곡식에 번지는 병이다.'))}</strong> ${escape(t('병에 걸린 곡식은 깜부기에 조종당해 동료까지 공격한다.'))}</p>
         <p>${escape(t('논두렁에도 깜부기가 번졌다. 정찰병 쌀은 논두렁을 되찾고 동료들을 구하러 나선다.'))}</p>
     </section>
 </div>

@@ -8,7 +8,7 @@ export default {
     '아군 건설 중': 'Allied construction',
     '적 건설 중': 'Enemy construction',
     '아군 거점': 'Allied Outpost',
-    '오브젝트 잠금': 'Locked',
+    '오브젝트 잠김': 'Locked',
     '점령 가능': 'Unclaimed',
     '적 거점': 'Enemy Outpost',
     ' · 효율 {0}%': ' · {0}% efficiency',
@@ -21,20 +21,20 @@ export default {
     '{0} +{1}/초': '{0} +{1}/s',
     '건설 {0}% · ◆ {1}/{2}': 'Building {0}% · ◆ {1}/{2}',
     '효율 {0}%': '{0}% efficiency',
-    '연결 전술 오브젝트 처치 필요': 'Destroy the linked target',
+    '연결된 전술 오브젝트 처치 필요': 'Destroy the linked target',
     '병력으로 건설 · ◆ {0}': 'Build with troops · ◆ {0}',
     '다음 ◆ {0}': 'Next ◆ {0}',
     '추가 지출 없음': 'Fully funded',
-    '지킬 거점': 'Defend',
-    '지킬 거점 함락': 'Outpost lost',
+    '방어 거점': 'Defend',
+    '방어 거점 함락': 'Outpost lost',
     '강타 ×{0}': 'Heavy hit ×{0}',
     '곡사 투사체 자원이 준비되지 않았습니다.': 'Lobbed projectile assets are unavailable.',
     참가하기: 'Join',
-    '게임 버전이 다릅니다. 양쪽 모두 같은 최신 HTML을 사용하세요.':
+    '게임 버전이 달라요. 양쪽 모두 새로고침해 같은 최신 게임을 사용하세요.':
         'Game versions differ. Both players need the same current version.',
-    '게임 버전이 다릅니다. 내 v{0} / 상대 {1}. 양쪽 모두 같은 최신 게임으로 새로고침하세요.':
+    '게임 버전이 달라요. 내 v{0} / 상대 {1}. 양쪽 모두 같은 최신 게임으로 새로고침하세요.':
         'Version mismatch. You: v{0} · Opponent: {1}. Both players should reload.',
-    ' · 현재 방은 참가 대기를 유지합니다.': ' · The room will stay open.',
+    ' · 현재 방은 참가 대기를 유지해요.': ' · The room will stay open.',
     오류: 'Error',
     끊김: 'Offline',
     불안정: 'Unstable',
@@ -75,17 +75,17 @@ export default {
     'Synctest를 실행하면 라이브러리가 측정한 결과를 표시합니다.':
         'Run Synctest to see the results.',
     '연결 복구 완료': 'Connection restored',
-    '권위 상태 검증 완료 · 게임을 곧 재개합니다.': 'Game state verified. Play will resume shortly.',
-    '상대와 연결이 끊겼습니다': 'Opponent disconnected',
-    '재접속 및 Host 권위 상태 복구 중입니다.': "Reconnecting and restoring the host's game state.",
-    '게임은 현재 정지되어 있습니다. 제한시간 안에 재접속할 수 있습니다.':
+    '방장 상태 확인 완료 · 게임을 곧 재개해요.': 'Game state verified. Play will resume shortly.',
+    '상대와 연결이 끊겼어요': 'Opponent disconnected',
+    '다시 접속해 방장 기준 상태를 복구하는 중이에요.':
+        "Reconnecting and restoring the host's game state.",
+    '게임은 지금 정지돼 있어요. 제한시간 안에 다시 접속할 수 있어요.':
         'The game is paused. Reconnect before the timer runs out.',
     '재접속 중…': 'Reconnecting…',
     '재접속 시도': 'Reconnect',
-    'URL 네트워크 모듈이 준비되지 않았습니다.': 'The network module is unavailable.',
-    '네트워크 모듈을 준비하고 있습니다…': 'Loading the network module…',
-    'Nostr 모듈이 준비되지 않았습니다.': 'The Nostr network module is unavailable.',
-    '이미 사용 중인 방 코드입니다. 다른 코드로 다시 만들어 주세요.':
+    '온라인 연결을 준비하지 못했어요.': 'Could not set up the online connection.',
+    '네트워크를 준비하고 있어요…': 'Loading the network module…',
+    '이미 사용 중인 방 코드예요. 다른 코드로 다시 만들어 주세요.':
         'This room code is already in use. Create a room with another code.',
     자원: 'Resources',
     병력: 'Troops',
@@ -93,20 +93,19 @@ export default {
     'REPLAY · 양측 현황': 'REPLAY · Both sides',
     '⏸ 일시정지': '⏸ Pause',
     '▶ 재생': '▶ Play',
-    '파일을 읽거나 검증하지 못했습니다. JSON 형식과 필수 데이터가 올바른지 확인하세요.':
+    '파일을 읽거나 검증하지 못했어요. JSON 형식과 필수 데이터가 올바른지 확인하세요.':
         'The file could not be read or verified. Check that it contains valid JSON and the required data.',
-    'JSON으로 읽을 수 없습니다. 파일이 잘렸거나 JSON 형식이 아닙니다.':
+    'JSON으로 읽을 수 없어요. 파일이 잘렸거나 JSON 형식이 아니에요.':
         'The file is incomplete or is not valid JSON.',
-    '다른 게임 버전에서 저장한 리플레이입니다. 현재 게임 버전과 맞는 파일을 선택하세요.':
+    '다른 게임 버전에서 저장한 리플레이예요. 현재 게임 버전과 맞는 파일을 선택하세요.':
         'This replay was saved with a different game version. Choose a replay from this version.',
-    '시작 상태 체크포인트 검증에 실패했습니다. 파일이 손상되었을 수 있습니다.':
+    '시작 데이터 검증에 실패했어요. 파일이 손상되었을 수 있어요.':
         'The starting checkpoint could not be verified. The file may be damaged.',
-    '지원하지 않는 형식입니다. 쌀콩팡!에서 저장한 리플레이 JSON을 선택하세요.':
+    '지원하지 않는 형식이에요. 쌀콩팡!에서 저장한 리플레이 JSON을 선택하세요.':
         'Unsupported format. Choose a replay JSON file saved by this game.',
-    '리플레이의 명령 기록이나 초기 상태가 없거나 손상되었습니다.':
-        "The replay's commands or starting state are missing or damaged.",
-    '리플레이를 열지 못했습니다. {0} 현재 화면은 유지했습니다. 정상 파일을 선택해 다시 시도하세요.':
-        'Could not open the replay. {0} Choose another file and try again.',
+    '리플레이 데이터가 없거나 손상되었어요.': 'The replay data is missing or damaged.',
+    '리플레이를 열지 못했어요. {0} 다른 파일을 골라 주세요.':
+        'Could not open the replay. {0} Choose another file.',
     '상대 AI를 준비하고 있어요.': 'Setting up the AI opponent.',
     '경기를 준비하고 있어요.': 'Setting up the match.',
     '상대 AI를 연결하고 있어요.': 'Connecting to the AI opponent.',
@@ -119,53 +118,48 @@ export default {
         "Couldn't set up the AI opponent. You can retry this match.",
     '경기 연결을 완료하지 못했어요. 같은 경기로 다시 시도할 수 있어요.':
         "Couldn't connect to the match. You can retry this match.",
-    '시뮬레이션 오류 · 안전을 위해 경기를 중단했습니다.':
-        'The match has stopped due to a simulation error.',
-    '복구 완료 · {0} Host 권위 상태와 일치 · 게임 재개':
-        'Connection restored · {0} state verified · Play resumed',
-    내: 'Your',
-    '방이 열렸습니다. 상대 참가를 기다립니다.': 'Room open. Waiting for an opponent.',
-    '새 WebRTC 채널 연결 완료 · Host 게임 상태 복원 중':
-        "Connected · Restoring the host's game state",
+    '진행 오류 · 안전을 위해 경기를 중단했어요.': 'Game error · The match was stopped for safety.',
+    '다시 연결했어요. 이어서 해요.': 'Reconnected. Resuming.',
+    '방이 열렸어요. 상대 참가를 기다려요.': 'Room open. Waiting for an opponent.',
+    '새 연결 완료 · 방장 게임 상태 복원 중': "Connected · Restoring the host's game state",
     '연결 오류': 'Connection error',
-    'WebRTC 복구 중 · ': 'Restoring connection · ',
-    '방 연결에 실패했습니다: ': "Couldn't connect to the room: ",
-    '해당 방을 찾을 수 없습니다. 방 코드와 방장이 아직 접속 중인지 확인해 주세요.':
+    '연결 복구 중 · ': 'Restoring connection · ',
+    '방 연결에 실패했어요: ': "Couldn't connect to the room: ",
+    '해당 방을 찾을 수 없어요. 방 코드와 방장이 아직 접속 중인지 확인해 주세요.':
         'Room not found. Check the code and make sure the host is still online.',
-    '연결에 실패했습니다: ': "Couldn't connect: ",
-    '연결이 끊겼습니다 · 복구 버튼으로 Host 권위 스냅샷을 기준으로 새 연결을 만드세요.':
+    '연결에 실패했어요: ': "Couldn't connect: ",
+    '연결이 끊겼어요 · 복구 버튼으로 방장 기준 상태로 다시 연결해 주세요.':
         "Connection lost. Use Reconnect to restore play from the host's saved state.",
     '연결 중…': 'Connecting…',
     'AI 연결 복구 필요 · ': 'Reconnect to the AI · ',
-    '방을 준비하고 있습니다…': 'Creating the room…',
-    '방 코드를 확보하고 있습니다…': 'Getting a room code…',
+    '방을 준비하고 있어요…': 'Creating the room…',
+    '방 코드를 확보하고 있어요…': 'Getting a room code…',
     '4자리 숫자 코드를 입력해 주세요.': 'Enter a four-digit room code.',
-    '진행 중인 게임에서 나가면 패배 처리됩니다. 나갈까요?':
-        'Leaving now counts as a loss. Leave the match?',
-    '항복하면 패배 처리됩니다. 항복할까요?': 'Surrendering counts as a loss. Surrender?',
+    '지금 나가면 패배예요. 나갈까요?': 'Leaving now counts as a loss. Leave the match?',
+    '항복하면 패배 처리돼요. 항복할까요?': 'Surrendering counts as a loss. Surrender?',
     무승부: 'Draw',
     승리: 'Victory',
     패배: 'Defeat',
-    '상대가 항복했습니다.': 'Your opponent surrendered.',
-    '항복했습니다.': 'You surrendered.',
-    '연결을 60초 안에 복구하지 못해 경기가 중단되었습니다.':
+    '상대가 항복했어요.': 'Your opponent surrendered.',
+    '항복했어요.': 'You surrendered.',
+    '연결을 60초 안에 복구하지 못해 경기가 중단되었어요.':
         'The match ended because the connection could not be restored within 60 seconds.',
-    '깜부기가 떨어져 나가 영웅이 정신을 차렸습니다.':
+    '깜부기가 떨어져 나가 영웅이 정신을 차렸어요.':
         'The hero broke free of the Blight and came to their senses.',
-    '양쪽 메인 거점이 같은 tick에 파괴되었습니다.': 'Both bases were destroyed at the same time.',
-    '적 메인 거점을 파괴했습니다.': 'You destroyed the enemy base.',
-    '내 메인 거점이 파괴되었습니다.': 'Your base was destroyed.',
-    '제한 시간 동안 본진과 지킬 거점을 지켰습니다.':
+    '양쪽 본진이 동시에 파괴되었어요.': 'Both bases were destroyed at the same time.',
+    '적 본진을 파괴했어요.': 'You destroyed the enemy base.',
+    '내 본진이 파괴되었어요.': 'Your base was destroyed.',
+    '제한 시간 동안 본진과 방어 거점을 지켰어요.':
         'Your base and outposts held until time ran out.',
-    '지킬 거점이 무너졌습니다.': 'An outpost you had to defend fell.',
-    '캠페인을 모두 완료했습니다.': 'You completed the campaign.',
+    '방어 거점이 무너졌어요.': 'An outpost you had to defend fell.',
+    '캠페인을 모두 완료했어요.': 'You completed the campaign.',
     '리플레이 종료': 'Exit replay',
-    '리플레이 재생은 경기 결과에 영향을 주지 않습니다.':
+    '리플레이 재생은 경기 결과에 영향을 주지 않아요.':
         'Watching a replay does not change the result.',
-    '진행 중인 경기에서 항복하거나 나가면 패배 처리됩니다.':
+    '진행 중인 경기에서 항복하거나 나가면 패배 처리돼요.':
         'Surrendering or leaving the match counts as a loss.',
-    '드래프트 중 항복하거나 나가도 패배 처리됩니다.':
-        'Surrendering or leaving the draft also counts as a loss.',
+    '경기 준비 중에 항복하거나 나가도 패배 처리돼요.':
+        'Surrendering or leaving during match setup also counts as a loss.',
     'v{0} · BUILD · 배포 정보 {1}': 'v{0} · BUILD · {1}',
     '확인 중': 'Checking',
     '확인 불가': 'Unavailable',
@@ -191,28 +185,27 @@ export default {
     '전장 {0}명 · 출격 대기 {1}명': '{0} deployed · {1} queued',
     '인구 {0} / {1}{2}': 'Pop. {0} / {1}{2}',
     ' · 출격 한도': ' · Cap reached',
-    '{0} 최대 발사 {1}': '{0} max range {1}',
+    '{0} 최대 사거리 {1}': '{0} max range {1}',
     '발사할 카드 없음': 'No launch card',
     '사거리 ×{0} · 최대': 'Range ×{0} · Max',
     '사거리 ×{0} → ×{1}': 'Range ×{0} → ×{1}',
     '강화 완료': 'Maxed',
-    '모든 대포의 발사 사거리가 최대로 강화됐습니다.': 'All cannons have reached maximum range.',
+    '모든 대포의 발사 사거리가 최대로 강화됐어요.': 'All cannons have reached maximum range.',
     '모든 대포의 발사 사거리 강화 · {0}': 'Increase range for all cannons · {0}',
-    '대포가 재장전 중입니다.': 'The cannon is reloading.',
-    '{0}이 부족합니다.': 'Not enough {0}.',
-    '기름이 부족합니다. {0}': 'Not enough oil. {0}',
-    '이 카드의 탄약이 없습니다. 충전을 기다려 주세요.':
+    '대포가 재장전 중이에요.': 'The cannon is reloading.',
+    '{0}이 부족해요.': 'Not enough {0}.',
+    '기름이 부족해요. {0}': 'Not enough oil. {0}',
+    '이 카드의 탄약이 없어요. 충전을 기다려 주세요.':
         'This card is out of ammo. Wait for it to refill.',
-    '인구가 가득 찼습니다.': 'Population cap reached.',
-    '영웅이 이미 출격 중입니다.': 'The hero is already deployed.',
-    '전사한 영웅은 이번 경기에 다시 출격할 수 없습니다.':
-        'A fallen hero cannot redeploy this match.',
-    '사용할 수 있는 대포가 없습니다.': 'No cannon is available.',
+    '인구가 가득 찼어요.': 'Population cap reached.',
+    '영웅이 이미 출격 중이에요.': 'The hero is already deployed.',
+    '전사한 영웅은 이번 경기에 다시 출격할 수 없어요.': 'A fallen hero cannot redeploy this match.',
+    '사용할 수 있는 대포가 없어요.': 'No cannon is available.',
     '발사할 병종을 확인해 주세요.': 'Select a unit to fire.',
-    '발사할 수 없습니다.': 'Cannot fire.',
-    '{0} 회수 · 다시 출격할 수 있습니다.': '{0} recalled · Ready to redeploy',
+    '발사할 수 없어요.': 'Cannot fire.',
+    '{0} 회수 · 다시 출격할 수 있어요.': '{0} recalled · Ready to redeploy',
     'ON · 진격': 'ON · Advance',
-    '영웅 복귀시키기': 'Recall hero',
+    '영웅 복귀': 'Recall hero',
     'OFF · 복귀': 'OFF · Returning',
     '영웅 진격 재개': 'Resume advance',
     전사: 'Fallen',
@@ -222,8 +215,8 @@ export default {
     ' · {0}레벨 · 처치 {1}': ' · Lv. {0} · Kills {1}',
     ' · {0}레벨 · 처치 {1}/{2}': ' · Lv. {0} · Kills {1}/{2}',
     ' · 공격 연계 {0}/{1}': ' · Attack chain {0}/{1}',
-    '영웅 명령을 접수할 수 없습니다.': 'Could not send the hero command.',
+    '영웅 명령을 내릴 수 없어요.': 'Could not send the hero command.',
     '대포 재장전 중 · {0}초': 'Reloading · {0}s',
     '연결을 확인한 뒤 다시 발사해 주세요.': 'Check your connection and fire again.',
-    '과열! 대포가 {0}초 멈춥니다.': 'Overheated! Cannon locked for {0}s.',
+    '과열! 대포가 {0}초간 멈춰요.': 'Overheated! Cannon locked for {0}s.',
 };

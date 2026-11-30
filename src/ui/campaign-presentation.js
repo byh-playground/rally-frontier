@@ -3,17 +3,17 @@ import { CampaignMission } from '../sim/campaign-mission.js';
 
 const CUE_SECONDS = 3;
 const ATTACK_GOAL = '적 본진 파괴';
-const BOSS_GOAL = '깜부기에 지배당한 영웅 쓰러뜨리기';
+const BOSS_GOAL = '감염된 영웅 처치';
 function formatCountdown(seconds) {
     const value = Math.max(0, Math.ceil(seconds));
     return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
 }
 
 function missionGoal(stage) {
-    if (stage.boss) return t('깜부기에 지배당한 영웅 쓰러뜨리기 · 본진 사수');
+    if (stage.boss) return t('감염된 영웅 처치 · 본진 사수');
     if (stage.mission?.surviveMs)
         return msg(
-            '{0} 버티기 · 본진과 지킬 거점 사수',
+            '{0} 버티기 · 본진·방어 거점 사수',
             formatCountdown(stage.mission.surviveMs / 1000),
         );
     if (stage.mission?.firstCapture) return t('전진 거점 완공');
@@ -34,9 +34,9 @@ export function sideGoalBrief(goal) {
     if (goal.kind === 'burnFields') return t('감염 밭 모두 태우기');
     if (goal.kind === 'withinMs') return msg('{0} 안에 이기기', formatCountdown(goal.ms / 1000));
     if (goal.kind === 'lossesAtMost') return msg('병력 손실 {0}명 이하로 이기기', goal.count);
-    if (goal.kind === 'allReinforcements') return t('주머니를 모두 깨서 증원 가득 받기');
+    if (goal.kind === 'allReinforcements') return t('주머니를 모두 깨서 지원군 가득 받기');
     return msg(
-        goal.point === undefined ? '본진 체력 {0}% 넘게 지키기' : '지킬 거점 체력 {0}% 넘게 지키기',
+        goal.point === undefined ? '본진 체력 {0}% 이상 유지' : '방어 거점 체력 {0}% 이상 유지',
         Math.round(goal.hpRatio * 100),
     );
 }
@@ -59,13 +59,13 @@ function sideGoalLine(goal, tick, tps) {
             ),
         );
     } else if (goal.kind === 'allReinforcements') {
-        text = msg('증원 주머니 {0}/{1}', goal.broken, goal.total);
+        text = msg('지원군 주머니 {0}/{1}', goal.broken, goal.total);
     } else if (goal.kind === 'lossesAtMost') {
         text = msg('병력 손실 {0}명 이하', goal.count);
         detail = msg('지금 {0}명', goal.lost);
     } else {
         text = msg(
-            goal.point === undefined ? '본진 {0} 지키기' : '거점 {0} 지키기',
+            goal.point === undefined ? '본진 {0} 이상 유지' : '방어 거점 {0} 이상 유지',
             percent(goal.hpRatio),
         );
         detail = msg('지금 {0}', percent(goal.hpNow));
@@ -127,7 +127,7 @@ function currentGoal(stage, snapshot) {
                     text:
                         wave === count
                             ? t('마지막 공격이에요. 끝까지 버티세요!')
-                            : t('지킬 거점을 막으세요.'),
+                            : t('방어 거점을 사수하세요.'),
                 },
             }),
         };
