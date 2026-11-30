@@ -632,7 +632,9 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
                 'aria-label',
                 alert.kind === 'fog'
                     ? msg('검은 안개 {0}초 뒤 등장, 누르면 그 자리로 이동', alert.seconds)
-                    : msg('적의 다음 목표, {0}초 뒤 전환. 누르면 그 자리로 이동', alert.seconds),
+                    : alert.kind === 'cannon'
+                      ? msg('검은 감자 {0}초 뒤 착지, 누르면 그 자리로 이동', alert.seconds)
+                      : msg('적의 다음 목표, {0}초 뒤 전환. 누르면 그 자리로 이동', alert.seconds),
             );
         }
     }

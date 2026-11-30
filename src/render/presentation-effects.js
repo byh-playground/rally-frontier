@@ -264,6 +264,7 @@ function createPresentationView(owner, getRenderer, { hud = true, audio = true }
                     'hit',
                     'unitSelfDestruct',
                     'fogArrivalWarn',
+                    'blackCannonWarn',
                     'assaultWarn',
                     'launchFire',
                     'mortarFire',

@@ -9,6 +9,7 @@ import { UnitResultStats } from './unit-result-stats.js';
 import { HashUtil } from './map-generation.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { UnitDefinition } from '../definitions/units.js';
+import { ForwardCannon } from './capabilities/forward-cannon.js';
 import { TerrainSurfaceAtlas } from './terrain.js';
 import { WorldContext } from './world-context.js';
 import { RollingBody } from './capabilities/rolling-body.js';
@@ -161,7 +162,7 @@ class LaunchImpact {
         };
     }
     static enqueue(sim, p, x, y, impactHeightFP = null, { emergencyDrop = false } = {}) {
-        const { type, count, passengerHp, ride, rootsAs } = p.payload;
+        const { type, count, passengerHp, ride, rootsAs, rootSite } = p.payload;
         let holdPointId = null,
             best = LaunchRules.captureHoldRadius;
         if (!UnitDefinition.onlyAttacksBuildings(type)) {
@@ -197,7 +198,7 @@ class LaunchImpact {
             ...(emergencyDrop ? { emergencyDropHeightFP: heightFP } : {}),
             // A soldier that launched itself lands again with the health it boarded with.
             ...(passengerHp == null ? {} : { passengerHp, ride }),
-            ...(rootsAs && { rootsAs }),
+            ...(rootsAs && { rootsAs, rootSite }),
             vzFP: 0,
             lastPhysicsTick: sim.tick,
         });
@@ -398,7 +399,12 @@ class LaunchImpact {
                 continue;
             }
             const u = sim.spawnUnit(group.side, group.type, spot.x, spot.y);
-            if (group.rootsAs) u.rootsAs = group.rootsAs;
+            if (group.rootsAs) {
+                u.rootsAs = group.rootsAs;
+                u.rootSite = group.rootSite;
+                // It roots for the time of the cannon it will be, not the potato's own.
+                ForwardCannon.plant(sim, u, UnitDefinition.get(u.type).growsCannon);
+            }
             if (group.passengerHp == null)
                 UnitResultStats.add(sim.unitResultStats, group.side, group.type, 'deployed');
             else {
@@ -444,7 +450,8 @@ class LaunchImpact {
                     kind: 'deploy',
                     dx: (enemy.x - group.x) / length,
                     dy: (enemy.y - group.y) / length,
-                    speed: LaunchImpactRules.deploymentSpeed,
+                    // A potato raised for an announced place (BlackCannon) roots where it came down.
+                    speed: u.rootsAs ? 0 : LaunchImpactRules.deploymentSpeed,
                     lift: fallDamage == null ? LaunchImpactRules.deploymentLift : 0,
                     sourceId: group.projectileId,
                     originX: group.x,

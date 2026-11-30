@@ -395,6 +395,9 @@ export default {
     '남은 시간 {0}': 'Time left: {0}',
     '보조 목표 달성': 'Bonus Objective Complete',
     '검은 안개가 {0}초 뒤 나타나요': 'The black fog appears in {0}s',
+    '검은 감자': 'Black Potato',
+    '검은 감자 {0}초': 'Black potato {0}s',
+    '검은 감자가 {0}초 뒤 떨어져요': 'A black potato lands in {0}s',
     '마음이 흔들린 병사는 대포를 돌려 어제의 동료를 향한다.':
         "A soldier whose heart wavers turns the cannon on yesterday's comrades.",
     '적의 목표: {0}': 'Enemy target: {0}',

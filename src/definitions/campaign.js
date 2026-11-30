@@ -16,11 +16,12 @@ const FOG_HP = Object.freeze({ veil: 6_000, gates: 9_000, line: 12_000 });
 
 // Where the small field's defences raise theirs: on the low ground beyond the guarded cannons' towers, within a
 // player's shells.
+// `way` is the direction from the cannons kept: north beyond the west hill, east past the front yard.
 const SMALL_FIELD_CANNON_SITES = Object.freeze([
-    { x: 720, y: 1420, atMs: 5_000 },
-    { x: 1450, y: 2420, atMs: 20_000 },
-    { x: 900, y: 1650 },
-    { x: 1200, y: 2100 },
+    { x: 670, y: 1500, way: 'north' },
+    { x: 1340, y: 2520, way: 'east' },
+    { x: 870, y: 1780, way: 'north' },
+    { x: 1135, y: 2230, way: 'east' },
 ]);
 // A stage may declare `blight: true`: every soldier and hero then created for its enemy side is blighted
 // (sim/blight.js). The new campaign's stages declare it.
@@ -44,8 +45,10 @@ const SMALL_FIELD_CANNON_SITES = Object.freeze([
 // `everyMs`; the next is announced `warnMs` before.
 // A blighted stage may declare black cannons (sim/black-cannon.js), which the enemy base raises with black potato
 // shells and which keep firing soldiers until broken or worn away:
-//     blackCannons: { max: 2, againMs: 8_000, firstMs: 2_000, everyMs: 8_000, reach: 300,
-//                     volleys: [{ type: 'rice', count: 8 }], sites: [{ x: 450, y: 1420, atMs: 5_000 }] }
+//     blackCannons: { max: 2, againMs: 8_000, startMs: [5_000, 20_000], warnMs: 3_000, firstMs: 2_000,
+//                     everyMs: 8_000, reach: 300, volleys: [{ type: 'rice', count: 8 }],
+//                     sites: [{ x: 450, y: 1420, way: 'north' }, { x: 1450, y: 2420, way: 'east' }] }
+// Each landing is announced `warnMs` ahead, and no two stand in the same `way`.
 // A blighted stage may declare a black fog's announced arrivals (sim/fog-arrival.js), each once:
 //     fogArrivals: [{ atMs: 10_000, warnMs: 5_000,
 //                     formation: { type: 'black-fog', x: 590, y: 1500, count: 1, hp: 6_000 } }]
@@ -250,17 +253,20 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             ],
             waves: [],
         },
-        // One black cannon at a time with a small volley, and the first black fog.
+        // The first black cannons: two as everywhere, but each fires less and less often, and the second comes later.
+        // The first black fog.
         blackCannons: blackCannons({
-            max: 1,
+            startMs: [5_000, 15_000],
+            everyMs: 13_000,
             volleys: [
                 { type: 'rice', count: 7 },
                 { type: 'corn', count: 5 },
             ],
             sites: [
-                { x: 450, y: 1420, atMs: 5_000 },
-                { x: 900, y: 1750 },
-                { x: 1050, y: 2150 },
+                { x: 445, y: 1560, way: 'north' },
+                { x: 1340, y: 2520, way: 'east' },
+                { x: 850, y: 1880, way: 'north' },
+                { x: 980, y: 2290, way: 'east' },
             ],
         }),
         // 검은 안개를 처음 만나는 자리: 체력과 속삭임 반경을 낮춘 작은 개체 하나.
@@ -1046,10 +1052,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
                 { type: 'dandelion', count: 6 },
             ],
             sites: [
-                { x: 950, y: 1420, atMs: 5_000 },
-                { x: 1750, y: 3050, atMs: 20_000 },
-                { x: 330, y: 1450 },
-                { x: 1500, y: 1950 },
+                { x: 920, y: 1580, way: 'north' },
+                { x: 1630, y: 3145, way: 'east' },
+                { x: 355, y: 1590, way: 'north' },
+                { x: 1455, y: 2075, way: 'north' },
             ],
         }),
         fogArrivals: [fogArrival(45_000, 1100, 1500, { hp: FOG_HP.line })],
@@ -1174,9 +1180,19 @@ function guard(...cannons) {
         cannons: cannons.map(([point, name]) => ({ point, name })),
     };
 }
-// A defence's black cannons (BlackCannon): up to two at once, each firing 8 soldiers every 8 s.
-function blackCannons({ max = 2, volleys, sites }) {
-    return { max, againMs: 8_000, firstMs: 2_000, everyMs: 8_000, reach: 300, volleys, sites };
+// A defence's black cannons (BlackCannon): two at once in two directions, each firing a volley every `everyMs`.
+function blackCannons({ startMs = [5_000, 10_000], everyMs = 10_000, volleys, sites }) {
+    return {
+        max: startMs.length,
+        againMs: 3_000,
+        startMs,
+        warnMs: 3_000,
+        firstMs: 2_000,
+        everyMs,
+        reach: 300,
+        volleys,
+        sites,
+    };
 }
 // The map look a stage asks for: its region's theme, else its own `theme`, else null (the map's own).
 export function campaignStageTheme(stage) {

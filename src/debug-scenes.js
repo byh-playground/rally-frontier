@@ -298,16 +298,22 @@ function createBossProbe() {
 }
 
 // `blackCannon=<x>,<y>` (several: `<x>,<y>;<x>,<y>`), in the `unit` and `launch` scenes with `blight=1`: black
-// cannons as a stage's `blackCannons` declaration (BlackCannon) at those sites: the enemy main base raises the first
-// at the start, `cannonMax` (default 2) at once, each firing `cannonCount` (default 8) `cannonUnit` (default rice)
-// every `cannonEveryMs` (default 8000). Returns that declaration, or undefined without `blackCannon`.
+// cannons as a stage's `blackCannons` declaration (BlackCannon) at those sites, each site a direction of its own: the
+// enemy main base raises them from the start, `cannonMax` (default 2, at most the number of sites) at once, each
+// landing announced `cannonWarnMs` (default 3000) ahead and each cannon firing `cannonCount` (default 8)
+// `cannonUnit` (default rice) every `cannonEveryMs` (default 8000). Returns that declaration, or undefined without
+// `blackCannon`.
 function blackCannonDeclaration(scene, params) {
     if (params.blackCannon === undefined) return undefined;
     const number = (name, fallback) =>
         params[name] === undefined ? fallback : integer(scene, name, params[name]);
+    const places = String(params.blackCannon).split(';'),
+        max = Math.min(number('cannonMax', 2), places.length);
     return {
-        max: number('cannonMax', 2),
+        max,
         againMs: 8000,
+        startMs: Array(max).fill(0),
+        warnMs: number('cannonWarnMs', 3000),
         firstMs: 2000,
         everyMs: number('cannonEveryMs', 8000),
         reach: 300,
@@ -320,16 +326,12 @@ function blackCannonDeclaration(scene, params) {
                 count: number('cannonCount', 8),
             },
         ],
-        sites: String(params.blackCannon)
-            .split(';')
-            .map((site) => {
-                const place = /^(\d+),(\d+)$/.exec(site);
-                if (!place)
-                    throw new Error(
-                        `${scene} needs blackCannon=<x>,<y>[;...]: ${params.blackCannon}`,
-                    );
-                return { x: Number(place[1]), y: Number(place[2]) };
-            }),
+        sites: places.map((site, i) => {
+            const place = /^(\d+),(\d+)$/.exec(site);
+            if (!place)
+                throw new Error(`${scene} needs blackCannon=<x>,<y>[;...]: ${params.blackCannon}`);
+            return { x: Number(place[1]), y: Number(place[2]), way: String(i) };
+        }),
     };
 }
 
@@ -352,7 +354,9 @@ function fogArrivalDeclaration(scene, params) {
 
 // What a defence did (every scene with black cannons, fog arrivals or kept cannons, `defense`): the ticks the
 // enemy's target changed (`switches`: [tick, cannon]) and was warned (`warns`), the black potatoes fired (`raised`),
-// the black cannons that stood up (`stood`: [tick, x, y]), were broken by the player (`broken`) or wore away (`worn`),
+// the black cannons that stood up (`stood`: [tick, x, y, way]), the landings announced (`cannonWarns`), where the
+// potatoes came down (`landed`), the share of ticks with two or more (`twoShare`), the ticks two shared a way
+// (`sameWay`), the cannons broken by the player (`broken`) or wore away (`worn`),
 // the potatoes killed before standing up (`seedsKilled`), the most black cannons at once counting those still coming
 // (`most`), the shells the black cannons fired (`shells`), every enemy soldier that has appeared (`enemies`, by type
 // `enemyTypes`), the fogs that arrived (`fogTicks`) and the cannon whose fall lost the stage (`lost`).
@@ -363,10 +367,15 @@ function createDefenseProbe() {
         switches = [],
         warns = [],
         stood = [],
+        cannonWarns = [],
+        landed = [],
         fogTicks = [],
         enemyTypes = {},
         counts = { raised: 0, broken: 0, worn: 0, seedsKilled: 0, most: 0, shells: 0 };
-    let enemies = 0;
+    let enemies = 0,
+        both = 0,
+        sameWay = 0,
+        ticks = 0;
     return {
         observe(sim) {
             for (const event of sim.events)
@@ -374,6 +383,8 @@ function createDefenseProbe() {
                 else if (event.type === 'assaultWarn') warns.push([sim.tick, event.point]);
                 else if (event.type === 'fogArrive') fogTicks.push(sim.tick);
                 else if (event.type === 'blackCannonFired') counts.raised++;
+                else if (event.type === 'blackCannonWarn')
+                    cannonWarns.push([sim.tick, event.x, event.y, event.landTick]);
                 else if (event.type === 'launchFire' && event.cannonType === 'black-cannon')
                     counts.shells++;
                 else if (event.type === 'buildingDeath' && event.entity === 'black-cannon')
@@ -381,7 +392,10 @@ function createDefenseProbe() {
             for (const unit of sim.units) {
                 if (unit.side !== 1) continue;
                 if (unit.rootsAs) {
-                    if (unit.alive) seeds.set(unit.id, unit);
+                    if (unit.alive && !seeds.has(unit.id)) {
+                        seeds.set(unit.id, unit);
+                        landed.push([sim.tick, Math.round(unit.x), Math.round(unit.y)]);
+                    }
                     continue;
                 }
                 if (known.has(unit.id) || unit.practiceTarget) continue;
@@ -392,7 +406,12 @@ function createDefenseProbe() {
             for (const building of sim.buildings)
                 if (building.type === 'black-cannon' && !standing.has(building.id)) {
                     standing.add(building.id);
-                    stood.push([sim.tick, building.x, building.y]);
+                    stood.push([
+                        sim.tick,
+                        building.x,
+                        building.y,
+                        sim.rules.campaign.blackCannons.sites[building.rootSite].way,
+                    ]);
                 }
             for (const [id, unit] of seeds)
                 if (!unit.alive) {
@@ -400,13 +419,26 @@ function createDefenseProbe() {
                     if (unit.hp <= 0) counts.seedsKilled++;
                     seeds.delete(id);
                 }
-            if (sim.blackCannon) counts.most = Math.max(counts.most, sim.blackCannon.owned);
+            const raisers = sim.blackCannon;
+            if (raisers) {
+                const sites = sim.rules.campaign.blackCannons.sites,
+                    ways = [...raisers.raising, ...raisers.standing].map((e) => sites[e.site].way);
+                counts.most = Math.max(counts.most, raisers.owned);
+                ticks++;
+                if (raisers.owned > 1) both++;
+                if (new Set(ways).size !== ways.length) sameWay++;
+            }
         },
         state: (sim) => ({
             switches,
             warns,
             ...counts,
             stood,
+            cannonWarns,
+            landed,
+            // The share of the ticks with two or more, and the ticks two shared a direction (0 by the rule).
+            twoShare: ticks ? Math.round((both / ticks) * 100) / 100 : 0,
+            sameWay,
             enemies,
             enemyTypes,
             fogTicks,

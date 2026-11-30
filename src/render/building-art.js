@@ -286,9 +286,10 @@ class BuildingArt {
                 0,
             );
         };
-        const draw = (part, partMatrix) => {
+        const draw = (part, partMatrix, dx = 0, dy = 0) => {
             const alpha = partOpacity(part) * whole,
-                matrix = placed(part, partMatrix);
+                at = placed(part, partMatrix),
+                matrix = dx || dy ? [at[0], at[1], at[2], at[3], at[4] + dx, at[5] + dy] : at;
             if (alpha > 0)
                 context.drawVectorActor(actors[part], {
                     matrix,
@@ -305,6 +306,24 @@ class BuildingArt {
         // barrel when the muzzle faces the viewer and behind the barrel and front cradle when it faces
         // away; its hands always grip the rim last.
         const rider = options.rider;
+        // A `beacon` building (the black cannon) gets a bright outline: its parts' silhouette in that colour,
+        // shifted eight ways under the art. A wreck has none.
+        const beacon = BuildingDefinition.get(building.type)?.beacon;
+        if (beacon && !fling) {
+            const color = context.forceColor,
+                width = Math.max(2, 3 * unit);
+            context.forceColor = beacon.outline;
+            for (let i = 0; i < 8; i++) {
+                const dx = Math.cos((i * Math.PI) / 4) * width,
+                    dy = Math.sin((i * Math.PI) / 4) * width;
+                draw('base', pose.base, dx, dy);
+                draw('cradle-back', pose.cradle, dx, dy);
+                draw('barrel', pose.barrel, dx, dy);
+                if (pose.capVisible) draw(pose.face, pose.cap, dx, dy);
+                draw('cradle', pose.cradle, dx, dy);
+            }
+            context.forceColor = color;
+        }
         draw('base', pose.base);
         draw('cradle-back', pose.cradle);
         // The pin and wooden support move behind the shaft when its muzzle faces the viewer.

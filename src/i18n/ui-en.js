@@ -17,6 +17,8 @@ export default {
     '적 ♥ {0}%': 'Enemy ♥ {0}%',
     '적 본진 {0}': 'Enemy Base {0}',
     '검은 안개 {0}초 뒤 등장, 누르면 그 자리로 이동': 'Black fog appears in {0}s. Tap to go there.',
+    '검은 감자 {0}초 뒤 착지, 누르면 그 자리로 이동':
+        'Black potato lands in {0}s. Tap to go there.',
     '{0} {1}기{2} · 대포 {3}대': '{0} ×{1}{2} · Cannons: {3}',
     '{0} ×{1} · {2} · 최대 사거리 {3}': '{0} ×{1} · {2} · Max range {3}',
     '대포 사거리가 겹치면 같은 비용으로 병력이 더 나와요.':

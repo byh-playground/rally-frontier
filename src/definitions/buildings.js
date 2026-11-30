@@ -72,6 +72,10 @@ class BuildingDefinition {
         // wears away more slowly (초안: 500 at 10 a second, 50 seconds) with a small blight field of its own.
         'black-cannon': {
             name: '검은 대포',
+            // The black potato stands up as it this long after landing.
+            rootMs: 2000,
+            // The player sees where it is, out of sight too, with a bright outline round it and its potato.
+            beacon: Object.freeze({ outline: Object.freeze([1, 0.93, 0.62, 1]), color: '#ffed9e' }),
             showsFactionPennant: true,
             visualCategory: 'forward-cannon',
             launch: Object.freeze({ muzzleReach: 23 }),

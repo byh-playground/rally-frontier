@@ -149,7 +149,7 @@
     }
 }
 
-/* A black fog or the enemy's next target announced off screen: a badge on the screen edge pointing at its place, with
+/* A black fog, a black potato or the enemy's next target announced off screen: a badge on the screen edge pointing at its place, with
    the seconds left. */
 .map-alerts {
     position: absolute;
@@ -176,6 +176,10 @@
 }
 .map-alert-target {
     background: #b3261e;
+}
+.map-alert-cannon {
+    border-color: #ffed9e;
+    background: #3a1650;
 }
 .map-alert i {
     position: absolute;

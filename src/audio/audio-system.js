@@ -371,7 +371,11 @@ export class AudioSystem {
 
     playEvent(e, renderer) {
         if (!e || !this.enabled || !this.unlocked) return;
-        if (e.type === 'fogArrivalWarn' || e.type === 'assaultWarn') {
+        if (
+            e.type === 'fogArrivalWarn' ||
+            e.type === 'blackCannonWarn' ||
+            e.type === 'assaultWarn'
+        ) {
             this.mapWarning();
             return;
         }

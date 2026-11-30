@@ -158,8 +158,8 @@ function currentGoal(stage, snapshot) {
     return { key: 'attack', label: t(ATTACK_GOAL) };
 }
 
-// What is announced on the map now: each black fog gathering (FogArrival, `fogArrival.coming`) and the enemy's next
-// target while it is under warning (CampaignDefense, `assault`), with the whole seconds left. The edge alert, the
+// What is announced on the map now: each black fog gathering (FogArrival, `fogArrival.coming`), each black potato
+// about to come down (BlackCannon, `blackCannon.coming`) and the enemy's next target while it is under warning (CampaignDefense, `assault`), with the whole seconds left. The edge alert, the
 // minimap ping and the cue line read this one list, so all three tell the same thing.
 export function mapAlerts(snapshot, tps) {
     const seconds = (tick) => Math.max(0, Math.ceil((tick - snapshot.tick) / tps)),
@@ -170,6 +170,14 @@ export function mapAlerts(snapshot, tps) {
             y: fog.y,
             seconds: seconds(fog.arriveTick),
         }));
+    for (const landing of snapshot?.blackCannon?.coming ?? [])
+        alerts.push({
+            id: `cannon-${landing.landTick}-${Math.round(landing.x)}`,
+            kind: 'cannon',
+            x: landing.x,
+            y: landing.y,
+            seconds: seconds(landing.landTick),
+        });
     const assault = snapshot?.assault;
     if (assault?.warnTick != null && snapshot.tick >= assault.warnTick) {
         const next = assault.cannons[assault.next];
@@ -187,6 +195,11 @@ export function mapAlerts(snapshot, tps) {
 
 // The cue line's words for the most urgent of them.
 function alertCue(alert) {
+    if (alert.kind === 'cannon')
+        return {
+            title: t('검은 감자'),
+            text: msg('검은 감자가 {0}초 뒤 떨어져요', alert.seconds),
+        };
     return alert.kind === 'fog'
         ? { title: t('검은 안개'), text: msg('검은 안개가 {0}초 뒤 나타나요', alert.seconds) }
         : {

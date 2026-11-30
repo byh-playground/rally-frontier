@@ -304,15 +304,21 @@ PM-001~PM-014(버전·PR·검사·배포)을 이곳에 복제하지 않는다. �
   흩어져 속삭임이 멎고, 판의 승리 조건은 바뀌지 않는다. 그림은 뿌리 SVG 한 칸(`assets/boss/black-fog.svg`, 검은 안개 그림과 같은 아틀라스라 로딩 때
   올라간다)과 땅 패스 삼각형 묶음의 얼룩(`BlightFieldLook`: 가장자리가 부드럽게 넓어지고, 부서진 밭은 마른 색·재 자국)이다.
   검은 대포(`src/sim/black-cannon.js`)는 깜부기가 키워 계속 병력을 쏘는 임시 대포다. 감염을 선언한 스테이지만
-  `blackCannons: { max, againMs, firstMs, everyMs, reach, volleys, sites }`를 선언한다. 적 본진이 다음 `sites` 자리로
-  감자 포탄 한 발을 쏘고(`StrategySim.fireScriptedVolley`의 실제 포탄: 보이고 요격됨, 포탄의 `rootsAs`), 착지한 감자는
-  감자와 같은 규칙(`ForwardCannon`)으로 뿌리를 내려 건물 `black-cannon`(체력 500, 초당 10씩 닳음)으로 선다. 서기 전에
-  쓰러지면 남는 것이 없고, 적 본진이 없으면 더 쏘지 않는다. 날아가는 것·뿌리내리는 것까지 합쳐 `max`개까지이며, 하나를
-  잃으면 `againMs` 뒤에 다음 자리를 쏜다(자리는 선언 순서로 되풀이, 첫 바퀴의 `atMs`는 첫 사용 시각). 선 대포는 반경
+  `blackCannons: { max, againMs, startMs, warnMs, firstMs, everyMs, reach, volleys, sites: [{ x, y, way }] }`를 선언한다.
+  다음 자리와 착지 시각을 먼저 계획하고, 적 본진이 그 자리로 감자 포탄 한 발을 쏜다(`StrategySim.fireScriptedVolley`의
+  실제 포탄: 보이고 요격됨, 포탄의 `rootsAs`·`rootSite`). 착지 `warnMs`(3000ms) 전에 `blackCannonWarn`으로 예고하며,
+  비행이 그보다 짧으면 예고를 먼저 하고 늦게 쏜다. 착지한 감자는 그 자리에 선 채(밀고 나가지 않음) 건물의
+  `rootMs`(2000ms) 뒤 `black-cannon`(체력 500, 초당 10씩 닳음)으로 선다(`ForwardCannon`). 서기 전에 쓰러지면 남는 것이
+  없고, 적 본진이 없으면 더 쏘지 않으며 계획만 된 착지는 지운다. `way`는 지키는 대포들에서 본 방향이고, 계획·비행·
+  뿌리내림·서 있는 검은 대포 둘은 같은 `way`를 쓰지 않는다. 한 번에 `max`개(버티기 판은 2개)까지이며, 경기의 n번째는
+  `startMs[n]` 전에 계획하지 않고, 하나를 잃으면 `againMs` 뒤에 남은 것과 다른 방향의 다음 자리를 쓴다. 선 대포는 반경
   75까지의 작은 감염 밭을 두르고(`BlightField.spread`, 뿌리로 세지 않음) 선 뒤 `firstMs`, 그 뒤 `everyMs`마다
   `volleys`를 차례로 지금 목표 쪽 `reach`에 실제 포탄으로 쏜다(인원은 판의 수입 배율을 받음). 권위 상태는
-  `sim.blackCannon { fired, owned, readyClock, standing: [{ id, born, shots }] }`이다. 그림은 감자 전진 대포·감자·감자
-  포탄을 검은 칠(`BLIGHT_LOOK.black`)로 그린 것이며 새 셰이더·아틀라스·프로그램은 없다.
+  `sim.blackCannon { raised, cursor, owned, readyClock, raising: [{ site, fire, land, shot }], standing: [{ id, born,
+  shots, site }] }`이다. 그림은 감자 전진 대포·감자·감자 포탄을 검은 칠(`BLIGHT_LOOK.black`)로 그린 것이고, 대포와
+  뿌리내리는 감자에는 밝은 테두리(건물 `beacon.outline`, 같은 파츠를 여덟 방향으로 밀어 그림)를 두른다. 아군 시야
+  밖에서도 대포는 안개 위에 다시 그리고, 착지 예고·뿌리내리는 감자·대포의 자리는 2D 캔버스의 고리·미니맵 점·가장자리
+  배지(예고)로 보인다. 다른 적 건물의 시야 규칙은 그대로이고, 새 셰이더·아틀라스·프로그램은 없다.
   검은 안개의 등장(`src/sim/fog-arrival.js`)은 `fogArrivals: [{ atMs, warnMs, formation }]`으로 한 번씩 선언한다.
   `warnMs` 전에 `fogArrivalWarn`, 시각이 되면 대형이 서고 `fogArrive`를 낸다. 권위 상태는 `sim.fogArrival { arrived }`이고
   예고 중인 자리(스냅샷 `fogArrival.coming`)에 땅 얼룩·조여 오는 고리·흘러오는 검보라 입자(`BlightLook.drawCloud`)를
@@ -323,7 +329,7 @@ PM-001~PM-014(버전·PR·검사·배포)을 이곳에 복제하지 않는다. �
   바뀐다(`StrategySim.unitRallyPoint`; 도중에 만난 상대와는 싸운다). 목표는 임무 시계만의 함수라 따로 저장하는 상태가
   없다. `warnMs` 전에 `assaultWarn`, 바뀌면 `assaultSwitch`를 낸다. 전투 화면은 지킬 대포마다 점선 고리, 지금 목표에
   과녁, 다음 목표에 경고 고리와 남은 초를 2D 캔버스에 그리고(드로우콜 증가 없음), 화면 밖의 경고(다음 목표·안개)는
-  가장자리 배지(`#mapAlerts`)·미니맵 핑·안내 한 줄로 알린다. 캠페인 아군 AI는 방어전에서 `src/ai/bot-defense.js`로 둔다.
+  가장자리 배지(`#mapAlerts`)·미니맵 핑·안내 한 줄로 알린다(검은 감자의 착지 예고도 같다). 캠페인 아군 AI는 방어전에서 `src/ai/bot-defense.js`로 둔다.
   보스(`src/sim/blight-boss.js`)는 깜부기에 지배당한 영웅이다. 감염을 선언한 스테이지만
   `boss: { type, level, x, y, escorts? }`를 선언한다(감염 없는 스테이지, 영웅이 아닌 병종, 적 덱에 없는 영웅, 맵 밖 자리,
   영웅·`side`가 든 호위, 버티기(`surviveMs`)와 함께 둔 보스는 경기 시작에서 실패). 경기 시작에 호위(`escorts`, 방어전 공격의 대형)가 서고, 적 본진이 보스를

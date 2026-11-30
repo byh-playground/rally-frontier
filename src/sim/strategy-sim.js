@@ -1520,6 +1520,7 @@ class StrategySim {
         passengerHp = null,
         ride = null,
         rootsAs = null,
+        rootSite,
     }) {
         const cannon =
                 this.buildingById.get(cannonId) || this.buildings.find((b) => b.id === cannonId),
@@ -1555,7 +1556,7 @@ class StrategySim {
             sourceDamageResolved: true,
             payload:
                 passengerHp == null
-                    ? { type, count, ...(rootsAs && { rootsAs }) }
+                    ? { type, count, ...(rootsAs && { rootsAs, rootSite }) }
                     : { type, count, passengerHp, ride },
         });
         if (LaunchRules.isHeroType(type)) HeroDeployment.begin(this, side, type, id);
@@ -1580,8 +1581,9 @@ class StrategySim {
     // `count` soldiers in all. It is an ordinary shell in the air (it can be seen, shot down by air defence and lands
     // with the card's shock) but costs the side nothing: no wallet, deck, ammo, reload or range check. False when
     // the card cannot be fired this way (a hero or an unknown card), so the caller can place the soldiers itself.
-    // `rootsAs` names the building a soldier that grows a cannon (potato) stands up as, in place of its own.
-    fireScriptedVolley(side, cannon, type, aim, count, rootsAs = null) {
+    // `grows { rootsAs, rootSite }`: the building a soldier that grows a cannon (potato) stands up as, in place of its
+    // own, and the site it was raised for (BlackCannon).
+    fireScriptedVolley(side, cannon, type, aim, count, grows = null) {
         const grain = LaunchRules.grain(type);
         if (!grain || LaunchRules.isHeroType(type)) return false;
         const shots = LaunchRules.volley(type, aim, cannon, this.world),
@@ -1612,7 +1614,7 @@ class StrategySim {
                 holdMs: LaunchRules.chargeMs,
                 arcDistance,
                 ...shot,
-                ...(rootsAs && { rootsAs }),
+                ...grows,
             };
             if (shot.delayMs > 0)
                 cannon.salvo.push({ tick: this.tick + this.time.ceilTicks(shot.delayMs), ...fire });
@@ -3414,6 +3416,7 @@ class StrategySim {
                 plumMarks: PlumAcid.view(this),
                 blightField: BlightField.view(this),
                 fogArrival: FogArrival.view(this),
+                blackCannon: BlackCannon.view(this),
                 assault: CampaignDefense.view(
                     this,
                     CampaignMission.clock(this),

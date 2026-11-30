@@ -31,6 +31,7 @@ import { HeroPassive } from './sim/capabilities/hero-passive.js';
 import { UnitSpinAttack } from './sim/capabilities/unit-spin-attack.js';
 import { ForwardCannon } from './sim/capabilities/forward-cannon.js';
 import { CampaignDefense } from './sim/campaign-defense.js';
+import { BlackCannon } from './sim/black-cannon.js';
 import { CannonRider } from './sim/capabilities/cannon-rider.js';
 import { CampaignUpgrades } from './sim/campaign-upgrades.js';
 import { ConstructionRules } from './sim/construction-rules.js';
@@ -1037,6 +1038,9 @@ class GLRenderer {
         // Healing marks of this frame (collectCreepHeals), records reused.
         this.creepHeals = [];
         this.creepHealCount = 0;
+        // The silhouette paint and the eight shifted matrices of a beacon's outline (drawBeaconOutline).
+        this.beaconPaint = { alpha: 0, wash: null, washAlpha: 1 };
+        this.beaconMatrices = Array.from({ length: 8 }, () => [0, 0, 0, 0, 0, 0]);
         // A gathering fog's ground mark (drawFogArrivalGround): one colour record for every one.
         this.fogArrivalColor = [0, 0, 0, 0];
         this.grainFaces = new RallyGamekit.FaceOverlay(this.vectorContext, {
@@ -4093,6 +4097,74 @@ class GLRenderer {
             ctx.fillText(text, label.x, label.y, label.width);
         }
     }
+    // Where the blight's black cannons are, seen or not (a `beacon` building, BlackCannon): a bright ring where an
+    // announced black potato will come down (the snapshot's `blackCannon.coming`) with the seconds left, and a ring
+    // round a potato rooting or a cannon standing, named while the viewer does not see it.
+    drawBlackCannonMarks(ctx, ratio, labelPosition) {
+        const coming = this.snapshot.blackCannon?.coming;
+        if (!coming) return;
+        const sc = this.sc(),
+            tps = this.snapshot.tps || SIM_TPS,
+            phase = (this.presentationNow() / 600) % 1;
+        const mark = (at, radius, color, text, dashed) => {
+            const [x, y] = this.worldToPx(this.viewX(at.x), this.viewY(at.y)),
+                rx = radius * sc,
+                ry = BattlefieldProjection.planarY(radius) * sc;
+            ctx.setLineDash(dashed ? [8 * ratio, 5 * ratio] : []);
+            for (const [stroke, line] of [
+                ['#2a1038', 6],
+                [color, 3],
+            ]) {
+                ctx.strokeStyle = stroke;
+                ctx.lineWidth = line * ratio;
+                ctx.beginPath();
+                ctx.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+            if (!text) return;
+            ctx.font = `900 ${14 * ratio}px system-ui,sans-serif`;
+            const label = labelPosition(x, y, y + ry + 12 * ratio, [text], 8 * ratio);
+            if (!label) return;
+            ctx.lineWidth = 3 * ratio;
+            ctx.strokeStyle = '#2a1038';
+            ctx.strokeText(text, label.x, label.y, label.width);
+            ctx.fillStyle = color;
+            ctx.fillText(text, label.x, label.y, label.width);
+        };
+        const color = BuildingDefinition.get(BlackCannon.BUILDING).beacon.color;
+        for (const landing of coming) {
+            const seconds = Math.max(0, Math.ceil((landing.landTick - this.snapshot.tick) / tps));
+            mark(landing, 52, color, msg('검은 감자 {0}초', seconds), true);
+            // A ring closing on the place, once every beat.
+            const [x, y] = this.worldToPx(this.viewX(landing.x), this.viewY(landing.y)),
+                radius = 52 + 48 * (1 - phase);
+            ctx.strokeStyle = color;
+            ctx.globalAlpha = phase;
+            ctx.lineWidth = 3 * ratio;
+            ctx.beginPath();
+            ctx.ellipse(
+                x,
+                y,
+                radius * sc,
+                BattlefieldProjection.planarY(radius) * sc,
+                0,
+                0,
+                2 * Math.PI,
+            );
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+        }
+        for (const u of this.snapshot.units)
+            if (u.alive && u.rootsAs && !this.isFriendlySide(u.side))
+                mark(u, 34, color, this.visibleRaw(u.x, u.y) ? '' : translate('검은 감자'), false);
+        for (const b of this.snapshot.buildings) {
+            if (b.alive === false || this.isFriendlySide(b.side)) continue;
+            const definition = BuildingDefinition.get(b.type);
+            if (!definition?.beacon || this.visibleRaw(b.x, b.y)) continue;
+            mark(b, 58, color, translate(definition.name), false);
+        }
+    }
     drawStrategicLabels() {
         const ctx = this.fxCtx;
         if (!ctx || !this.snapshot) return;
@@ -4281,6 +4353,7 @@ class GLRenderer {
             }
         }
         this.drawDefenseMarks(ctx, ratio, labelPosition);
+        this.drawBlackCannonMarks(ctx, ratio, labelPosition);
         ctx.restore();
     }
 
@@ -6473,11 +6546,23 @@ class GLRenderer {
             if (actor.setRootStage) {
                 const tps = this.snapshot.tps || SIM_TPS,
                     rootingMs = grounded
-                        ? ForwardCannon.rootingMs(u.type, entity.cannonTick, renderTick, tps)
+                        ? ForwardCannon.rootingMs(
+                              u.type,
+                              entity.cannonTick,
+                              renderTick,
+                              tps,
+                              u.rootsAs,
+                          )
                         : null;
                 actor.setRootStage(
                     (rootingMs !== null &&
-                        ForwardCannon.stage(u.type, entity.cannonTick, renderTick, tps)) ||
+                        ForwardCannon.stage(
+                            u.type,
+                            entity.cannonTick,
+                            renderTick,
+                            tps,
+                            u.rootsAs,
+                        )) ||
                         'standing',
                     rootingMs,
                 );
@@ -6622,6 +6707,7 @@ class GLRenderer {
                         : 0,
                 );
             grain.black = !!u.rootsAs;
+            grain.beacon = u.rootsAs ? BuildingDefinition.get(u.rootsAs).beacon : null;
             grain.flash =
                 grain.sprite &&
                 (pop ? pop.clock.ageMs < CombatFxLook.popMs * 0.35 : grain.flashUntil > now);
@@ -6805,6 +6891,7 @@ class GLRenderer {
                 grain.bodyDrawn = true;
             }
         for (const grain of this.riceBodyGroup) {
+            if (grain.beacon) this.drawBeaconOutline(grain);
             if (grain.black) grain.compiled.paint = BLIGHT_LOOK.black;
             if (grain.flash) grain.compiled.paint = grain.flashPaint;
             grain.compiled.drawBody(grain.actor, grain.matrix, grain.depth);
@@ -6815,6 +6902,24 @@ class GLRenderer {
         C.depthTest = false;
         C.depthWrite = false;
         C.depthFunc = 'lequal';
+    }
+    // The bright outline of a soldier that will stand up as a cannon with a `beacon`: its body's silhouette in that
+    // colour, shifted eight ways and drawn just behind it.
+    drawBeaconOutline(grain) {
+        const paint = this.beaconPaint,
+            width = Math.max(1.5, 2.5 * this.sc()),
+            body = grain.matrix;
+        paint.wash = grain.beacon.outline;
+        grain.compiled.paint = paint;
+        for (let i = 0; i < this.beaconMatrices.length; i++) {
+            const m = this.beaconMatrices[i],
+                angle = (i * Math.PI) / 4;
+            for (let k = 0; k < 6; k++) m[k] = body[k];
+            m[4] += Math.cos(angle) * width;
+            m[5] += Math.sin(angle) * width;
+            grain.compiled.drawBody(grain.actor, m, grain.depth + GRAIN_DEPTH_RANK_STEP / 4);
+        }
+        grain.compiled.paint = null;
     }
     // The ring of light under every soldier standing on creep (BlightField.shelteredBy, the rule the sim buffs by),
     // one stretch of the mesh batch before the team rings, which stay on top of it.
@@ -7064,6 +7169,7 @@ class GLRenderer {
             this.drawGrainCorpse(grain);
             return;
         }
+        if (grain.sprite && grain.beacon && !grain.bodyDrawn) this.drawBeaconOutline(grain);
         if (grain.sprite && grain.black) grain.compiled.paint = BLIGHT_LOOK.black;
         if (grain.sprite && grain.flash) grain.compiled.paint = grain.flashPaint;
         if (grain.sprite) {
@@ -8334,6 +8440,14 @@ class GLRenderer {
         if (!this.snapshot) return;
         const side = this.mySide(),
             sc = this.sc();
+
+        // A building with a `beacon` (the black cannon) is drawn above the fog where the viewer does not see it.
+        for (const b of this.snapshot.buildings) {
+            if (b.alive === false || this.isFriendlySide(b.side)) continue;
+            if (!BuildingDefinition.get(b.type)?.beacon || this.visibleRaw(b.x, b.y)) continue;
+            if (this.onScreenAuth(b.x, b.y, 150))
+                this.buildingArt.draw(b, this.cannonArtOptions(b));
+        }
 
         // 상대 메인 베이스: 위치/존재는 항상 알지만, 시야 밖에서는
         //    HP, 건설 상태, 주변 상황 등의 실시간 정보는 보여주지 않는다.
@@ -10142,9 +10256,15 @@ class MiniMap {
         for (const b of s.buildings) {
             if (b.alive === false) continue;
             const own = r.isFriendlySide(b.side);
-            const mainBase = BuildingDefinition.get(b.type)?.isMainBase;
-            if (!own && !mainBase && !r.visibleRaw(b.x, b.y)) continue;
+            const mainBase = BuildingDefinition.get(b.type)?.isMainBase,
+                beacon = !own && BuildingDefinition.get(b.type)?.beacon;
+            if (!own && !mainBase && !beacon && !r.visibleRaw(b.x, b.y)) continue;
             const p = this.point(b.x, b.y);
+            if (beacon) {
+                this.dot(p[0], p[1], 4.2, beacon.color);
+                this.dot(p[0], p[1], 2.4, '#4a2066');
+                continue;
+            }
             if (own) {
                 c.fillStyle = '#4c8fff';
             } else if (mainBase) {
@@ -10164,6 +10284,13 @@ class MiniMap {
         for (const u of s.units) {
             if (!u.alive) continue;
             const own = r.isFriendlySide(u.side);
+            if (!own && u.rootsAs) {
+                // A black potato rooting shows where it is, as its cannon will.
+                const q = this.point(u.x, u.y);
+                this.dot(q[0], q[1], 3.2, BuildingDefinition.get(u.rootsAs).beacon.color);
+                this.dot(q[0], q[1], 1.8, '#4a2066');
+                continue;
+            }
             if (!own && !r.visibleRaw(u.x, u.y)) continue;
             const p = this.point(u.x, u.y);
             this.dot(p[0], p[1], 1.55, own ? '#64a1ff' : '#ff6666');
