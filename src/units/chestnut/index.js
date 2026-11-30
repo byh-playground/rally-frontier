@@ -7,8 +7,8 @@ export const Chestnut = defineUnit({
         requiresContactTerrain: false,
         construction: { range: 5, workPerHit: 1 },
         name: '밤톨',
-        hp: 25,
-        atk: 10,
+        hp: 75,
+        atk: 13,
         range: 200,
         minRange: 40,
         speed: 75,
@@ -22,7 +22,8 @@ export const Chestnut = defineUnit({
         damageClass: 'ranged',
         attackVisual: { sourceMotion: null, travel: 'thorn', impact: 'light' },
         thornAttack: Object.freeze({
-            durationMs: 300,
+            // 느린 가시: 발사 순간의 자리로 날아가 움직이는 적은 자주 빗나간다(단단한 대신의 약점).
+            durationMs: 600,
             radius: 2,
             launchHeight: 15,
             targetHeight: 10,
@@ -58,10 +59,12 @@ export const Chestnut = defineUnit({
     },
     card: {
         role: '단일 원거리',
-        feature: '가시로 먼 적 공격',
+        feature: '튼튼한 몸 · 느리고 센 가시',
         land: '착지점에서 사방으로 튀어나옴',
         fire: '낮고 빠른 단발',
-        notes: ['착지점에서 흩어져 거리를 두고 가시를 쏴요.'],
+        notes: [
+            '착지점에서 흩어져 거리를 두고 가시를 쏴요. 가시가 느려 움직이는 적은 자주 빗나가요.',
+        ],
     },
     sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });
