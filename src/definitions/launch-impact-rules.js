@@ -68,7 +68,8 @@ class LaunchImpactRules {
     }
     // Horizontal travel of one impulse per unit of launch speed, using the same per-tick gravity and drag
     // as impact motion. Drag is linear, so travel is proportional to speed. The impulse tick only applies drag.
-    static travelPerSpeed(lift, tps) {
+    // `untilLanding` stops at the touchdown, before the ground slide.
+    static travelPerSpeed(lift, tps, untilLanding = false) {
         let x = 0,
             vx = 1,
             z = 0,
@@ -84,6 +85,7 @@ class LaunchImpactRules {
                 z = Math.max(0, z + vz / tps);
                 vz -= this.gravity / tps;
                 if (z === 0 && vz < 0) vz = 0;
+                if (untilLanding && z === 0 && vz === 0) break;
             }
             applyDrag();
         }

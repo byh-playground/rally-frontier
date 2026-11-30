@@ -1,4 +1,6 @@
 // Contract (moved from the index.html Development Contract):
+// - 정의에 `aimBurst`가 있는 도약(팝콘)은 착지 지점을 BurstLeapAim이 고르고, 도약이 끝날 때까지 그 지점
+//   (`aimFx`·`aimFy`)을 상태에 둔다. 저장·복원·해시에 포함한다.
 // - 팥은 적 병사가 평타 거리 밖이면서 점프 사거리 안에 있을 때 높이 뛰어올라 적 쪽으로 내려찍는다.
 //   표현은 물리 높이를 따르고, 착지에 주변 적 병사에게 피해와 수평·수직 충격을 준다. 착지부터 재사용 대기
 //   시간을 적용하며 비행·대기 상태는 저장·복원·해시에 포함한다.
@@ -9,6 +11,7 @@ import { KnockbackRules } from '../../definitions/knockback-rules.js';
 import { CampaignUpgrades } from '../campaign-upgrades.js';
 import { LaunchImpact } from '../launch-impact.js';
 import { Knockback } from '../knockback.js';
+import { BurstLeapAim } from './burst-leap-aim.js';
 import { IndexList } from '../index-list.js';
 
 const IMPACT_QUERY = new IndexList();
@@ -20,11 +23,13 @@ export class UnitLeapAttack {
     static airborne(unit) {
         return unit.leapAttack?.phase === 'airborne';
     }
-    static start(sim, unit, target, spec, attackDistance) {
+    // `target` opens the leap (an enemy beyond reach but within it). A spec with `aimBurst` then picks where to
+    // come down by what the unit's self-destruct would catch (BurstLeapAim), possibly toward another enemy.
+    static start(sim, unit, target, spec, attackDistance, vision) {
         const state = unit.leapAttack;
-        const dx = target.x - unit.x;
-        const dy = target.y - unit.y;
-        const distance = Math.hypot(dx, dy);
+        let dx = target.x - unit.x;
+        let dy = target.y - unit.y;
+        let distance = Math.hypot(dx, dy);
         if (
             !state ||
             state.phase !== 'ready' ||
@@ -35,6 +40,16 @@ export class UnitLeapAttack {
             distance > attackDistance + spec.range
         )
             return false;
+        if (spec.aimBurst) {
+            const aim = BurstLeapAim.pick(sim, unit, spec, vision);
+            if (!aim) return false;
+            target = aim.target;
+            dx = target.x - unit.x;
+            dy = target.y - unit.y;
+            distance = Math.hypot(dx, dy);
+            state.aimFx = aim.fx;
+            state.aimFy = aim.fy;
+        }
         // Aim short of the target so physical contact remains authoritative.
         const travel = Math.max(
             0,
@@ -85,6 +100,8 @@ export class UnitLeapAttack {
     static land(sim, unit, spec, damage) {
         const state = unit.leapAttack;
         state.phase = 'ready';
+        delete state.aimFx;
+        delete state.aimFy;
         state.cooldownUntil = sim.tick + sim.time.ceilTicks(spec.cooldownMs);
         const impact = spec.impact;
         if (!impact) return;
