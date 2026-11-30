@@ -1,5 +1,6 @@
 import { FP } from '../core/config.js';
 import { LaunchImpact } from './launch-impact.js';
+import { BuildingDefinition } from '../definitions/buildings.js';
 import { IndexList } from './index-list.js';
 import { UnitMotion } from './navigation.js';
 import { UnitFlight } from './capabilities/unit-flight.js';
@@ -81,7 +82,9 @@ export class LaunchInterception {
         });
         if (destroyed) {
             sim.retireProjectile(shell, x, y);
-            LaunchImpact.enqueue(sim, shell, x, y, heightFP, { emergencyDrop: true });
+            // A seed that is lost when shot down (BuildingDefinition `seedShell`) leaves nothing behind.
+            if (!BuildingDefinition.get(shell.payload.rootsAs)?.seedShell?.lostWhenShotDown)
+                LaunchImpact.enqueue(sim, shell, x, y, heightFP, { emergencyDrop: true });
         }
     }
 

@@ -382,15 +382,20 @@ class LaunchImpact {
             }
             const absoluteHeight =
                 sim.world.terrain.surfaces.heightAt(group.x, group.y) + group.heightFP / FP;
-            const spot = sim.findOpenSpawnAround(origin, group.type, {
-                baseRadius: 0,
-                maxRadius: (grain.deployRadius ?? grain.splash) + 60,
-                angleSlots: 12,
-                radialStep: 10,
-                seedKey: group.projectileId + '|release|' + group.index,
-                maxElevation: absoluteHeight,
-                canReach: (x, y) => this.releasePathClear(sim, group, x, y, absoluteHeight),
-            });
+            // A seated seed stands exactly at the place its stage declares for it (BlackCannon).
+            const seated = !!BuildingDefinition.get(group.rootsAs)?.seedShell?.seated,
+                spot = seated
+                    ? sim.rules.campaign.blackCannons.sites[group.rootSite]
+                    : sim.findOpenSpawnAround(origin, group.type, {
+                          baseRadius: 0,
+                          maxRadius: (grain.deployRadius ?? grain.splash) + 60,
+                          angleSlots: 12,
+                          radialStep: 10,
+                          seedKey: group.projectileId + '|release|' + group.index,
+                          maxElevation: absoluteHeight,
+                          canReach: (x, y) =>
+                              this.releasePathClear(sim, group, x, y, absoluteHeight),
+                      });
             if (!spot) {
                 if (HeroDeployment.landingFailed(sim, group)) continue;
                 group.nextTick =
@@ -402,6 +407,8 @@ class LaunchImpact {
             if (group.rootsAs) {
                 u.rootsAs = group.rootsAs;
                 u.rootSite = group.rootSite;
+                // Fixed where it came down: no shock, blast or body moves it (UnitMotion.locked).
+                if (seated) u.anchored = true;
                 // It roots for the time of the cannon it will be, not the potato's own.
                 ForwardCannon.plant(sim, u, UnitDefinition.get(u.type).growsCannon);
             }
@@ -450,8 +457,7 @@ class LaunchImpact {
                     kind: 'deploy',
                     dx: (enemy.x - group.x) / length,
                     dy: (enemy.y - group.y) / length,
-                    // A potato raised for an announced place (BlackCannon) roots where it came down.
-                    speed: u.rootsAs ? 0 : LaunchImpactRules.deploymentSpeed,
+                    speed: LaunchImpactRules.deploymentSpeed,
                     lift: fallDamage == null ? LaunchImpactRules.deploymentLift : 0,
                     sourceId: group.projectileId,
                     originX: group.x,

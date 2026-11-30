@@ -18,7 +18,8 @@ export class FieldRetreat {
         if (patches)
             for (let i = 0; i < patches.length; i++) {
                 const patch = patches[i];
-                if (patch.broken) continue;
+                // A building's own small field (`minor`, BlightField.spread) is no root to go back to.
+                if (patch.broken || patch.minor !== undefined) continue;
                 const distance = Math.hypot(patch.x - unit.x, patch.y - unit.y);
                 if (distance < bestDistance) {
                     best = patch;

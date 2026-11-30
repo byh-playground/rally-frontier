@@ -45,8 +45,8 @@ const SMALL_FIELD_CANNON_SITES = Object.freeze([
 // `everyMs`; the next is announced `warnMs` before.
 // A blighted stage may declare black cannons (sim/black-cannon.js), which the enemy base raises with black potato
 // shells and which keep firing soldiers until broken or worn away:
-//     blackCannons: { max: 2, againMs: 8_000, startMs: [5_000, 20_000], warnMs: 3_000, firstMs: 2_000,
-//                     everyMs: 8_000, reach: 300, volleys: [{ type: 'rice', count: 8 }],
+//     blackCannons: { max: 2, againMs: 8_000, shotDownMs: 15_000, startMs: [5_000, 20_000], warnMs: 3_000,
+//                     firstMs: 2_000, everyMs: 8_000, reach: 300, volleys: [{ type: 'rice', count: 8 }],
 //                     sites: [{ x: 450, y: 1420, way: 'north' }, { x: 1450, y: 2420, way: 'east' }] }
 // Each landing is announced `warnMs` ahead, and no two stand in the same `way`.
 // A blighted stage may declare a black fog's announced arrivals (sim/fog-arrival.js), each once:
@@ -1185,6 +1185,8 @@ function blackCannons({ startMs = [5_000, 10_000], everyMs = 10_000, volleys, si
     return {
         max: startMs.length,
         againMs: 3_000,
+        // A black potato shot out of the air: its direction waits this long.
+        shotDownMs: 15_000,
         startMs,
         warnMs: 3_000,
         firstMs: 2_000,

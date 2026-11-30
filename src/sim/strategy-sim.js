@@ -2922,7 +2922,10 @@ class StrategySim {
             const travel = Math.min(step, dist),
                 toX = p.x + (dx / (dist || 1)) * travel,
                 toY = p.y + (dy / (dist || 1)) * travel;
-            const contact = LaunchImpact.firstContact(this, p, toX, toY);
+            // A seated seed (BuildingDefinition `seedShell`) comes down only at its declared place.
+            const contact = BuildingDefinition.get(p.payload?.rootsAs)?.seedShell?.seated
+                ? null
+                : LaunchImpact.firstContact(this, p, toX, toY);
             if (contact) {
                 aimX = contact.x;
                 aimY = contact.y;

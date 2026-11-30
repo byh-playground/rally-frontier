@@ -312,6 +312,7 @@ function blackCannonDeclaration(scene, params) {
     return {
         max,
         againMs: 8000,
+        shotDownMs: 15_000,
         startMs: Array(max).fill(0),
         warnMs: number('cannonWarnMs', 3000),
         firstMs: 2000,
@@ -353,7 +354,7 @@ function fogArrivalDeclaration(scene, params) {
 }
 
 // What a defence did (every scene with black cannons, fog arrivals or kept cannons, `defense`): the ticks the
-// enemy's target changed (`switches`: [tick, cannon]) and was warned (`warns`), the black potatoes fired (`raised`),
+// enemy's target changed (`switches`: [tick, cannon]) and was warned (`warns`), the black potatoes fired (`raised`) and shot out of the air (`shotDown`),
 // the black cannons that stood up (`stood`: [tick, x, y, way]), the landings announced (`cannonWarns`), where the
 // potatoes came down (`landed`), the share of ticks with two or more (`twoShare`), the ticks two shared a way
 // (`sameWay`), the cannons broken by the player (`broken`) or wore away (`worn`),
@@ -371,7 +372,7 @@ function createDefenseProbe() {
         landed = [],
         fogTicks = [],
         enemyTypes = {},
-        counts = { raised: 0, broken: 0, worn: 0, seedsKilled: 0, most: 0, shells: 0 };
+        counts = { raised: 0, shotDown: 0, broken: 0, worn: 0, seedsKilled: 0, most: 0, shells: 0 };
     let enemies = 0,
         both = 0,
         sameWay = 0,
@@ -383,6 +384,7 @@ function createDefenseProbe() {
                 else if (event.type === 'assaultWarn') warns.push([sim.tick, event.point]);
                 else if (event.type === 'fogArrive') fogTicks.push(sim.tick);
                 else if (event.type === 'blackCannonFired') counts.raised++;
+                else if (event.type === 'blackCannonShotDown') counts.shotDown++;
                 else if (event.type === 'blackCannonWarn')
                     cannonWarns.push([sim.tick, event.x, event.y, event.landTick]);
                 else if (event.type === 'launchFire' && event.cannonType === 'black-cannon')

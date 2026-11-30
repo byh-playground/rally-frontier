@@ -74,6 +74,10 @@ class BuildingDefinition {
             name: '검은 대포',
             // The black potato stands up as it this long after landing.
             rootMs: 2000,
+            // Its seed's shell (BlackCannon): `seated`, it flies to its declared place past whatever is under it and
+            // the soldier roots fixed there, not pushed by anything; `lostWhenShotDown`, shot out of the air it drops
+            // no soldier.
+            seedShell: Object.freeze({ seated: true, lostWhenShotDown: true }),
             // The player sees where it is, out of sight too, with a bright outline round it and its potato.
             beacon: Object.freeze({ outline: Object.freeze([1, 0.93, 0.62, 1]), color: '#ffed9e' }),
             showsFactionPennant: true,

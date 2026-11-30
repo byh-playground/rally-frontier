@@ -1,7 +1,7 @@
 // The blight's black cannons (검은 대포): temporary forward cannons the enemy grows and keeps firing from. A blighted
 // stage declares them (campaign.js):
-//     blackCannons: { max: 2, againMs: 8_000, startMs: [5_000, 20_000], warnMs: 3_000, firstMs: 2_000,
-//                     everyMs: 8_000, reach: 300,
+//     blackCannons: { max: 2, againMs: 8_000, shotDownMs: 15_000, startMs: [5_000, 20_000], warnMs: 3_000,
+//                     firstMs: 2_000, everyMs: 8_000, reach: 300,
 //                     volleys: [{ type: 'rice', count: 8 }, { type: 'millet', count: 8 }],
 //                     sites: [{ x: 450, y: 1420, way: 'north' }, { x: 1450, y: 2420, way: 'east' }] }
 // - Raising one: the next site is chosen and its landing planned, then the enemy's main base fires one potato shell at
@@ -15,16 +15,20 @@
 //   air, rooting or standing) never share a way. Sites are taken in the declared order, over and over, skipping the
 //   ways in use. At most `max` exist at once; the n-th one of the match is not planned before `startMs[n]` (mission
 //   clock). After one is lost (broken, worn away, or its potato killed) the next waits `againMs`.
+// - The seed's shell is seated and lost when shot down (BuildingDefinition 'black-cannon' `seedShell`): it comes down
+//   only at its site and the potato roots fixed there, so the cannon stands exactly where declared. Shot out of the
+//   air it leaves nothing, its landing is announced no more, and its direction is not raised in for `shotDownMs`.
 // - Standing, it wears away like a forward cannon (Building Definition decay), spreads a small blight field of its own
 //   (BlightField.spread) and fires: `volleys` in turn, the first `firstMs` after it stands and one every `everyMs`,
 //   as real shells `reach` toward where its soldiers march (the stage's target cannon, CampaignDefense). A muzzle
 //   held by sticky rice waits. Soldier counts follow the stage's pace as a wave's do.
 // Every time is converted from the declared ms on the mission's clock (CampaignMission.clock).
-// `sim.blackCannon { raised, cursor, owned, readyClock, raising: [{ site, fire, land, shot }],
-// standing: [{ id, born, shots, site }] }` is the only state (`fire` and `land` are mission clock ticks), and exists
-// only in a stage that declares black cannons. A raised potato carries its site's index (`rootSite`) through its shell,
+// `sim.blackCannon { raised, cursor, owned, readyClock, held, raising: [{ site, fire, land, shot, down }],
+// standing: [{ id, born, shots, site }] }` is the only state (`fire`, `land` and `held`, one per site, are mission
+// clock ticks), and exists only in a stage that declares black cannons. A raised potato carries its site's index (`rootSite`) through its shell,
 // its landing and the cannon it becomes.
-// Events: `blackCannonWarn { x, y, landTick }` when a landing is announced, `blackCannonFired { x, y }` at the shot.
+// Events: `blackCannonWarn { x, y, landTick }` when a landing is announced, `blackCannonFired { x, y }` at the shot,
+// `blackCannonShotDown { x, y }` when its shell is lost in the air.
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { UnitDefinition } from '../definitions/units.js';
 import { scaleFormations } from '../definitions/campaign-pace.js';
@@ -51,17 +55,35 @@ export class BlackCannon {
         if (spec === undefined) return null;
         if (!Blight.declared(sim))
             throw new Error('검은 대포는 감염(blight: true)을 선언한 판에만 둘 수 있습니다.');
-        const { max, againMs, startMs, warnMs, firstMs, everyMs, reach, volleys, sites } = spec;
+        const {
+            max,
+            againMs,
+            shotDownMs,
+            startMs,
+            warnMs,
+            firstMs,
+            everyMs,
+            reach,
+            volleys,
+            sites,
+        } = spec;
         if (
             !Number.isSafeInteger(max) ||
             max < 1 ||
-            !(againMs >= 0 && warnMs >= 0 && firstMs > 0 && everyMs > 0 && reach > 0) ||
+            !(
+                againMs >= 0 &&
+                shotDownMs >= 0 &&
+                warnMs >= 0 &&
+                firstMs > 0 &&
+                everyMs > 0 &&
+                reach > 0
+            ) ||
             !Array.isArray(startMs) ||
             startMs.length !== max ||
             startMs.some((ms) => !(ms >= 0))
         )
             throw new Error(
-                '검은 대포 선언의 max·againMs·startMs·warnMs·firstMs·everyMs·reach가 잘못되었습니다.',
+                '검은 대포 선언의 max·againMs·shotDownMs·startMs·warnMs·firstMs·everyMs·reach가 잘못되었습니다.',
             );
         if (
             !Array.isArray(volleys) ||
@@ -100,6 +122,7 @@ export class BlackCannon {
                 cursor: 0,
                 owned: 0,
                 readyClock: 0,
+                held: sim.rules.campaign.blackCannons.sites.map(() => 0),
                 raising: [],
                 standing: [],
             };
@@ -113,7 +136,7 @@ export class BlackCannon {
             clock = CampaignMission.clock(sim),
             base = this.mainBase(sim);
         this.adopt(sim, state, clock);
-        this.prune(sim, state, base);
+        this.prune(sim, state, spec, base, clock);
         const owned = state.raising.length + state.standing.length;
         if (owned < state.owned) state.readyClock = clock + sim.time.ceilTicks(spec.againMs);
         if (base && owned < spec.max && clock >= state.readyClock)
@@ -145,8 +168,9 @@ export class BlackCannon {
     }
 
     // What is gone leaves the lists: a fallen cannon, a potato that will not stand any more, and with the main base
-    // gone every landing still only planned.
-    static prune(sim, state, base) {
+    // gone every landing still only planned. A potato gone before it came down was shot out of the air: its direction
+    // is held back.
+    static prune(sim, state, spec, base, clock) {
         const { raising, standing } = state;
         let kept = 0;
         for (let i = 0; i < standing.length; i++) {
@@ -156,10 +180,21 @@ export class BlackCannon {
         standing.length = kept;
         kept = 0;
         for (let i = 0; i < raising.length; i++) {
-            const entry = raising[i];
-            if (entry.shot ? this.potato(sim, entry.site) : base) raising[kept++] = entry;
+            const entry = raising[i],
+                potato = entry.shot ? this.potato(sim, entry.site) : null;
+            if (potato && !potato.shell) entry.down = true;
+            if (entry.shot ? potato : base) raising[kept++] = entry;
+            else if (entry.shot && !entry.down) this.shotDown(sim, state, spec, entry.site, clock);
         }
         raising.length = kept;
+    }
+
+    static shotDown(sim, state, spec, site, clock) {
+        const { sites } = spec,
+            { x, y, way } = sites[site],
+            until = clock + sim.time.ceilTicks(spec.shotDownMs);
+        for (let i = 0; i < sites.length; i++) if (sites[i].way === way) state.held[i] = until;
+        sim.events.push({ type: 'blackCannonShotDown', x, y });
     }
 
     // The potato raised for `site` as it is now: the soldier rooting (`unit`), the landing still to set it down
@@ -215,10 +250,10 @@ export class BlackCannon {
         if (state.raised < max && clock < sim.time.ceilTicks(startMs[state.raised])) return;
         for (let k = 0; k < sites.length; k++) {
             const site = (state.cursor + k) % sites.length;
-            if (this.taken(state, sites, sites[site].way)) continue;
+            if (clock < state.held[site] || this.taken(state, sites, sites[site].way)) continue;
             const flight = this.flightTicks(sim, base, sites[site]),
                 fire = clock + Math.max(0, sim.time.ceilTicks(warnMs) - flight);
-            state.raising.push({ site, fire, land: fire + flight, shot: false });
+            state.raising.push({ site, fire, land: fire + flight, shot: false, down: false });
             state.cursor = (site + 1) % sites.length;
             state.raised++;
             return;
@@ -260,8 +295,8 @@ export class BlackCannon {
         }
     }
 
-    // What the battle screen reads (StrategySim.snapshot): the announced landings not yet down, each at its site, or
-    // where it is being set down if it was shot out of the air. A soldier already down shows itself.
+    // What the battle screen reads (StrategySim.snapshot): the announced landings not yet down, each at its site. A
+    // soldier already down shows itself.
     static view(sim) {
         const state = sim.blackCannon;
         if (!state) return undefined;
@@ -272,11 +307,10 @@ export class BlackCannon {
         for (let i = 0; i < state.raising.length; i++) {
             const entry = state.raising[i];
             if (clock < entry.land - warn) continue;
-            let place = spec.sites[entry.site];
+            const place = spec.sites[entry.site];
             if (entry.shot) {
                 const potato = this.potato(sim, entry.site);
                 if (!potato || potato.unit) continue;
-                if (potato.group) place = potato.group;
             }
             coming.push({
                 x: place.x,
