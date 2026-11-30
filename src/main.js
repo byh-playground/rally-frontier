@@ -3437,8 +3437,7 @@ class GLRenderer {
     }
     // The landing mark declared by the leaping soldier's art; undefined draws the shared landing blast.
     leapMarkOf(e) {
-        const type = this.grainActors.get(e.sourceId)?.lastUnit?.type;
-        return GRAIN_SPRITES[type]?.leapLandMark;
+        return GRAIN_SPRITES[e.sourceType]?.leapLandMark;
     }
     antiAirHitFx(e, snapshot, index) {
         const cannon = !!BuildingDefinition.get(e.sourceType);
@@ -7892,8 +7891,9 @@ class GLRenderer {
                     from[i] = Math.round(
                         record.from[i] + (record.target[i] - record.from[i]) * amount,
                     );
-                upload(this.fogPreviousTextures, id, from);
             }
+            // Both masks of a level are made together: a first transition must not create a texture in play.
+            upload(this.fogPreviousTextures, id, from);
             upload(this.fogTextures, id, target);
             this.fogMaskRecords.set(id, { from, target });
         }

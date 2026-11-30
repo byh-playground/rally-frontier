@@ -143,6 +143,7 @@ export class UnitLeapAttack {
             type: 'leapLand',
             side: unit.side,
             sourceId: unit.id,
+            sourceType: unit.type,
             x: unit.x,
             y: unit.y,
             radius,
