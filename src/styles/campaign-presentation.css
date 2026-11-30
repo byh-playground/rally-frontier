@@ -149,14 +149,15 @@
     }
 }
 
-/* A spore cloud coming from off screen: a badge on the screen edge pointing at its place, with the seconds left. */
-.cloud-alerts {
+/* A black fog or the enemy's next target announced off screen: a badge on the screen edge pointing at its place, with
+   the seconds left. */
+.map-alerts {
     position: absolute;
     inset: 0;
     z-index: 7;
     pointer-events: none;
 }
-.cloud-alert {
+.map-alert {
     position: absolute;
     display: grid;
     place-items: center;
@@ -171,9 +172,12 @@
         0 0 0 3px #ff5a5a,
         0 4px 10px #0007;
     pointer-events: auto;
-    animation: cloud-alert-pulse 0.7s ease-in-out infinite alternate;
+    animation: map-alert-pulse 0.7s ease-in-out infinite alternate;
 }
-.cloud-alert i {
+.map-alert-target {
+    background: #b3261e;
+}
+.map-alert i {
     position: absolute;
     inset: -20px 0 auto;
     margin: 0 auto;
@@ -184,12 +188,12 @@
     clip-path: polygon(50% 0, 100% 100%, 0 100%);
     transform-origin: 50% 43px;
 }
-.cloud-alert b {
+.map-alert b {
     font-size: 18px;
     font-variant-numeric: tabular-nums;
     line-height: 1;
 }
-@keyframes cloud-alert-pulse {
+@keyframes map-alert-pulse {
     from {
         transform: scale(1);
     }
@@ -198,7 +202,7 @@
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    .cloud-alert {
+    .map-alert {
         animation: none;
     }
 }

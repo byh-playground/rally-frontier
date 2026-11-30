@@ -16,8 +16,7 @@ export default {
     '나 ♥ {0}%': 'You ♥ {0}%',
     '적 ♥ {0}%': 'Enemy ♥ {0}%',
     '적 본진 {0}': 'Enemy Base {0}',
-    '포자 구름 {0}초 뒤 도착, 누르면 그 자리로 이동':
-        'Spore cloud arriving in {0}s. Tap to go there.',
+    '검은 안개 {0}초 뒤 등장, 누르면 그 자리로 이동': 'Black fog appears in {0}s. Tap to go there.',
     '{0} {1}기{2} · 대포 {3}대': '{0} ×{1}{2} · Cannons: {3}',
     '{0} ×{1} · {2} · 최대 사거리 {3}': '{0} ×{1} · {2} · Max range {3}',
     '대포 사거리가 겹치면 같은 비용으로 병력이 더 나와요.':
@@ -47,4 +46,6 @@ export default {
     '과일 영웅의 GPU 포즈를 준비하지 못했습니다.': 'Could not prepare fruit hero GPU poses.',
     '포탄 그림 목록이 올바르지 않습니다.': 'The shell art manifest is invalid.',
     '포탄 그림 무결성 오류': 'Shell art integrity check failed.',
+    '적의 다음 목표, {0}초 뒤 전환. 누르면 그 자리로 이동':
+        "Enemy's next target, switching in {0}s. Tap to go there.",
 };

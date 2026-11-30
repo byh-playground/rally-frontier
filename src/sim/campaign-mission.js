@@ -1,4 +1,5 @@
 import { scaleFormations } from '../definitions/campaign-pace.js';
+import { CampaignDefense } from './campaign-defense.js';
 // The gap between the soldiers of a formation that names none.
 const FORMATION_SPACING = 34;
 
@@ -13,10 +14,7 @@ export class CampaignMission {
             for (const [side, amount] of mission.startingPremium.entries())
                 sim.creditResources(side, amount, 'premium');
         this.spawnFormations(sim, mission.formations);
-        if (mission.guardPoint && this.point(sim, mission.guardPoint).owner !== 0)
-            throw new Error(
-                `캠페인 지킬 거점은 아군 시작 거점이어야 합니다: ${mission.guardPoint}`,
-            );
+        if (mission.guard) CampaignDefense.check(sim, mission.guard);
 
         // A survival defence keeps every timing in ticks of the mission's clock (`clock`) converted once from the
         // stage's ms.
@@ -27,7 +25,8 @@ export class CampaignMission {
             phase: mission.surviveMs ? 'defend' : 'complete',
             nextWaveTick: mission.waves?.length ? this.waveTick(sim, mission.waves[0]) : null,
             endTick: mission.surviveMs ? Math.max(1, sim.time.ceilTicks(mission.surviveMs)) : null,
-            guardLost: false,
+            // The cannon whose fall lost the stage (CampaignDefense), null while all stand.
+            lostPoint: null,
         };
     }
 
@@ -95,13 +94,14 @@ export class CampaignMission {
         return this.spawnFormations(sim, placed);
     }
 
-    // The ground one formation stands on, as a circle around its middle (what a spore cloud covers, SporeCloud).
+    // The ground one formation stands on, as a circle around its middle (what a gathering fog covers, FogArrival).
     static formationRadius({ count, columns = count, spacing = FORMATION_SPACING }) {
         return (Math.hypot(Math.min(columns, count), Math.ceil(count / columns)) * spacing) / 2;
     }
 
     // The mission's clock, the one place every mission timing a stage declares in ms reads its tick from (defence
-    // waves, the survival countdown, spore clouds, blight field growth and root planting, the enemy AI's start, a side goal's time).
+    // waves, the survival countdown, fog arrivals, black cannons, the enemy's target, blight field growth and root
+    // planting, the enemy AI's start, a side goal's time).
     // `startTick` is the match tick the mission started: 0, or in a stage with a practice (CampaignPractice) the tick
     // the practice ended, null while it runs. `clock` is the ticks since then: the match tick itself in every match
     // without a practice, held at 0 while a practice runs. Both read `tick` and `campaignPractice` only, so they take
@@ -123,8 +123,9 @@ export class CampaignMission {
     static beforeCommands(sim) {
         const state = sim.campaignMission;
         if (!state) return;
-        const waves = sim.rules.campaign.mission.waves,
+        const { waves, guard } = sim.rules.campaign.mission,
             clock = this.clock(sim);
+        if (guard) CampaignDefense.announce(sim, guard, clock);
         while (state.nextWaveTick !== null && clock >= state.nextWaveTick) {
             state.waveIndex++;
             this.launchWave(
@@ -138,18 +139,23 @@ export class CampaignMission {
 
     static resolve(sim, winner) {
         const state = sim.campaignMission;
-        if (!state || winner === 'guest' || winner === 'draw') return winner;
+        if (!state) return winner;
         const campaign = sim.rules.campaign,
             mission = campaign.mission;
+        // Losing any one of the cannons it keeps loses the defence, the main base among them.
+        if (state.phase === 'defend' && mission.guard) {
+            const lost = CampaignDefense.lost(sim, mission.guard);
+            if (lost !== null) {
+                state.lostPoint = lost;
+                return winner === 'draw' ? winner : 'guest';
+            }
+        }
+        if (winner === 'guest' || winner === 'draw') return winner;
         if (!state.firstCaptureComplete && this.point(sim, mission.firstCapture).owner === 0)
             state.firstCaptureComplete = true;
 
         if (state.phase === 'defend') {
-            // Losing the guarded outpost loses the defence; the enemy base falling does not end it early.
-            if (mission.guardPoint && this.point(sim, mission.guardPoint).owner !== 0) {
-                state.guardLost = true;
-                return 'guest';
-            }
+            // The enemy base falling does not end a defence early.
             if (this.clock(sim) < state.endTick) return null;
             state.phase = 'complete';
         }
@@ -161,14 +167,14 @@ export class CampaignMission {
 
     static snapshot(state) {
         if (!state) return null;
-        const { firstCaptureComplete, waveIndex, phase, nextWaveTick, endTick, guardLost } = state;
+        const { firstCaptureComplete, waveIndex, phase, nextWaveTick, endTick, lostPoint } = state;
         return {
             firstCaptureComplete,
             waveIndex,
             phase,
             nextWaveTick,
             endTick,
-            guardLost,
+            lostPoint,
         };
     }
 
@@ -196,8 +202,9 @@ export class CampaignMission {
             (survive
                 ? !Number.isSafeInteger(value.endTick) || value.endTick < 1
                 : value.endTick !== null) ||
-            typeof value.guardLost !== 'boolean' ||
-            (value.guardLost && (!mission.guardPoint || value.phase !== 'defend'))
+            (value.lostPoint !== null &&
+                (value.phase !== 'defend' ||
+                    !mission.guard?.cannons.some(({ point }) => point === value.lostPoint)))
         )
             throw new Error('게임 snapshot의 캠페인 임무 상태가 잘못되었습니다.');
     }

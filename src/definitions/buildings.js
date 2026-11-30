@@ -68,6 +68,23 @@ class BuildingDefinition {
             // 초안: 감자 병사와 같은 시야.
             sight: 275,
         },
+        // The blight's black cannon (sim/black-cannon.js): what a black potato stands up as. A forward cannon that
+        // wears away more slowly (초안: 500 at 10 a second, 50 seconds) with a small blight field of its own.
+        'black-cannon': {
+            name: '검은 대포',
+            showsFactionPennant: true,
+            visualCategory: 'forward-cannon',
+            launch: Object.freeze({ muzzleReach: 23 }),
+            decay: Object.freeze({ hpPerSecond: 10 }),
+            blightPatch: Object.freeze({ radius: 75 }),
+            // Drawn as the forward cannon under the blight's black paint (BLIGHT_LOOK.black).
+            blackened: true,
+            // It keeps firing soldiers while it stands (BlackCannon): what the campaign's ally AI goes after.
+            firesVolleys: true,
+            hp: 500,
+            size: 30,
+            sight: 275,
+        },
         // The blight's spore sac (sim/spore-sac.js): it does not attack, launch, produce or hold a capture point,
         // and it is no main base. Destroying it frees its captives: every living blighted soldier bound to it joins
         // the other side.

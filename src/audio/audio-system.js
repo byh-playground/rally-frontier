@@ -16,8 +16,8 @@ export class AudioSystem {
             shot: { window: 80, max: 3, times: [] },
             explosion: { window: 120, max: 2, times: [] },
             death: { window: 100, max: 2, times: [] },
-            // Clouds warned on the same tick, or a second cloud right after, share one alert instead of stacking.
-            cloudWarning: { window: 1500, max: 1, times: [] },
+            // Warnings on the same tick, or a second one right after, share one alert instead of stacking.
+            mapWarning: { window: 1500, max: 1, times: [] },
             // Cannons fire and shells land in volleys: a few voices at a time.
             launch: { window: 140, max: 2, times: [] },
             landing: { window: 140, max: 2, times: [] },
@@ -241,10 +241,10 @@ export class AudioSystem {
         });
     }
 
-    // A spore cloud is coming (the warning begins): two falling pulses over a short wind, the same wherever the cloud is
-    // (it is often off screen, and the warning is for the player, not for a place).
-    cloudWarning(g = 0.8) {
-        if (!this.allow('cloudWarning')) return;
+    // A black fog is gathering or the enemy is about to change targets (the warning begins): two falling pulses over
+    // a short wind, the same wherever the place is (it is often off screen, and the warning is for the player).
+    mapWarning(g = 0.8) {
+        if (!this.allow('mapWarning')) return;
         for (const when of [0, 0.24]) {
             this.tone({
                 freq: 392,
@@ -371,8 +371,8 @@ export class AudioSystem {
 
     playEvent(e, renderer) {
         if (!e || !this.enabled || !this.unlocked) return;
-        if (e.type === 'sporeCloudWarn') {
-            this.cloudWarning();
+        if (e.type === 'fogArrivalWarn' || e.type === 'assaultWarn') {
+            this.mapWarning();
             return;
         }
         // A burst, a shot, a landing or a knock on a wall that the viewer cannot see says nothing about it.

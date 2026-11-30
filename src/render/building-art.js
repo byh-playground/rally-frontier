@@ -1,6 +1,7 @@
 import { RallyGamekit } from '../core/gamekit.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { ConstructionRules } from '../sim/construction-rules.js';
+import { BLIGHT_LOOK } from './blight-look.js';
 
 const PARTS = ['base', 'cradle', 'cradle-back', 'barrel', 'barrel-front', 'barrel-back'];
 // Each launch building draws one SVG. Its wear parts ride inside the drawn part they belong to,
@@ -315,6 +316,20 @@ class BuildingArt {
         if (rider) {
             if (options.aim.dy > 0) rider(pose, 'body');
             rider(pose, 'hands');
+        }
+        // The blight's black cannon: the same parts once more under the black paint.
+        if (BuildingDefinition.get(building.type)?.blackened) {
+            const color = context.forceColor,
+                opacity = context.globalAlpha;
+            context.forceColor = BLIGHT_LOOK.black.wash;
+            context.globalAlpha = BLIGHT_LOOK.black.washAlpha;
+            draw('base', pose.base);
+            draw('cradle-back', pose.cradle);
+            draw('barrel', pose.barrel);
+            if (pose.capVisible) draw(pose.face, pose.cap);
+            draw('cradle', pose.cradle);
+            context.forceColor = color;
+            context.globalAlpha = opacity;
         }
         if (flash > 0) {
             const color = context.forceColor,

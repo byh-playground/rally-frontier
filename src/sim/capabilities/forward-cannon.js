@@ -40,12 +40,14 @@ class ForwardCannon {
     // The rooting soldier's whole turn. A soldier knocked into the air stands up once it is down again.
     static root(sim, unit, spec) {
         if (sim.tick < unit.cannonTick || !UnitMotion.isGrounded(unit)) return;
-        const definition = BuildingDefinition.get(spec.building);
+        // A potato fired to stand up as another cannon (the blight's black one) carries its name.
+        const building = unit.rootsAs ?? spec.building,
+            definition = BuildingDefinition.get(building);
         unit.alive = false;
         const cannon = sim.addBuilding(
             new Building({
-                id: spec.building + '-' + ++sim.seq,
-                type: spec.building,
+                id: building + '-' + ++sim.seq,
+                type: building,
                 side: unit.side,
                 x: Math.round(unit.x),
                 y: Math.round(unit.y),

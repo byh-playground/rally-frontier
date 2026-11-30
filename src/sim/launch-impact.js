@@ -161,7 +161,7 @@ class LaunchImpact {
         };
     }
     static enqueue(sim, p, x, y, impactHeightFP = null, { emergencyDrop = false } = {}) {
-        const { type, count, passengerHp, ride } = p.payload;
+        const { type, count, passengerHp, ride, rootsAs } = p.payload;
         let holdPointId = null,
             best = LaunchRules.captureHoldRadius;
         if (!UnitDefinition.onlyAttacksBuildings(type)) {
@@ -197,6 +197,7 @@ class LaunchImpact {
             ...(emergencyDrop ? { emergencyDropHeightFP: heightFP } : {}),
             // A soldier that launched itself lands again with the health it boarded with.
             ...(passengerHp == null ? {} : { passengerHp, ride }),
+            ...(rootsAs && { rootsAs }),
             vzFP: 0,
             lastPhysicsTick: sim.tick,
         });
@@ -397,6 +398,7 @@ class LaunchImpact {
                 continue;
             }
             const u = sim.spawnUnit(group.side, group.type, spot.x, spot.y);
+            if (group.rootsAs) u.rootsAs = group.rootsAs;
             if (group.passengerHp == null)
                 UnitResultStats.add(sim.unitResultStats, group.side, group.type, 'deployed');
             else {

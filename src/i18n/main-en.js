@@ -25,8 +25,8 @@ export default {
     '병력으로 건설 · ◆ {0}': 'Build with troops · ◆ {0}',
     '다음 ◆ {0}': 'Next ◆ {0}',
     '추가 지출 없음': 'Fully funded',
-    '방어 거점': 'Defend',
-    '방어 거점 함락': 'Outpost lost',
+    '{0} 함락': '{0} lost',
+    '{0} · 적의 목표': '{0} · Enemy target',
     '강타 ×{0}': 'Heavy hit ×{0}',
     '곡사 투사체 자원이 준비되지 않았습니다.': 'Lobbed projectile assets are unavailable.',
     참가하기: 'Join',
@@ -151,9 +151,8 @@ export default {
     '양쪽 본진이 동시에 파괴되었어요.': 'Both bases were destroyed at the same time.',
     '적 본진을 파괴했어요.': 'You destroyed the enemy base.',
     '내 본진이 파괴되었어요.': 'Your base was destroyed.',
-    '제한 시간 동안 본진과 방어 거점을 지켰어요.':
-        'Your base and outposts held until time ran out.',
-    '방어 거점이 무너졌어요.': 'An outpost you had to defend fell.',
+    '제한 시간 동안 대포를 모두 지켰어요.': 'Every cannon held until time ran out.',
+    '{0}가 무너졌어요.': '{0} fell.',
     '캠페인을 모두 완료했어요.': 'You completed the campaign.',
     '리플레이 종료': 'Exit replay',
     '리플레이 재생은 경기 결과에 영향을 주지 않아요.':
@@ -221,4 +220,5 @@ export default {
     '대포 재장전 중 · {0}초': 'Reloading · {0}s',
     '연결을 확인한 뒤 다시 발사해 주세요.': 'Check your connection and fire again.',
     '과열! 대포가 {0}초간 멈춰요.': 'Overheated! Cannon locked for {0}s.',
+    '{0} · 다음 목표 {1}초': '{0} · Next target in {1}s',
 };

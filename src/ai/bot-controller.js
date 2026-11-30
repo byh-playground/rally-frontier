@@ -12,6 +12,7 @@ import { SimulationTiming } from '../core/simulation-timing.js';
 import { BOT_LAUNCH_RULES } from '../sim/capabilities/bot-launch-rules.js';
 import { UnitFlight } from '../sim/capabilities/unit-flight.js';
 import { soloBotProfile } from './solo-bot-profiles.js';
+import { BotDefense } from './bot-defense.js';
 import { SoloBotOperation } from './solo-bot-operation.js';
 
 // Tracks the bot's commands from offer to the sim's receipt, so a shot already paid for
@@ -506,6 +507,20 @@ class BotController {
                     sum + (b.construction ? b.construction.cost - b.construction.invested : 0),
                 0,
             );
+        // The campaign's ally AI keeps a defence's cannons (BotDefense) instead of attacking.
+        if (state.assault && this.side === 0) {
+            BotDefense.run(this, {
+                state,
+                cards,
+                groundDeck,
+                cannons,
+                enemies,
+                hostile,
+                enemyBase,
+                hasIncome,
+            });
+            return;
+        }
         if (this.operation) {
             if (base && enemies.some((unit) => distance(unit, base) <= 235))
                 this.operation.stop(state, 'base-threat');

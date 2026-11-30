@@ -300,25 +300,30 @@ PM-001~PM-014(버전·PR·검사·배포)을 이곳에 복제하지 않는다. �
   검은 안개는 `retreat { retreatHp 0.3, advanceHp 0.9 }`(`src/sim/capabilities/field-retreat.js`)로 플레이어가 영웅을 다루듯
   체력이 30% 이하면 가장 가까운 선 뿌리로 물러나 서 있다가 90%가 되면 다시 나아간다(상태 `unit.retreating`, 선 뿌리가
   없으면 물러나지 않음). 검은 안개는 4판의 작은 개체(뿌리 없음), 24~26판의 약한 개체(체력 6000·9000·12000, 24·26판은
-  구름으로 오고 25판은 북서 관문에서 걸어 내려옴), 27판의 필드 보스(30000)로 나온다. 24~26판의 안개는 체력이 0이 되면 그 판에서
+  예고된 안개 등장으로 오고 25판은 북서 관문에서 걸어 내려옴), 27판의 필드 보스(30000)로 나온다. 24~26판의 안개는 체력이 0이 되면 그 판에서
   흩어져 속삭임이 멎고, 판의 승리 조건은 바뀌지 않는다. 그림은 뿌리 SVG 한 칸(`assets/boss/black-fog.svg`, 검은 안개 그림과 같은 아틀라스라 로딩 때
   올라간다)과 땅 패스 삼각형 묶음의 얼룩(`BlightFieldLook`: 가장자리가 부드럽게 넓어지고, 부서진 밭은 마른 색·재 자국)이다.
-  포자 구름(`src/sim/spore-cloud.js`)은 바람에 실려 와 감염 병사를 데려오는 구름이다. 감염을 선언한 스테이지만
-  `sporeClouds: [{ atMs, everyMs, warnMs, times?, formations }]`를 선언한다(감염 없는 스테이지, `warnMs`보다 짧은
-  `atMs`·`everyMs`, 맵 밖 자리, 영웅은 경기 시작에서 실패). 구름은 되풀이되고 예고되는 방어전 공격(`waves`의
-  `{ atMs, formations }`)이다: 병사는 `atMs`에 처음, 그 뒤 `everyMs`마다, 모두 `times`번(없으면 경기가 끝날 때까지)
-  `formations` 자리에 나타나고, 방어전 공격과 같은 `CampaignMission.spawnFormations`로 같은 자리(틱의 명령 앞)에서
-  생겨 보통 적 병사(감염 상태)로 행군한다. 권위 상태는 `sim.sporeCloud { arrived }`(선언별 온 횟수) 하나이고, 예고 틱과
-  출현 틱은 틱 수를 더해 가지 않고 경기 시각(ms)에서 그때마다 구한다(`ceilTicks(atMs + n × everyMs - warnMs)`,
-  `ceilTicks(atMs + n × everyMs)`). 구름을 선언하지 않은 경기에는 이 칸이 없어 결과가 그대로다. 구름 자체는 판정이
-  없다: sim은 예고 틱에 `sporeCloudWarn { cloud, arriveTick }`, 출현 틱에 대형마다
-  `sporeCloudArrive { cloud, x, y, radius }`를 내고, 스냅샷의 `sporeCloud.coming`(예고 중인 대형마다 자리·반경·예고
-  틱·출현 틱)이 그림과 안내의 원본이라 예고 도중 복원해도 같은 그림이다. 그림은 플레이스홀더다: 예고 동안 출현 자리의
-  땅 얼룩이 짙어지고 고리가 바깥에서 조여 오며(땅 패스의 삼각형 묶음), 검보라 입자 구름이 바람 방향(`BLIGHT_LOOK.cloud.wind`)
-  위쪽에서 흘러와 내려앉으며 짙어지고(`BlightLook.drawCloud`, 감염 입자와 같은 아틀라스 입자·같은 묶음), 출현 순간
-  `sporeCloudLift` 이펙트로 걷힌다. 보는 편의 시야 밖 자리의 구름은 적 병사처럼 그리지 않는다. 전투 화면은 예고 동안
-  안내 한 줄('포자 구름이 몰려와요', `CampaignPresentation`의 기존 안내 칸)을 보인다. 목표 단계 안내(전투 목표·N차 공격)가
-  떠 있는 동안은 그것이 먼저이고, 끝난 뒤에도 예고 중인 구름이 하나라도 있으면 구름 안내가 뜬다. 새 셰이더·아틀라스·프로그램은 없다.
+  검은 대포(`src/sim/black-cannon.js`)는 깜부기가 키워 계속 병력을 쏘는 임시 대포다. 감염을 선언한 스테이지만
+  `blackCannons: { max, againMs, firstMs, everyMs, reach, volleys, sites }`를 선언한다. 적 본진이 다음 `sites` 자리로
+  감자 포탄 한 발을 쏘고(`StrategySim.fireScriptedVolley`의 실제 포탄: 보이고 요격됨, 포탄의 `rootsAs`), 착지한 감자는
+  감자와 같은 규칙(`ForwardCannon`)으로 뿌리를 내려 건물 `black-cannon`(체력 500, 초당 10씩 닳음)으로 선다. 서기 전에
+  쓰러지면 남는 것이 없고, 적 본진이 없으면 더 쏘지 않는다. 날아가는 것·뿌리내리는 것까지 합쳐 `max`개까지이며, 하나를
+  잃으면 `againMs` 뒤에 다음 자리를 쏜다(자리는 선언 순서로 되풀이, 첫 바퀴의 `atMs`는 첫 사용 시각). 선 대포는 반경
+  75까지의 작은 감염 밭을 두르고(`BlightField.spread`, 뿌리로 세지 않음) 선 뒤 `firstMs`, 그 뒤 `everyMs`마다
+  `volleys`를 차례로 지금 목표 쪽 `reach`에 실제 포탄으로 쏜다(인원은 판의 수입 배율을 받음). 권위 상태는
+  `sim.blackCannon { fired, owned, readyClock, standing: [{ id, born, shots }] }`이다. 그림은 감자 전진 대포·감자·감자
+  포탄을 검은 칠(`BLIGHT_LOOK.black`)로 그린 것이며 새 셰이더·아틀라스·프로그램은 없다.
+  검은 안개의 등장(`src/sim/fog-arrival.js`)은 `fogArrivals: [{ atMs, warnMs, formation }]`으로 한 번씩 선언한다.
+  `warnMs` 전에 `fogArrivalWarn`, 시각이 되면 대형이 서고 `fogArrive`를 낸다. 권위 상태는 `sim.fogArrival { arrived }`이고
+  예고 중인 자리(스냅샷 `fogArrival.coming`)에 땅 얼룩·조여 오는 고리·흘러오는 검보라 입자(`BlightLook.drawCloud`)를
+  전장의 안개 너머로도 그린다.
+  지킬 대포(`src/sim/campaign-defense.js`)는 `mission.guard: { everyMs, warnMs, cannons: [{ point, name }] }`이다.
+  `point`는 `base`(본진) 또는 플레이어가 처음 가진 점령 지점이고, 하나라도 무너지면 진다
+  (`campaignMission.lostPoint`). 제자리를 지키지 않는 적 병사의 집결지는 선언 순서의 대포 하나이며 `everyMs`마다
+  바뀐다(`StrategySim.unitRallyPoint`; 도중에 만난 상대와는 싸운다). 목표는 임무 시계만의 함수라 따로 저장하는 상태가
+  없다. `warnMs` 전에 `assaultWarn`, 바뀌면 `assaultSwitch`를 낸다. 전투 화면은 지킬 대포마다 점선 고리, 지금 목표에
+  과녁, 다음 목표에 경고 고리와 남은 초를 2D 캔버스에 그리고(드로우콜 증가 없음), 화면 밖의 경고(다음 목표·안개)는
+  가장자리 배지(`#mapAlerts`)·미니맵 핑·안내 한 줄로 알린다. 캠페인 아군 AI는 방어전에서 `src/ai/bot-defense.js`로 둔다.
   보스(`src/sim/blight-boss.js`)는 깜부기에 지배당한 영웅이다. 감염을 선언한 스테이지만
   `boss: { type, level, x, y, escorts? }`를 선언한다(감염 없는 스테이지, 영웅이 아닌 병종, 적 덱에 없는 영웅, 맵 밖 자리,
   영웅·`side`가 든 호위, 버티기(`surviveMs`)와 함께 둔 보스는 경기 시작에서 실패). 경기 시작에 호위(`escorts`, 방어전 공격의 대형)가 서고, 적 본진이 보스를
@@ -341,17 +346,17 @@ PM-001~PM-014(버전·PR·검사·배포)을 이곳에 복제하지 않는다. �
   없어 결과가 그대로다. 전투 화면의 목표 칸은 '감염된 영웅 처치'와 둘째 줄 '각성까지 N명'(스냅샷의
   `blightBoss.untilAwaken`)을 보이고, 각성하면 '각성했어요'로 바뀌며 안내 한 줄('영웅 각성')을 띄운다. 결과 화면은 이유가
   `boss-subdued`이면 '깜부기가 떨어져 나가 영웅이 정신을 차렸어요.'를 방어전·그 밖의 문구보다 먼저 보인다. 그림·애니메이션은 기존 영웅 그림과 감염 표현이다.
-  방어전은 스테이지의 제한 시간(`surviveMs`)을 버티면 이기고, 본진이나 지킬 거점(`guardPoint`, 아군 시작 거점)이
+  방어전은 스테이지의 제한 시간(`surviveMs`)을 버티면 이기고, 지킬 대포(`mission.guard`)가 하나라도
   무너지면 진다. 적을 빨리 잡아도, 적 본진을 부숴도 일찍 끝나지 않는다. 공격(`waves`)은 각자 정해진 시각(`atMs`)에
-  오며 앞 공격이 남아 있어도 쌓인다. 전투 중 화면은 남은 시간·N차 공격과 지킬 거점 표시를 보인다.
-  임무 시계(`CampaignMission.clock(sim)`)는 스테이지가 ms로 선언한 모든 시각(방어전 공격·버티기 끝·포자 구름·감염 밭이
+  오며 앞 공격이 남아 있어도 쌓인다. 전투 중 화면은 남은 시간·지금 적의 목표와 지킬 대포 표시를 보인다.
+  임무 시계(`CampaignMission.clock(sim)`)는 스테이지가 ms로 선언한 모든 시각(방어전 공격·버티기 끝·안개 등장·검은 대포·적의 목표·감염 밭이
   넓어지는 박자·뿌리 심기·보조 목표 제한 시간)과 적 AI의 첫 결정·결정 간격이 읽는 한 곳이다: 익히기가 없으면 경기 틱 그대로,
   익히기가 있으면 익히기가 끝난 틱부터 센 틱이고 익히기 동안은 0이다(`CampaignMission.startTick`이 null). 익히기 단계
   (`src/sim/campaign-practice.js`)는 새 카드가 합류하는 스테이지가 `practice: { card, cue, targets }`로 선언한다(`card`는
   플레이어 덱의 카드, `cue`는 안내 한 줄, `targets`는 `side`·`hold`·영웅이 없는 방어전 공격 대형). 표적은 경기 시작에 서는
   보통 적 병사(감염 스테이지면 감염)이고 안개 너머로 보이며 차례를 쓰지 않는다(이동·표적·공격 없음, 맞고 밀리고 죽는 것은
   보통 적과 같다). 포탑은 표적을 겨누지 않아 플레이어가 쏜 포탄과 나온 병사만 표적을 쓰러뜨린다. 마지막 표적이 쓰러진
-  틱에 익히기가 끝난다. 익히기 동안 임무 시계가 멈춰 공격·구름·밭 번짐·버티기 초읽기가 오지 않고 적 AI가 두지 않으며
+  틱에 익히기가 끝난다. 익히기 동안 임무 시계가 멈춰 공격·안개·검은 대포·밭 번짐·버티기 초읽기가 오지 않고 적 AI가 두지 않으며
   보스와 호위는 익히기가 끝난 틱에 나온다(`BlightBoss.start`). 적 건물은 피해를 받지 않고 플레이어는 이길 수 없다(지는
   것은 그대로). `mission.formations`처럼 경기 시작부터 서 있는 적 병사와 함께 선언하면
   경기 시작에서 실패한다(제자리를 지키는 아군 `side: 0, hold: true`만은 된다). 경기 틱(경제·탄약·밭의 피해)은 그대로 돌아 한 판이 하나의 결정적 실행이다.
@@ -379,7 +384,7 @@ PM-001~PM-014(버전·PR·검사·배포)을 이곳에 복제하지 않는다. �
   판의 클리어 기록은 로컬 roster에 저장하며 실패·이탈은 기록하지 않는다.
   모든 판은 대전 맵(`map`: game-rules.js 프리셋 id)을 고르고 그 맵과 점령 지점 id로 시작 거점·수비대를 둔다. 맵 겉모습은 고장(`region`)이나
   판의 `theme`이 정한다(`campaignStageTheme`, map-themes.js).
-  캠페인 적은 대전 AI와 똑같이 판단한다(익히기 동안만 쉬고, 정해진 공격과 구름만 쓰는 판은 `enemyPacing: { disabled: true }`로 AI를 끔).
+  캠페인 적은 대전 AI와 똑같이 판단한다(익히기 동안만 쉬고, 정해진 공격만 쓰는 판은 `enemyPacing: { disabled: true }`로 AI를 끔).
   난이도는 적의 수입 비율(`campaign-pace.js`: 쉬움 0.5·보통 0.8·어려움 1, 고장 순번 ×1·1.05·1.1) 하나로 조절한다.
   각 판은 양측 덱·시작 기름(`mission.startingPremium`)·시작 거점(`friendlyOutposts`·`enemyOutposts`)을 선언하고, 기름이 필요한 병종을 쓰는 쪽에는
   시작 기름을 둔다. 전투 중 목표와 공격 진행은 현재 경기 스냅샷을 읽어 표시한다.
@@ -1609,7 +1614,7 @@ END OF DEVELOPMENT CONTRACT
                     role="status"
                     aria-live="polite"
                 ></div>
-                <div id="cloudAlerts" class="cloud-alerts" aria-live="off"></div>
+                <div id="mapAlerts" class="map-alerts" aria-live="off"></div>
                 <div id="enemyBaseArrow" class="enemy-base-arrow hidden" aria-live="off">
                     <i aria-hidden="true"></i><b>적 본진</b>
                 </div>

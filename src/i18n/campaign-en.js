@@ -42,12 +42,12 @@ export default {
     '팥을 해바라기씨 바로 앞에 쏴서 덮쳐요':
         'Drop red beans right in front of the sunflower seeds so they can pounce.',
     '논두렁 사수': 'Hold the Paddy',
-    '세 방향에서 검은 포자 구름이 다가오며 거점을 에워싼다.':
-        'Black spore clouds close in from three sides and surround the outpost.',
-    '조는 20명이 두 곳으로 나뉘어 떨어지며 걸음이 빠르다. 세 방향에서 5초 전 예고와 함께 검은 포자 구름이 온다. 흩어진 병사는 작은 검은 안개의 속삭임에 넘어가 적이 되며, 안개는 맞으면 작아져 흩어진다. 120초간 거점을 지킨다.':
-        "Millet lands as 20 soldiers split between two spots, and it moves fast. Black spore clouds come from three sides with a 5-second warning. Soldiers who stray give in to the small black fog's whisper and turn against you; the fog shrinks when hit and scatters. Hold the outpost for 120 seconds.",
-    '안개 속에선 병사를 같은 자리에 쏘아 곁을 지켜요.':
-        'In the fog, fire soldiers to the same spot so they stay side by side.',
+    '적 본진이 검은 감자를 쏘아 거점 앞에 검은 대포를 키웠다.':
+        'The enemy base shot black potatoes and grew black cannons in front of the outpost.',
+    '조는 20명이 두 곳으로 나뉘어 떨어지며 걸음이 빠르다. 검은 대포는 부수거나 닳아 사라질 때까지 병력을 쏜다. 적의 목표는 30초마다 바뀌고 5초 전에 예고된다. 흩어진 병사는 작은 검은 안개의 속삭임에 넘어가 적이 되며, 안개는 맞으면 작아져 흩어진다. 본진과 서쪽 대포를 모두 120초간 지킨다.':
+        "Millet lands as 20 soldiers split between two spots, and it moves fast. A black cannon keeps firing troops until you break it or it wears away. The enemy's target changes every 30 seconds, with a 5-second warning. Soldiers who stray give in to the small black fog's whisper and turn against you; the fog shrinks when hit and scatters. Keep both your base and the west cannon for 120 seconds.",
+    '과녁이 뜬 대포 앞에 병사를 모아 쏘고 검은 대포를 부숴요.':
+        'Mass your troops in front of the marked cannon and break the black cannon.',
     '흩어진 병사가 속삭임에 넘어갔지만 뭉쳐 버텨 안개를 흩었다.':
         'Strays fell to the whisper, but the troops held together and scattered the fog.',
     '조를 옥수수 바로 옆에 쏴서 들이받아요':
@@ -163,12 +163,12 @@ export default {
     '세모 탄막': 'Triangle Barrage',
     '전선을 잃은 적들이 거점을 되찾으려 파상공세를 펼쳤다.':
         'Having lost the front, the enemy attacked in waves to take back the outpost.',
-    '메밀은 20명이 착지해 가까운 적에게 0.5초마다 씨앗을 던진다. 원거리 병종 중 사거리가 가장 짧고 몸이 약하다. 적 본진이 30초마다 쌀과 조를 번갈아 쏘아 보낸다. 150초 동안 전진 거점을 지킨다.':
-        'Twenty buckwheat soldiers land and throw seeds at nearby enemies every 0.5 seconds. They are fragile and have the shortest range of any ranged unit. Every 30 seconds, the enemy base fires a wave of rice or millet, alternating between the two. Hold the forward outpost for 150 seconds.',
-    '약한 메밀은 앞줄 뒤에 세워 150초 동안 거점을 지켜요.':
-        'Keep frail buckwheat behind a front line and hold the outpost for 150 seconds.',
-    '앞줄과 메밀이 서로 곁을 지키며 150초 공세를 막아냈다.':
-        'The front line and the buckwheat stood by each other and held for 150 seconds.',
+    '메밀은 20명이 착지해 가까운 적에게 0.5초마다 씨앗을 던진다. 원거리 병종 중 사거리가 가장 짧고 몸이 약하다. 적 본진은 30초마다 쌀과 조를 번갈아 쏘고, 검은 대포도 병력을 계속 쏜다. 적의 목표는 30초마다 바뀐다. 대포 세 곳을 모두 150초간 지킨다.':
+        "Twenty buckwheat soldiers land and throw seeds at nearby enemies every 0.5 seconds. They are fragile and have the shortest range of any ranged unit. Every 30 seconds the enemy base fires rice or millet, alternating between the two, and black cannons keep firing troops too. The enemy's target changes every 30 seconds. Keep all three cannons for 150 seconds.",
+    '과녁이 뜬 대포에 앞줄을 세우고 그 뒤에 메밀을 쏘아요.':
+        'Put a front line at the marked cannon and fire buckwheat behind it.',
+    '앞줄과 메밀이 서로 곁을 지키며 대포 세 곳을 모두 지켜냈다.':
+        'The front line and the buckwheat stood by each other and kept all three cannons.',
     '메밀을 콩 뒤에서 쏴서 깜부기 쌀 여섯을 쓰러뜨려요':
         'Fire buckwheat behind the peas to defeat six blighted rice soldiers.',
     '부채꼴 불길': 'Fan of Flame',
@@ -203,14 +203,14 @@ export default {
     '민들레씨를 쏴서 절벽 너머 깜부기 쌀 넷을 쓰러뜨려요':
         'Send dandelion seeds over the cliff to defeat four blighted rice soldiers.',
     '하늘을 지켜라': 'Guard the Skies',
-    '빼앗긴 언덕을 되찾으려 검은 포자 구름이 하늘을 뒤덮었다.':
-        'Black spore clouds covered the sky to win back the lost hill.',
-    '해바라기씨는 적 투입탄과 공중 적부터 쏘고, 공중에 적이 없으면 지상을 쏜다. 구름은 5초 전에 예고되고 세 번 오며 갈수록 공중 병력이 늘어난다. 150초 동안 전진 거점을 지킨다.':
-        'Sunflower seeds fire rapid bursts at enemy deployment shells and flying units first. When the skies are clear, they fire at ground targets. Three spore clouds arrive, each with a 5-second warning and more flying troops than the last. Hold the forward outpost for 150 seconds.',
-    '거점 근처에 해바라기씨를 먼저 세워 150초간 공중을 막아요.':
-        'Set sunflower seeds near the outpost first and block the sky for 150 seconds.',
-    '하늘에서 쏟아지는 공세를 모두 꺾고 언덕의 거점을 지켜냈다.':
-        'They broke every attack from the sky and held the hill outpost.',
+    '빼앗긴 언덕을 되찾으려 검은 대포가 하늘로 병력을 쏘아 올렸다.':
+        'To win back the lost hill, black cannons fired troops into the sky.',
+    '해바라기씨는 적 투입탄과 공중 적부터 쏘고, 공중에 적이 없으면 지상을 쏜다. 검은 대포는 부수거나 닳아 사라질 때까지 민들레씨와 쌀을 쏜다. 적의 목표는 30초마다 바뀐다. 대포 세 곳을 모두 150초간 지킨다.':
+        "Sunflower seeds fire rapid bursts at enemy deployment shells and flying units first. When the skies are clear, they fire at ground targets. Black cannons keep firing dandelion seeds and rice until broken or worn away. The enemy's target changes every 30 seconds. Keep all three cannons for 150 seconds.",
+    '과녁이 뜬 대포에 해바라기씨를 먼저 세워 공중을 막아요.':
+        'Set sunflower seeds at the marked cannon first and block the sky.',
+    '하늘에서 쏟아지는 공세를 모두 꺾고 대포 세 곳을 지켜냈다.':
+        'They broke every attack from the sky and kept all three cannons.',
     '해바라기씨를 쏴서 깜부기 쌀 둘을 연달아 쓰러뜨려요':
         'Fire sunflower seeds to take down two blighted rice soldiers in quick succession.',
     '이어지는 번개': 'Chain Lightning',
@@ -258,12 +258,12 @@ export default {
     '검은 장막': 'The Black Veil',
     '어두운 골짜기에서 검은 가루가 뭉쳐 거대한 안개가 되었다.':
         'In a dark valley the black dust gathered into a giant fog.',
-    '세 방향의 검은 포자 구름에서 쌀·조·민들레씨가 내린다. 검은 안개는 곁에 동료가 없는 병사를 적으로 만들며 영웅은 넘어가지 않는다. 안개가 심은 뿌리의 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 뿌리를 부수면 밭이 사라지며, 100초간 거점을 지키면 승리한다.':
-        'Rice, millet, and dandelion seeds drop from black spore clouds on three sides. The black fog turns soldiers with no comrade nearby into enemies; heroes never turn. On the blighted fields of the roots the fog plants, blighted soldiers move faster, get tougher, and heal. Breaking a root removes its field. Hold the outpost for 100 seconds to win.',
-    '해바라기씨와 목화솜으로 막고, 안개를 흩으면 속삭임이 멎어요.':
-        'Hold with sunflower seeds and cotton; scatter the fog and its whisper stops.',
-    '100초간 버텨내자 검은 가루가 씨앗 창고를 향해 움직였다.':
-        'After 100 seconds of holding out, the black dust moved on toward the seed granary.',
+    '검은 대포가 쌀·조·민들레씨를 계속 쏘고, 적의 목표는 30초마다 바뀐다. 검은 안개는 곁에 동료가 없는 병사를 적으로 만들며 영웅은 넘어가지 않는다. 안개가 심은 뿌리의 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 뿌리를 부수면 밭이 사라진다. 대포 세 곳을 모두 100초간 지키면 승리한다.':
+        "Black cannons keep firing rice, millet, and dandelion seeds, and the enemy's target changes every 30 seconds. The black fog turns soldiers with no comrade nearby into enemies; heroes never turn. On the blighted fields of the roots the fog plants, blighted soldiers move faster, get tougher, and heal. Breaking a root removes its field. Keep all three cannons for 100 seconds to win.",
+    '과녁이 뜬 대포를 먼저 막고, 안개를 흩으면 속삭임이 멎어요.':
+        'Guard the marked cannon first; scatter the fog and its whisper stops.',
+    '대포 세 곳이 버텨내자 검은 가루가 씨앗 창고를 향해 움직였다.':
+        'With all three cannons still standing, the black dust moved on toward the seed granary.',
     '두 갈래 관문': 'The Twin Gates',
     '검은 안개가 씨 뿌리는 날을 노리고 창고 가는 관문을 막았다.':
         'Aiming for sowing day, the black fog sealed the gates on the way to the granary.',
@@ -276,12 +276,10 @@ export default {
     '불꽃 방어선': 'Line of Fire',
     '창고로 향하는 길목까지 검은 안개가 짙게 밀려왔다.':
         'The black fog rolled thick up to the road that leads to the granary.',
-    '처음부터 배치된 고추와 함께 세 방향에서 오는 검은 포자 구름을 막는다. 검은 안개 근처의 홀로 된 병사는 적이 되며, 안개가 심은 뿌리의 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 뿌리를 부수며 180초 동안 전진 거점을 지키면 승리한다.':
-        'Fight off black spore clouds from three sides together with the chilies placed from the start. A lone soldier near the black fog turns enemy, and the fog plants roots; on their blighted fields, blighted soldiers move faster, get tougher, and heal. Break the roots and hold the forward outpost for 180 seconds to win.',
-    '고추 곁에 병사를 모으고, 안개를 흩으면 버티기 편해요.':
-        'Gather soldiers by the chilies; scattering the fog makes holding easier.',
-    '180초간 길목을 막자 가루가 병력을 버리고 창고로 갔다.':
-        'Held at the road for 180 seconds, the dust left the troops and went to the granary.',
+    '처음부터 배치된 고추와 함께 검은 대포의 병력을 막는다. 적의 목표는 30초마다 바뀐다. 검은 안개 근처의 홀로 된 병사는 적이 되며, 안개가 심은 뿌리의 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 대포 세 곳을 모두 180초간 지키면 승리한다.':
+        "Hold off the black cannons' troops together with the chilies placed from the start. The enemy's target changes every 30 seconds. A lone soldier near the black fog turns enemy, and on the blighted fields of the roots the fog plants, blighted soldiers move faster, get tougher, and heal. Keep all three cannons for 180 seconds to win.",
+    '대포 세 곳이 길목을 막자 가루가 병력을 버리고 창고로 갔다.':
+        'With three cannons barring the road, the dust left the troops and went to the granary.',
     '씨앗 창고 사수': 'Defend the Seed Granary',
     '씨 뿌리는 날을 앞두고 검은 안개가 창고 앞까지 들이닥쳤다.':
         'With sowing day near, the black fog surged right up to the granary.',
@@ -357,7 +355,7 @@ export default {
     '뿌리로 물러나 회복해요': 'Falling back to a root to heal',
     '본진으로 물러나 회복해요': 'Falling back to its base to heal',
     '감염된 영웅 처치 · 본진 사수': 'Defeat the blighted hero · Protect your base',
-    '{0} 버티기 · 본진·방어 거점 사수': 'Hold for {0} · Protect your base and the marked outpost',
+    '{0} 버티기 · 대포 {1}곳 사수': 'Hold for {0} · Keep all {1} cannons',
     '전진 거점 완공': 'Build the forward outpost',
     '전진 거점 짓고 적 본진 파괴': 'Build the forward outpost, then destroy the enemy base',
     '포로 모두 구하기': 'Rescue every prisoner',
@@ -367,7 +365,7 @@ export default {
     '병력 손실 {0}명 이하로 이기기': 'Win while losing at most {0} troops',
     '주머니를 모두 깨서 지원군 가득 받기': 'Break all spore sacs to call in all reinforcements',
     '본진 체력 {0}% 이상 유지': 'Keep your base at {0}% health or more',
-    '방어 거점 체력 {0}% 이상 유지': 'Keep the marked outpost at {0}% health or more',
+    '{1} 체력 {0}% 이상 유지': 'Keep {1} at {0}% health or more',
     '포로 구하기 {0}/{1}': 'Prisoners rescued: {0}/{1}',
     '감염 밭 정화': 'Cleanse blighted fields',
     '남은 {0}개': '{0} left to break',
@@ -376,7 +374,7 @@ export default {
     '병력 손실 {0}명 이하': 'Lose at most {0} troops',
     '지금 {0}명': '{0} lost',
     '본진 {0} 이상 유지': 'Keep base at {0}+',
-    '방어 거점 {0} 이상 유지': 'Keep outpost at {0}+',
+    '{1} {0} 이상 유지': 'Keep {1} at {0}+',
     '지금 {0}': 'Now {0}',
     '써 보기 · 남은 표적 {0}': 'Practice · Targets left: {0}',
     '표적 쪽을 길게 누르고, 조준 원이 닿으면 떼세요.':
@@ -388,18 +386,25 @@ export default {
     '깜부기 영웅이 각성했어요. 계속 몰아붙이세요!':
         'The blighted hero has awakened. Keep up the pressure!',
     '버티기 성공': 'Defense Complete',
-    '{0} / {1}차 공격': 'Wave {0} / {1}',
-    '공격 대기': 'Awaiting Attack',
     버티기: 'Hold the Line',
     '{0}차 공격': 'Wave {0}',
     '마지막 공격이에요. 끝까지 버티세요!': "It's the last wave. Hold the line!",
-    '방어 거점을 사수하세요.': 'Defend the marked outpost.',
+    '대포를 모두 사수하세요.': 'Keep every cannon standing.',
     '전투 목표': 'Battle Objective',
     '다음 목표': 'Next Objective',
     '남은 시간 {0}': 'Time left: {0}',
     '보조 목표 달성': 'Bonus Objective Complete',
-    '포자 구름': 'Spore Cloud',
-    '포자 구름이 {0}초 뒤 도착해요': 'Spore cloud incoming in {0}s',
+    '검은 안개가 {0}초 뒤 나타나요': 'The black fog appears in {0}s',
     '마음이 흔들린 병사는 대포를 돌려 어제의 동료를 향한다.':
         "A soldier whose heart wavers turns the cannon on yesterday's comrades.",
+    '적의 목표: {0}': 'Enemy target: {0}',
+    '목표 전환': 'New Target',
+    '적의 새 목표예요: {0}': 'New enemy target: {0}',
+    '목표 경고': 'Target Warning',
+    '{0}초 뒤 적의 목표가 바뀌어요: {1}': 'Enemy target changes in {0}s: {1}',
+    '서쪽 대포': 'West Cannon',
+    '앞마당 대포': 'Front Yard Cannon',
+    '길목 대포': 'Road Cannon',
+    '과녁이 뜬 대포 앞에 병사를 모으고 검은 대포를 부숴요.':
+        'Mass your troops at the marked cannon and break the black cannons.',
 };
