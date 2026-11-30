@@ -144,10 +144,6 @@ export default {
     '항복했어요.': 'You surrendered.',
     '연결을 60초 안에 복구하지 못해 경기가 중단되었어요.':
         'The match ended because the connection could not be restored within 60 seconds.',
-    '검은 안개가 흩어지고 씨앗 창고를 무사히 지켜냈어요.':
-        'The black fog scattered, and the seed granary is safe.',
-    '깜부기가 떨어져 나가 영웅이 정신을 차렸어요.':
-        'The hero broke free of the Blight and came to their senses.',
     '양쪽 본진이 동시에 파괴되었어요.': 'Both bases were destroyed at the same time.',
     '적 본진을 파괴했어요.': 'You destroyed the enemy base.',
     '내 본진이 파괴되었어요.': 'Your base was destroyed.',

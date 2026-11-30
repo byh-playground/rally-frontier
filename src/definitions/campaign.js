@@ -11,6 +11,17 @@ const attack = (atMs, ...formations) => ({ atMs, formations });
 const premiumFor = (type) => LaunchRules.payload(type).premiumCost;
 // How a boss hero is played (sim/blight-boss.js): back to its base at this share of its health, out again at that.
 const BOSS_HERO_AI = Object.freeze({ retreatHp: 0.3, advanceHp: 0.9 });
+// When a boss walks on (sim/blight-boss.js `advance`): only with soldiers of its side around it, and into a player
+// cannon's range only behind soldiers already standing in it.
+const BOSS_ADVANCE = Object.freeze({
+    radius: 300,
+    go: 8,
+    stop: 4,
+    guard: 150,
+    margin: 50,
+    settleMs: 3_000,
+    cover: Object.freeze({ go: 6, stop: 3 }),
+});
 // The black fog's health in the stages before its last one (definitions/creatures.js has the whole 30000 of 27).
 const FOG_HP = Object.freeze({ veil: 6_000, gates: 9_000, line: 12_000 });
 
@@ -58,17 +69,17 @@ const SMALL_FIELD_CANNON_SITES = Object.freeze([
 //             escorts: [{ type: 'rice', x: 1400, y: 2380, count: 12, columns: 4 }] },
 // At the start the enemy main base fires the hero at (x, y) on the ordinary hero sortie, at the kills of `level`
 // (5: 70 kills, so it awakens at 100, 30 more). The escorts (wave formations without `side`, never a hero) stand
-// from the first tick. Its landing strike hurts nobody. The boss does not die: at 0 health the blight leaves it and
-// the stage is won, the only way to win it (the enemy main base falling does not end it); the player's main base
-// falling still loses it, on that same tick too. `type` must be a hero card of `enemyDeck`. A stage that
+// from the first tick. Its landing strike hurts nobody. The boss is no goal: the stage is won on the enemy main base
+// falling, as any attack is, and its enemy plays as the match AI does. The boss does not die: at 0 health the blight
+// leaves it and it stands out of the fight while the match goes on. `type` must be a hero card of `enemyDeck`. A stage that
 // rewards the hero it frees (`rewardCard`) names the same card. The match start rejects a boss on a stage without
-// `blight: true`, a soldier card or a card the enemy deck lacks, a place outside the map, and a boss beside a
-// survival defence (`mission.surviveMs`), a hero lesson or volley goals.
+// `blight: true`, a soldier card or a card the enemy deck lacks, and a place outside the map.
 // A boss may instead be a field boss, a creature no deck has (definitions/creatures.js, the black fog):
 //     boss: { type: 'black-fog', x: 1900, y: 2100, escorts: [...] },
-// It stands from the mission's start and dies at 0 health, which wins the stage. A formation (wave, cloud or escort)
+// It stands from the mission's start and dies at 0 health. A formation (wave, cloud or escort)
 // and a field boss may give `hp` and `whisperRadius` for a weaker one, and a formation `whisperDelayMs` and
-// `maxRoots` (0: it plants none). A hero boss declares `heroAi` (BOSS_HERO_AI) to go back to its base when hurt and come out again.
+// `maxRoots` (0: it plants none). A hero boss declares `heroAi` (BOSS_HERO_AI) to go back to its base when hurt and
+// come out again, and every boss `advance` (BOSS_ADVANCE) so it does not walk in alone.
 // A stage where a new card joins may declare a practice step (sim/campaign-practice.js): the player first tries the
 // card on targets that stand still, and the stage's own mission begins when they are all down. The stage stays one
 // match:
@@ -442,22 +453,31 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         title: '수박 숲지기',
         story: {
             text: '홀로 가루를 막던 수박 영웅마저 감염되어 숲길을 가로막았다.',
-            brief: '5레벨 영웅 수박은 아군 병사 30명을 쓰러뜨리면 각성한다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진하며, 쓰러뜨려 깜부기를 떼어 내면 승리한다.',
+            brief: '5레벨 영웅 수박은 아군 병사 30명을 쓰러뜨리면 각성한다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 영웅은 곁에 병사가 모여야 전진하고, 아군 대포 사거리에는 병사가 앞설 때만 들어온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진한다. 적 본진을 부수면 승리한다.',
             captain: '병력을 아끼며 75초 안에 포자 주머니 셋을 노려 보세요.',
-            after: '감염을 이겨낸 수박 영웅은 속삭임에 맞서는 법을 깨달았다.',
+            after: '적 본진이 무너지자 감염을 이겨낸 수박 영웅은 속삭임에 맞서는 법을 깨달았다.',
         },
         // The hero the stage frees is not lent beforehand: the guardian is its own lesson.
         deck: ['redbean', 'chestnut', 'walnut', 'peanut', 'pea', 'rice'],
-        enemyDeck: ['watermelon', 'rice'],
+        enemyDeck: ['watermelon', 'rice', 'chestnut', 'acorn', 'walnut'],
         rewardCard: 'watermelon',
-        enemyOutposts: [],
+        enemyOutposts: ['natural-2'],
         friendlyOutposts: ['natural-1'],
         seed: 209,
         blight: true,
-        enemyPacing: SCRIPTED_ONLY,
-        boss: { type: 'watermelon', level: 5, x: 1900, y: 1300, heroAi: BOSS_HERO_AI },
+        boss: {
+            type: 'watermelon',
+            level: 5,
+            x: 1900,
+            y: 1300,
+            heroAi: BOSS_HERO_AI,
+            advance: BOSS_ADVANCE,
+        },
         mission: {
-            startingPremium: [premiumFor('chestnut') * 3, 0],
+            startingPremium: [
+                premiumFor('chestnut') * 3,
+                premiumFor('acorn') * 2 + premiumFor('chestnut') * 2,
+            ],
             waves: [
                 attack(1_000, { type: 'rice', x: 1900, y: 1400, count: 4, columns: 4, hold: true }),
             ],
@@ -689,21 +709,30 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         title: '돌아오는 칼날',
         story: {
             text: '마을을 지키던 바나나 영웅마저 감염되어 부메랑을 휘둘렀다.',
-            brief: '5레벨 영웅 바나나는 기본 공격 4번마다 오가는 부메랑을 던진다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진하며, 쓰러뜨려 깜부기를 떼어 내면 승리한다.',
+            brief: '5레벨 영웅 바나나는 기본 공격 4번마다 오가는 부메랑을 던진다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 영웅은 곁에 병사가 모여야 전진하고, 아군 대포 사거리에는 병사가 앞설 때만 들어온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진한다. 적 본진을 부수면 승리한다.',
             captain: '부메랑에 쓸리지 않게 거리를 두고 쏘아 주머니를 노려요.',
-            after: '정신을 차린 바나나 영웅이 부메랑을 쥐고 아군 곁에 섰다.',
+            after: '적 본진이 무너지자 정신을 차린 바나나 영웅이 부메랑을 쥐고 아군 곁에 섰다.',
         },
         deck: ['redbean', 'pea', 'buckwheat', 'corn', 'sesame', 'chili'],
-        enemyDeck: ['banana', 'rice'],
+        enemyDeck: ['banana', 'rice', 'buckwheat', 'corn', 'popcorn'],
         rewardCard: 'banana',
-        enemyOutposts: [],
+        enemyOutposts: ['natural-2'],
         friendlyOutposts: ['natural-1'],
         seed: 216,
         blight: true,
-        enemyPacing: SCRIPTED_ONLY,
-        boss: { type: 'banana', level: 5, x: 1900, y: 1300, heroAi: BOSS_HERO_AI },
+        boss: {
+            type: 'banana',
+            level: 5,
+            x: 1900,
+            y: 1300,
+            heroAi: BOSS_HERO_AI,
+            advance: BOSS_ADVANCE,
+        },
         mission: {
-            startingPremium: [premiumFor('corn') * 2 + premiumFor('chili') * 3, 0],
+            startingPremium: [
+                premiumFor('corn') * 2 + premiumFor('chili') * 3,
+                premiumFor('corn') * 3,
+            ],
             waves: [
                 attack(1_000, { type: 'rice', x: 1900, y: 1400, count: 4, columns: 4, hold: true }),
             ],
@@ -890,25 +919,31 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         title: '보랏빛 왕관',
         story: {
             text: '꼭대기를 지키던 포도 영웅마저 감염되어 곡사탄을 날려댔다.',
-            brief: '5레벨 영웅 포도는 4회 공격마다 표적의 앞·가운데·뒤에 곡사탄을 날린다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진하며, 쓰러뜨려 깜부기를 떼어 내면 승리한다.',
+            brief: '5레벨 영웅 포도는 4회 공격마다 표적의 앞·가운데·뒤에 곡사탄을 날린다. 75초 안에 검은 포자 주머니 세 개를 부술 때마다 지원군이 온다. 영웅은 곁에 병사가 모여야 전진하고, 아군 대포 사거리에는 병사가 앞설 때만 들어온다. 체력이 낮아지면 물러나 회복한 뒤 다시 전진한다. 적 본진을 부수면 승리한다.',
             captain: '곡사탄을 피해 병력을 넓게 흩어 쏘며 주머니 셋을 부숴요.',
-            after: '깊은 감염에서 깨어난 포도 영웅이 언덕을 내려와 합류했다.',
+            after: '적 본진이 무너지자 깊은 감염에서 깨어난 포도 영웅이 언덕을 내려와 합류했다.',
         },
         deck: ['redbean', 'sunflower-seed', 'cotton', 'sticky-rice', 'pea', 'rice'],
-        enemyDeck: ['grape', 'rice'],
+        enemyDeck: ['grape', 'rice', 'dandelion', 'cotton', 'black-bean'],
         rewardCard: 'grape',
-        enemyOutposts: [],
+        enemyOutposts: ['natural-2'],
         friendlyOutposts: ['natural-1'],
         seed: 222,
         blight: true,
-        enemyPacing: SCRIPTED_ONLY,
-        boss: { type: 'grape', level: 5, x: 1900, y: 1300, heroAi: BOSS_HERO_AI },
+        boss: {
+            type: 'grape',
+            level: 5,
+            x: 1900,
+            y: 1300,
+            heroAi: BOSS_HERO_AI,
+            advance: BOSS_ADVANCE,
+        },
         mission: {
             startingPremium: [
                 premiumFor('sunflower-seed') * 3 +
                     premiumFor('cotton') * 2 +
                     premiumFor('sticky-rice') * 2,
-                0,
+                premiumFor('cotton') * 2 + premiumFor('black-bean') * 2,
             ],
             waves: [
                 attack(1_000, { type: 'rice', x: 1900, y: 1400, count: 4, columns: 4, hold: true }),
@@ -1064,14 +1099,15 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
     {
         id: 'granary-black-ear',
         act: 3,
+        paceScale: 0.8,
         theme: 'black-granary',
         map: 'kings-hill',
         title: '씨앗 창고 사수',
         story: {
             text: '씨 뿌리는 날을 앞두고 검은 안개가 창고 앞까지 들이닥쳤다.',
-            brief: '적은 수의 지원 병력이 비용 없이 나뉘어 도착한다. 검은 안개는 혼자 있는 병사를 적으로 만들고 뿌리를 심는다. 그 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 뿌리를 부수고 물러나 회복하는 안개를 모두 흩으면 승리하며, 씨앗 창고가 부서지면 패배한다.',
-            captain: '뿌리를 부수고 병사를 같은 자리에 쏘아 안개를 흩어요.',
-            after: '서로 곁을 지킨 병사들의 포탄에 검은 안개가 흩어졌다.',
+            brief: '적은 수의 지원 병력이 비용 없이 나뉘어 도착한다. 검은 안개는 혼자 있는 병사를 적으로 만들고 뿌리를 심는다. 그 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 안개는 곁에 병사가 모여야 전진하고, 아군 대포 사거리에는 병사가 앞설 때만 들어온다. 뿌리를 부수고 적 본진을 부수면 승리하며, 씨앗 창고가 부서지면 패배한다.',
+            captain: '병사를 같은 자리에 쏘아 안개를 막고 적 본진을 부숴요.',
+            after: '서로 곁을 지킨 병사들의 포탄에 검은 안개의 본진이 무너졌다.',
         },
         deck: [
             'grape',
@@ -1084,16 +1120,16 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             'black-bean',
         ],
         // 마지막 보스는 검은 안개다(BlightBoss의 필드 보스).
-        enemyDeck: ['rice'],
-        enemyOutposts: [],
+        enemyDeck: ['rice', 'millet', 'dandelion', 'buckwheat'],
+        enemyOutposts: ['natural-2'],
         friendlyOutposts: ['natural-1'],
         seed: 226,
         blight: true,
-        enemyPacing: SCRIPTED_ONLY,
         boss: {
             type: 'black-fog',
             x: 1900,
             y: 2100,
+            advance: BOSS_ADVANCE,
             escorts: [{ type: 'rice', x: 1900, y: 1960, count: 8, columns: 4 }],
         },
         mission: {
@@ -1102,13 +1138,13 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
                     premiumFor('sunflower-seed') * 2 +
                     premiumFor('cotton') * 2 +
                     premiumFor('black-bean') * 2,
-                0,
+                premiumFor('buckwheat') * 2,
             ],
             // The free help is small and comes in parts: it holds the first attacks, not the whole fight. The enemy
             // main cannon keeps firing at the road to the player's outpost, heavier each time.
             waves: [
                 attack(1_000, { type: 'chili', x: 1500, y: 3000, count: 6, columns: 3, side: 0 }),
-                darkRain(20_000, 'rice', 16),
+                darkRain(20_000, 'rice', 8),
                 attack(45_000, {
                     type: 'redbean',
                     x: 1200,
@@ -1117,22 +1153,22 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
                     columns: 5,
                     side: 0,
                 }),
-                darkRain(50_000, 'millet', 14),
-                darkRain(75_000, 'rice', 30),
+                darkRain(50_000, 'millet', 7),
+                darkRain(75_000, 'rice', 15),
                 attack(
                     90_000,
                     { type: 'redbean', x: 1200, y: 3100, count: 20, columns: 5, side: 0 },
                     { type: 'walnut', x: 1200, y: 3000, count: 1, side: 0 },
                 ),
-                darkRain(100_000, 'millet', 30),
-                darkRain(125_000, 'rice', 45),
-                darkRain(150_000, 'millet', 45),
-                darkRain(175_000, 'rice', 60),
-                darkRain(200_000, 'millet', 60),
-                darkRain(225_000, 'rice', 80),
-                darkRain(250_000, 'millet', 80),
-                darkRain(275_000, 'rice', 100),
-                darkRain(300_000, 'millet', 100),
+                darkRain(100_000, 'millet', 15),
+                darkRain(125_000, 'rice', 23),
+                darkRain(150_000, 'millet', 23),
+                darkRain(175_000, 'rice', 30),
+                darkRain(200_000, 'millet', 30),
+                darkRain(225_000, 'rice', 40),
+                darkRain(250_000, 'millet', 40),
+                darkRain(275_000, 'rice', 50),
+                darkRain(300_000, 'millet', 50),
             ],
         },
         // One root on each of the two roads up to the boss; the fog plants more as it comes.

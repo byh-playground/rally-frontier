@@ -2412,6 +2412,9 @@ class StrategySim {
     }
     unitRallyPoint(u) {
         if (u.holdPost) return { x: u.holdPost.x, y: u.holdPost.y, forced: false };
+        // A boss that waits for its soldiers (BlightBoss `advance`).
+        const wait = this.blightBoss && BlightBoss.waitPoint(this, u);
+        if (wait) return wait;
         // A defence stage's enemy marches on the cannon it is after now (CampaignDefense), not on a point it passes.
         if (u.side === Blight.ENEMY_SIDE) {
             const guard = CampaignDefense.spec(this);
@@ -2562,6 +2565,21 @@ class StrategySim {
             UnitSpinAttack.cancel(this, u);
             return null;
         }
+        // A boss inside a cannon's range with nobody in front of it walks out (BlightBoss `advance`).
+        if (this.blightBoss && BlightBoss.leaves(this, u)) {
+            UnitSpinAttack.cancel(this, u);
+            u.combat.cancelWindup();
+            u.target = null;
+            const place = this.rules.campaign.boss;
+            if (UnitMotion.isGrounded(u))
+                this.moveToward(
+                    u,
+                    place.x,
+                    place.y,
+                    (d.speed * this.timedModifierPct(u, 'movePct')) / 100,
+                );
+            return null;
+        }
         if (d.leapAttack && UnitLeapAttack.update(this, u)) {
             u.constructionWork = null;
             return null;
@@ -2689,6 +2707,9 @@ class StrategySim {
                 return UnitChainAttack.update(this, u, air, false, d, vision[u.side]);
             }
         }
+
+        // A waiting boss does not chase (BlightBoss `advance`).
+        if (found && this.blightBoss && !BlightBoss.engages(this, u, found)) found = null;
 
         let moveSpeed = d.speed;
         const cooldown = this.attackCooldown(u, d);
@@ -3232,8 +3253,6 @@ class StrategySim {
         winner = this.netcodeMatchResult?.winner || this.baseOutcome();
         const campaign = this.rules.campaign;
         if (!this.netcodeMatchResult) {
-            // A boss stage is won only on its subdued boss; the player's main base falling loses it (BlightBoss).
-            winner = BlightBoss.resolve(this, winner);
             winner = CampaignMission.resolve(this, winner);
             // No win while a practice runs (CampaignPractice); a loss stands.
             winner = CampaignPractice.resolve(this, winner);

@@ -4,18 +4,12 @@ import { CampaignMission } from '../sim/campaign-mission.js';
 
 const CUE_SECONDS = 3;
 const ATTACK_GOAL = '적 본진 파괴';
-const BOSS_GOAL = '감염된 영웅 처치';
-const FOG_GOAL = '검은 안개 흩어 놓기';
 function formatCountdown(seconds) {
     const value = Math.max(0, Math.ceil(seconds));
     return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
 }
 
 function missionGoal(stage) {
-    if (stage.boss)
-        return BlightBoss.field(stage.boss.type)
-            ? t('검은 안개 흩어 놓기 · 본진 사수')
-            : t('감염된 영웅 처치 · 본진 사수');
     if (stage.mission?.surviveMs)
         return msg(
             '{0} 버티기 · 대포 {1}곳 사수',
@@ -100,33 +94,38 @@ function currentGoal(stage, snapshot) {
                   }
                 : { title: t('써 보기'), text: t(stage.practice.cue) },
         };
-    // The boss (BlightBoss, the snapshot's `blightBoss`): the objective's second line counts the kills left to its
-    // awakening, and the awakening is the next goal with its own cue.
+    // A boss stage's goal is the enemy main base too; the objective's second line says how the boss is (BlightBoss,
+    // the snapshot's `blightBoss`), and a hero boss's awakening is announced.
     if (stage.boss && BlightBoss.field(stage.boss.type)) {
         const fog = snapshot.blightBoss;
         return {
-            key: 'boss',
-            label: t(FOG_GOAL),
+            key: 'attack',
+            label: t(ATTACK_GOAL),
             detail:
                 fog &&
-                (fog.retreating
-                    ? t('뿌리로 물러나 회복해요')
-                    : msg('안개 {0}% 남음', Math.ceil((100 * fog.hp) / fog.maxHp))),
+                (fog.subduedTick !== null
+                    ? t('검은 안개가 흩어졌어요')
+                    : fog.retreating
+                      ? t('뿌리로 물러나 회복해요')
+                      : msg('안개 {0}% 남음', Math.ceil((100 * fog.hp) / fog.maxHp))),
         };
     }
     if (stage.boss) {
-        const left = snapshot.blightBoss?.untilAwaken ?? 0;
-        if (snapshot.blightBoss?.retreating)
-            return { key: 'boss', label: t(BOSS_GOAL), detail: t('본진으로 물러나 회복해요') };
+        const boss = snapshot.blightBoss,
+            left = boss?.untilAwaken ?? 0,
+            goal = { key: 'attack', label: t(ATTACK_GOAL) };
+        if (boss && boss.subduedTick !== null)
+            return { ...goal, detail: t('영웅이 정신을 차렸어요') };
+        if (boss?.retreating) return { ...goal, detail: t('영웅이 본진으로 물러나 회복해요') };
         return left
-            ? { key: 'boss', label: t(BOSS_GOAL), detail: msg('각성까지 {0}명', left) }
+            ? { ...goal, detail: msg('영웅 각성까지 {0}명', left) }
             : {
+                  ...goal,
                   key: 'boss-awakened',
-                  label: t(BOSS_GOAL),
-                  detail: t('각성했어요'),
+                  detail: t('영웅이 각성했어요'),
                   cue: {
                       title: t('영웅 각성'),
-                      text: t('깜부기 영웅이 각성했어요. 계속 몰아붙이세요!'),
+                      text: t('깜부기 영웅이 각성했어요. 병사를 모아 막아요!'),
                   },
               };
     }

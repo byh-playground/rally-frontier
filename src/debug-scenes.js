@@ -230,7 +230,8 @@ function bossDeclaration(scene, params) {
 // attack now, the tick it landed and its landing strike's hits, its automatic strikes ([tick, kind] each), its
 // level-ups ([tick, level, kills]), the tick it was subdued, whether it is still alive (a subdued boss is), whether
 // it is still blighted and the tick the blight left it, and the outcome: the first tick the match had a winner, the
-// winner and why (`boss-subdued`, or `base-destroyed` for either main base).
+// winner and why (`base-destroyed` for either main base; the boss is no goal). With an `advance` rule the state
+// also has its `stance` and `call` (BlightBoss.view).
 function createBossProbe() {
     let landedTick = null,
         strikeHits = null,
@@ -264,16 +265,8 @@ function createBossProbe() {
                 if (modes.at(-1)?.[1] !== mode) modes.push([sim.tick, mode]);
             }
             if (outcome) return;
-            const winner = BlightBoss.resolve(sim, sim.baseOutcome());
-            if (winner)
-                outcome = {
-                    tick: sim.tick,
-                    winner,
-                    reason:
-                        winner === 'host' && sim.blightBoss.subduedTick !== null
-                            ? 'boss-subdued'
-                            : 'base-destroyed',
-                };
+            const winner = sim.baseOutcome();
+            if (winner) outcome = { tick: sim.tick, winner, reason: 'base-destroyed' };
         },
         state(sim) {
             const unit = BlightBoss.unit(sim);
