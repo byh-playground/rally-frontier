@@ -527,7 +527,6 @@ function createSporeSacProbe(scene, sim) {
             (unit.stickyCling?.buildingId != null && ally(unit.stickyCling.buildingId)) ||
             (unit.cannonRide?.cannonId != null && !ally(unit.cannonRide.cannonId)) ||
             (unit.contactAttack ?? null) !== null ||
-            (unit.selfDestruct ?? null) !== null ||
             (unit.leapAttack !== undefined && unit.leapAttack.phase !== 'ready')
         );
     };

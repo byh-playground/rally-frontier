@@ -20,6 +20,32 @@ import { UpgradeChainCharge } from './upgrade-chain-charge.js';
 import { UpgradeFirstStrike } from './upgrade-first-strike.js';
 
 export class ContactMelee {
+    // How far apart the centres of a soldier and the body it presses against are.
+    static contactDistance(sim, u, target, isBuilding) {
+        return isBuilding
+            ? sim.buildingClearanceDistance(u, target)
+            : InteractionGeometry.contact(u, target);
+    }
+    // Where to walk to press against the target's body.
+    static contactGoal(sim, u, target, isBuilding) {
+        return NavigationGoal.range(
+            target.x,
+            target.y,
+            this.contactDistance(sim, u, target, isBuilding) + NavigationGoal.ARRIVAL_INSET,
+            0,
+            false,
+            isBuilding,
+        );
+    }
+    // Whether the bodies touch, with no wall or cliff between them: the hit test of a contact attack.
+    static touching(sim, u, target, isBuilding) {
+        return (
+            sim.interactionDistance(u, target, 'attack', 0) >= 0 &&
+            Math.hypot(target.x - u.x, target.y - u.y) <=
+                this.contactDistance(sim, u, target, isBuilding) +
+                    ConstructionRules.contactTolerance
+        );
+    }
     // A soldier backing off after a hit keeps retreating until its recovery ends.
     static recover(sim, u, d) {
         if (u.contactAttack?.phase !== 'recover') return false;
@@ -48,9 +74,7 @@ export class ContactMelee {
             sim.startAttackWindup(u, t, found.isBuilding ? 'building' : 'unit', d);
             UpgradeChainCharge.skipWindup(sim, u);
         }
-        const contact = found.isBuilding
-            ? sim.buildingClearanceDistance(u, t)
-            : InteractionGeometry.contact(u, t);
+        const contact = this.contactDistance(sim, u, t, found.isBuilding);
         const readyToCharge = sim.tickAttackWindup(u);
         if (readyToCharge) {
             if (u.contactAttack?.phase !== 'charge' || u.contactAttack.targetId !== t.id)
@@ -71,14 +95,7 @@ export class ContactMelee {
         if (readyToCharge && dist > contact)
             sim.moveToGoal(
                 u,
-                NavigationGoal.range(
-                    t.x,
-                    t.y,
-                    contact + NavigationGoal.ARRIVAL_INSET,
-                    0,
-                    false,
-                    found.isBuilding,
-                ),
+                this.contactGoal(sim, u, t, found.isBuilding),
                 moveSpeed *
                     (d.contactChargeSpeedMultiplier ?? ConstructionRules.chargeSpeedMultiplier),
             );
@@ -155,15 +172,8 @@ export class ContactMelee {
                 u.combat.cancelWindup();
                 continue;
             }
-            const contact = attack.isBuilding
-                ? sim.buildingClearanceDistance(u, target)
-                : InteractionGeometry.contact(u, target);
+            if (!ContactMelee.touching(sim, u, target, attack.isBuilding)) continue;
             const afterDistance = Math.hypot(target.x - u.x, target.y - u.y);
-            if (
-                sim.interactionDistance(u, target, 'attack', 0) < 0 ||
-                afterDistance > contact + ConstructionRules.contactTolerance
-            )
-                continue;
             u.combat.cancelWindup();
             if (
                 attack.isBuilding &&
