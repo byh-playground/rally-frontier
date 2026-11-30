@@ -44,7 +44,7 @@ export const Acorn = defineUnit({
         // 두 명이 더 나온다(6 → 8명).
         campaignUpgrade: {
             name: '네 번째 포탄',
-            summary: '한 발을 더 쏴서 두 명이 더 나와요.',
+            summary: '한 발을 더 쏴서 2명이 더 나와요.',
             extraShot: { shots: 1, soldiers: 2 },
         },
     },
@@ -79,7 +79,7 @@ export const Acorn = defineUnit({
         feature: '회전 공격 · 밀쳐내기',
         land: '한 발당 두 명',
         fire: '범위가 좁아지는 3연사',
-        notes: ['탄착 범위가 좁아지는 3연사 뒤 회전으로 적을 밀어요.'],
+        notes: ['착탄 범위가 좁아지는 3연사 뒤 회전으로 적을 밀어요.'],
     },
     sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

@@ -4055,7 +4055,7 @@ class GLRenderer {
                   ? translate('아군 거점')
                   : cp.owner == null
                     ? locked
-                        ? translate('오브젝트 잠금')
+                        ? translate('오브젝트 잠김')
                         : translate('점령 가능')
                     : translate('적 거점');
             ctx.font = `900 ${Math.max(9, 11 * sc)}px system-ui,sans-serif`;
@@ -4105,7 +4105,7 @@ class GLRenderer {
                 : cp.owner != null
                   ? [msg('효율 {0}%', efficiency), ...production].join(' · ')
                   : locked
-                    ? translate('연결 전술 오브젝트 처치 필요')
+                    ? translate('연결된 전술 오브젝트 처치 필요')
                     : msg('병력으로 건설 · ◆ {0}', cost);
             const label = labelPosition(
                 px,
@@ -4178,7 +4178,7 @@ class GLRenderer {
             ctx.strokeStyle = held ? '#8fd3ff' : '#ff7a6b';
             ctx.stroke();
             ctx.setLineDash([]);
-            const text = held ? translate('지킬 거점') : translate('지킬 거점 함락');
+            const text = held ? translate('방어 거점') : translate('방어 거점 함락');
             ctx.font = `900 ${14 * ratio}px system-ui,sans-serif`;
             const label = labelPosition(x, y, y - radiusY - 10 * ratio, [text], 8 * ratio);
             if (label) {
@@ -10284,14 +10284,14 @@ class ConnectionPresentation {
     static showVersionMismatch(info, role) {
         const message = info.expectedVersion
             ? msg(
-                  '게임 버전이 다릅니다. 내 v{0} / 상대 {1}. 양쪽 모두 같은 최신 게임으로 새로고침하세요.',
+                  '게임 버전이 달라요. 내 v{0} / 상대 {1}. 양쪽 모두 같은 최신 게임으로 새로고침하세요.',
                   info.expectedVersion,
                   info.remoteVersion ?? translate('확인 불가'),
               )
             : translate(
                   String(
                       info.message ||
-                          '게임 버전이 다릅니다. 양쪽 모두 같은 최신 HTML을 사용하세요.',
+                          '게임 버전이 달라요. 양쪽 모두 새로고침해 같은 최신 게임을 사용하세요.',
                   ),
               );
         LogUtil.status(message);
@@ -10301,7 +10301,7 @@ class ConnectionPresentation {
             MatchLifecycle.stopSinglePlayer();
         } else if (role === 'host') {
             UiRegistry.refs.createStatus.textContent =
-                message + translate(' · 현재 방은 참가 대기를 유지합니다.');
+                message + translate(' · 현재 방은 참가 대기를 유지해요.');
         } else {
             UiRegistry.refs.joinError.textContent = message;
             MatchLifecycle.setJoinBusy(false);
@@ -10694,14 +10694,14 @@ class ConnectionPresentation {
             UiRegistry.refs.disconnectGateCount.textContent = String(n);
             UiRegistry.refs.disconnectGateCount.classList.add('resume');
             UiRegistry.refs.disconnectGateCopy.textContent = translate(
-                '권위 상태 검증 완료 · 게임을 곧 재개합니다.',
+                '방장 상태 확인 완료 · 게임을 곧 재개해요.',
             );
             UiRegistry.refs.disconnectGateActions.classList.add('hidden');
             return;
         }
         if (active.disconnectGraceDeadlineAt > now) {
             UiController.openUiModal('disconnect');
-            UiRegistry.refs.disconnectGateTitle.textContent = translate('상대와 연결이 끊겼습니다');
+            UiRegistry.refs.disconnectGateTitle.textContent = translate('상대와 연결이 끊겼어요');
             UiRegistry.refs.disconnectGateCount.textContent = GraceTimeFormatUtil.formatGraceTime(
                 active.disconnectGraceDeadlineAt - now,
             );
@@ -10712,8 +10712,8 @@ class ConnectionPresentation {
                 active.recoveryPhase !== 'needs-manual';
             ConnectionPresentation.setDisconnectPhase(recovering ? 'recovering' : 'grace');
             UiRegistry.refs.disconnectGateCopy.textContent = recovering
-                ? translate('재접속 및 Host 권위 상태 복구 중입니다.')
-                : translate('게임은 현재 정지되어 있습니다. 제한시간 안에 재접속할 수 있습니다.');
+                ? translate('다시 접속해 방장 기준 상태를 복구하는 중이에요.')
+                : translate('게임은 지금 정지돼 있어요. 제한시간 안에 다시 접속할 수 있어요.');
             UiRegistry.refs.disconnectGateActions.classList.remove('hidden');
             UiRegistry.refs.disconnectReconnectBtn.disabled = !!recovering;
             UiRegistry.refs.disconnectReconnectBtn.textContent = recovering
@@ -10780,14 +10780,13 @@ class ConnectionPresentation {
             if (onWaiting)
                 onWaiting(
                     translate(
-                        NetworkModuleLoader.networkLoadError ||
-                            'URL 네트워크 모듈이 준비되지 않았습니다.',
+                        NetworkModuleLoader.networkLoadError || '온라인 연결을 준비하지 못했어요.',
                     ),
                     true,
                 );
             return;
         }
-        if (onWaiting) onWaiting(translate('네트워크 모듈을 준비하고 있습니다…'), false);
+        if (onWaiting) onWaiting(translate('네트워크를 준비하고 있어요…'), false);
     }
 }
 
@@ -11098,28 +11097,23 @@ class ReplayPresentation {
     static replayImportFailureMessage(error) {
         const detail = String(error?.message || error || '');
         let reason = translate(
-            '파일을 읽거나 검증하지 못했습니다. JSON 형식과 필수 데이터가 올바른지 확인하세요.',
+            '파일을 읽거나 검증하지 못했어요. JSON 형식과 필수 데이터가 올바른지 확인하세요.',
         );
         if (error instanceof SyntaxError || /json|unexpected token|unexpected end/i.test(detail))
-            reason = translate('JSON으로 읽을 수 없습니다. 파일이 잘렸거나 JSON 형식이 아닙니다.');
+            reason = translate('JSON으로 읽을 수 없어요. 파일이 잘렸거나 JSON 형식이 아니에요.');
         else if (/version|sim_version|버전/i.test(detail))
             reason = translate(
-                '다른 게임 버전에서 저장한 리플레이입니다. 현재 게임 버전과 맞는 파일을 선택하세요.',
+                '다른 게임 버전에서 저장한 리플레이예요. 현재 게임 버전과 맞는 파일을 선택하세요.',
             );
         else if (/checksum|check.?point|체크포인트|체크섬/i.test(detail))
-            reason = translate(
-                '시작 상태 체크포인트 검증에 실패했습니다. 파일이 손상되었을 수 있습니다.',
-            );
+            reason = translate('시작 데이터 검증에 실패했어요. 파일이 손상되었을 수 있어요.');
         else if (/protocol|쌀콩팡|형식/i.test(detail))
             reason = translate(
-                '지원하지 않는 형식입니다. 쌀콩팡!에서 저장한 리플레이 JSON을 선택하세요.',
+                '지원하지 않는 형식이에요. 쌀콩팡!에서 저장한 리플레이 JSON을 선택하세요.',
             );
         else if (/command|payload|초기 상태|리플레이 데이터|손상/i.test(detail))
-            reason = translate('리플레이의 명령 기록이나 초기 상태가 없거나 손상되었습니다.');
-        return msg(
-            '리플레이를 열지 못했습니다. {0} 현재 화면은 유지했습니다. 정상 파일을 선택해 다시 시도하세요.',
-            reason,
-        );
+            reason = translate('리플레이 데이터가 없거나 손상되었어요.');
+        return msg('리플레이를 열지 못했어요. {0} 다른 파일을 골라 주세요.', reason);
     }
     static showReplayImportError(error) {
         const status = UiRegistry.refs.singleStatus;
@@ -11384,7 +11378,7 @@ class MatchLifecycle {
                 LogUtil.status('시뮬레이션 오류로 일시 중단됨');
                 if (SinglePlayerModeUtil.isSinglePlayer()) {
                     UiRegistry.refs.singleStatus.textContent = translate(
-                        '시뮬레이션 오류 · 안전을 위해 경기를 중단했습니다.',
+                        '진행 오류 · 안전을 위해 경기를 중단했어요.',
                     );
                     UiController.setElementVisible(UiRegistry.refs.singleStatus, true);
                 }
@@ -11407,10 +11401,8 @@ class MatchLifecycle {
                 );
 
                 if (SinglePlayerModeUtil.isSinglePlayer()) {
-                    UiRegistry.refs.singleStatus.textContent = msg(
-                        '복구 완료 · {0} Host 권위 상태와 일치 · 게임 재개',
-                        r === 'host' ? translate('내') : 'AI',
-                    );
+                    UiRegistry.refs.singleStatus.textContent =
+                        translate('다시 연결했어요. 이어서 해요.');
                     UiController.setElementVisible(UiRegistry.refs.singleStatus, true);
                 }
             }
@@ -11449,7 +11441,7 @@ class MatchLifecycle {
                 if (r === 'host') {
                     UiRegistry.refs.codeArea.classList.remove('hidden');
                     UiRegistry.refs.createStatus.textContent =
-                        translate('방이 열렸습니다. 상대 참가를 기다립니다.');
+                        translate('방이 열렸어요. 상대 참가를 기다려요.');
                 }
             }
         };
@@ -11480,9 +11472,8 @@ class MatchLifecycle {
                 UiController.closeUiModal('join');
 
                 if (attempt && recovering) {
-                    UiRegistry.refs.singleStatus.textContent = translate(
-                        '새 WebRTC 채널 연결 완료 · Host 게임 상태 복원 중',
-                    );
+                    UiRegistry.refs.singleStatus.textContent =
+                        translate('새 연결 완료 · 방장 게임 상태 복원 중');
                     UiController.setElementVisible(UiRegistry.refs.singleStatus, true);
                 }
             }
@@ -11507,20 +11498,20 @@ class MatchLifecycle {
                 if (SinglePlayerModeUtil.isSinglePlayer()) {
                     if (trans.everOpened) {
                         UiRegistry.refs.singleStatus.textContent =
-                            translate('WebRTC 복구 중 · ') + message;
+                            translate('연결 복구 중 · ') + message;
                         UiController.setElementVisible(UiRegistry.refs.singleStatus, true);
                     }
                 } else if (r === 'host') {
                     UiRegistry.refs.createStatus.textContent =
-                        translate('방 연결에 실패했습니다: ') + message;
+                        translate('방 연결에 실패했어요: ') + message;
                     UiController.setElementVisible(UiRegistry.refs.createRetry, true);
                 } else {
                     const friendly =
                         detail === 'signal-timeout' || detail === 'nostr-module-unavailable'
                             ? translate(
-                                  '해당 방을 찾을 수 없습니다. 방 코드와 방장이 아직 접속 중인지 확인해 주세요.',
+                                  '해당 방을 찾을 수 없어요. 방 코드와 방장이 아직 접속 중인지 확인해 주세요.',
                               )
-                            : translate('연결에 실패했습니다: ') + message;
+                            : translate('연결에 실패했어요: ') + message;
                     UiRegistry.refs.joinError.textContent = friendly;
                     MatchLifecycle.setJoinBusy(false);
                 }
@@ -11542,7 +11533,7 @@ class MatchLifecycle {
 
                 if (SinglePlayerModeUtil.isSinglePlayer()) {
                     UiRegistry.refs.singleStatus.textContent = translate(
-                        '연결이 끊겼습니다 · 복구 버튼으로 Host 권위 스냅샷을 기준으로 새 연결을 만드세요.',
+                        '연결이 끊겼어요 · 복구 버튼으로 방장 기준 상태로 다시 연결해 주세요.',
                     );
                     UiController.setElementVisible(UiRegistry.refs.singleStatus, true);
                 }
@@ -11789,13 +11780,12 @@ class MatchLifecycle {
         UiRegistry.refs.code.textContent = c;
         UiRegistry.refs.codeArea.classList.add('hidden');
         UiController.setElementVisible(UiRegistry.refs.createRetry, false);
-        UiRegistry.refs.createStatus.textContent = translate('방을 준비하고 있습니다…');
+        UiRegistry.refs.createStatus.textContent = translate('방을 준비하고 있어요…');
 
         ConnectionPresentation.runWhenNetworkReady(
             () => {
                 NetworkModuleLoader.pendingPeerAction = null;
-                UiRegistry.refs.createStatus.textContent =
-                    translate('방 코드를 확보하고 있습니다…');
+                UiRegistry.refs.createStatus.textContent = translate('방 코드를 확보하고 있어요…');
                 MatchLifecycle.connect('host', c, deckMode);
             },
             (msg, failed) => {
@@ -11837,8 +11827,8 @@ class MatchLifecycle {
         if (!active || active.simEnded) return false;
         const ok = window.confirm(
             leave
-                ? translate('진행 중인 게임에서 나가면 패배 처리됩니다. 나갈까요?')
-                : translate('항복하면 패배 처리됩니다. 항복할까요?'),
+                ? translate('지금 나가면 패배예요. 나갈까요?')
+                : translate('항복하면 패배 처리돼요. 항복할까요?'),
         );
         if (!ok) return false;
         if (!active.surrender()) return false;
@@ -11897,33 +11887,31 @@ class MatchLifecycle {
               : translate('패배');
         if (reason === 'surrender')
             UiRegistry.refs.resultText.textContent = mine
-                ? translate('상대가 항복했습니다.')
-                : translate('항복했습니다.');
+                ? translate('상대가 항복했어요.')
+                : translate('항복했어요.');
         else if (reason === 'disconnect-timeout')
             UiRegistry.refs.resultText.textContent = translate(
-                '연결을 60초 안에 복구하지 못해 경기가 중단되었습니다.',
+                '연결을 60초 안에 복구하지 못해 경기가 중단되었어요.',
             );
         // A stage won on its boss (BlightBoss) says so first: it outranks the defence and every other text.
         else if (reason === 'boss-subdued')
             UiRegistry.refs.resultText.textContent = translate(
-                '깜부기가 떨어져 나가 영웅이 정신을 차렸습니다.',
+                '깜부기가 떨어져 나가 영웅이 정신을 차렸어요.',
             );
         else if (reason === 'draw')
-            UiRegistry.refs.resultText.textContent = translate(
-                '양쪽 메인 거점이 같은 tick에 파괴되었습니다.',
-            );
+            UiRegistry.refs.resultText.textContent = translate('양쪽 본진이 동시에 파괴되었어요.');
         else
             UiRegistry.refs.resultText.textContent = mine
-                ? translate('적 메인 거점을 파괴했습니다.')
-                : translate('내 메인 거점이 파괴되었습니다.');
+                ? translate('적 본진을 파괴했어요.')
+                : translate('내 본진이 파괴되었어요.');
         if (stage?.mission?.surviveMs && reason === 'base-destroyed')
             UiRegistry.refs.resultText.textContent = mine
-                ? translate('제한 시간 동안 본진과 지킬 거점을 지켰습니다.')
+                ? translate('제한 시간 동안 본진과 방어 거점을 지켰어요.')
                 : ActiveViewState.snap?.campaignMission?.guardLost
-                  ? translate('지킬 거점이 무너졌습니다.')
-                  : translate('내 메인 거점이 파괴되었습니다.');
+                  ? translate('방어 거점이 무너졌어요.')
+                  : translate('내 본진이 파괴되었어요.');
         if (cleared && !next && !stage.act && reason !== 'boss-subdued')
-            UiRegistry.refs.resultText.textContent = translate('캠페인을 모두 완료했습니다.');
+            UiRegistry.refs.resultText.textContent = translate('캠페인을 모두 완료했어요.');
         const end = ActiveViewState.snap,
             stats = end?.launchStats,
             mySide = ConnectionSideUtil.roleSide(viewRole);
@@ -11960,7 +11948,7 @@ class MatchLifecycle {
             }
             if (UiRegistry.refs.matchMenuWarning)
                 UiRegistry.refs.matchMenuWarning.textContent = translate(
-                    '리플레이 재생은 경기 결과에 영향을 주지 않습니다.',
+                    '리플레이 재생은 경기 결과에 영향을 주지 않아요.',
                 );
             UiController.openUiModal('match-menu');
             return;
@@ -11976,8 +11964,8 @@ class MatchLifecycle {
             UiRegistry.refs.matchMenuReplaySaveBtn.disabled = !replayReady;
         if (UiRegistry.refs.matchMenuWarning)
             UiRegistry.refs.matchMenuWarning.textContent = active.sim
-                ? translate('진행 중인 경기에서 항복하거나 나가면 패배 처리됩니다.')
-                : translate('드래프트 중 항복하거나 나가도 패배 처리됩니다.');
+                ? translate('진행 중인 경기에서 항복하거나 나가면 패배 처리돼요.')
+                : translate('경기 준비 중에 항복하거나 나가도 패배 처리돼요.');
         UiController.openUiModal('match-menu');
     }
     static closeMatchMenu() {
@@ -12575,7 +12563,7 @@ class LaunchPresentation {
             rangeButton = UiRegistry.refs.launchRangeBtn;
         UiRegistry.refs.launchReachText.textContent = this.card
             ? msg(
-                  '{0} 최대 발사 {1}',
+                  '{0} 최대 사거리 {1}',
                   translate(UnitDefinition.get(this.card).name),
                   LaunchRules.maxReachOf(this.card, level).toLocaleString(locale),
               )
@@ -12599,34 +12587,34 @@ class LaunchPresentation {
         rangeButton.title =
             warning ||
             (maxed
-                ? translate('모든 대포의 발사 사거리가 최대로 강화됐습니다.')
+                ? translate('모든 대포의 발사 사거리가 최대로 강화됐어요.')
                 : msg('모든 대포의 발사 사거리 강화 · {0}', ResourceDisplay.costText(price, true)));
         this.renderHud(s, side);
         for (const event of s.events || [])
             if (event.type === 'launchRejected' && event.side === side)
                 this.feedback(
                     {
-                        reloading: translate('대포가 재장전 중입니다.'),
+                        reloading: translate('대포가 재장전 중이에요.'),
                         'cannon-jammed': LaunchPresentation.jammedMessage,
                         'insufficient-basic-resources': msg(
-                            '{0}이 부족합니다.',
+                            '{0}이 부족해요.',
                             translate(RESOURCES[0].name),
                         ),
                         'insufficient-premium-resources': msg(
-                            '기름이 부족합니다. {0}',
+                            '기름이 부족해요. {0}',
                             LaunchPresentation.premiumResourceHint,
                         ),
                         'card-out-of-ammo': translate(
-                            '이 카드의 탄약이 없습니다. 충전을 기다려 주세요.',
+                            '이 카드의 탄약이 없어요. 충전을 기다려 주세요.',
                         ),
-                        'population-limit': translate('인구가 가득 찼습니다.'),
-                        'hero-already-deployed': translate('영웅이 이미 출격 중입니다.'),
+                        'population-limit': translate('인구가 가득 찼어요.'),
+                        'hero-already-deployed': translate('영웅이 이미 출격 중이에요.'),
                         'hero-unavailable': translate(
-                            '전사한 영웅은 이번 경기에 다시 출격할 수 없습니다.',
+                            '전사한 영웅은 이번 경기에 다시 출격할 수 없어요.',
                         ),
-                        'cannon-unavailable': translate('사용할 수 있는 대포가 없습니다.'),
+                        'cannon-unavailable': translate('사용할 수 있는 대포가 없어요.'),
                         'invalid-unit': translate('발사할 병종을 확인해 주세요.'),
-                    }[event.reason] || translate('발사할 수 없습니다.'),
+                    }[event.reason] || translate('발사할 수 없어요.'),
                 );
         this.marks = this.marks.filter(
             (m) => !m.clock.expired && m.clock.ageMs < LaunchRules.landingMarkMs,
@@ -12643,7 +12631,7 @@ class LaunchPresentation {
             }
             if (event.type === 'heroRecovered' && event.side === side && this.active(snapshot)) {
                 const name = translate(UnitDefinition.get(event.heroType)?.name ?? '영웅');
-                this.feedback(msg('{0} 회수 · 다시 출격할 수 있습니다.', name));
+                this.feedback(msg('{0} 회수 · 다시 출격할 수 있어요.', name));
                 continue;
             }
             if (event.type !== 'launchImpact' || event.side !== side) continue;
@@ -12677,11 +12665,11 @@ class LaunchPresentation {
             mode = hero?.mode;
         el.disabled = mode === 'dead' || !this.active(s);
         const label = {
-            advance: [translate('ON · 진격'), translate('영웅 복귀시키기')],
+            advance: [translate('ON · 진격'), translate('영웅 복귀')],
             return: [translate('OFF · 복귀'), translate('영웅 진격 재개')],
             dead: [
                 translate('전사'),
-                translate('전사한 영웅은 이번 경기에 다시 출격할 수 없습니다.'),
+                translate('전사한 영웅은 이번 경기에 다시 출격할 수 없어요.'),
             ],
         }[mode] ?? [translate('무료'), translate('영웅 발사')];
         badge.textContent = label[0];
@@ -12869,7 +12857,7 @@ class LaunchPresentation {
                     sortieId: hero.sortieId,
                 })
             )
-                this.feedback(translate('영웅 명령을 접수할 수 없습니다.'));
+                this.feedback(translate('영웅 명령을 내릴 수 없어요.'));
             return;
         }
         // An empty card is not selected: the press only says when its next round arrives.
@@ -12919,7 +12907,7 @@ class LaunchPresentation {
             cannon = s && this.nearestCannon(s, side, a.x, a.y);
         if (!cannon || !this.card) return null;
         if (LaunchRules.population(s, side).total >= LaunchRules.populationLimit) {
-            this.feedback(translate('인구가 가득 찼습니다.'));
+            this.feedback(translate('인구가 가득 찼어요.'));
             return null;
         }
         const wait = Math.max(0, (Number(cannon.launchReadyTick) || 0) - s.tick);
@@ -13124,7 +13112,7 @@ class LaunchPresentation {
             return;
         }
         if (LaunchRules.overheated(holdMs)) {
-            this.feedback(msg('과열! 대포가 {0}초 멈춥니다.', LaunchRules.overheatMs / 1000));
+            this.feedback(msg('과열! 대포가 {0}초간 멈춰요.', LaunchRules.overheatMs / 1000));
             if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
             return;
         }

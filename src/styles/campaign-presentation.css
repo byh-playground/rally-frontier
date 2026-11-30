@@ -53,6 +53,15 @@
     display: none;
 }
 
+/* A narrow portrait screen: the longest side goal ("방어 거점 50% 이상 유지 · 지금 100%") stays on one line. */
+@media (max-width: 380px) {
+    .campaign-objective-side {
+        gap: 4px;
+        font-size: 11px;
+        letter-spacing: -0.02em;
+    }
+}
+
 #campaignObjectiveSideText {
     overflow: hidden;
     text-overflow: ellipsis;

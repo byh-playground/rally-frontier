@@ -27,7 +27,7 @@ class BuildingDefinition {
     static all = {
         base: {
             ...TOWER_ATTACK,
-            name: '메인 거점',
+            name: '본진',
             showsFactionPennant: true,
             visualCategory: 'base',
             isMainBase: true,

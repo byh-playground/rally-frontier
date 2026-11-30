@@ -1016,7 +1016,7 @@ class GameSession {
                 expectedVersion: PRODUCT_VERSION,
                 remoteVersion: m.gameVersion,
                 message: msg(
-                    '게임 버전이 다릅니다. 내 v{0} / 상대 {1}. 양쪽 모두 같은 최신 게임으로 새로고침하세요.',
+                    '게임 버전이 달라요. 내 v{0} / 상대 {1}. 양쪽 모두 같은 최신 게임으로 새로고침하세요.',
                     PRODUCT_VERSION,
                     m.gameVersion ?? t('확인 불가'),
                 ),

@@ -742,12 +742,13 @@
     font-size: 13px;
 }
 @media (max-width: 400px) {
-    #campaignUpgradeDialog:lang(en) .campaign-upgrade-open.launch-btn {
-        max-width: 80px;
+    #campaignUpgradeDialog .campaign-upgrade-open.launch-btn {
+        max-width: 88px;
         height: auto;
         min-height: 32px;
         padding: 4px 7px;
         text-wrap: balance;
+        word-break: keep-all;
     }
 }
 .campaign-upgrade-empty {

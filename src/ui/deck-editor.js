@@ -314,7 +314,7 @@ export class DeckEditor {
             heroes.includes(type) &&
             deck.filter((card) => heroes.includes(card)).length >= this.heroLimit
         )
-            return msg('영웅은 최대 {0}명이에요. 장착한 영웅을 먼저 빼 주세요.', this.heroLimit);
+            return msg('영웅은 최대 {0}명이에요. 기존 영웅을 먼저 빼 주세요.', this.heroLimit);
         if (deck.length >= this.limit)
             return msg('덱은 최대 {0}칸이에요. 카드 한 장을 먼저 빼 주세요.', this.limit);
         return '';

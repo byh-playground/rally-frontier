@@ -60,7 +60,7 @@ export const Buckwheat = defineUnit({
         fire: '단발',
         notes: [
             '착지하면 20명이 각자 가장 가까운 적에게 작은 메밀알을 0.5초마다 던져요. 원거리 병종 중 사거리가 가장 짧아요.',
-            '몸이 약하고 나는 적은 맞히지 못해요.',
+            '체력이 약하고 공중 적은 맞히지 못해요.',
         ],
     },
     sprite: () => import('./sprite.js').then((art) => art.SPRITE),

@@ -67,7 +67,7 @@ export const Corn = defineUnit({
         feature: '알 착지 후 지연 폭발',
         land: '착지점에서 사방으로 튀어나옴',
         fire: '높고 느린 곡사 단발',
-        notes: ['모여 착지한 뒤 알을 던져 지연 폭발을 일으켜요.'],
+        notes: ['한곳에 착지한 뒤 알을 던져 잠시 후 폭발시켜요.'],
     },
     sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

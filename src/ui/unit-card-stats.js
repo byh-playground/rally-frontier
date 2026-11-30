@@ -34,13 +34,13 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
     const movement = [
         ...(hero ? [['레벨', msg('{0}레벨', number.format(heroLevel))]] : []),
         ['체력', number.format(hp)],
-        ['이동속도', number.format(unit.speed)],
+        ['이동 속도', number.format(unit.speed)],
     ];
     if (unit.damageTaken && !unit.damageTaken.whileBuilding)
         movement.push(['받는 피해', `${number.format(unit.damageTaken.scale * 100)}%`]);
     if (unit.flight)
         movement.push(
-            ['비행 속도(한 번)', number.format(unit.flight.speed)],
+            ['비행 속도', number.format(unit.flight.speed)],
             ['비행 고도', number.format(unit.flight.altitude)],
         );
     movement.push(['시야', number.format(unit.sight)]);
@@ -64,7 +64,7 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
               ['연결 수', msg('{0}명', number.format(chain.links))],
               ['튀는 거리', number.format(chain.bounceRange)],
               ['건물 피해', `${number.format(chain.buildingDamageScale * 100)}%`],
-              ['대공', '나는 적에 닿음 · 투입탄 제외'],
+              ['대공', '공중 적 타격(투입탄 제외)'],
           ]
         : breath
           ? [
@@ -101,7 +101,7 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
     if (unit.leapAttack) attack.push(['도약 발동 거리', number.format(unit.leapAttack.range)]);
     if (unit.basicSplash)
         attack.push([
-            '평타 주변 피해',
+            '기본 공격 주변 피해',
             msg(
                 '반경 {0} · {1}%',
                 number.format(unit.basicSplash.radius),
@@ -212,7 +212,7 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
                 ],
                 ['무게', number.format(unit.mass)],
                 ['같은 적 재타격', seconds(rolling.rehitMs)],
-                ['맞은 적 넉백 배수', `×${number.format(KnockbackRules.gain.roll)}`],
+                ['넉백 배수', `×${number.format(KnockbackRules.gain.roll)}`],
                 ['벽 반발', number.format(rolling.wallRestitution)],
                 ['최고 속도 건물 피해', number.format(rolling.buildingDamageAtTop)],
             ],
@@ -226,7 +226,7 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
             [
                 ['적에게 떨어진 뒤 재탑승까지', seconds(rider.reboardDelayMs)],
                 ['탑승 시간', seconds(rider.boardMs)],
-                ['복귀 이동속도', number.format(unit.speed * rider.returnSpeedMultiplier)],
+                ['복귀 이동 속도', number.format(unit.speed * rider.returnSpeedMultiplier)],
                 [
                     '대포 탐색 거리',
                     number.format(
