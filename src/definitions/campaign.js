@@ -2,7 +2,7 @@
 // map seeds are provisional play-test values.
 import { LaunchRules } from '../sim/launch-rules.js';
 
-// A stage whose whole pressure is scripted attacks and clouds keeps the enemy AI off (`enemyPacing: SCRIPTED_ONLY`);
+// A stage whose whole pressure is scripted attacks keeps the enemy AI off (`enemyPacing: SCRIPTED_ONLY`);
 // every other stage's enemy plays as the match AI does, and the difficulty is its income rate (campaign-pace.js).
 const SCRIPTED_ONLY = Object.freeze({ disabled: true });
 // One scripted attack of a survival defence: it is fired `atMs` after the match starts, whatever is still standing, by the
@@ -14,6 +14,15 @@ const BOSS_HERO_AI = Object.freeze({ retreatHp: 0.3, advanceHp: 0.9 });
 // The black fog's health in the stages before its last one (definitions/creatures.js has the whole 30000 of 27).
 const FOG_HP = Object.freeze({ veil: 6_000, gates: 9_000, line: 12_000 });
 
+// Where the small field's defences raise theirs: on the low ground beyond the guarded cannons' towers, within a
+// player's shells.
+// `way` is the direction from the cannons kept: north beyond the west hill, east past the front yard.
+const SMALL_FIELD_CANNON_SITES = Object.freeze([
+    { x: 670, y: 1500, way: 'north' },
+    { x: 1340, y: 2520, way: 'east' },
+    { x: 870, y: 1780, way: 'north' },
+    { x: 1135, y: 2230, way: 'east' },
+]);
 // A stage may declare `blight: true`: every soldier and hero then created for its enemy side is blighted
 // (sim/blight.js). The new campaign's stages declare it.
 // A blighted stage may declare its spore sacs (sim/spore-sac.js), each with the blighted soldiers bound to it:
@@ -29,16 +38,21 @@ const FOG_HP = Object.freeze({ veil: 6_000, gates: 9_000, line: 12_000 });
 // lose 5 health a second; the blight's own ground soldiers on it walk 25% faster and take three quarters of every
 // hit. Breaking the root is the only way to remove the field, which then dries up from its edge. The black fog
 // plants roots of its own as it walks. The match start rejects roots on a stage without `blight: true`.
-// A blighted stage may declare its spore clouds (sim/spore-cloud.js): a cloud is a defence wave (`mission.waves`,
-// `{ atMs, formations }`) that repeats and is announced.
-//     sporeClouds: [{ atMs: 10_000, everyMs: 30_000, warnMs: 5_000, times: 4,
-//                     formations: [{ type: 'rice', x: 1400, y: 1700, count: 10, columns: 5 }] }],
-// Its soldiers (blighted, as every enemy of the stage) first appear at `atMs` and again every `everyMs`, `times`
-// times in all (without `times`, for as long as the match runs), and march on the player as a wave's do. Each
-// arrival is announced `warnMs` before it: a cloud drifts in to each formation's place and the battle screen says
-// so. A formation is a wave's (`spacing` too) without `side` and `hold`, and never a hero. The match start rejects
-// a declaration on a stage without `blight: true`, an `atMs` or `everyMs` shorter than `warnMs`, and a place
-// outside the map. paddy-hold-the-line declares three.
+// A survival defence (`mission.surviveMs`) may declare the cannons it keeps (sim/campaign-defense.js):
+//     guard: { everyMs: 30_000, warnMs: 5_000,
+//              cannons: [{ point: 'west-1', name: '서쪽 대포' }, { point: 'base', name: '본진' }] }
+// Losing any one of them loses the stage. The enemy marches on one of them at a time, in this order, changing every
+// `everyMs`; the next is announced `warnMs` before.
+// A blighted stage may declare black cannons (sim/black-cannon.js), which the enemy base raises with black potato
+// shells and which keep firing soldiers until broken or worn away:
+//     blackCannons: { max: 2, againMs: 8_000, shotDownMs: 15_000, startMs: [5_000, 20_000], warnMs: 3_000,
+//                     firstMs: 2_000, everyMs: 8_000, reach: 300, volleys: [{ type: 'rice', count: 8 }],
+//                     sites: [{ x: 450, y: 1420, way: 'north' }, { x: 1450, y: 2420, way: 'east' }] }
+// Each landing is announced `warnMs` ahead, and no two stand in the same `way`.
+// A blighted stage may declare a black fog's announced arrivals (sim/fog-arrival.js), each once:
+//     fogArrivals: [{ atMs: 10_000, warnMs: 5_000,
+//                     formation: { type: 'black-fog', x: 590, y: 1500, count: 1, hp: 6_000 } }]
+// paddy-hold-the-line declares all three.
 // A blighted stage may declare its boss (sim/blight-boss.js), a hero the blight rules, and the escorts beside it:
 //     boss: { type: 'watermelon', level: 5, x: 1400, y: 2500,
 //             escorts: [{ type: 'rice', x: 1400, y: 2380, count: 12, columns: 4 }] },
@@ -63,8 +77,8 @@ const FOG_HP = Object.freeze({ veil: 6_000, gates: 9_000, line: 12_000 });
 // `targets` are wave formations without `side` and `hold`, never a hero: enemy soldiers that never move or attack but
 // can be hit and killed (blighted on a blighted stage). `card` must be in `deck`; `cue` is the battle screen's one line
 // while the practice runs. Until the last target is down the enemy AI makes no decision and the mission's clock
-// (CampaignMission.clock) stands at 0: defence waves, the survival countdown, spore clouds and blight field growth all
-// count their ms from that tick. The match start rejects a card outside `deck`, an empty cue and a place outside the
+// (CampaignMission.clock) stands at 0: defence waves, the survival countdown, fog arrivals, black cannons, the
+// enemy's target and blight field growth all count their ms from that tick. The match start rejects a card outside `deck`, an empty cue and a place outside the
 // map. The new campaign's act 1 stages declare one.
 // A practice may name an enemy outpost to bring down instead of (or beside) soldier targets: `building: '<point id>'`, a
 // point of `enemyOutposts` (nuts-crack-the-gate: peanuts only attack buildings). A boss stage may declare sacs that
@@ -210,9 +224,9 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'small-field',
         title: '논두렁 사수',
         story: {
-            text: '세 방향에서 검은 포자 구름이 다가오며 거점을 에워싼다.',
-            brief: '조는 20명이 두 곳으로 나뉘어 떨어지며 걸음이 빠르다. 세 방향에서 5초 전 예고와 함께 검은 포자 구름이 온다. 흩어진 병사는 작은 검은 안개의 속삭임에 넘어가 적이 되며, 안개는 맞으면 작아져 흩어진다. 120초간 거점을 지킨다.',
-            captain: '안개 속에선 병사를 같은 자리에 쏘아 곁을 지켜요.',
+            text: '적 본진이 검은 감자를 쏘아 거점 앞에 검은 대포를 키웠다.',
+            brief: '조는 20명이 두 곳으로 나뉘어 떨어지며 걸음이 빠르다. 검은 대포는 부수거나 닳아 사라질 때까지 병력을 쏜다. 적의 목표는 30초마다 바뀌고 5초 전에 예고된다. 흩어진 병사는 작은 검은 안개의 속삭임에 넘어가 적이 되며, 안개는 맞으면 작아져 흩어진다. 본진과 서쪽 대포를 모두 120초간 지킨다.',
+            captain: '과녁이 뜬 대포 앞에 병사를 모아 쏘고 검은 대포를 부숴요.',
             after: '흩어진 병사가 속삭임에 넘어갔지만 뭉쳐 버텨 안개를 흩었다.',
         },
         deck: ['millet', 'pea', 'redbean', 'rice'],
@@ -230,7 +244,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             surviveMs: 120_000,
-            guardPoint: 'west-1',
+            guard: guard(['west-1', '서쪽 대포'], ['base', '본진']),
             // 검은 안개가 내릴 자리 앞에 아군 몇이 흩어져 서 있다: 혼자인 병사가 넘어가는 것을 한 번은 본다.
             formations: [
                 { type: 'buckwheat', x: 700, y: 2400, count: 1, side: 0, hold: true },
@@ -239,23 +253,33 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             ],
             waves: [],
         },
-        // Three attacks from three ways, each announced 5 s ahead, on the low ground before the guarded hill's north
-        // and east ramps. The places sit off the opening screen, so each warning shows as a screen-edge badge with the
-        // seconds left, a minimap ping and the cloud itself (also in the fog).
-        sporeClouds: [
-            sporeAttack(20_000, 340, 1500),
-            sporeAttack(50_000, 590, 1490),
-            sporeAttack(80_000, 910, 1930),
-            // 검은 안개를 처음 만나는 자리: 체력과 속삭임 반경을 낮춘 작은 개체 하나.
-            // 대포가 닿기 전에 첫 전향이 보이도록 속삭임이 짧다. 뿌리는 심지 않는다.
-            fogCloud(35_000, 700, 2300, {
+        // The first black cannons: two as everywhere, but each fires less and less often, and the second comes later.
+        // The first black fog.
+        blackCannons: blackCannons({
+            startMs: [5_000, 15_000],
+            everyMs: 13_000,
+            volleys: [
+                { type: 'rice', count: 7 },
+                { type: 'corn', count: 5 },
+            ],
+            sites: [
+                { x: 445, y: 1560, way: 'north' },
+                { x: 1340, y: 2520, way: 'east' },
+                { x: 850, y: 1880, way: 'north' },
+                { x: 980, y: 2290, way: 'east' },
+            ],
+        }),
+        // 검은 안개를 처음 만나는 자리: 체력과 속삭임 반경을 낮춘 작은 개체 하나.
+        // 대포가 닿기 전에 첫 전향이 보이도록 속삭임이 짧다. 뿌리는 심지 않는다.
+        fogArrivals: [
+            fogArrival(35_000, 700, 2300, {
                 hp: 800,
                 whisperRadius: 110,
                 whisperDelayMs: 1000,
                 maxRoots: 0,
             }),
         ],
-        sideGoal: { kind: 'keepAlive', hpRatio: 0.5, point: 'west-1' },
+        sideGoal: { kind: 'keepAlive', hpRatio: 0.5, point: 'west-1', name: '서쪽 대포' },
     },
     {
         id: 'nuts-thorn-watch',
@@ -577,15 +601,15 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         title: '세모 탄막',
         story: {
             text: '전선을 잃은 적들이 거점을 되찾으려 파상공세를 펼쳤다.',
-            brief: '메밀은 20명이 착지해 가까운 적에게 0.5초마다 씨앗을 던진다. 원거리 병종 중 사거리가 가장 짧고 몸이 약하다. 적 본진이 30초마다 쌀과 조를 번갈아 쏘아 보낸다. 150초 동안 전진 거점을 지킨다.',
-            captain: '약한 메밀은 앞줄 뒤에 세워 150초 동안 거점을 지켜요.',
-            after: '앞줄과 메밀이 서로 곁을 지키며 150초 공세를 막아냈다.',
+            brief: '메밀은 20명이 착지해 가까운 적에게 0.5초마다 씨앗을 던진다. 원거리 병종 중 사거리가 가장 짧고 몸이 약하다. 적 본진은 30초마다 쌀과 조를 번갈아 쏘고, 검은 대포도 병력을 계속 쏜다. 적의 목표는 30초마다 바뀐다. 대포 세 곳을 모두 150초간 지킨다.',
+            captain: '과녁이 뜬 대포에 앞줄을 세우고 그 뒤에 메밀을 쏘아요.',
+            after: '앞줄과 메밀이 서로 곁을 지키며 대포 세 곳을 모두 지켜냈다.',
         },
         deck: ['buckwheat', 'sesame', 'corn', 'pea', 'redbean', 'rice'],
         enemyDeck: ['rice', 'millet'],
         rewardCard: 'buckwheat',
         enemyOutposts: [],
-        friendlyOutposts: ['west-1'],
+        friendlyOutposts: ['west-1', 'natural-1'],
         seed: 214,
         blight: true,
         enemyPacing: SCRIPTED_ONLY,
@@ -597,7 +621,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         mission: {
             startingPremium: [premiumFor('corn') * 2, 0],
             surviveMs: 150_000,
-            guardPoint: 'west-1',
+            guard: guard(['west-1', '서쪽 대포'], ['natural-1', '앞마당 대포'], ['base', '본진']),
             // A wave every 30 s, rice and millet in turn, from the low ground north of the guarded hill.
             waves: [
                 attack(30_000, { type: 'rice', x: 590, y: 1490, count: 12, columns: 4 }),
@@ -606,7 +630,14 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
                 attack(120_000, { type: 'millet', x: 590, y: 1490, count: 8, columns: 4 }),
             ],
         },
-        sideGoal: { kind: 'keepAlive', hpRatio: 0.5, point: 'west-1' },
+        blackCannons: blackCannons({
+            volleys: [
+                { type: 'rice', count: 8 },
+                { type: 'millet', count: 8 },
+            ],
+            sites: SMALL_FIELD_CANNON_SITES,
+        }),
+        sideGoal: { kind: 'keepAlive', hpRatio: 0.5, point: 'west-1', name: '서쪽 대포' },
     },
     {
         id: 'fields-burn-a-road',
@@ -722,16 +753,16 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         map: 'small-field',
         title: '하늘을 지켜라',
         story: {
-            text: '빼앗긴 언덕을 되찾으려 검은 포자 구름이 하늘을 뒤덮었다.',
-            brief: '해바라기씨는 적 투입탄과 공중 적부터 쏘고, 공중에 적이 없으면 지상을 쏜다. 구름은 5초 전에 예고되고 세 번 오며 갈수록 공중 병력이 늘어난다. 150초 동안 전진 거점을 지킨다.',
-            captain: '거점 근처에 해바라기씨를 먼저 세워 150초간 공중을 막아요.',
-            after: '하늘에서 쏟아지는 공세를 모두 꺾고 언덕의 거점을 지켜냈다.',
+            text: '빼앗긴 언덕을 되찾으려 검은 대포가 하늘로 병력을 쏘아 올렸다.',
+            brief: '해바라기씨는 적 투입탄과 공중 적부터 쏘고, 공중에 적이 없으면 지상을 쏜다. 검은 대포는 부수거나 닳아 사라질 때까지 민들레씨와 쌀을 쏜다. 적의 목표는 30초마다 바뀐다. 대포 세 곳을 모두 150초간 지킨다.',
+            captain: '과녁이 뜬 대포에 해바라기씨를 먼저 세워 공중을 막아요.',
+            after: '하늘에서 쏟아지는 공세를 모두 꺾고 대포 세 곳을 지켜냈다.',
         },
         deck: ['sunflower-seed', 'pea', 'dandelion', 'redbean', 'rice'],
         enemyDeck: ['dandelion', 'rice'],
         rewardCard: 'sunflower-seed',
         enemyOutposts: [],
-        friendlyOutposts: ['west-1'],
+        friendlyOutposts: ['west-1', 'natural-1'],
         seed: 218,
         blight: true,
         enemyPacing: SCRIPTED_ONLY,
@@ -743,16 +774,19 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         mission: {
             startingPremium: [premiumFor('sunflower-seed') * 3, 0],
             surviveMs: 150_000,
-            guardPoint: 'west-1',
+            guard: guard(['west-1', '서쪽 대포'], ['natural-1', '앞마당 대포'], ['base', '본진']),
             waves: [],
         },
-        // Flying soldiers by cloud, a few more each time: the first is the anti-air lesson.
-        sporeClouds: [
-            skyAttack(30_000, 340, 1500, 4),
-            skyAttack(70_000, 590, 1490, 6),
-            skyAttack(110_000, 910, 1930, 8),
-        ],
-        sideGoal: { kind: 'keepAlive', hpRatio: 0.5, point: 'west-1' },
+        // Mostly flying soldiers: the anti-air lesson.
+        blackCannons: blackCannons({
+            volleys: [
+                { type: 'dandelion', count: 6 },
+                { type: 'rice', count: 8 },
+                { type: 'dandelion', count: 8 },
+            ],
+            sites: SMALL_FIELD_CANNON_SITES,
+        }),
+        sideGoal: { kind: 'keepAlive', hpRatio: 0.5, point: 'west-1', name: '서쪽 대포' },
     },
     {
         id: 'winds-linked-lightning',
@@ -897,33 +931,34 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         title: '검은 장막',
         story: {
             text: '어두운 골짜기에서 검은 가루가 뭉쳐 거대한 안개가 되었다.',
-            brief: '세 방향의 검은 포자 구름에서 쌀·조·민들레씨가 내린다. 검은 안개는 곁에 동료가 없는 병사를 적으로 만들며 영웅은 넘어가지 않는다. 안개가 심은 뿌리의 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 뿌리를 부수면 밭이 사라지며, 100초간 거점을 지키면 승리한다.',
-            captain: '해바라기씨와 목화솜으로 막고, 안개를 흩으면 속삭임이 멎어요.',
-            after: '100초간 버텨내자 검은 가루가 씨앗 창고를 향해 움직였다.',
+            brief: '검은 대포가 쌀·조·민들레씨를 계속 쏘고, 적의 목표는 30초마다 바뀐다. 검은 안개는 곁에 동료가 없는 병사를 적으로 만들며 영웅은 넘어가지 않는다. 안개가 심은 뿌리의 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 뿌리를 부수면 밭이 사라진다. 대포 세 곳을 모두 100초간 지키면 승리한다.',
+            captain: '과녁이 뜬 대포를 먼저 막고, 안개를 흩으면 속삭임이 멎어요.',
+            after: '대포 세 곳이 버텨내자 검은 가루가 씨앗 창고를 향해 움직였다.',
         },
         deck: ['watermelon', 'pea', 'redbean', 'sunflower-seed', 'cotton', 'sesame', 'rice'],
         enemyDeck: ['rice', 'millet', 'dandelion'],
         enemyOutposts: [],
-        friendlyOutposts: ['west-1'],
+        friendlyOutposts: ['west-1', 'natural-1'],
         seed: 223,
         blight: true,
         enemyPacing: SCRIPTED_ONLY,
         mission: {
             startingPremium: [premiumFor('sunflower-seed') * 3 + premiumFor('cotton') * 2, 0],
             surviveMs: 100_000,
-            guardPoint: 'west-1',
+            guard: guard(['west-1', '서쪽 대포'], ['natural-1', '앞마당 대포'], ['base', '본진']),
             waves: [],
         },
-        // Three announced attacks from three ways, rice, millet and dandelion seeds in each: with the fog that
-        // comes early, enough to take the guarded outpost when the player does nothing.
-        sporeClouds: [
-            mixedAttack(20_000, 340, 1500),
-            mixedAttack(50_000, 590, 1490),
-            mixedAttack(80_000, 910, 1930),
-            // 검은 안개: 흩어 버리면 속삭임이 멎는다. 판은 버티면 이긴다.
-            fogCloud(10_000, 590, 1500, { hp: FOG_HP.veil }),
-        ],
-        sideGoal: { kind: 'keepAlive', hpRatio: 0.5, point: 'west-1' },
+        blackCannons: blackCannons({
+            volleys: [
+                { type: 'rice', count: 8 },
+                { type: 'millet', count: 8 },
+                { type: 'dandelion', count: 6 },
+            ],
+            sites: SMALL_FIELD_CANNON_SITES,
+        }),
+        // 검은 안개: 흩어 버리면 속삭임이 멎는다. 판은 버티면 이긴다.
+        fogArrivals: [fogArrival(10_000, 910, 1930, { hp: FOG_HP.veil })],
+        sideGoal: { kind: 'keepAlive', hpRatio: 0.5, point: 'west-1', name: '서쪽 대포' },
     },
     {
         id: 'granary-find-the-captain',
@@ -973,14 +1008,14 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         title: '불꽃 방어선',
         story: {
             text: '창고로 향하는 길목까지 검은 안개가 짙게 밀려왔다.',
-            brief: '처음부터 배치된 고추와 함께 세 방향에서 오는 검은 포자 구름을 막는다. 검은 안개 근처의 홀로 된 병사는 적이 되며, 안개가 심은 뿌리의 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 뿌리를 부수며 180초 동안 전진 거점을 지키면 승리한다.',
-            captain: '고추 곁에 병사를 모으고, 안개를 흩으면 버티기 편해요.',
-            after: '180초간 길목을 막자 가루가 병력을 버리고 창고로 갔다.',
+            brief: '처음부터 배치된 고추와 함께 검은 대포의 병력을 막는다. 적의 목표는 30초마다 바뀐다. 검은 안개 근처의 홀로 된 병사는 적이 되며, 안개가 심은 뿌리의 감염 밭 위에서 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 대포 세 곳을 모두 180초간 지키면 승리한다.',
+            captain: '과녁이 뜬 대포 앞에 병사를 모으고 검은 대포를 부숴요.',
+            after: '대포 세 곳이 길목을 막자 가루가 병력을 버리고 창고로 갔다.',
         },
         deck: ['grape', 'chili', 'walnut', 'sesame', 'sunflower-seed', 'cotton', 'redbean', 'rice'],
         enemyDeck: ['rice', 'millet', 'dandelion'],
         enemyOutposts: [],
-        friendlyOutposts: ['west-head-1'],
+        friendlyOutposts: ['west-head-1', 'natural-1'],
         seed: 225,
         blight: true,
         enemyPacing: SCRIPTED_ONLY,
@@ -992,26 +1027,38 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
                 0,
             ],
             surviveMs: 180_000,
-            guardPoint: 'west-head-1',
-            // Six chili soldiers keep their post by the guarded outpost from the start: they burn what comes into reach
+            guard: guard(
+                ['west-head-1', '길목 대포'],
+                ['natural-1', '앞마당 대포'],
+                ['base', '본진'],
+            ),
+            // Six chili soldiers keep their post by the front outpost from the start: they burn what comes into reach
             // and leave the roots ahead to the player.
             formations: [
                 { type: 'chili', x: 960, y: 2150, count: 6, columns: 3, side: 0, hold: true },
             ],
             waves: [],
         },
-        // One root on each road to the guarded outpost, beyond its tower's reach: only the player's troops and shells
+        // One root on each road to the front outpost, beyond its tower's reach: only the player's troops and shells
         // break them.
         blightRoots: [
             { x: 480, y: 1700 },
             { x: 1450, y: 2400 },
         ],
-        sporeClouds: [
-            sporeCloudOf(30_000, 1100, 1700, 'rice', 8),
-            sporeCloudOf(70_000, 700, 1900, 'millet', 6),
-            sporeCloudOf(110_000, 1300, 2200, 'dandelion', 4),
-            fogCloud(45_000, 1100, 1500, { hp: FOG_HP.line }),
-        ],
+        blackCannons: blackCannons({
+            volleys: [
+                { type: 'rice', count: 8 },
+                { type: 'millet', count: 8 },
+                { type: 'dandelion', count: 6 },
+            ],
+            sites: [
+                { x: 920, y: 1580, way: 'north' },
+                { x: 1630, y: 3145, way: 'east' },
+                { x: 355, y: 1590, way: 'north' },
+                { x: 1455, y: 2075, way: 'north' },
+            ],
+        }),
+        fogArrivals: [fogArrival(45_000, 1100, 1500, { hp: FOG_HP.line })],
         sideGoal: { kind: 'breakRoots' },
     },
     {
@@ -1121,61 +1168,32 @@ function grapeHelp(x, y) {
         { type: 'sunflower-seed', x, y: y + 90, count: 3, columns: 3 },
     ];
 }
-// One announced attack of the wind hill's sky defence: `count` dandelion seeds brought by a cloud that comes once.
-function skyAttack(atMs, x, y, count) {
+// One black fog's announced arrival; `fog` is what its formation declares besides its place.
+function fogArrival(atMs, x, y, fog) {
+    return { atMs, warnMs: 5_000, formation: { type: 'black-fog', x, y, count: 1, ...fog } };
+}
+// A defence's cannons (CampaignDefense) in the order the enemy goes after them, a new one every 30 s.
+function guard(...cannons) {
     return {
-        atMs,
-        everyMs: atMs,
+        everyMs: 30_000,
         warnMs: 5_000,
-        times: 1,
-        formations: [{ type: 'dandelion', x, y, count, columns: Math.min(count, 4) }],
+        cannons: cannons.map(([point, name]) => ({ point, name })),
     };
 }
-// One announced attack of the interlude's defence: rice, millet and dandelion seeds together, 12 in all.
-function mixedAttack(atMs, x, y) {
+// A defence's black cannons (BlackCannon): two at once in two directions, each firing a volley every `everyMs`.
+function blackCannons({ startMs = [5_000, 10_000], everyMs = 10_000, volleys, sites }) {
     return {
-        atMs,
-        everyMs: atMs,
-        warnMs: 5_000,
-        times: 1,
-        formations: [
-            { type: 'rice', x, y: y - 40, count: 7, columns: 5 },
-            { type: 'millet', x, y: y + 20, count: 5, columns: 4 },
-            { type: 'dandelion', x, y: y + 80, count: 4, columns: 3 },
-        ],
-    };
-}
-// One announced attack of `count` soldiers of one kind, brought by a cloud that comes once.
-function sporeCloudOf(atMs, x, y, type, count) {
-    return {
-        atMs,
-        everyMs: atMs,
-        warnMs: 5_000,
-        times: 1,
-        formations: [{ type, x, y, count, columns: Math.min(count, 4) }],
-    };
-}
-// One black fog brought by a spore cloud that comes once; `fog` is what its formation declares besides its place.
-function fogCloud(atMs, x, y, fog) {
-    return {
-        atMs,
-        everyMs: atMs,
-        warnMs: 5_000,
-        times: 1,
-        formations: [{ type: 'black-fog', x, y, count: 1, ...fog }],
-    };
-}
-// One announced attack of act 1's defence: corn 2 and rice 6 brought by a spore cloud that comes once.
-function sporeAttack(atMs, x, y) {
-    return {
-        atMs,
-        everyMs: atMs,
-        warnMs: 5_000,
-        times: 1,
-        formations: [
-            { type: 'corn', x, y: y - 40, count: 2, columns: 2, spacing: 40 },
-            { type: 'rice', x, y: y + 30, count: 6, columns: 3 },
-        ],
+        max: startMs.length,
+        againMs: 3_000,
+        // A black potato shot out of the air: its direction waits this long.
+        shotDownMs: 15_000,
+        startMs,
+        warnMs: 3_000,
+        firstMs: 2_000,
+        everyMs,
+        reach: 300,
+        volleys,
+        sites,
     };
 }
 // The map look a stage asks for: its region's theme, else its own `theme`, else null (the map's own).

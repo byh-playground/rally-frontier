@@ -22,6 +22,13 @@ const rgb = (hex, alpha = 1) => [
 ];
 
 const BLIGHT_LOOK = Object.freeze({
+    // The black cannon and the potato it is raised from (sim/black-cannon.js): the forward cannon's and the potato's
+    // own art under a flat dark violet wash (a unit paint, dead-unit-look.js drawUnitQuads).
+    black: Object.freeze({
+        alpha: 1,
+        wash: Object.freeze([0.34, 0.2, 0.46, 1]),
+        washAlpha: 0.5,
+    }),
     colors: Object.freeze({
         // Motes: mostly soot, some dark violet, a rare dull magenta glint.
         soot: '#1a0f22',
@@ -162,8 +169,8 @@ const BLIGHT_LOOK = Object.freeze({
         }),
         fadeMs: 900,
     }),
-    // The spore cloud (sim/spore-cloud.js), a placeholder: soot drifting in on the wind to where blighted soldiers
-    // are about to stand. Distances are world units.
+    // A black fog gathering (sim/fog-arrival.js), a placeholder: soot drifting in on the wind to where the fog is
+    // about to stand. Distances are world units.
     cloud: Object.freeze({
         // The wind blows along this unit vector on the ground (toward the player's end of the map and across it),
         // and the cloud starts `drift` upwind of its place and `lift` above the ground.

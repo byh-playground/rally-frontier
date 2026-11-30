@@ -328,9 +328,14 @@ class UnitMotion {
         );
     }
     // Hero rolls keep their committed path: no impulse or contact bookkeeping touches them. Nor does any touch a
-    // spore sac's captive (SporeSac.bound): it stands where it is bound.
+    // spore sac's captive (SporeSac.bound) or a seated seed rooting (`anchored`, BlackCannon): each stands where it
+    // is.
     static locked(unit) {
-        return unit.heroRoll?.phase === 'roll' || SporeSac.bound(unit);
+        return unit.heroRoll?.phase === 'roll' || this.fixed(unit);
+    }
+    // A body nothing moves: contacts leave it where it is and the other body takes the whole of them.
+    static fixed(unit) {
+        return SporeSac.bound(unit) || unit.anchored === true;
     }
 
     constructor(navigation) {
@@ -518,8 +523,8 @@ class UnitMotion {
         bodies.rx[i] = m ? m.remainderX : 0;
         bodies.ry[i] = m ? m.remainderY : 0;
         bodies.radius[i] = radius;
-        // A spore sac's captive is not pushed: the other body takes the whole contact (and commitBody keeps it).
-        bodies.mass[i] = SporeSac.bound(u) ? CAPTIVE_MASS : sim.mass(u);
+        // A fixed body is not pushed: the other body takes the whole contact (and commitBody keeps it).
+        bodies.mass[i] = UnitMotion.fixed(u) ? CAPTIVE_MASS : sim.mass(u);
         bodies.key[i] = EntityKey.number(u.id);
         bodies.group[i] = u.side === 0 || u.side === 1 ? u.side : 2;
         bodies.z[i] = vertical ? UnitMotion.bottom(sim, u) : 0;
@@ -585,7 +590,7 @@ class UnitMotion {
             );
     }
     commitBody(bodies, i, u) {
-        if (SporeSac.bound(u)) return;
+        if (UnitMotion.fixed(u)) return;
         const fx = bodies.x[i],
             fy = bodies.y[i],
             m = u.impactMotion;

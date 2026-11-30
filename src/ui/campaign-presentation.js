@@ -18,8 +18,9 @@ function missionGoal(stage) {
             : t('감염된 영웅 처치 · 본진 사수');
     if (stage.mission?.surviveMs)
         return msg(
-            '{0} 버티기 · 본진·방어 거점 사수',
+            '{0} 버티기 · 대포 {1}곳 사수',
             formatCountdown(stage.mission.surviveMs / 1000),
+            stage.mission.guard.cannons.length,
         );
     if (stage.mission?.firstCapture) return t('전진 거점 완공');
     return t(ATTACK_GOAL);
@@ -40,10 +41,10 @@ export function sideGoalBrief(goal) {
     if (goal.kind === 'withinMs') return msg('{0} 안에 이기기', formatCountdown(goal.ms / 1000));
     if (goal.kind === 'lossesAtMost') return msg('병력 손실 {0}명 이하로 이기기', goal.count);
     if (goal.kind === 'allReinforcements') return t('주머니를 모두 깨서 지원군 가득 받기');
-    return msg(
-        goal.point === undefined ? '본진 체력 {0}% 이상 유지' : '방어 거점 체력 {0}% 이상 유지',
-        Math.round(goal.hpRatio * 100),
-    );
+    const percent = Math.round(goal.hpRatio * 100);
+    return goal.point === undefined
+        ? msg('본진 체력 {0}% 이상 유지', percent)
+        : msg('{1} 체력 {0}% 이상 유지', percent, t(goal.name));
 }
 
 // The side goal's line under the objective (SideGoal, the snapshot's `sideGoal`): what it asks and how far it is.
@@ -69,10 +70,10 @@ function sideGoalLine(goal, tick, tps) {
         text = msg('병력 손실 {0}명 이하', goal.count);
         detail = msg('지금 {0}명', goal.lost);
     } else {
-        text = msg(
-            goal.point === undefined ? '본진 {0} 이상 유지' : '방어 거점 {0} 이상 유지',
-            percent(goal.hpRatio),
-        );
+        text =
+            goal.point === undefined
+                ? msg('본진 {0} 이상 유지', percent(goal.hpRatio))
+                : msg('{1} {0} 이상 유지', percent(goal.hpRatio), t(goal.name));
         detail = msg('지금 {0}', percent(goal.hpNow));
     }
     if (goal.status === 'met') return `✓ ${text}`;
@@ -133,11 +134,12 @@ function currentGoal(stage, snapshot) {
     if (stage.mission?.surviveMs) {
         if (mission?.phase === 'complete') return { key: 'complete', label: t('버티기 성공') };
         const count = stage.mission.waves.length,
-            wave = (mission?.waveIndex ?? -1) + 1;
+            wave = (mission?.waveIndex ?? -1) + 1,
+            // The cannon the enemy is after now (CampaignDefense, the snapshot's `assault`).
+            target = snapshot.assault?.cannons[snapshot.assault.target];
         return {
             key: `wave-${wave}`,
-            // A defence whose attacks all come by spore cloud (SporeCloud) has no waves to count.
-            label: wave ? msg('{0} / {1}차 공격', wave, count) : t(count ? '공격 대기' : '버티기'),
+            label: target ? msg('적의 목표: {0}', t(target.name)) : t('버티기'),
             // Ticks left on the mission's clock (held while a practice runs).
             timerTicks: mission ? mission.endTick - CampaignMission.clock(snapshot) : null,
             ...(wave && {
@@ -146,7 +148,7 @@ function currentGoal(stage, snapshot) {
                     text:
                         wave === count
                             ? t('마지막 공격이에요. 끝까지 버티세요!')
-                            : t('방어 거점을 사수하세요.'),
+                            : t('대포를 모두 사수하세요.'),
                 },
             }),
         };
@@ -156,29 +158,54 @@ function currentGoal(stage, snapshot) {
     return { key: 'attack', label: t(ATTACK_GOAL) };
 }
 
-// The spore clouds under warning, one entry per arrival: the cloud's formations that come on the same tick are one
-// place (their mean), with the whole seconds left until its soldiers appear. Shared by the edge alert, the minimap
-// ping and the cue line, so all three tell the same thing.
-export function sporeCloudAlerts(snapshot, tps) {
-    const groups = new Map();
-    for (const cloud of snapshot?.sporeCloud?.coming ?? []) {
-        const group = groups.get(cloud.arriveTick) ?? {
-            x: 0,
-            y: 0,
-            n: 0,
-            arriveTick: cloud.arriveTick,
-        };
-        group.x += cloud.x;
-        group.y += cloud.y;
-        group.n++;
-        groups.set(cloud.arriveTick, group);
+// What is announced on the map now: each black fog gathering (FogArrival, `fogArrival.coming`), each black potato
+// about to come down (BlackCannon, `blackCannon.coming`) and the enemy's next target while it is under warning (CampaignDefense, `assault`), with the whole seconds left. The edge alert, the
+// minimap ping and the cue line read this one list, so all three tell the same thing.
+export function mapAlerts(snapshot, tps) {
+    const seconds = (tick) => Math.max(0, Math.ceil((tick - snapshot.tick) / tps)),
+        alerts = (snapshot?.fogArrival?.coming ?? []).map((fog) => ({
+            id: `fog-${fog.arriveTick}`,
+            kind: 'fog',
+            x: fog.x,
+            y: fog.y,
+            seconds: seconds(fog.arriveTick),
+        }));
+    for (const landing of snapshot?.blackCannon?.coming ?? [])
+        alerts.push({
+            id: `cannon-${landing.landTick}-${Math.round(landing.x)}`,
+            kind: 'cannon',
+            x: landing.x,
+            y: landing.y,
+            seconds: seconds(landing.landTick),
+        });
+    const assault = snapshot?.assault;
+    if (assault?.warnTick != null && snapshot.tick >= assault.warnTick) {
+        const next = assault.cannons[assault.next];
+        alerts.push({
+            id: `target-${assault.switchTick}`,
+            kind: 'target',
+            x: next.x,
+            y: next.y,
+            name: next.name,
+            seconds: seconds(assault.switchTick),
+        });
     }
-    return [...groups.values()].map((group) => ({
-        x: group.x / group.n,
-        y: group.y / group.n,
-        arriveTick: group.arriveTick,
-        seconds: Math.max(0, Math.ceil((group.arriveTick - snapshot.tick) / tps)),
-    }));
+    return alerts;
+}
+
+// The cue line's words for the most urgent of them.
+function alertCue(alert) {
+    if (alert.kind === 'cannon')
+        return {
+            title: t('검은 감자'),
+            text: msg('검은 감자가 {0}초 뒤 떨어져요', alert.seconds),
+        };
+    return alert.kind === 'fog'
+        ? { title: t('검은 안개'), text: msg('검은 안개가 {0}초 뒤 나타나요', alert.seconds) }
+        : {
+              title: t('목표 경고'),
+              text: msg('{0}초 뒤 적의 목표가 바뀌어요: {1}', alert.seconds, t(alert.name)),
+          };
 }
 
 export class CampaignPresentation {
@@ -260,34 +287,39 @@ export class CampaignPresentation {
                     tps,
                 );
         }
-        // The cue line shows the goal's cue while that runs. After it, a spore cloud drifting in (SporeCloud, the
-        // snapshot's `sporeCloud.coming`) is announced for as long as any cloud is under warning. The cloud keeps
-        // no record of its own: it never uses up a goal's cue.
+        // A new target of the enemy's gets a short cue the tick it takes over.
+        const target = snapshot.assault?.target;
+        if (target !== undefined && target !== this.battle.target) {
+            if (this.battle.target !== undefined)
+                this.showCue(
+                    t('목표 전환'),
+                    msg('적의 새 목표예요: {0}', t(snapshot.assault.cannons[target].name)),
+                    tick,
+                    tps,
+                );
+            this.battle.target = target;
+        }
+        // The cue line shows the goal's cue while that runs. After it, what is announced on the map (`mapAlerts`) is
+        // told for as long as it is under warning. An alert keeps no record of its own: it never uses up a goal's cue.
         // A running practice keeps its own cue on whenever no newer cue runs.
         const shortCue = tick < this.battle.cueEnd,
-            goalCue = shortCue || goal.key === 'practice',
-            cloudCue = !goalCue && snapshot.sporeCloud?.coming.length > 0;
-        if (goalCue || cloudCue) {
-            const title = shortCue
-                    ? this.battle.cueTitle
-                    : goalCue
-                      ? goal.cue.title
-                      : t('포자 구름'),
-                text = shortCue
-                    ? this.battle.cueText
-                    : goalCue
-                      ? goal.cue.text
-                      : msg(
-                            '포자 구름이 {0}초 뒤 도착해요',
-                            Math.min(
-                                ...sporeCloudAlerts(snapshot, tps).map((alert) => alert.seconds),
-                            ),
-                        );
-            if ($('campaignCueTitle').textContent !== title)
-                $('campaignCueTitle').textContent = title;
-            if ($('campaignCueText').textContent !== text) $('campaignCueText').textContent = text;
+            goalCue = shortCue || goal.key === 'practice';
+        let alert = null;
+        if (!goalCue)
+            for (const candidate of mapAlerts(snapshot, tps))
+                if (!alert || candidate.seconds < alert.seconds) alert = candidate;
+        if (goalCue || alert) {
+            const cue = shortCue
+                ? { title: this.battle.cueTitle, text: this.battle.cueText }
+                : goalCue
+                  ? goal.cue
+                  : alertCue(alert);
+            if ($('campaignCueTitle').textContent !== cue.title)
+                $('campaignCueTitle').textContent = cue.title;
+            if ($('campaignCueText').textContent !== cue.text)
+                $('campaignCueText').textContent = cue.text;
         }
-        $('campaignCue').classList.toggle('hidden', !goalCue && !cloudCue);
+        $('campaignCue').classList.toggle('hidden', !goalCue && !alert);
     }
 
     static showCue(title, text, tick, tps) {

@@ -30,6 +30,8 @@ import { UnitChainAttack } from './sim/capabilities/unit-chain-attack.js';
 import { HeroPassive } from './sim/capabilities/hero-passive.js';
 import { UnitSpinAttack } from './sim/capabilities/unit-spin-attack.js';
 import { ForwardCannon } from './sim/capabilities/forward-cannon.js';
+import { CampaignDefense } from './sim/campaign-defense.js';
+import { BlackCannon } from './sim/black-cannon.js';
 import { CannonRider } from './sim/capabilities/cannon-rider.js';
 import { CampaignUpgrades } from './sim/campaign-upgrades.js';
 import { ConstructionRules } from './sim/construction-rules.js';
@@ -113,7 +115,7 @@ import { CampaignUpgradeSheet } from './ui/campaign-upgrades.js';
 import { loadPlayerSave, openPlayerSaves, updatePlayerSave } from './ui/player-saves.js';
 import { CampaignProgress } from './ui/campaign-progress.js';
 import { Roster, clearRecord } from './ui/roster.js';
-import { CampaignPresentation, sporeCloudAlerts } from './ui/campaign-presentation.js';
+import { CampaignPresentation, mapAlerts } from './ui/campaign-presentation.js';
 import { grainPortrait } from './ui/grain-portrait.js';
 import { readDevQuery } from './ui/dev-query.js';
 import { CampaignActs } from './ui/campaign-acts.js';
@@ -416,11 +418,14 @@ const PROJECTILE_VISUAL_RENDER_FNS = Object.freeze({
             }
             const length = Math.max(30, 58 * sc);
             const { angle, scaleX, scaleY } = rdr.launchShellVisualPose(p, Math.atan2(dy, dx));
+            // A black potato (the black cannon's seed) flies as the potato shell under the black paint.
+            if (p.payload.rootsAs) rdr.paintedShells.paint = BLIGHT_LOOK.black;
             rdr.drawVectorBillboard(record, x, y, angle, length / 200, {
                 scaleX,
                 scaleY,
                 depthTest: !!record.shell?.depthTest,
             });
+            rdr.paintedShells.paint = null;
         }
         rdr.circle(
             x,
@@ -1033,8 +1038,11 @@ class GLRenderer {
         // Healing marks of this frame (collectCreepHeals), records reused.
         this.creepHeals = [];
         this.creepHealCount = 0;
-        // A spore cloud's ground mark (drawSporeCloudGround): one colour record for every cloud.
-        this.sporeCloudColor = [0, 0, 0, 0];
+        // The silhouette paint and the eight shifted matrices of a beacon's outline (drawBeaconOutline).
+        this.beaconPaint = { alpha: 0, wash: null, washAlpha: 1 };
+        this.beaconMatrices = Array.from({ length: 8 }, () => [0, 0, 0, 0, 0, 0]);
+        // A gathering fog's ground mark (drawFogArrivalGround): one colour record for every one.
+        this.fogArrivalColor = [0, 0, 0, 0];
         this.grainFaces = new RallyGamekit.FaceOverlay(this.vectorContext, {
             faces: GRAIN_FACE_IDS,
         }); // 메시 통계가 첫 유닛 그리기 전에도 null이 아니도록 미리 만든다.
@@ -3328,9 +3336,9 @@ class GLRenderer {
                     BlightLook.freeMs,
                 );
                 this.blightFreed.set(e.id, freed);
-            } else if (e.type === 'sporeCloudArrive') {
-                // A spore cloud's soldiers have appeared (SporeCloud): the cloud lifts off them.
-                this.addClientFx('sporeCloudLift', e, snapshot, index);
+            } else if (e.type === 'fogArrive') {
+                // An announced fog has appeared (FogArrival): the soot that gathered lifts off it.
+                this.addClientFx('fogArrivalLift', e, snapshot, index);
             } else if (e.type === 'death') {
                 // A unit that dies flying has no burst: it greys and fades where it stops (DeadUnitLook).
                 if (
@@ -3997,6 +4005,166 @@ class GLRenderer {
         }
         return next;
     }
+    // A defence marks every cannon the player must keep (CampaignDefense, the snapshot's `assault`): a dashed ring,
+    // a red sight over the one the enemy is after, and a pulsing ring on the next one while it is under warning.
+    drawDefenseMarks(ctx, ratio, labelPosition) {
+        const assault = this.snapshot.assault;
+        if (!assault) return;
+        const sc = this.sc(),
+            tps = this.snapshot.tps || SIM_TPS,
+            warned = assault.warnTick !== null && this.snapshot.tick >= assault.warnTick,
+            phase = (this.presentationNow() / 600) % 1;
+        const ellipse = (x, y, radius) => {
+            ctx.beginPath();
+            ctx.ellipse(
+                x,
+                y,
+                radius * sc,
+                BattlefieldProjection.planarY(radius) * sc,
+                0,
+                0,
+                2 * Math.PI,
+            );
+            ctx.stroke();
+        };
+        for (let i = 0; i < assault.cannons.length; i++) {
+            const cannon = assault.cannons[i],
+                [x, y] = this.worldToPx(this.viewX(cannon.x), this.viewY(cannon.y)),
+                targeted = i === assault.target,
+                next = warned && i === assault.next;
+            ctx.setLineDash([10 * ratio, 6 * ratio]);
+            ctx.lineWidth = 3 * ratio;
+            ctx.strokeStyle = cannon.held ? '#8fd3ff' : '#ff7a6b';
+            ellipse(x, y, 150);
+            ctx.setLineDash([]);
+            if (targeted) {
+                // The sight: two rings and four ticks, red on a white edge.
+                for (const [color, line] of [
+                    ['#ffffff', 7],
+                    ['#e5342b', 4],
+                ]) {
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = line * ratio;
+                    ellipse(x, y, 112);
+                    ellipse(x, y, 68);
+                    ctx.beginPath();
+                    for (const [dx, dy] of [
+                        [1, 0],
+                        [-1, 0],
+                        [0, 1],
+                        [0, -1],
+                    ]) {
+                        const reachX = sc,
+                            reachY = BattlefieldProjection.planarY(1) * sc;
+                        ctx.moveTo(x + dx * 90 * reachX, y + dy * 90 * reachY);
+                        ctx.lineTo(x + dx * 148 * reachX, y + dy * 148 * reachY);
+                    }
+                    ctx.stroke();
+                }
+            }
+            if (next) {
+                ctx.strokeStyle = `rgba(255, 176, 32, ${1 - phase})`;
+                ctx.lineWidth = 6 * ratio;
+                ellipse(x, y, 100 + 90 * phase);
+                ctx.strokeStyle = '#ffb020';
+                ctx.lineWidth = 3 * ratio;
+                ellipse(x, y, 100);
+            }
+            const text = !cannon.held
+                ? msg('{0} 함락', translate(cannon.name))
+                : targeted
+                  ? msg('{0} · 적의 목표', translate(cannon.name))
+                  : next
+                    ? msg(
+                          '{0} · 다음 목표 {1}초',
+                          translate(cannon.name),
+                          Math.max(0, Math.ceil((assault.switchTick - this.snapshot.tick) / tps)),
+                      )
+                    : translate(cannon.name);
+            ctx.font = `900 ${14 * ratio}px system-ui,sans-serif`;
+            const label = labelPosition(
+                x,
+                y,
+                y - BattlefieldProjection.planarY(150) * sc - 10 * ratio,
+                [text],
+                8 * ratio,
+            );
+            if (!label) continue;
+            ctx.lineWidth = 3 * ratio;
+            ctx.strokeStyle = '#13283a';
+            ctx.strokeText(text, label.x, label.y, label.width);
+            ctx.fillStyle = targeted || !cannon.held ? '#ffd2cc' : next ? '#ffe1a1' : '#d8f1ff';
+            ctx.fillText(text, label.x, label.y, label.width);
+        }
+    }
+    // Where the blight's black cannons are, seen or not (a `beacon` building, BlackCannon): a bright ring where an
+    // announced black potato will come down (the snapshot's `blackCannon.coming`) with the seconds left, and a ring
+    // round a potato rooting or a cannon standing, named while the viewer does not see it.
+    drawBlackCannonMarks(ctx, ratio, labelPosition) {
+        const coming = this.snapshot.blackCannon?.coming;
+        if (!coming) return;
+        const sc = this.sc(),
+            tps = this.snapshot.tps || SIM_TPS,
+            phase = (this.presentationNow() / 600) % 1;
+        const mark = (at, radius, color, text, dashed) => {
+            const [x, y] = this.worldToPx(this.viewX(at.x), this.viewY(at.y)),
+                rx = radius * sc,
+                ry = BattlefieldProjection.planarY(radius) * sc;
+            ctx.setLineDash(dashed ? [8 * ratio, 5 * ratio] : []);
+            for (const [stroke, line] of [
+                ['#2a1038', 6],
+                [color, 3],
+            ]) {
+                ctx.strokeStyle = stroke;
+                ctx.lineWidth = line * ratio;
+                ctx.beginPath();
+                ctx.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+            if (!text) return;
+            ctx.font = `900 ${14 * ratio}px system-ui,sans-serif`;
+            const label = labelPosition(x, y, y + ry + 12 * ratio, [text], 8 * ratio);
+            if (!label) return;
+            ctx.lineWidth = 3 * ratio;
+            ctx.strokeStyle = '#2a1038';
+            ctx.strokeText(text, label.x, label.y, label.width);
+            ctx.fillStyle = color;
+            ctx.fillText(text, label.x, label.y, label.width);
+        };
+        const color = BuildingDefinition.get(BlackCannon.BUILDING).beacon.color;
+        for (const landing of coming) {
+            const seconds = Math.max(0, Math.ceil((landing.landTick - this.snapshot.tick) / tps));
+            mark(landing, 52, color, msg('검은 감자 {0}초', seconds), true);
+            // A ring closing on the place, once every beat.
+            const [x, y] = this.worldToPx(this.viewX(landing.x), this.viewY(landing.y)),
+                radius = 52 + 48 * (1 - phase);
+            ctx.strokeStyle = color;
+            ctx.globalAlpha = phase;
+            ctx.lineWidth = 3 * ratio;
+            ctx.beginPath();
+            ctx.ellipse(
+                x,
+                y,
+                radius * sc,
+                BattlefieldProjection.planarY(radius) * sc,
+                0,
+                0,
+                2 * Math.PI,
+            );
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+        }
+        for (const u of this.snapshot.units)
+            if (u.alive && u.rootsAs && !this.isFriendlySide(u.side))
+                mark(u, 34, color, this.visibleRaw(u.x, u.y) ? '' : translate('검은 감자'), false);
+        for (const b of this.snapshot.buildings) {
+            if (b.alive === false || this.isFriendlySide(b.side)) continue;
+            const definition = BuildingDefinition.get(b.type);
+            if (!definition?.beacon || this.visibleRaw(b.x, b.y)) continue;
+            mark(b, 58, color, translate(definition.name), false);
+        }
+    }
     drawStrategicLabels() {
         const ctx = this.fxCtx;
         if (!ctx || !this.snapshot) return;
@@ -4184,37 +4352,8 @@ class GLRenderer {
                 ctx.fillText(`${payment} · ${workState}`, x, barY + 28, width);
             }
         }
-        const campaign =
-            UiRuntimeState.value.screen === 'replay'
-                ? ReplayPresentation.replayPlayer?.sim?.rules.campaign
-                : campaignStage(MatchLifecycle.selectedCampaign);
-        // A survival defence marks the outpost the player must keep standing.
-        const guard =
-            campaign?.mission?.guardPoint &&
-            (this.snapshot.capturePoints || []).find((cp) => cp.id === campaign.mission.guardPoint);
-        if (guard) {
-            const [x, y] = this.worldToPx(this.viewX(guard.x), this.viewY(guard.y)),
-                radius = 150 * sc,
-                radiusY = BattlefieldProjection.planarY(150) * sc,
-                held = guard.owner === side;
-            ctx.beginPath();
-            ctx.ellipse(x, y, radius, radiusY, 0, 0, 2 * Math.PI);
-            ctx.setLineDash([10 * ratio, 6 * ratio]);
-            ctx.lineWidth = 3 * ratio;
-            ctx.strokeStyle = held ? '#8fd3ff' : '#ff7a6b';
-            ctx.stroke();
-            ctx.setLineDash([]);
-            const text = held ? translate('방어 거점') : translate('방어 거점 함락');
-            ctx.font = `900 ${14 * ratio}px system-ui,sans-serif`;
-            const label = labelPosition(x, y, y - radiusY - 10 * ratio, [text], 8 * ratio);
-            if (label) {
-                ctx.lineWidth = 3 * ratio;
-                ctx.strokeStyle = '#13283a';
-                ctx.strokeText(text, label.x, label.y, label.width);
-                ctx.fillStyle = held ? '#d8f1ff' : '#ffd2cc';
-                ctx.fillText(text, label.x, label.y, label.width);
-            }
-        }
+        this.drawDefenseMarks(ctx, ratio, labelPosition);
+        this.drawBlackCannonMarks(ctx, ratio, labelPosition);
         ctx.restore();
     }
 
@@ -4628,9 +4767,9 @@ class GLRenderer {
                 burst(fx, x, y, t, 12, '#1a0f22', 54, 3.6, 0.6);
                 burst(fx, x, y, t, 6, '#c98ae0', 40, 2.4, 0.6, fx.seed + 1);
                 ring(x, y, (8 + 30 * ease) * sc, 3 * sc, '#c98ae0', 0.8 * (1 - t), 0.6);
-            } else if (fx.kind === 'sporeCloudLift') {
-                // A spore cloud lifting off the soldiers it brought (SporeCloud): its soot is blown outward and
-                // thins, and the ring that closed on the place opens again.
+            } else if (fx.kind === 'fogArrivalLift') {
+                // The gathered soot lifting off the fog that appeared (FogArrival): blown outward and thinning,
+                // and the ring that closed on the place opens again.
                 const reach = fx.radius || 60;
                 dot(x, y, reach * (0.7 + 0.5 * ease) * sc, '#1a0f22', Math.max(0, 0.42 - t * 0.9));
                 burst(fx, x, y, t, 26, '#1a0f22', reach * 2.2, 5.4, 0.6);
@@ -6407,11 +6546,23 @@ class GLRenderer {
             if (actor.setRootStage) {
                 const tps = this.snapshot.tps || SIM_TPS,
                     rootingMs = grounded
-                        ? ForwardCannon.rootingMs(u.type, entity.cannonTick, renderTick, tps)
+                        ? ForwardCannon.rootingMs(
+                              u.type,
+                              entity.cannonTick,
+                              renderTick,
+                              tps,
+                              u.rootsAs,
+                          )
                         : null;
                 actor.setRootStage(
                     (rootingMs !== null &&
-                        ForwardCannon.stage(u.type, entity.cannonTick, renderTick, tps)) ||
+                        ForwardCannon.stage(
+                            u.type,
+                            entity.cannonTick,
+                            renderTick,
+                            tps,
+                            u.rootsAs,
+                        )) ||
                         'standing',
                     rootingMs,
                 );
@@ -6555,6 +6706,8 @@ class GLRenderer {
                         ? UnitMotionLook.hop(grain.sway) * motionStyle.bob
                         : 0,
                 );
+            grain.black = !!u.rootsAs;
+            grain.beacon = u.rootsAs ? BuildingDefinition.get(u.rootsAs).beacon : null;
             grain.flash =
                 grain.sprite &&
                 (pop ? pop.clock.ageMs < CombatFxLook.popMs * 0.35 : grain.flashUntil > now);
@@ -6738,6 +6891,8 @@ class GLRenderer {
                 grain.bodyDrawn = true;
             }
         for (const grain of this.riceBodyGroup) {
+            if (grain.beacon) this.drawBeaconOutline(grain);
+            if (grain.black) grain.compiled.paint = BLIGHT_LOOK.black;
             if (grain.flash) grain.compiled.paint = grain.flashPaint;
             grain.compiled.drawBody(grain.actor, grain.matrix, grain.depth);
             grain.compiled.paint = null;
@@ -6747,6 +6902,24 @@ class GLRenderer {
         C.depthTest = false;
         C.depthWrite = false;
         C.depthFunc = 'lequal';
+    }
+    // The bright outline of a soldier that will stand up as a cannon with a `beacon`: its body's silhouette in that
+    // colour, shifted eight ways and drawn just behind it.
+    drawBeaconOutline(grain) {
+        const paint = this.beaconPaint,
+            width = Math.max(1.5, 2.5 * this.sc()),
+            body = grain.matrix;
+        paint.wash = grain.beacon.outline;
+        grain.compiled.paint = paint;
+        for (let i = 0; i < this.beaconMatrices.length; i++) {
+            const m = this.beaconMatrices[i],
+                angle = (i * Math.PI) / 4;
+            for (let k = 0; k < 6; k++) m[k] = body[k];
+            m[4] += Math.cos(angle) * width;
+            m[5] += Math.sin(angle) * width;
+            grain.compiled.drawBody(grain.actor, m, grain.depth + GRAIN_DEPTH_RANK_STEP / 4);
+        }
+        grain.compiled.paint = null;
     }
     // The ring of light under every soldier standing on creep (BlightField.shelteredBy, the rule the sim buffs by),
     // one stretch of the mesh batch before the team rings, which stay on top of it.
@@ -6870,7 +7043,7 @@ class GLRenderer {
     drawBlightSoot(entries) {
         const art = this.effectArt.thorn,
             mounted = this.blightMounted,
-            clouds = this.snapshot.sporeCloud?.coming;
+            clouds = this.snapshot.fogArrival?.coming;
         if ((!this.blightShown && !mounted.length && !clouds?.length) || !art) {
             mounted.length = 0;
             return;
@@ -6919,19 +7092,19 @@ class GLRenderer {
             );
         }
         mounted.length = 0;
-        if (clouds?.length) this.drawSporeClouds(art, clouds);
+        if (clouds?.length) this.drawFogArrivals(art, clouds);
     }
-    // The spore clouds drifting in (SporeCloud, BlightLook.drawCloud), in the soot's own quad stream: each comes
-    // down the wind to its place and thickens until its soldiers appear. Shown in the fog too.
-    drawSporeClouds(art, clouds) {
+    // The black fogs gathering (FogArrival, BlightLook.drawCloud), in the soot's own quad stream: the soot comes
+    // down the wind to its place and thickens until the fog appears. Shown in the fog of war too.
+    drawFogArrivals(art, clouds) {
         const look = BLIGHT_LOOK.cloud,
             sc = this.sc(),
             [windX, windY] = look.wind,
             surfaces = this.world.terrain.surfaces;
         for (const cloud of clouds) {
             const { x, y, radius } = cloud;
-            // A warning, not a unit: it shows in the fog too, or a cloud coming from the unseen would warn no one.
-            const near = this.sporeCloudProgress(cloud, this.blightTimeMs),
+            // A warning, not a unit: it shows in the fog of war too, or one coming from the unseen would warn no one.
+            const near = this.fogArrivalProgress(cloud, this.blightTimeMs),
                 // It slows as it comes in.
                 left = (1 - near) * (1 - near),
                 wx = x - windX * look.drift * left,
@@ -6996,6 +7169,8 @@ class GLRenderer {
             this.drawGrainCorpse(grain);
             return;
         }
+        if (grain.sprite && grain.beacon && !grain.bodyDrawn) this.drawBeaconOutline(grain);
+        if (grain.sprite && grain.black) grain.compiled.paint = BLIGHT_LOOK.black;
         if (grain.sprite && grain.flash) grain.compiled.paint = grain.flashPaint;
         if (grain.sprite) {
             if (!grain.bodyDrawn) grain.compiled.drawBody(grain.actor, grain.matrix, grain.depth);
@@ -8266,6 +8441,14 @@ class GLRenderer {
         const side = this.mySide(),
             sc = this.sc();
 
+        // A building with a `beacon` (the black cannon) is drawn above the fog where the viewer does not see it.
+        for (const b of this.snapshot.buildings) {
+            if (b.alive === false || this.isFriendlySide(b.side)) continue;
+            if (!BuildingDefinition.get(b.type)?.beacon || this.visibleRaw(b.x, b.y)) continue;
+            if (this.onScreenAuth(b.x, b.y, 150))
+                this.buildingArt.draw(b, this.cannonArtOptions(b));
+        }
+
         // 상대 메인 베이스: 위치/존재는 항상 알지만, 시야 밖에서는
         //    HP, 건설 상태, 주변 상황 등의 실시간 정보는 보여주지 않는다.
         const enemyBase = this.snapshot.buildings.find(
@@ -8304,7 +8487,7 @@ class GLRenderer {
         this.mapLook.drawGroundMarks(this);
         // The blight fields go into this same triangle stream: no draw of their own.
         this.drawBlightField();
-        this.drawSporeCloudGround();
+        this.drawFogArrivalGround();
         this.ginkgoLook.drawGround(
             this,
             this.cornPresentationTime(),
@@ -8322,32 +8505,34 @@ class GLRenderer {
         this.blightFieldArt.size(this.world.width, this.world.height);
         this.blightFieldArt.draw(now, this.blightFieldDisc, this.blightFieldVisible);
     }
-    sporeCloudProgress(cloud, displayMs) {
+    // How far a gathering fog's warning has run on the display clock, 0..1 (FogArrival, the snapshot's
+    // `fogArrival.coming`): 0 as the warning begins, 1 as the fog appears.
+    fogArrivalProgress(arrival, displayMs) {
         const tickMs = this.presentationTargetIntervalMs();
         return RangeUtil.clamp(
-            (displayMs - cloud.warnTick * tickMs) /
-                Math.max(1, (cloud.arriveTick - cloud.warnTick) * tickMs),
+            (displayMs - arrival.warnTick * tickMs) /
+                Math.max(1, (arrival.arriveTick - arrival.warnTick) * tickMs),
             0,
             1,
         );
     }
-    // The ground a spore cloud is about to settle on, a placeholder (BLIGHT_LOOK.cloud): a darkening stain and a
+    // The ground a black fog is about to stand on, a placeholder (BLIGHT_LOOK.cloud): a darkening stain and a
     // ring closing on it, in the ground pass's own triangle stream. Hidden where the viewer cannot see, as an
     // enemy soldier there is.
-    drawSporeCloudGround() {
-        const coming = this.snapshot?.sporeCloud?.coming;
+    drawFogArrivalGround() {
+        const coming = this.snapshot?.fogArrival?.coming;
         if (!coming?.length) return;
         const look = BLIGHT_LOOK.cloud,
             now = this.renderState.frame(this.presentationNow()).timeMs,
             width = Math.max(1, look.ringWidth * this.sc()),
-            color = this.sporeCloudColor,
+            color = this.fogArrivalColor,
             previous = this._renderDepth,
             surfaces = this.world.terrain.surfaces;
         for (const cloud of coming) {
             const { x, y, radius } = cloud;
             if (!this.onScreenAuth(x, y, radius * look.ringFrom) || !this.visibleRaw(x, y))
                 continue;
-            const near = this.sporeCloudProgress(cloud, now);
+            const near = this.fogArrivalProgress(cloud, now);
             color[0] = look.stain[0];
             color[1] = look.stain[1];
             color[2] = look.stain[2];
@@ -9879,6 +10064,31 @@ class MiniMap {
             (vy / this.renderer.world.height) * this.canvas.height,
         ];
     }
+    // A small sight over a place on the map: a ring and four ticks, red on white.
+    sight(authX, authY, w) {
+        const c = this.ctx,
+            [x, y] = this.point(authX, authY),
+            r = w * 0.05;
+        for (const [color, line] of [
+            ['#ffffff', 0.022],
+            ['#e5342b', 0.012],
+        ]) {
+            c.strokeStyle = color;
+            c.lineWidth = Math.max(1, w * line);
+            c.beginPath();
+            c.arc(x, y, r, 0, Math.PI * 2);
+            for (const [dx, dy] of [
+                [1, 0],
+                [-1, 0],
+                [0, 1],
+                [0, -1],
+            ]) {
+                c.moveTo(x + dx * r * 0.6, y + dy * r * 0.6);
+                c.lineTo(x + dx * r * 1.6, y + dy * r * 1.6);
+            }
+            c.stroke();
+        }
+    }
     dot(x, y, r, color) {
         const c = this.ctx;
         c.beginPath();
@@ -10015,9 +10225,9 @@ class MiniMap {
             );
         }
 
-        // A spore cloud under warning pings its place: a ring that widens and fades, over the fog and the map.
+        // What is under warning pings its place: a ring that widens and fades, over the fog and the map.
         const pingPhase = (performance.now() / 700) % 1;
-        for (const alert of sporeCloudAlerts(s, s.tps || ActiveSimulationTiming.tps())) {
+        for (const alert of mapAlerts(s, s.tps || ActiveSimulationTiming.tps())) {
             const p = this.point(alert.x, alert.y);
             c.strokeStyle = `rgba(255, 90, 90, ${1 - pingPhase})`;
             c.lineWidth = Math.max(2, w * 0.012);
@@ -10046,9 +10256,15 @@ class MiniMap {
         for (const b of s.buildings) {
             if (b.alive === false) continue;
             const own = r.isFriendlySide(b.side);
-            const mainBase = BuildingDefinition.get(b.type)?.isMainBase;
-            if (!own && !mainBase && !r.visibleRaw(b.x, b.y)) continue;
+            const mainBase = BuildingDefinition.get(b.type)?.isMainBase,
+                beacon = !own && BuildingDefinition.get(b.type)?.beacon;
+            if (!own && !mainBase && !beacon && !r.visibleRaw(b.x, b.y)) continue;
             const p = this.point(b.x, b.y);
+            if (beacon) {
+                this.dot(p[0], p[1], 4.2, beacon.color);
+                this.dot(p[0], p[1], 2.4, '#4a2066');
+                continue;
+            }
             if (own) {
                 c.fillStyle = '#4c8fff';
             } else if (mainBase) {
@@ -10060,10 +10276,21 @@ class MiniMap {
             c.fillRect(p[0] - size / 2, p[1] - size / 2, size, size);
         }
 
+        // The cannon the enemy is after now (CampaignDefense): a sight over its place.
+        const target = s.assault?.cannons[s.assault.target];
+        if (target) this.sight(target.x, target.y, w);
+
         // 유닛: 아군은 항상, 적은 실제 시야 안에서만.
         for (const u of s.units) {
             if (!u.alive) continue;
             const own = r.isFriendlySide(u.side);
+            if (!own && u.rootsAs) {
+                // A black potato rooting shows where it is, as its cannon will.
+                const q = this.point(u.x, u.y);
+                this.dot(q[0], q[1], 3.2, BuildingDefinition.get(u.rootsAs).beacon.color);
+                this.dot(q[0], q[1], 1.8, '#4a2066');
+                continue;
+            }
             if (!own && !r.visibleRaw(u.x, u.y)) continue;
             const p = this.point(u.x, u.y);
             this.dot(p[0], p[1], 1.55, own ? '#64a1ff' : '#ff6666');
@@ -12101,12 +12328,15 @@ class MatchLifecycle {
             UiRegistry.refs.resultText.textContent = mine
                 ? translate('적 본진을 파괴했어요.')
                 : translate('내 본진이 파괴되었어요.');
-        if (stage?.mission?.surviveMs && reason === 'base-destroyed')
+        if (stage?.mission?.surviveMs && reason === 'base-destroyed') {
+            const lost = ActiveViewState.snap?.campaignMission?.lostPoint,
+                cannon = stage.mission.guard.cannons.find(({ point }) => point === lost);
             UiRegistry.refs.resultText.textContent = mine
-                ? translate('제한 시간 동안 본진과 방어 거점을 지켰어요.')
-                : ActiveViewState.snap?.campaignMission?.guardLost
-                  ? translate('방어 거점이 무너졌어요.')
+                ? translate('제한 시간 동안 대포를 모두 지켰어요.')
+                : cannon && lost !== CampaignDefense.BASE
+                  ? msg('{0}가 무너졌어요.', translate(cannon.name))
                   : translate('내 본진이 파괴되었어요.');
+        }
         if (cleared && !next && !stage.act && reason !== 'boss-subdued')
             UiRegistry.refs.resultText.textContent = translate('캠페인을 모두 완료했어요.');
         const end = ActiveViewState.snap,
@@ -12966,23 +13196,23 @@ class LaunchPresentation {
         counter.toggleAttribute('data-ready', count === required);
         return msg(' · 공격 연계 {0}/{1}', count, required);
     }
-    // The spore clouds under warning that are off screen, as badges on the screen edge (LaunchScreens.renderCloudAlerts).
-    static cloudEdgeAlerts(r, s, tps) {
+    // What is announced on the map and is off screen, as badges on the screen edge (LaunchScreens.renderMapAlerts).
+    static mapEdgeAlerts(r, s, tps) {
         if (!r || UiRuntimeState.value.screen !== 'game') return [];
         const alerts = [];
         const { width, height } = r.canvas,
             kx = r.canvas.clientWidth / width,
             ky = r.canvas.clientHeight / height,
             inset = { left: 30, right: 30, top: 160, bottom: 30 };
-        for (const cloud of sporeCloudAlerts(s, tps)) {
-            const [x, y] = r.worldToPx(r.viewX(cloud.x), r.viewY(cloud.y));
-            // On screen (with room for its drawn cloud): the cloud itself tells.
+        for (const announced of mapAlerts(s, tps)) {
+            const [x, y] = r.worldToPx(r.viewX(announced.x), r.viewY(announced.y));
+            // On screen (with room for its mark there): the mark itself tells.
             if (x >= 40 && x <= width - 40 && y >= 40 && y <= height - 40) continue;
             const cx = (width / 2) * kx,
                 cy = (height / 2) * ky,
                 dx = x * kx - cx,
                 dy = y * ky - cy;
-            // The point where the ray to the cloud leaves the box the badge may stand in.
+            // The point where the ray to it leaves the box the badge may stand in.
             const reachX = dx > 0 ? width * kx - inset.right - cx : cx - inset.left,
                 reachY = dy > 0 ? height * ky - inset.bottom - cy : cy - inset.top,
                 t = Math.min(
@@ -12991,12 +13221,13 @@ class LaunchPresentation {
                     dy ? reachY / Math.abs(dy) : Infinity,
                 );
             alerts.push({
-                id: cloud.arriveTick,
+                id: announced.id,
+                kind: announced.kind,
                 left: cx + dx * t,
                 top: cy + dy * t,
                 angle: Math.atan2(dy, dx) + Math.PI / 2,
-                seconds: cloud.seconds,
-                focus: () => r.focusViewWorld(r.viewX(cloud.x), r.viewY(cloud.y)),
+                seconds: announced.seconds,
+                focus: () => r.focusViewWorld(r.viewX(announced.x), r.viewY(announced.y)),
             });
         }
         return alerts;
@@ -13032,7 +13263,7 @@ class LaunchPresentation {
                 : null;
         const tps = s.tps || ActiveSimulationTiming.tps();
         CampaignPresentation.renderBattle(stage, s, tps);
-        LaunchScreens.renderCloudAlerts(this.cloudEdgeAlerts(r, s, tps));
+        LaunchScreens.renderMapAlerts(this.mapEdgeAlerts(r, s, tps));
         LaunchScreens.renderHud({
             myHpPct: hp(side),
             enemyHpPct: hp(1 - side),

@@ -25,7 +25,6 @@ import { BlightField } from './sim/blight-field.js';
 import { CampaignMission } from './sim/campaign-mission.js';
 import { CampaignPractice } from './sim/campaign-practice.js';
 import { SideGoal } from './sim/side-goal.js';
-import { SporeCloud } from './sim/spore-cloud.js';
 import { SporeSac } from './sim/spore-sac.js';
 import { UnitDefinition } from './definitions/units.js';
 import { StableSerializationUtil } from './net/lobby-codec.js';
@@ -100,8 +99,8 @@ function flag(scene, name, text) {
 // A match on one of the PvP maps (game-rules.js presets), with both sides' decks at the starter deck, or both at
 // `deck` (comma-separated cards, LaunchRules.normalizeDeck checks it). `upgrades` and `blight` (see stagedMatch) turn
 // on the host side's campaign upgrades and the guest side's blight; `sporeSacs` is the stage's spore sac declaration,
-// `fields` its blight roots (blightRootDeclaration), `sporeClouds` its spore clouds
-// (sporeCloudDeclaration) and `boss` its boss (bossDeclaration): the guest deck then carries the boss as its hero.
+// `fields` its blight roots (blightRootDeclaration), `blackCannons` and `fogArrivals` its black cannons and fog
+// arrivals (blackCannonDeclaration, fogArrivalDeclaration) and `boss` its boss (bossDeclaration): the guest deck then carries the boss as its hero.
 // `practice` is the stage's practice (practiceDeclaration, a function of the host deck and the map's spawns) and
 // `sideGoal` its side goal (sideGoalDeclaration).
 function createMatchSim(
@@ -113,7 +112,8 @@ function createMatchSim(
     blight = undefined,
     sporeSacs = undefined,
     fields = undefined,
-    sporeClouds = undefined,
+    blackCannons = undefined,
+    fogArrivals = undefined,
     boss = undefined,
     practice = undefined,
     sideGoal = undefined,
@@ -133,7 +133,8 @@ function createMatchSim(
         blight,
         sporeSacs,
         fields,
-        sporeClouds,
+        blackCannons,
+        fogArrivals,
         boss,
         practice: practice?.(cards, spawnsOf(rules, integer(scene, 'seed', seed))),
         sideGoal,
@@ -296,79 +297,154 @@ function createBossProbe() {
     };
 }
 
-// `cloud=<x>,<y>` (the `unit` and `launch` scenes, with `blight=1`): one spore cloud that brings `cloudCount`
-// (default 10) blighted `cloudUnit` soldiers (default rice) to (x, y), first at `cloudFirstMs` (default 10000) and
-// again every `cloudEveryMs` (default 30000), each arrival announced `cloudWarnMs` (default 5000) before it,
-// `cloudTimes` times in all (without it, for as long as the scene runs): a stage's `sporeClouds` declaration
-// (SporeCloud). Returns that declaration, or undefined without `cloud`.
-function sporeCloudDeclaration(scene, params) {
-    if (params.cloud === undefined) return undefined;
-    const place = /^(\d+),(\d+)$/.exec(params.cloud);
-    if (!place) throw new Error(`${scene} needs cloud=<x>,<y>: ${params.cloud}`);
+// `blackCannon=<x>,<y>` (several: `<x>,<y>;<x>,<y>`), in the `unit` and `launch` scenes with `blight=1`: black
+// cannons as a stage's `blackCannons` declaration (BlackCannon) at those sites, each site a direction of its own: the
+// enemy main base raises them from the start, `cannonMax` (default 2, at most the number of sites) at once, each
+// landing announced `cannonWarnMs` (default 3000) ahead and each cannon firing `cannonCount` (default 8)
+// `cannonUnit` (default rice) every `cannonEveryMs` (default 8000). Returns that declaration, or undefined without
+// `blackCannon`.
+function blackCannonDeclaration(scene, params) {
+    if (params.blackCannon === undefined) return undefined;
     const number = (name, fallback) =>
-            params[name] === undefined ? fallback : integer(scene, name, params[name]),
-        count = number('cloudCount', 10);
+        params[name] === undefined ? fallback : integer(scene, name, params[name]);
+    const places = String(params.blackCannon).split(';'),
+        max = Math.min(number('cannonMax', 2), places.length);
+    return {
+        max,
+        againMs: 8000,
+        shotDownMs: 15_000,
+        startMs: Array(max).fill(0),
+        warnMs: number('cannonWarnMs', 3000),
+        firstMs: 2000,
+        everyMs: number('cannonEveryMs', 8000),
+        reach: 300,
+        volleys: [
+            {
+                type:
+                    params.cannonUnit === undefined
+                        ? 'rice'
+                        : unitType(scene, 'cannonUnit', params.cannonUnit),
+                count: number('cannonCount', 8),
+            },
+        ],
+        sites: places.map((site, i) => {
+            const place = /^(\d+),(\d+)$/.exec(site);
+            if (!place)
+                throw new Error(`${scene} needs blackCannon=<x>,<y>[;...]: ${params.blackCannon}`);
+            return { x: Number(place[1]), y: Number(place[2]), way: String(i) };
+        }),
+    };
+}
+
+// `fogAt=<x>,<y>` (the same scenes, with `blight=1`): one black fog's announced arrival there, `fogMs` (default
+// 10000) with a `fogWarnMs` (default 5000) warning (FogArrival). Returns that declaration, or undefined.
+function fogArrivalDeclaration(scene, params) {
+    if (params.fogAt === undefined) return undefined;
+    const place = /^(\d+),(\d+)$/.exec(params.fogAt);
+    if (!place) throw new Error(`${scene} needs fogAt=<x>,<y>: ${params.fogAt}`);
+    const number = (name, fallback) =>
+        params[name] === undefined ? fallback : integer(scene, name, params[name]);
     return [
         {
-            atMs: number('cloudFirstMs', 10_000),
-            everyMs: number('cloudEveryMs', 30_000),
-            warnMs: number('cloudWarnMs', 5000),
-            ...(params.cloudTimes !== undefined && { times: number('cloudTimes') }),
-            formations: [
-                {
-                    type:
-                        params.cloudUnit === undefined
-                            ? 'rice'
-                            : unitType(scene, 'cloudUnit', params.cloudUnit),
-                    x: Number(place[1]),
-                    y: Number(place[2]),
-                    count,
-                    columns: Math.min(count, 5),
-                },
-            ],
+            atMs: number('fogMs', 10_000),
+            warnMs: number('fogWarnMs', 5000),
+            formation: { type: 'black-fog', x: Number(place[1]), y: Number(place[2]), count: 1 },
         },
     ];
 }
 
-// What a stage's spore clouds did (every scene with clouds, `sporeCloud`): the ticks a warning began (`warnTicks`)
-// and the ticks soldiers appeared (`arriveTicks`), for each arrival the units that were new on that tick
-// (`arrivals`: how many `soldiers`, how many of them blighted `blighted` and on the blight's side `enemy`, by type
-// `types`), their total (`soldiers`), how many times each declared cloud has arrived (`arrived`, the sim's state)
-// and the clouds under warning now (`coming`, what the renderer draws).
-function createSporeCloudProbe() {
+// What a defence did (every scene with black cannons, fog arrivals or kept cannons, `defense`): the ticks the
+// enemy's target changed (`switches`: [tick, cannon]) and was warned (`warns`), the black potatoes fired (`raised`) and shot out of the air (`shotDown`),
+// the black cannons that stood up (`stood`: [tick, x, y, way]), the landings announced (`cannonWarns`), where the
+// potatoes came down (`landed`), the share of ticks with two or more (`twoShare`), the ticks two shared a way
+// (`sameWay`), the cannons broken by the player (`broken`) or wore away (`worn`),
+// the potatoes killed before standing up (`seedsKilled`), the most black cannons at once counting those still coming
+// (`most`), the shells the black cannons fired (`shells`), every enemy soldier that has appeared (`enemies`, by type
+// `enemyTypes`), the fogs that arrived (`fogTicks`) and the cannon whose fall lost the stage (`lost`).
+function createDefenseProbe() {
     const known = new Set(),
-        warnTicks = [],
-        arriveTicks = [],
-        arrivals = [];
+        seeds = new Map(),
+        standing = new Set(),
+        switches = [],
+        warns = [],
+        stood = [],
+        cannonWarns = [],
+        landed = [],
+        fogTicks = [],
+        enemyTypes = {},
+        counts = { raised: 0, shotDown: 0, broken: 0, worn: 0, seedsKilled: 0, most: 0, shells: 0 };
+    let enemies = 0,
+        both = 0,
+        sameWay = 0,
+        ticks = 0;
     return {
         observe(sim) {
-            if (!sim.sporeCloud) return;
-            let arrived = false;
             for (const event of sim.events)
-                if (event.type === 'sporeCloudWarn') warnTicks.push(sim.tick);
-                else if (event.type === 'sporeCloudArrive') arrived = true;
-            if (arrived) {
-                const fresh = sim.units.filter((unit) => !known.has(unit.id)),
-                    types = {};
-                for (const unit of fresh) types[unit.type] = (types[unit.type] || 0) + 1;
-                arriveTicks.push(sim.tick);
-                arrivals.push({
-                    tick: sim.tick,
-                    soldiers: fresh.length,
-                    blighted: fresh.filter((unit) => Blight.is(unit)).length,
-                    enemy: fresh.filter((unit) => unit.side === Blight.ENEMY_SIDE).length,
-                    types,
-                });
+                if (event.type === 'assaultSwitch') switches.push([sim.tick, event.point]);
+                else if (event.type === 'assaultWarn') warns.push([sim.tick, event.point]);
+                else if (event.type === 'fogArrive') fogTicks.push(sim.tick);
+                else if (event.type === 'blackCannonFired') counts.raised++;
+                else if (event.type === 'blackCannonShotDown') counts.shotDown++;
+                else if (event.type === 'blackCannonWarn')
+                    cannonWarns.push([sim.tick, event.x, event.y, event.landTick]);
+                else if (event.type === 'launchFire' && event.cannonType === 'black-cannon')
+                    counts.shells++;
+                else if (event.type === 'buildingDeath' && event.entity === 'black-cannon')
+                    counts[event.killerSide === 0 ? 'broken' : 'worn']++;
+            for (const unit of sim.units) {
+                if (unit.side !== 1) continue;
+                if (unit.rootsAs) {
+                    if (unit.alive && !seeds.has(unit.id)) {
+                        seeds.set(unit.id, unit);
+                        landed.push([sim.tick, Math.round(unit.x), Math.round(unit.y)]);
+                    }
+                    continue;
+                }
+                if (known.has(unit.id) || unit.practiceTarget) continue;
+                known.add(unit.id);
+                enemies++;
+                enemyTypes[unit.type] = (enemyTypes[unit.type] || 0) + 1;
             }
-            for (const unit of sim.units) known.add(unit.id);
+            for (const building of sim.buildings)
+                if (building.type === 'black-cannon' && !standing.has(building.id)) {
+                    standing.add(building.id);
+                    stood.push([
+                        sim.tick,
+                        building.x,
+                        building.y,
+                        sim.rules.campaign.blackCannons.sites[building.rootSite].way,
+                    ]);
+                }
+            for (const [id, unit] of seeds)
+                if (!unit.alive) {
+                    // Gone without a cannon on its spot: killed while still growing.
+                    if (unit.hp <= 0) counts.seedsKilled++;
+                    seeds.delete(id);
+                }
+            const raisers = sim.blackCannon;
+            if (raisers) {
+                const sites = sim.rules.campaign.blackCannons.sites,
+                    ways = [...raisers.raising, ...raisers.standing].map((e) => sites[e.site].way);
+                counts.most = Math.max(counts.most, raisers.owned);
+                ticks++;
+                if (raisers.owned > 1) both++;
+                if (new Set(ways).size !== ways.length) sameWay++;
+            }
         },
         state: (sim) => ({
-            warnTicks,
-            arriveTicks,
-            arrivals,
-            soldiers: arrivals.reduce((sum, arrival) => sum + arrival.soldiers, 0),
-            arrived: sim.sporeCloud.arrived.slice(),
-            coming: SporeCloud.view(sim).coming,
+            switches,
+            warns,
+            ...counts,
+            stood,
+            cannonWarns,
+            landed,
+            // The share of the ticks with two or more, and the ticks two shared a direction (0 by the rule).
+            twoShare: ticks ? Math.round((both / ticks) * 100) / 100 : 0,
+            sameWay,
+            enemies,
+            enemyTypes,
+            fogTicks,
+            lost: sim.campaignMission?.lostPoint ?? null,
         }),
     };
 }
@@ -633,7 +709,7 @@ function stagedMatch(
     rules,
     map,
     decks,
-    { upgrades, blight, sporeSacs, fields, sporeClouds, boss, practice, sideGoal },
+    { upgrades, blight, sporeSacs, fields, blackCannons, fogArrivals, boss, practice, sideGoal },
 ) {
     const blighted = flag(scene, 'blight', blight);
     if (
@@ -641,7 +717,8 @@ function stagedMatch(
         !blighted &&
         sporeSacs === undefined &&
         fields === undefined &&
-        sporeClouds === undefined &&
+        blackCannons === undefined &&
+        fogArrivals === undefined &&
         boss === undefined &&
         practice === undefined &&
         sideGoal === undefined
@@ -656,7 +733,8 @@ function stagedMatch(
         ...(blighted && { blight: true }),
         ...(sporeSacs && { sporeSacs }),
         ...fields,
-        ...(sporeClouds && { sporeClouds }),
+        ...(blackCannons && { blackCannons }),
+        ...(fogArrivals && { fogArrivals }),
         ...(boss && { boss }),
         ...(practice && { practice }),
         ...(sideGoal && { sideGoal }),
@@ -854,7 +932,8 @@ function completeOutposts(sim) {
 
 // The match AI plays the given sides through the session surface BotController reads (as in the Worker host);
 // what it decides on a tick's state runs on the next tick. `fired[role]` counts each side's launched cards.
-function attachBots(sim, roles = ['host', 'guest'], profiles = {}) {
+// `plays(role, snapshot)`: whether that side's AI decides on this tick (every tick without it).
+function attachBots(sim, roles = ['host', 'guest'], profiles = {}, plays = () => true) {
     let sequence = 0;
     const fired = { host: {}, guest: {} };
     const opening = { host: [], guest: [] };
@@ -898,7 +977,7 @@ function attachBots(sim, roles = ['host', 'guest'], profiles = {}) {
     });
     const decide = () => {
         const snapshot = sim.snapshot();
-        for (const bot of bots) bot.handleSnapshot(snapshot);
+        for (const bot of bots) if (plays(bot.role, snapshot)) bot.handleSnapshot(snapshot);
     };
     decide.fired = fired;
     decide.opening = opening;
@@ -2891,7 +2970,7 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
         // `freeAtMs`: every blighted unit `freeable` lets go is freed once, right after the tick at that time.
         const blight = createBlightProbe(),
             field = createBlightFieldProbe(),
-            cloud = createSporeCloudProbe(),
+            defense = createDefenseProbe(),
             boss = createBossProbe(),
             whisper = createWhisperProbe(),
             freeAtMs =
@@ -2920,7 +2999,7 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                         run.sim.importState(run.sim.exportState());
                     blight.observe(run.sim);
                     field.observe(run.sim);
-                    cloud.observe(run.sim);
+                    defense.observe(run.sim);
                     boss.observe(run.sim);
                     whisper.observe(run.sim);
                     log.record(run.sim);
@@ -2958,7 +3037,11 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 render: renderStats(stage.renderer),
                 blight: blight.state(run.sim),
                 ...(run.sim.blightField ? { blightField: field.state(run.sim) } : {}),
-                ...(run.sim.sporeCloud ? { sporeCloud: cloud.state(run.sim) } : {}),
+                ...(run.sim.blackCannon ||
+                run.sim.fogArrival ||
+                run.sim.rules.campaign?.mission?.guard
+                    ? { defense: defense.state(run.sim) }
+                    : {}),
                 ...(run.sim.blightBoss ? { boss: boss.state(run.sim) } : {}),
                 ...(run.sim.whispering ? { whisper: whisper.state(run.sim) } : {}),
                 ...missionDevicesState(run.sim),
@@ -3493,7 +3576,8 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 params.blight,
                 sporeSacDeclaration(scene, params),
                 blightRootDeclaration(scene, params),
-                sporeCloudDeclaration(scene, params),
+                blackCannonDeclaration(scene, params),
+                fogArrivalDeclaration(scene, params),
                 bossDeclaration(scene, params),
                 // practice=<type>&practiceCount=N: the targets stand where the enemy block would (`gap` toward the
                 // guest base from x, y).
@@ -3718,7 +3802,8 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                     blight: params.blight,
                     sporeSacs: sporeSacDeclaration(scene, params),
                     fields: blightRootDeclaration(scene, params),
-                    sporeClouds: sporeCloudDeclaration(scene, params),
+                    blackCannons: blackCannonDeclaration(scene, params),
+                    fogArrivals: fogArrivalDeclaration(scene, params),
                 },
             );
             const sac = createSporeSacProbe(scene, sim);
@@ -4085,8 +4170,8 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
         campaign(params) {
             const stage = campaignStage(params.stage);
             if (!stage) throw new Error(`campaign needs a stage id: ${params.stage}`);
-            if (params.player !== undefined && params.player !== 'bot')
-                throw new Error(`campaign takes player=bot or nothing: ${params.player}`);
+            if (params.player !== undefined && !['bot', 'practice'].includes(params.player))
+                throw new Error(`campaign takes player=bot, practice or nothing: ${params.player}`);
             const rules = GameRuleRuntime.resolveMatchRules({ presetId: stage.map ?? 'standard' });
             const difficulty = params.difficulty ?? 'normal',
                 place =
@@ -4126,7 +4211,16 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 [upgrades, []],
             );
             const startWallet = sim.wallet.slice();
-            const bots = attachBots(sim, params.player === 'bot' ? ['host', 'guest'] : ['guest']),
+            // player=practice: the player's AI plays the stage's practice only and then does nothing.
+            const bots = attachBots(
+                    sim,
+                    params.player ? ['host', 'guest'] : ['guest'],
+                    {},
+                    (role, snapshot) =>
+                        role !== 'host' ||
+                        params.player !== 'practice' ||
+                        snapshot.campaignPractice?.doneTick === null,
+                ),
                 ammo = createAmmoProbe(sim);
             let result = null;
             const step = sim.step.bind(sim);
@@ -4139,9 +4233,15 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
             const follow =
                 params.follow &&
                 followUnits(sim, battleFocus(sim), (unit) => unit.type === params.follow);
+            // look=<x>,<y>: the camera stays on that place.
+            const look = params.look?.split(',').map(Number);
+            if (look && !(look.length === 2 && look.every(Number.isFinite)))
+                throw new Error(`campaign needs look=<x>,<y>: ${params.look}`);
             return matchScene('campaign', params, sim, {
                 zoom: params.zoom === undefined ? 1 : positive('campaign', 'zoom', params.zoom),
-                focus: follow || (() => battleFocus(sim)),
+                focus: look
+                    ? () => ({ x: look[0], y: look[1] })
+                    : follow || (() => battleFocus(sim)),
                 beforeStep: () => {
                     ammo.observe();
                     bots();
@@ -4172,7 +4272,7 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                         phase: sim.campaignMission.phase,
                         waveIndex: sim.campaignMission.waveIndex,
                         endTick: sim.campaignMission.endTick,
-                        guardLost: sim.campaignMission.guardLost,
+                        lostPoint: sim.campaignMission.lostPoint,
                         clock: CampaignMission.clock(sim),
                         nextWaveTick: sim.campaignMission.nextWaveTick,
                     },

@@ -9,6 +9,7 @@ import { UnitResultStats } from './unit-result-stats.js';
 import { HashUtil } from './map-generation.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { UnitDefinition } from '../definitions/units.js';
+import { ForwardCannon } from './capabilities/forward-cannon.js';
 import { TerrainSurfaceAtlas } from './terrain.js';
 import { WorldContext } from './world-context.js';
 import { RollingBody } from './capabilities/rolling-body.js';
@@ -161,7 +162,7 @@ class LaunchImpact {
         };
     }
     static enqueue(sim, p, x, y, impactHeightFP = null, { emergencyDrop = false } = {}) {
-        const { type, count, passengerHp, ride } = p.payload;
+        const { type, count, passengerHp, ride, rootsAs, rootSite } = p.payload;
         let holdPointId = null,
             best = LaunchRules.captureHoldRadius;
         if (!UnitDefinition.onlyAttacksBuildings(type)) {
@@ -197,6 +198,7 @@ class LaunchImpact {
             ...(emergencyDrop ? { emergencyDropHeightFP: heightFP } : {}),
             // A soldier that launched itself lands again with the health it boarded with.
             ...(passengerHp == null ? {} : { passengerHp, ride }),
+            ...(rootsAs && { rootsAs, rootSite }),
             vzFP: 0,
             lastPhysicsTick: sim.tick,
         });
@@ -380,15 +382,20 @@ class LaunchImpact {
             }
             const absoluteHeight =
                 sim.world.terrain.surfaces.heightAt(group.x, group.y) + group.heightFP / FP;
-            const spot = sim.findOpenSpawnAround(origin, group.type, {
-                baseRadius: 0,
-                maxRadius: (grain.deployRadius ?? grain.splash) + 60,
-                angleSlots: 12,
-                radialStep: 10,
-                seedKey: group.projectileId + '|release|' + group.index,
-                maxElevation: absoluteHeight,
-                canReach: (x, y) => this.releasePathClear(sim, group, x, y, absoluteHeight),
-            });
+            // A seated seed stands exactly at the place its stage declares for it (BlackCannon).
+            const seated = !!BuildingDefinition.get(group.rootsAs)?.seedShell?.seated,
+                spot = seated
+                    ? sim.rules.campaign.blackCannons.sites[group.rootSite]
+                    : sim.findOpenSpawnAround(origin, group.type, {
+                          baseRadius: 0,
+                          maxRadius: (grain.deployRadius ?? grain.splash) + 60,
+                          angleSlots: 12,
+                          radialStep: 10,
+                          seedKey: group.projectileId + '|release|' + group.index,
+                          maxElevation: absoluteHeight,
+                          canReach: (x, y) =>
+                              this.releasePathClear(sim, group, x, y, absoluteHeight),
+                      });
             if (!spot) {
                 if (HeroDeployment.landingFailed(sim, group)) continue;
                 group.nextTick =
@@ -397,6 +404,14 @@ class LaunchImpact {
                 continue;
             }
             const u = sim.spawnUnit(group.side, group.type, spot.x, spot.y);
+            if (group.rootsAs) {
+                u.rootsAs = group.rootsAs;
+                u.rootSite = group.rootSite;
+                // Fixed where it came down: no shock, blast or body moves it (UnitMotion.locked).
+                if (seated) u.anchored = true;
+                // It roots for the time of the cannon it will be, not the potato's own.
+                ForwardCannon.plant(sim, u, UnitDefinition.get(u.type).growsCannon);
+            }
             if (group.passengerHp == null)
                 UnitResultStats.add(sim.unitResultStats, group.side, group.type, 'deployed');
             else {

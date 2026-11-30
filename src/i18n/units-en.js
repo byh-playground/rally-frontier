@@ -522,6 +522,7 @@ export default {
     본진: 'Main Base',
     '전진 거점': 'Forward Outpost',
     '포자 주머니': 'Spore Sac',
+    '검은 대포': 'Black Cannon',
     '깜부기 뿌리': 'Blight Root',
     앞마당: 'Front Yard',
     전진: 'Forward',

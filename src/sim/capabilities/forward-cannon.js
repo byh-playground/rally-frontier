@@ -21,37 +21,44 @@ import { CampaignUpgrades } from '../campaign-upgrades.js';
 
 class ForwardCannon {
     // Campaign upgrade `quickRoot { delayMs }` (감자 · 빠른 설치): that side's potatoes stand up after its `delayMs`.
+    // A potato fired to stand up as another cannon takes that cannon's `rootMs`.
     static plant(sim, unit, spec) {
-        const quick = CampaignUpgrades.effect(sim, unit.side, unit.type, 'quickRoot');
-        unit.cannonTick = sim.tick + sim.time.ceilTicks((quick ?? spec).delayMs);
+        const quick = CampaignUpgrades.effect(sim, unit.side, unit.type, 'quickRoot'),
+            own = unit.rootsAs && BuildingDefinition.get(unit.rootsAs).rootMs;
+        unit.cannonTick = sim.tick + sim.time.ceilTicks(own || (quick ?? spec).delayMs);
     }
     // Presentation: milliseconds the soldier has been rooting, from its cannonTick in any snapshot. Null for every other unit.
-    static rootingMs(type, cannonTick, tick, tps) {
+    // A cannon with its own `rootMs` plays the same digging and rooting in that time.
+    static rootingMs(type, cannonTick, tick, tps, rootsAs) {
         const spec = UnitDefinition.get(type)?.growsCannon;
         if (!spec || cannonTick == null) return null;
-        return spec.delayMs - ((cannonTick - tick) * 1000) / tps;
+        const delayMs = (rootsAs && BuildingDefinition.get(rootsAs).rootMs) || spec.delayMs;
+        return ((delayMs - ((cannonTick - tick) * 1000) / tps) * spec.delayMs) / delayMs;
     }
     // Presentation: 'dig' then 'root' from the soldier's cannonTick in any snapshot. Null for every other unit.
-    static stage(type, cannonTick, tick, tps) {
-        const rootingMs = ForwardCannon.rootingMs(type, cannonTick, tick, tps);
+    static stage(type, cannonTick, tick, tps, rootsAs) {
+        const rootingMs = ForwardCannon.rootingMs(type, cannonTick, tick, tps, rootsAs);
         if (rootingMs === null) return null;
         return rootingMs < UnitDefinition.get(type).growsCannon.digMs ? 'dig' : 'root';
     }
     // The rooting soldier's whole turn. A soldier knocked into the air stands up once it is down again.
     static root(sim, unit, spec) {
         if (sim.tick < unit.cannonTick || !UnitMotion.isGrounded(unit)) return;
-        const definition = BuildingDefinition.get(spec.building);
+        // A potato fired to stand up as another cannon (the blight's black one) carries its name.
+        const building = unit.rootsAs ?? spec.building,
+            definition = BuildingDefinition.get(building);
         unit.alive = false;
         const cannon = sim.addBuilding(
             new Building({
-                id: spec.building + '-' + ++sim.seq,
-                type: spec.building,
+                id: building + '-' + ++sim.seq,
+                type: building,
                 side: unit.side,
                 x: Math.round(unit.x),
                 y: Math.round(unit.y),
                 hp: definition.hp,
                 maxHp: definition.hp,
                 decayStartTick: sim.tick,
+                ...(unit.rootSite !== undefined && { rootSite: unit.rootSite }),
             }),
         );
         sim.events.push({

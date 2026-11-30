@@ -7,7 +7,8 @@
 //                      x, y, radius,
 //                      broken,       the root is destroyed and the field is drying up
 //                      clock,        the tickTime `every` accumulator of its growth, or of its drying once broken
-//                      by? }         the id of the soldier that planted it
+//                      by?,          the id of the soldier that planted it
+//                      minor? }      a building's own small field (`spread`): its widest radius
 //   A field is the disc of `radius` around its root: nothing is kept per cell, and no tick allocates.
 // - A living root's field starts `startRadius` wide and widens every `growEveryMs` on the mission's clock (not while
 //   a stage's practice runs). A destroyed root (StrategySim.destroyBuilding) stops that: its field narrows from the
@@ -78,6 +79,22 @@ export class BlightField {
         for (const { x, y } of this.declared(sim)) this.place(sim, x, y);
     }
 
+    // A building that is no root spreads a small field of its own (a black cannon, BuildingDefinition `blightPatch
+    // { radius }`): it widens as a root's does but only to `radius`, dries up when the building is destroyed, and is
+    // no root (`minor`: it does not count as one standing).
+    static spread(sim, building, { radius }) {
+        sim.blightField ||= { patches: [], damageClock: 0, pulses: 0 };
+        sim.blightField.patches.push({
+            id: building.id,
+            x: building.x,
+            y: building.y,
+            radius: RULE.startRadius,
+            broken: false,
+            clock: 0,
+            minor: radius,
+        });
+    }
+
     // A root stands at (x, y) from now, planted by the soldier `by` (none for a declared one).
     static place(sim, x, y, by) {
         const d = BuildingDefinition.get(ROOT),
@@ -120,7 +137,9 @@ export class BlightField {
     static livingRoots(sim) {
         let count = 0;
         const patches = sim.blightField?.patches;
-        if (patches) for (let i = 0; i < patches.length; i++) if (!patches[i].broken) count++;
+        if (patches)
+            for (let i = 0; i < patches.length; i++)
+                if (!patches[i].broken && patches[i].minor === undefined) count++;
         return count;
     }
 
@@ -203,7 +222,7 @@ export class BlightField {
         );
     }
     static grow(patch) {
-        patch.radius = Math.min(RULE.maxRadius, patch.radius + RULE.growStep);
+        patch.radius = Math.min(patch.minor ?? RULE.maxRadius, patch.radius + RULE.growStep);
     }
     static wither(patch) {
         patch.radius = Math.max(0, patch.radius - RULE.witherStep);

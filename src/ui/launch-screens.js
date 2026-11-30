@@ -603,21 +603,21 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
             );
         }
     }
-    // The spore clouds coming from off screen: one badge each on the screen edge, pointing at its place, with the
-    // seconds left; a tap moves the camera there. `alerts` = [{ id, left, top, angle, seconds, focus }] in page px
-    // of the battlefield box (left/top), or [] when no cloud is under warning off screen.
-    static renderCloudAlerts(alerts) {
-        const host = this.$('cloudAlerts');
-        const wanted = new Set(alerts.map((alert) => String(alert.id)));
+    // What is announced off screen (a black fog gathering, the enemy's next target): one badge each on the screen
+    // edge, pointing at its place, with the seconds left; a tap moves the camera there. `alerts` = [{ id, kind:
+    // 'fog'|'target', left, top, angle, seconds, focus }] in page px of the battlefield box (left/top), or [].
+    static renderMapAlerts(alerts) {
+        const host = this.$('mapAlerts');
+        const wanted = new Set(alerts.map((alert) => alert.id));
         for (const badge of [...host.children])
-            if (!wanted.has(badge.dataset.cloud)) badge.remove();
+            if (!wanted.has(badge.dataset.alert)) badge.remove();
         for (const alert of alerts) {
-            let badge = host.querySelector(`[data-cloud="${alert.id}"]`);
+            let badge = host.querySelector(`[data-alert="${alert.id}"]`);
             if (!badge) {
                 badge = document.createElement('button');
                 badge.type = 'button';
-                badge.className = 'cloud-alert';
-                badge.dataset.cloud = String(alert.id);
+                badge.className = `map-alert map-alert-${alert.kind}`;
+                badge.dataset.alert = alert.id;
                 badge.innerHTML = '<i aria-hidden="true"></i><b></b>';
                 host.append(badge);
             }
@@ -630,7 +630,11 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
                 badge.querySelector('b').textContent = text;
             badge.setAttribute(
                 'aria-label',
-                msg('포자 구름 {0}초 뒤 도착, 누르면 그 자리로 이동', alert.seconds),
+                alert.kind === 'fog'
+                    ? msg('검은 안개 {0}초 뒤 등장, 누르면 그 자리로 이동', alert.seconds)
+                    : alert.kind === 'cannon'
+                      ? msg('검은 감자 {0}초 뒤 착지, 누르면 그 자리로 이동', alert.seconds)
+                      : msg('적의 다음 목표, {0}초 뒤 전환. 누르면 그 자리로 이동', alert.seconds),
             );
         }
     }

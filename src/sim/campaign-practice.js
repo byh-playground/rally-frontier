@@ -21,7 +21,7 @@
 //     practice: { card: 'peanut', cue: '땅콩을 쏴서 훈련 거점을 부숴요', building: 'basin-natural-1' }
 // Only the player brings the targets down: towers never aim at them (StrategySim.updateBuildingCombat), so they fall to
 // the shells the player fires and the soldiers that come out of them.
-// While the practice runs the mission's clock stands at 0 (CampaignMission.clock): no defence wave, spore cloud, blight
+// While the practice runs the mission's clock stands at 0 (CampaignMission.clock): no defence wave, fog arrival, blight
 // field growth or survival countdown advances, the enemy AI makes no decision (BotController) and the boss and its
 // escorts have not come out yet (BlightBoss.start). The enemy's buildings take no damage (`shields`) and the player
 // cannot win (`resolve`): the practice cannot be skipped by going for the enemy's base. The player can still lose.

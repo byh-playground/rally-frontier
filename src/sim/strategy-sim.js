@@ -47,7 +47,9 @@ import { FieldRetreat } from './capabilities/field-retreat.js';
 import { CampaignMission } from './campaign-mission.js';
 import { CampaignPractice } from './campaign-practice.js';
 import { Blight } from './blight.js';
-import { SporeCloud } from './spore-cloud.js';
+import { FogArrival } from './fog-arrival.js';
+import { BlackCannon } from './black-cannon.js';
+import { CampaignDefense } from './campaign-defense.js';
 import { SideGoal } from './side-goal.js';
 import { SporeSac } from './spore-sac.js';
 import { CampaignUpgrades } from './campaign-upgrades.js';
@@ -334,8 +336,10 @@ class StrategySim {
         SporeSac.initialize(this);
         // A blighted stage's blight roots and their fields (BlightField): only in a stage that declares them.
         BlightField.initialize(this);
-        // A blighted stage's spore clouds (SporeCloud): only in a stage that declares them.
-        SporeCloud.initialize(this);
+        // A blighted stage's fog arrivals (FogArrival) and black cannons (BlackCannon): only in a stage that
+        // declares them.
+        FogArrival.initialize(this);
+        BlackCannon.initialize(this);
         // A blighted stage's boss and its escorts (BlightBoss): only in a stage that declares one.
         BlightBoss.initialize(this);
         // A new card's practice targets (CampaignPractice): only in a stage that declares a practice.
@@ -1515,6 +1519,8 @@ class StrategySim {
         splash,
         passengerHp = null,
         ride = null,
+        rootsAs = null,
+        rootSite,
     }) {
         const cannon =
                 this.buildingById.get(cannonId) || this.buildings.find((b) => b.id === cannonId),
@@ -1548,7 +1554,10 @@ class StrategySim {
             splashBuildingDamage: buildingImpact,
             damageClass: 'normal',
             sourceDamageResolved: true,
-            payload: passengerHp == null ? { type, count } : { type, count, passengerHp, ride },
+            payload:
+                passengerHp == null
+                    ? { type, count, ...(rootsAs && { rootsAs, rootSite }) }
+                    : { type, count, passengerHp, ride },
         });
         if (LaunchRules.isHeroType(type)) HeroDeployment.begin(this, side, type, id);
         this.events.push({
@@ -1572,7 +1581,9 @@ class StrategySim {
     // `count` soldiers in all. It is an ordinary shell in the air (it can be seen, shot down by air defence and lands
     // with the card's shock) but costs the side nothing: no wallet, deck, ammo, reload or range check. False when
     // the card cannot be fired this way (a hero or an unknown card), so the caller can place the soldiers itself.
-    fireScriptedVolley(side, cannon, type, aim, count) {
+    // `grows { rootsAs, rootSite }`: the building a soldier that grows a cannon (potato) stands up as, in place of its
+    // own, and the site it was raised for (BlackCannon).
+    fireScriptedVolley(side, cannon, type, aim, count, grows = null) {
         const grain = LaunchRules.grain(type);
         if (!grain || LaunchRules.isHeroType(type)) return false;
         const shots = LaunchRules.volley(type, aim, cannon, this.world),
@@ -1603,6 +1614,7 @@ class StrategySim {
                 holdMs: LaunchRules.chargeMs,
                 arcDistance,
                 ...shot,
+                ...grows,
             };
             if (shot.delayMs > 0)
                 cannon.salvo.push({ tick: this.tick + this.time.ceilTicks(shot.delayMs), ...fire });
@@ -2261,8 +2273,9 @@ class StrategySim {
             this.releaseCaptureForOutpost(target.id);
         // A spore sac frees its captives the moment it bursts (SporeSac).
         if (BuildingDefinition.get(target.type)?.sporeSac) SporeSac.burst(this, target);
-        // A blight root's field dries up once the root is broken (BlightField).
-        if (BuildingDefinition.get(target.type)?.blightRoot)
+        // A blight root's field (and a black cannon's own) dries up once it is broken (BlightField).
+        const { blightRoot, blightPatch } = BuildingDefinition.get(target.type) ?? {};
+        if (blightRoot || (blightPatch && this.blightField))
             BlightField.rootDestroyed(this, target);
         if (BuildingDefinition.get(target.type)?.isMainBase)
             return target.side === 0 ? 'guest' : 'host';
@@ -2399,6 +2412,11 @@ class StrategySim {
     }
     unitRallyPoint(u) {
         if (u.holdPost) return { x: u.holdPost.x, y: u.holdPost.y, forced: false };
+        // A defence stage's enemy marches on the cannon it is after now (CampaignDefense), not on a point it passes.
+        if (u.side === Blight.ENEMY_SIDE) {
+            const guard = CampaignDefense.spec(this);
+            if (guard) return CampaignDefense.rally(this, guard, CampaignMission.clock(this));
+        }
         if (u.launchHoldPointId) {
             const cp = this.capturePoints.find((p) => p.id === u.launchHoldPointId);
             if (cp && cp.owner == null && cp.enabled) return { x: cp.x, y: cp.y, forced: false };
@@ -2904,7 +2922,10 @@ class StrategySim {
             const travel = Math.min(step, dist),
                 toX = p.x + (dx / (dist || 1)) * travel,
                 toY = p.y + (dy / (dist || 1)) * travel;
-            const contact = LaunchImpact.firstContact(this, p, toX, toY);
+            // A seated seed (BuildingDefinition `seedShell`) comes down only at its declared place.
+            const contact = BuildingDefinition.get(p.payload?.rootsAs)?.seedShell?.seated
+                ? null
+                : LaunchImpact.firstContact(this, p, toX, toY);
             if (contact) {
                 aimX = contact.x;
                 aimY = contact.y;
@@ -3096,8 +3117,10 @@ class StrategySim {
         this.events = [];
 
         CampaignMission.beforeCommands(this);
-        // A spore cloud's soldiers appear where a wave's do (SporeCloud).
-        SporeCloud.beforeCommands(this);
+        // An announced fog arrives where a wave's soldiers do (FogArrival), and the black cannons are raised and
+        // fire (BlackCannon).
+        FogArrival.beforeCommands(this);
+        BlackCannon.beforeCommands(this);
         // The player's reinforcements from the sacs it broke come at their time (SporeSac).
         SporeSac.beforeCommands(this);
         const cmds = this.scheduled.get(this.tick) || [];
@@ -3395,7 +3418,13 @@ class StrategySim {
                 ginkgoClouds: GinkgoCloud.view(this),
                 plumMarks: PlumAcid.view(this),
                 blightField: BlightField.view(this),
-                sporeCloud: SporeCloud.view(this),
+                fogArrival: FogArrival.view(this),
+                blackCannon: BlackCannon.view(this),
+                assault: CampaignDefense.view(
+                    this,
+                    CampaignMission.clock(this),
+                    CampaignMission.startTick(this),
+                ),
                 sporeReinforce: SporeSac.view(this),
                 blightBoss: BlightBoss.view(this),
                 campaignPractice: CampaignPractice.view(this),
