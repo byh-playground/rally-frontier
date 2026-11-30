@@ -195,10 +195,10 @@ export default {
     '세 번째 가시가 굵어져 두 배로 아파요.':
         'Every third thorn is thicker and deals double damage.',
     '단일 원거리': 'Single-target ranged',
-    '가시로 먼 적 공격': 'Fires thorns at distant enemies',
+    '튼튼한 몸 · 느리고 센 가시': 'Sturdy body · slow, hard-hitting thorns',
     '낮고 빠른 단발': 'Single fast, low-arc shot',
-    '착지점에서 흩어져 거리를 두고 가시를 쏴요.':
-        'Spreads out from the landing point and shoots thorns from a distance.',
+    '착지점에서 흩어져 거리를 두고 가시를 쏴요. 가시가 느려 움직이는 적은 자주 빗나가요.':
+        'Spreads out from the landing point and shoots thorns from a distance. The slow thorns often miss moving enemies.',
     팥: 'Red Bean',
     '큰 착지 고리': 'Larger Shockwave',
     '도약 착지 충격이 1.5배 넓게 퍼져요.': 'The leap landing shockwave covers 1.5× the radius.',
