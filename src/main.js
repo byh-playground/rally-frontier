@@ -8322,6 +8322,15 @@ class GLRenderer {
         this.blightFieldArt.size(this.world.width, this.world.height);
         this.blightFieldArt.draw(now, this.blightFieldDisc, this.blightFieldVisible);
     }
+    sporeCloudProgress(cloud, displayMs) {
+        const tickMs = this.presentationTargetIntervalMs();
+        return RangeUtil.clamp(
+            (displayMs - cloud.warnTick * tickMs) /
+                Math.max(1, (cloud.arriveTick - cloud.warnTick) * tickMs),
+            0,
+            1,
+        );
+    }
     // The ground a spore cloud is about to settle on, a placeholder (BLIGHT_LOOK.cloud): a darkening stain and a
     // ring closing on it, in the ground pass's own triangle stream. Hidden where the viewer cannot see, as an
     // enemy soldier there is.
