@@ -19,6 +19,9 @@ export const SPRITE = Object.freeze({
     art: RED_BEAN,
     portrait: (canvas, width) => beanSpritePortrait(canvas, RED_BEAN, width),
     groundY: 145,
+    // The leap landing (main.js, `leapLand`): a small ring in the bean's own red, `reach` of the impact radius,
+    // so that a crowd's landings leave its colour and the blow stars readable.
+    leapLandMark: Object.freeze({ color: '#d9534d', edge: '#5e1f22', reach: 0.55 }),
     motion: Object.freeze({
         grainSwing: true,
         swing: 'smash',

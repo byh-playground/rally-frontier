@@ -105,8 +105,13 @@
   </g>
 
   <!-- Combat ammo: soft golden coat, separate pale pit and peel for the landing beat. -->
+  <!-- The nut in the sling and in flight: the pale inner shell, an almond with a point at each end and a seam,
+       so it is not another yellow kernel beside the corn's. -->
   <g id="kernel" transform="translate(468 42)">
-    <use href="#ripe-ginkgo" transform="scale(.34)"/>
+    <path d="M0-22C4-20 15-13 17-1C19 12 10 20 0 22C-10 20-19 12-17-1C-15-13-4-20 0-22Z" fill="#f4f2dc" stroke="#4f5230" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M5-15C14-7 15 8 5 17C10 8 11-5 5-15Z" fill="#b9bd8c"/>
+    <path d="M0-19Q5 0 0 19" fill="none" stroke="#9a9c68" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M-10-5Q-8-11-4-13" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
   </g>
   <g id="pit" transform="translate(539 42)">
     <path d="M4-16q9 3 11 15 2 10-6 15-8 4-17-1-7-6-4-17 4-11 16-12Z" fill="#f9e8ba" stroke="#79563e" stroke-width="3" stroke-linejoin="round"/>

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="280" viewBox="0 0 512 280">
-  <!-- Body, leaves, limbs, bottle, expression cells, combat drop and deployment round. -->
+  <!-- Body, leaves, limbs, bottle, expression cells, and combat drop. -->
   <defs>
     <linearGradient id="plum-skin" x1=".21" y1=".12" x2=".79" y2=".94">
       <stop stop-color="#c8d98a"/><stop offset=".52" stop-color="#a9c16b"/><stop offset="1" stop-color="#7d9a56"/>
@@ -75,12 +75,5 @@
   <g id="drop" transform="translate(198 191)">
     <path d="M-17 9q-7-10-1-18 5-7 19-10t19-5q-4 13-5 23-2 14-15 17-10 2-17-7Z" fill="url(#juice)" stroke="#56673d" stroke-width="3.5" stroke-linejoin="round"/>
     <path d="M-14-4q4-10 16-11" fill="none" stroke="#f8f2a8" stroke-width="3.3" stroke-linecap="round"/>
-  </g>
-  <!-- The load shell still looks like a real green plum, with its leaf and visible fruit seam. -->
-  <g id="shell" transform="translate(385 222) rotate(-21)">
-    <use href="#fruit" transform="translate(0 50) scale(.61)"/>
-    <path d="M0-43q-2-10 7-16" fill="none" stroke="#625139" stroke-width="4" stroke-linecap="round"/>
-    <path d="M4-54q14-15 30-8-9 14-30 8Z" fill="url(#leaf)" stroke="#445337" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M8-54q12-5 22-6" fill="none" stroke="#d3d98d" stroke-width="1.9" stroke-linecap="round"/>
   </g>
 </svg>

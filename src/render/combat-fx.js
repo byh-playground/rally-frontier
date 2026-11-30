@@ -23,6 +23,7 @@ const CAPS = Object.freeze({
     puffs: 60,
     scorch: 32,
     shock: 32,
+    pellet: 64,
 });
 const LIFE = Object.freeze({
     spark: 130,
@@ -37,6 +38,7 @@ const LIFE = Object.freeze({
     chips: 1300,
     scorch: 3500,
     shock: 560,
+    pellet: 160,
 });
 // The smallest effect unit on a 540px wide canvas: below it the shapes turn into specks at the default zoom.
 const MIN_UNIT = 0.68;
@@ -176,6 +178,7 @@ export class CombatFxLook {
             puffs: [],
             scorch: [],
             shock: [],
+            pellet: [],
         };
         this.matrix = new Float64Array(6);
         this.options = { matrix: this.matrix };
@@ -242,6 +245,12 @@ export class CombatFxLook {
         const effect = { at, size, shift, dir, juice, seed };
         this.add('spark', { ...effect, color: color && tint(color, 0) }, clock, LIFE.spark);
         this.add('spray', { ...effect }, clock, LIFE.spray);
+    }
+
+    // One pellet landing: a small spark in the shooter's colour and three crumbs thrown on along its flight.
+    pellet({ at, size, shift, dir, juice, color, clock, seed }) {
+        const effect = { at, size, shift, dir, juice, seed, color: tint(color, 0) };
+        this.add('pellet', effect, clock, LIFE.pellet);
     }
 
     // A blade sweeping in front of the attacker, started just before its blow lands. `side`: screen side (-1|1).
@@ -463,6 +472,7 @@ export class CombatFxLook {
                 'chips',
                 'puffs',
                 'shock',
+                'pellet',
             )
         )
             return;
@@ -552,6 +562,32 @@ export class CombatFxLook {
                 e.color || SPARK_FILL,
                 alpha,
             );
+        });
+        this.each(renderer, 'pellet', LIFE.pellet, 0.0034, (e, age, x, y, s) => {
+            const t = age / LIFE.pellet,
+                // Hits on one body are scattered over it instead of stacking on one point.
+                px = x + (random(e.seed, 1) - 0.5) * 22 * s,
+                py = y - (14 + random(e.seed, 2) * 22) * s,
+                base = Math.atan2(e.dir.y, e.dir.x);
+            if (t < 0.7) {
+                const size = (22 + 10 * t) * s;
+                this.quad('star', px, py, size, size, random(e.seed, 3) * 3, e.color, 1);
+            }
+            for (let i = 0; i < 3; i++) {
+                const a = base + (random(e.seed, i + 4) - 0.5) * 2.4,
+                    far = (6 + (22 + random(e.seed, i + 8) * 18) * t) * s,
+                    size = (11 - 4 * t) * s;
+                this.quad(
+                    'chunk',
+                    px + Math.cos(a) * far,
+                    py + Math.sin(a) * far * 0.6 + (22 * t * t - 10 * t) * s,
+                    size,
+                    size,
+                    a + t * 5,
+                    e.juice,
+                    t < 0.6 ? 1 : (1 - t) / 0.4,
+                );
+            }
         });
         this.drawShards(renderer, false, 0.0031);
         this.each(renderer, 'shock', Infinity, 0.0031, (e, raw, x, y, s) => {

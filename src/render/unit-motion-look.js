@@ -95,10 +95,11 @@ export class UnitMotionLook {
     }
 
     // It is hit by a blow travelling to screen side `dir`.
-    static struck(state, dir) {
-        state.pushV += dir * 190;
-        state.squashV += 3.2;
-        state.leanV += dir * 3.5;
+    // `strength` below 1 for a light blow (a pellet).
+    static struck(state, dir, strength = 1) {
+        state.pushV += dir * 190 * strength;
+        state.squashV += 3.2 * strength;
+        state.leanV += dir * 3.5 * strength;
     }
 
     // `cycleMs`: the length of this rig's walk clip.
