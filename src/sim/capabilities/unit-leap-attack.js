@@ -64,13 +64,13 @@ export class UnitLeapAttack {
         return true;
     }
 
-    // Commit impulses after collision so XYZ integration starts together. Report completed landings.
+    // Commit impulses after collision so XYZ integration starts together.
     static flush(sim, unit, spec, damage) {
         const state = unit.leapAttack;
         if (!state || !unit.alive) return;
         if (state.phase === 'landPending') {
             this.land(sim, unit, spec, damage);
-            return true;
+            return;
         }
         if (state.phase !== 'launchPending') return;
         const mass = sim.mass(unit);

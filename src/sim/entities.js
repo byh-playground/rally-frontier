@@ -62,8 +62,6 @@ class Unit {
             data.cannonRide = CannonRider.initialState();
         if (UnitDefinition.get(data.type)?.rolling && !Object.hasOwn(data, 'rolling'))
             data.rolling = RollingBody.initialState();
-        if (UnitDefinition.get(data.type)?.selfDestruct && !Object.hasOwn(data, 'selfDestruct'))
-            data.selfDestruct = null;
         if (UnitDefinition.get(data.type)?.leapAttack && !Object.hasOwn(data, 'leapAttack'))
             data.leapAttack = { phase: 'ready', cooldownUntil: 0 };
         if (UnitDefinition.get(data.type)?.flight && !Object.hasOwn(data, 'flight'))

@@ -6237,8 +6237,6 @@ class GLRenderer {
                 roll = GRAIN_SPRITES[u.type]?.roll && grounded ? entity.heroRoll : null;
             const rollArt = GRAIN_SPRITES[u.type]?.roll;
             const rollProgress = roll?.phase ? rollArt.progress(roll, renderTick) : 0;
-            const selfDestruct =
-                entity.selfDestruct?.phase === 'windup' ? entity.selfDestruct : null;
             const heroBasic =
                 sprite?.heroBasic && grounded && !impact.active && !work?.active
                     ? heroBasicAttackElapsedMs(
@@ -6264,7 +6262,6 @@ class GLRenderer {
                 actor.weaponAway = fruitShotsAt(fruit, renderTick).some(
                     (shot) => shot.kind === 'boomerang',
                 );
-            if (selfDestruct) clip = 'windup';
             if (spin) clip = 'spin';
             if (roll?.phase) clip = 'roll';
             if (actor.setTeam) actor.setTeam(this.isFriendlySide(u.side));
@@ -6413,11 +6410,6 @@ class GLRenderer {
                         : elapsed < windupTicks + activeTicks
                           ? 1000 + ((elapsed - windupTicks) / activeTicks) * 2000
                           : 3000 + ((elapsed - windupTicks - activeTicks) / recoveryTicks) * 1000,
-                );
-            } else if (selfDestruct) {
-                const duration = Math.max(1, selfDestruct.endTick - selfDestruct.startTick);
-                actor.seekElapsed(
-                    1000 * RangeUtil.clamp((renderTick - selfDestruct.startTick) / duration, 0, 1),
                 );
             } else if (rapidFireMs != null) actor.seekElapsed(rapidFireMs);
             else if (heroBasic != null) actor.seekElapsed(heroBasic);
@@ -6598,7 +6590,6 @@ class GLRenderer {
                         ? 'hurt'
                         : work?.clip ||
                             spin ||
-                            selfDestruct ||
                             (record.sprite ? clip === 'fire' : u.attackFlash > 0)
                           ? 'attack'
                           : 'neutral');

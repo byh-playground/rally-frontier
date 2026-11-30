@@ -85,30 +85,7 @@ const POPCORN_PARTS = [
     { id: 'sickle', parent: 'hand', pivot: [100, 5] },
     { id: 'face', parent: 'body', pivot: [0, -30] },
 ];
-// The renderer owner starts this once for the authoritative 1 s windup.
-export const POPCORN_RIG = Object.freeze({
-    parts: POPCORN_PARTS,
-    clips: {
-        ...RICE_RIG.clips,
-        windup: {
-            durationMs: 1000,
-            loop: 'once',
-            keyframes: [
-                { timeMs: 0, easing: 'linear', parts: { body: { scaleX: 1, scaleY: 1 } } },
-                {
-                    timeMs: 500,
-                    easing: 'inOutSine',
-                    parts: { body: { scaleX: 1.085, scaleY: 0.915 } },
-                },
-                {
-                    timeMs: 1000,
-                    easing: 'inOutSine',
-                    parts: { body: { scaleX: 1.17, scaleY: 0.83 } },
-                },
-            ],
-        },
-    },
-});
+export const POPCORN_RIG = Object.freeze({ parts: POPCORN_PARTS, clips: RICE_RIG.clips });
 
 export async function loadPopcornSpriteCanvas() {
     const response = await fetch(new URL('manifest.json', ROOT), { cache: 'no-store' });

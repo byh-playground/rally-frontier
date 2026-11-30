@@ -1124,7 +1124,7 @@ class StrategySim {
             throw new Error(`편을 바꿀 수 없는 유닛입니다: ${u.id} (${from} -> ${side})`);
         if (LaunchRules.isHeroType(u.type))
             throw new Error(`편을 바꿀 수 없는 병종입니다: ${u.type}`);
-        // The attack it was making: the wind-up, a locked burst, a running spin, breath or chain, a charge, a fuse,
+        // The attack it was making: the wind-up, a locked burst, a running spin, breath or chain, a charge,
         // a leap (pending or in the air: the body flies on, the landing is no attack).
         u.target = null;
         u.combat.cancelWindup();
@@ -1134,7 +1134,6 @@ class StrategySim {
         if (d.breathAttack) UnitBreathAttack.stop(this, u, d);
         if (d.chainAttack) UnitChainAttack.stop(this, u, d);
         if (d.contactMelee) u.contactAttack = null;
-        if (d.selfDestruct) u.selfDestruct = null;
         if (d.leapAttack) u.leapAttack = { phase: 'ready', cooldownUntil: 0 };
         // What it was doing for its old side: a construction job, a muzzle it held, a cannon it rode, its post.
         u.constructionWork = null;
@@ -2015,7 +2014,15 @@ class StrategySim {
         return Math.max(1, Math.floor((base * mul) / 100));
     }
     // `heroKillEffect` false: the killing blow came from a hero's kill effect, which does not set off another one.
-    emitUnitDeath(target, sourceSide, sourceType, sourceEntityId = null, heroKillEffect = true) {
+    // `burstScale`: a self-destructing body that touched an enemy bursts at this damage scale (UnitSelfDestructAttack).
+    emitUnitDeath(
+        target,
+        sourceSide,
+        sourceType,
+        sourceEntityId = null,
+        heroKillEffect = true,
+        burstScale,
+    ) {
         if (!target || target.alive === false) return null;
 
         if (UnitDefinition.get(target.type)?.spinAttack) UnitSpinAttack.cancel(this, target);
@@ -2041,7 +2048,7 @@ class StrategySim {
             killerSide: sourceSide,
             sourceType,
         });
-        UnitSelfDestructAttack.onDeath(this, target);
+        UnitSelfDestructAttack.onDeath(this, target, burstScale);
         return null;
     }
     flatArmorValue(target) {
@@ -2512,7 +2519,6 @@ class StrategySim {
             RollingBody.step(this, u, vision[u.side]);
             return null;
         }
-        if (d.selfDestruct && UnitSelfDestructAttack.update(this, u, d.selfDestruct)) return null;
         this.tickAttackTimers(u);
         if (d.flight && UnitFlight.step(this, u, d.flight, vision[u.side])) return null;
         if (d.stickyCling && StickyCling.heldBuilding(this, u)) return null;
@@ -2756,8 +2762,9 @@ class StrategySim {
         if (d.chainAttack)
             return UnitChainAttack.update(this, u, t, found.isBuilding, d, vision[u.side]);
 
+        // A self-destructing body has no attack: in reach it walks on into the body (UnitSelfDestructAttack).
         if (d.selfDestruct) {
-            UnitSelfDestructAttack.start(this, u, d.selfDestruct);
+            this.moveToGoal(u, ContactMelee.contactGoal(this, u, t, found.isBuilding), moveSpeed);
             return null;
         }
 
@@ -3167,17 +3174,15 @@ class StrategySim {
 
         mark = profile ? now() : 0;
         this.solveContacts();
+        // Touching sets a self-destruct off before any hit of this tick can cut it down.
+        UnitSelfDestructAttack.resolveContacts(this, vision);
         RollingBody.flushHits(this);
         winner = ContactMelee.resolve(this, pendingContactAttacks, vision) || winner;
         for (const u of this.units) {
             this.navigation.motion.finishImpulseStep(u);
             const definition = UnitDefinition.get(u.type);
-            if (
-                definition?.leapAttack &&
-                UnitLeapAttack.flush(this, u, definition.leapAttack, definition.atk) &&
-                definition.selfDestruct?.onLeapLanding
-            )
-                UnitSelfDestructAttack.detonate(this, u, definition.selfDestruct);
+            if (definition?.leapAttack)
+                UnitLeapAttack.flush(this, u, definition.leapAttack, definition.atk);
         }
         const collisionMs = profile ? now() - mark : 0;
 

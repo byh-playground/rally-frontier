@@ -859,11 +859,10 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                 check(
                     popcorn.landings.length === 1 &&
                         popcorn.landings[0].type === 'unitSelfDestruct' &&
-                        popcorn.landings[0].height === 0 &&
                         !popcorn.alive &&
                         popcorn.damage === 40 &&
                         redbean.landings[0]?.type === 'leapLand',
-                    'landing deals one popcorn blast and keeps the redbean shockwave',
+                    'touching deals one popcorn blast and keeps the redbean shockwave',
                     { popcorn, redbean },
                 );
 
@@ -876,36 +875,39 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     airborne.impactMotion?.heightFP > 0,
                     'popcorn is airborne before being killed',
                 );
+                const blasts = (s, id) =>
+                    s.events.filter(
+                        (event) => event.type === 'unitSelfDestruct' && event.sourceId === id,
+                    ).length;
                 sim.emitUnitDeath(airborne, 1, 'pea');
+                check(blasts(sim, airborne.id) === 1, 'popcorn killed in the air bursts once');
                 step(sim, 20, (s) =>
-                    check(
-                        !s.events.some(
-                            (event) =>
-                                event.type === 'unitSelfDestruct' && event.sourceId === airborne.id,
-                        ),
-                        'popcorn killed before touchdown cannot explode',
-                    ),
+                    check(blasts(s, airborne.id) === 0, 'a dead popcorn does not burst again'),
                 );
                 const close = arena();
-                const grounded = close.sim.spawnUnit(0, 'popcorn', close.x - 25, close.y);
+                const grounded = close.sim.spawnUnit(0, 'popcorn', close.x - 45, close.y);
                 const closeTarget = defender(close.sim, close.x, close.y);
                 closeTarget.combat.cooldownUntil = close.sim.tick + 3 * close.sim.tps;
-                for (let i = 0; i < 10 && !grounded.selfDestruct; i++) close.sim.stepSimulation();
+                const contact = close.sim.unitRadius(grounded) + close.sim.unitRadius(closeTarget);
+                let gap = closeTarget.x - grounded.x,
+                    bursts = 0;
+                for (let i = 0; i < 20 && grounded.alive; i++) {
+                    close.sim.stepSimulation();
+                    bursts += blasts(close.sim, grounded.id);
+                    if (grounded.alive) gap = closeTarget.x - grounded.x;
+                }
                 check(
-                    grounded.selfDestruct?.phase === 'windup' &&
-                        grounded.selfDestruct.endTick - close.sim.tick === close.sim.tps / 2,
-                    'close enemies still trigger the half-second ground fuse',
-                );
-                step(close.sim, close.sim.tps / 2);
-                check(
-                    close.sim.events.filter(
-                        (event) =>
-                            event.type === 'unitSelfDestruct' && event.sourceId === grounded.id,
-                    ).length === 1,
-                    'the ground fuse detonates once',
+                    gap > contact &&
+                        !grounded.alive &&
+                        bursts === 1 &&
+                        Math.hypot(closeTarget.x - grounded.x, closeTarget.y - grounded.y) <=
+                            contact + 1 &&
+                        closeTarget.hp === 10000 - 40,
+                    'a popcorn in reach walks into the body and bursts as it touches',
+                    { gap, contact, bursts, hp: closeTarget.hp },
                 );
                 rows.push({
-                    scenario: 'popcorn leaps at half height and detonates on touchdown',
+                    scenario: 'popcorn leaps at half height and detonates on contact',
                     popcorn,
                     redbean,
                     ratio,

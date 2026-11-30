@@ -2,7 +2,7 @@
 // Contract:
 // - 후보는 도약 거리 안의 보이는 적 지상 병사다. 그 병사 앞(몸이 닿는 거리)으로 뛰었을 때의 실제 착지 지점
 //   (공기 저항 포함)에서 자폭 반경에 드는 보이는 적 병사와 적 건물을 자폭 판정과 같은 거리식으로 센다.
-// - 같은 편의 다른 자폭이 이미 덮은 적(준비 동작 중인 자리, 도약 중인 착지 지점)은 덮은 수 n만큼 1/(1+n)로
+// - 같은 편의 다른 자폭이 이미 덮은 적(도약 중인 착지 지점)은 덮은 수 n만큼 1/(1+n)로
 //   친다. 값이 같으면 가까운 후보, 그다음 id가 작은 후보다. 결과는 공간 격자의 순회 순서와 무관하다.
 // - 착지 지점까지 직선이 벽·건물·맵 가장자리에 막히는 후보는 뺀다. 남는 후보가 없으면 뛰지 않고 걷는다.
 import { EntityKey } from '../entities.js';
@@ -94,29 +94,22 @@ export class BurstLeapAim {
         );
     }
 
-    // Allied bursts on their way: a lit fuse where it stands, an aimed leap where it lands.
+    // Allied bursts on their way: an aimed leap, at its landing point.
     static readPendingBursts(sim, unit, radius) {
         pendingCount = 0;
         const count = sim.nearbyUnits(unit.x, unit.y, radius, unit.side, ALLIES);
         for (let k = 0; k < count; k++) {
             const ally = sim.units[ALLIES.items[k]];
-            if (ally === unit || !ally?.alive) continue;
-            const burst = UnitDefinition.get(ally.type)?.selfDestruct;
+            if (ally === unit || !ally?.alive || ally.leapAttack?.aimFx === undefined) continue;
+            const burst = UnitDefinition.get(ally.type).selfDestruct;
             if (!burst) continue;
-            let x = ally.x,
-                y = ally.y;
-            if (ally.selfDestruct?.phase !== 'windup') {
-                if (ally.leapAttack?.aimFx === undefined) continue;
-                x = ally.leapAttack.aimFx / FP;
-                y = ally.leapAttack.aimFy / FP;
-            }
             if (3 * pendingCount >= pendingBursts.length) {
                 const grown = new Float64Array(2 * pendingBursts.length);
                 grown.set(pendingBursts);
                 pendingBursts = grown;
             }
-            pendingBursts[3 * pendingCount] = x;
-            pendingBursts[3 * pendingCount + 1] = y;
+            pendingBursts[3 * pendingCount] = ally.leapAttack.aimFx / FP;
+            pendingBursts[3 * pendingCount + 1] = ally.leapAttack.aimFy / FP;
             pendingBursts[3 * pendingCount + 2] = burst.radius;
             pendingCount++;
         }
