@@ -30,6 +30,8 @@ import { UpgradeHitBlock } from './capabilities/upgrade-hit-block.js';
 import { ForwardCannon } from './capabilities/forward-cannon.js';
 import { CannonRider } from './capabilities/cannon-rider.js';
 import { RollingBody } from './capabilities/rolling-body.js';
+import { BowlingBall } from './capabilities/bowling-ball.js';
+import { HeroBowling } from './capabilities/hero-bowling.js';
 import { UnitFlight } from './capabilities/unit-flight.js';
 import {
     Building,
@@ -1264,12 +1266,20 @@ class StrategySim {
         return attackSpeedPct > 100 ? (cooldown * 100) / attackSpeedPct : cooldown;
     }
 
+    // The attack speed percentage the hero auras around `u` give it (100 without one).
+    auraAttackSpeedPct(u) {
+        return HeroAllyAura.attackSpeedPct(this, u);
+    }
+
     commitAttackTiming(u, d, cooldown = d.cooldown) {
         const cooldownMs = Number.isFinite(Number(d?.cooldownMs))
             ? Math.max(1, Math.round(Number(d.cooldownMs)))
             : Math.max(1, Math.round(Number(cooldown || 0) * 1000));
-        const effectiveMs =
+        const intervalMs =
             d.attackIntervalMs ?? Math.max(1, cooldownMs + this.attackCooldownJitterMs(u));
+        // A hero's ally aura (HeroAllyAura attackSpeedPct) shortens the whole interval.
+        const speedPct = this.auraAttackSpeedPct(u);
+        const effectiveMs = speedPct > 100 ? Math.round((intervalMs * 100) / speedPct) : intervalMs;
         const scheduled = SimulationTiming.carriedTicks(
             this.time,
             effectiveMs,
@@ -1279,7 +1289,8 @@ class StrategySim {
         const windupTicks = d.attackIntervalMs == null ? 0 : this.attackWindupTicksFor(d);
         u.combat.cooldownUntil = this.tick + Math.max(1, scheduled.ticks - windupTicks);
         u.combat.moveRecoveryUntil = this.tick + this.attackMoveRecoveryDurationTicks(u, d);
-        if (d.rollAttack || d.fruitAttack || d.rapidHitscan) u.combat.basicAttackTick = this.tick;
+        if (d.rollAttack || d.fruitAttack || d.rapidHitscan || d.bowlingAttack)
+            u.combat.basicAttackTick = this.tick;
         u.attackFlash = 1;
     }
 
@@ -2557,6 +2568,8 @@ class StrategySim {
         if (d.flight && UnitFlight.step(this, u, d.flight, vision[u.side])) return null;
         if (d.stickyCling && StickyCling.heldBuilding(this, u)) return null;
         if (u.heroRoll) return null;
+        // A bowling hero mid-delivery or dashing (HeroBowling) does nothing else.
+        if (u.heroBowl?.action) return null;
         if (d.cannonRider && CannonRider.update(this, u, d.cannonRider, vision[u.side]))
             return null;
         // A soldier that retreats to a blight root (FieldRetreat) does not fight meanwhile.
@@ -2854,6 +2867,8 @@ class StrategySim {
             UpgradeDoubleShot.arm(this, u, t, found.isBuilding);
             return null;
         }
+        if (d.bowlingAttack)
+            return HeroBowling.basic(this, u, t, found.isBuilding, Math.floor(atk));
         if (d.basicSplash && !found.isBuilding) {
             if (BasicSplash.hit(this, u, t, d.basicSplash, Math.floor(atk)) && d.spinAttack?.rhythm)
                 UnitSpinAttack.countBasic(u, HeroGrowth.spec(u, 'spinAttack').rhythm);
@@ -3231,9 +3246,12 @@ class StrategySim {
                 if (unit?.heroUltimate) HeroUltimate.update(this, unit, hero);
                 if (unit?.heroRoll) HeroRollAttack.advance(this, unit);
                 if (unit?.fruitAttack) FruitHeroAttack.update(this, unit);
+                if (unit?.heroBowl) HeroBowling.advance(this, unit, hero);
                 if (unit?.alive && unit.heroPassive) HeroPassive.update(this, unit);
             }
         winner = this.updateProjectiles() || winner;
+        // Bowling balls and the soldiers they flung (BowlingBall): only in a match where one was thrown.
+        BowlingBall.update(this);
         UnitLobAttack.step(this);
         GinkgoCloud.update(this);
         UnitThornAttack.update(this);
@@ -3354,6 +3372,7 @@ class StrategySim {
         GinkgoCloud.validate(s);
         PlumAcid.validate(s);
         CampaignMission.validate(s, s.rules?.campaign?.mission);
+        BowlingBall.validate(s);
         const retained = {
             mapDescriptor: this.mapDescriptor,
             rules: this.rules,
@@ -3435,6 +3454,7 @@ class StrategySim {
                 launchDeployments: StateValue.copy(this.launchDeployments),
                 campaignMission: CampaignMission.snapshot(this.campaignMission),
                 ginkgoClouds: GinkgoCloud.view(this),
+                ...(this.bowling && { bowlingBalls: StateValue.copy(BowlingBall.view(this)) }),
                 plumMarks: PlumAcid.view(this),
                 blightField: BlightField.view(this),
                 fogArrival: FogArrival.view(this),

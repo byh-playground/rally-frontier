@@ -214,6 +214,8 @@ try {
         globalThis.RallyShellImage = await loadPaintedShellImage();
         const { loadBlackFogImage } = await import('../render/black-fog-look.js');
         globalThis.RallyBlackFogImage = await loadBlackFogImage();
+        const { loadBowlingBallImage } = await import('../render/bowling-ball-image.js');
+        globalThis.RallyBowlingBallImage = await loadBowlingBallImage();
     }
     RallyNetcode = Object.freeze({
         ...namespaces.rollback,

@@ -13,6 +13,7 @@ import { BOT_LAUNCH_RULES } from '../sim/capabilities/bot-launch-rules.js';
 import { UnitFlight } from '../sim/capabilities/unit-flight.js';
 import { soloBotProfile } from './solo-bot-profiles.js';
 import { BotDefense } from './bot-defense.js';
+import { BotHero } from './bot-hero.js';
 import { SoloBotOperation } from './solo-bot-operation.js';
 
 // Tracks the bot's commands from offer to the sim's receipt, so a shot already paid for
@@ -107,11 +108,15 @@ class AiCommandExecutor {
             cost =
                 action.type === 'UPGRADE_LAUNCH_RANGE'
                     ? LaunchRules.upgradeCost(this.state.launchRangeLevel[side])
-                    : LaunchRules.payload(action.unitType)?.cost,
+                    : action.type === 'TOGGLE_HERO'
+                      ? 0
+                      : LaunchRules.payload(action.unitType)?.cost,
             premiumCost =
                 action.type === 'UPGRADE_LAUNCH_RANGE'
                     ? LaunchRules.upgradePremiumCost(this.state.launchRangeLevel[side])
-                    : LaunchRules.payload(action.unitType)?.premiumCost;
+                    : action.type === 'TOGGLE_HERO'
+                      ? 0
+                      : LaunchRules.payload(action.unitType)?.premiumCost;
         if (
             cost == null ||
             this.reservations().some((p) => p.key === key) ||
@@ -190,6 +195,9 @@ class BotController {
         this.commandExecutor = new AiCommandExecutor(this);
         this.role = options.role || session.role || 'guest';
         this.side = ConnectionSideUtil.roleSide(this.role);
+        // Only a profile whose deck has a hero (or the debug option) plays the hero card (BotHero).
+        this.useHeroes =
+            options.heroes ?? !!this.profile?.deck.some((type) => LaunchRules.isHeroType(type));
         this.enabled = true;
         this.lastLaunchTick = -99999;
         // The decision interval in ticks at the last decision check (read by the debug scenes).
@@ -492,6 +500,19 @@ class BotController {
                     [...state.baseProducers, ...state.capturePoints],
                     side,
                 ) > 0;
+        if (
+            this.useHeroes &&
+            BotHero.run(this, {
+                state,
+                cannons,
+                enemies,
+                enemyBase,
+                level,
+                nearestShot: BOT_NEAREST_SHOT,
+                advanceShot: BOT_ADVANCE_SHOT,
+            })
+        )
+            return;
         const threat =
             base &&
             BotController.nearestShot(
@@ -674,6 +695,7 @@ class BotController {
 }
 
 const BOT_NEAREST_SHOT = (...args) => BotController.nearestShot(...args);
+const BOT_ADVANCE_SHOT = (...args) => BotController.advanceShot(...args);
 const BOT_MAX_REACH_OF = (type, level) => LaunchRules.maxReachOf(type, level);
 
 export { BotController };

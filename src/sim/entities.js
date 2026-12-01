@@ -12,6 +12,7 @@ import { FruitHeroAttack } from './capabilities/fruit-hero-attack.js';
 import { HeroAllyAura } from './capabilities/hero-ally-aura.js';
 import { HeroPassive } from './capabilities/hero-passive.js';
 import { HeroUltimate } from './capabilities/hero-ultimate.js';
+import { HeroBowling } from './capabilities/hero-bowling.js';
 import { StickyCling } from './capabilities/sticky-cling.js';
 import { CannonRider } from './capabilities/cannon-rider.js';
 import { RollingBody } from './capabilities/rolling-body.js';
@@ -85,6 +86,9 @@ class Unit {
         if (passive && !Object.hasOwn(data, 'heroPassive')) data.heroPassive = passive;
         if (HeroAllyAura.declared(data.type) && !Object.hasOwn(data, 'heroAura'))
             data.heroAura = HeroAllyAura.initialState();
+        // A bowling hero's gauge, delivery or dash, and the ball it may pick up (HeroBowling).
+        if (UnitDefinition.get(data.type)?.bowlingAttack && !Object.hasOwn(data, 'heroBowl'))
+            data.heroBowl = HeroBowling.initialState();
         // The level-5 automatic strike's recharge, trigger checks and a berry rain (HeroUltimate).
         if (HeroUltimate.declared(data.type) && !Object.hasOwn(data, 'heroUltimate'))
             data.heroUltimate = HeroUltimate.initialState();

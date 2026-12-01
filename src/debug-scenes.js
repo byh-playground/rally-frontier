@@ -21,6 +21,8 @@ import { BotController } from './ai/bot-controller.js';
 import { soloBotProfile } from './ai/solo-bot-profiles.js';
 import { Blight } from './sim/blight.js';
 import { BlightBoss } from './sim/blight-boss.js';
+import { BowlingAim } from './sim/capabilities/bowling-aim.js';
+import { BowlingBall } from './sim/capabilities/bowling-ball.js';
 import { BlightField } from './sim/blight-field.js';
 import { CampaignMission } from './sim/campaign-mission.js';
 import { CampaignPractice } from './sim/campaign-practice.js';
@@ -925,8 +927,9 @@ function completeOutposts(sim) {
 
 // The match AI plays the given sides through the session surface BotController reads (as in the Worker host);
 // what it decides on a tick's state runs on the next tick. `fired[role]` counts each side's launched cards.
-// `plays(role, snapshot)`: whether that side's AI decides on this tick (every tick without it).
-function attachBots(sim, roles = ['host', 'guest'], profiles = {}, plays = () => true) {
+// `plays(role, snapshot)`: whether that side's AI decides on this tick (every tick without it). `heroes` true makes
+// both play their deck's hero (BotHero).
+function attachBots(sim, roles = ['host', 'guest'], profiles = {}, plays = () => true, heroes) {
     let sequence = 0;
     const fired = { host: {}, guest: {} };
     const opening = { host: [], guest: [] };
@@ -966,7 +969,7 @@ function attachBots(sim, roles = ['host', 'guest'], profiles = {}, plays = () =>
                 return true;
             },
         };
-        return new BotController(session, { role, profileId: profiles[role] });
+        return new BotController(session, { role, profileId: profiles[role], heroes });
     });
     const decide = () => {
         const snapshot = sim.snapshot();
@@ -1354,6 +1357,7 @@ function heroProbe(sim, type) {
         firstTick: null,
         hits: { buffed: {}, other: {} },
         movePct: {},
+        attackPct: {},
         step: { buffed: [0, 0], other: [0, 0] },
         heal: { count: 0, allies: 0, amount: 0 },
     };
@@ -1380,6 +1384,18 @@ function heroProbe(sim, type) {
     };
     let basicHits = 0,
         lastBasicHits = 0;
+    // The bowling hero (HeroBowling): deliveries begun [tick, phase, chain, ball], balls thrown [tick, ball, hook,
+    // speed], dashes [tick, dash count, chain], pickups [tick, chain], its balls' hits and damage (passed-on strikes
+    // too), and the most gauge it held.
+    const bowl = {
+        starts: [],
+        throws: [],
+        dashes: [],
+        pickups: [],
+        hits: 0,
+        damage: 0,
+        maxGauge: 0,
+    };
     // The hits of `event`, the hero's area strike: the hero's `hits` hit events right before it.
     const areaDamage = (i, hits, heroId) => {
         let damage = 0;
@@ -1441,7 +1457,7 @@ function heroProbe(sim, type) {
                     if (event.bounceTargetId) effects.bounce.thrown++;
                 }
             }
-            const hero = strike?.unit;
+            const hero = strike?.unit ?? sim.unitById.get(sim.heroes[0][type]?.unitId);
             for (const shot of hero?.fruitAttack?.projectiles ?? []) {
                 if (shot.mode === 'bounce') bounceIds.add(shot.id);
                 // The first basic thrown after a filled counter.
@@ -1491,6 +1507,24 @@ function heroProbe(sim, type) {
                         left--;
                     }
                 }
+                if (event.sourceId === heroId) {
+                    if (event.type === 'heroBowlStart')
+                        bowl.starts.push([sim.tick, event.phase, event.chain, event.kind]);
+                    if (event.type === 'bowlingThrow')
+                        bowl.throws.push([
+                            sim.tick,
+                            event.kind,
+                            Math.round(event.spin * 100) / 100,
+                            Math.round(Math.hypot(event.vx, event.vy)),
+                        ]);
+                    if (event.type === 'heroBowlDash')
+                        bowl.dashes.push([sim.tick, event.bursts, event.chain]);
+                    if (event.type === 'bowlingPickup') bowl.pickups.push([sim.tick, event.chain]);
+                    if (event.type === 'bowlingHit' || event.type === 'bowlingChain') {
+                        bowl.hits++;
+                        bowl.damage += event.damage;
+                    }
+                }
                 if (event.type === 'heroAuraHeal' && event.sourceId === heroId) {
                     aura.heal.count++;
                     aura.heal.allies += event.healed.length;
@@ -1508,11 +1542,14 @@ function heroProbe(sim, type) {
                 bucket[event.amount] = (bucket[event.amount] ?? 0) + 1;
             }
             aura.targets = ids.length;
+            bowl.maxGauge = Math.max(bowl.maxGauge, hero?.heroBowl?.gauge ?? 0);
             aura.maxTargets = Math.max(aura.maxTargets, ids.length);
             if (ids.length) aura.firstTick ??= sim.tick;
             for (const u of sim.units) {
                 if (!u.alive || u.side !== 0 || u === hero) continue;
                 const buffed = auraIds.has(u.id) ? 'buffed' : 'other';
+                const attack = sim.auraAttackSpeedPct(u);
+                aura.attackPct[attack] = (aura.attackPct[attack] ?? 0) + 1;
                 const pct = sim.timedModifierPct(u, 'movePct');
                 aura.movePct[pct] = (aura.movePct[pct] ?? 0) + 1;
                 const from = stepFrom.get(u.id);
@@ -1610,7 +1647,7 @@ function heroProbe(sim, type) {
                     if (lobbed) counts[1]++;
                 }
             }
-            if (!hero || strike.settled) return;
+            if (!hero || !strike || strike.settled) return;
             if (strike.from === undefined) {
                 strike.from = { x: hero.x, y: hero.y };
                 strike.spawn = Math.hypot(hero.x - strike.x, hero.y - strike.y);
@@ -1674,6 +1711,7 @@ function heroProbe(sim, type) {
                     })(),
                 },
                 passive,
+                ...(UnitDefinition.get(type).bowlingAttack && { bowl }),
                 aura: {
                     ...aura,
                     step: {
@@ -2307,6 +2345,127 @@ function createFlightProbe(sim) {
                 airNearestMin,
             };
         },
+    };
+}
+
+// Bowling balls (BowlingBall), the `bowling` scene's `state().bowling`: the throws ([tick, kind, direction in degrees
+// (0 = +x, 90 = +y), spin]), the auto choices (`choices`: enemies its prediction swept, candidates rolled, enemies in
+// reach), soldiers the balls struck by type (`hits`, `braced` of them dug in), passed-on strikes (`chains`, the deepest
+// `chainDepth`), enemies that died of a ball or a passed-on strike by type (`kills`), distinct enemies struck either way
+// (`reached`), how far those went from where they were struck by type (`flung`: [mean, max]), own soldiers struck (`allyHits`, 0 by the rule), flying enemies struck (`airHits`, 0 by the rule), the
+// first 24 reflections ([tick, x, y, speed into the surface, building 0/1]), damage to buildings, the ticks balls
+// stopped (`rests`), and the balls now ([id, mode, x, y, speed, spin left]).
+function createBowlingProbe(sim) {
+    const throws = [],
+        choices = [],
+        hits = {},
+        kills = {},
+        bounces = [],
+        rests = [],
+        reached = new Set(),
+        // Struck enemy id → [type, x and y when first struck, farthest from there since].
+        flights = new Map();
+    let braced = 0,
+        chains = 0,
+        chainDepth = 0,
+        allyHits = 0,
+        airHits = 0,
+        buildingDamage = 0,
+        seenTick = -1;
+    const struck = (id, side) => {
+        const unit = sim.unitById.get(id);
+        if (!unit) return;
+        if (unit.side === side) allyHits++;
+        if (UnitFlight.airborne(unit)) airHits++;
+        reached.add(id);
+        if (!flights.has(id)) flights.set(id, [unit.type, unit.x, unit.y, 0]);
+    };
+    // How far the struck soldiers have gone from where they were struck, by type: [mean, max].
+    const flung = () => {
+        const out = {};
+        for (const [type, , , far] of flights.values()) {
+            const entry = (out[type] ??= [0, 0, 0]);
+            entry[0] += far;
+            entry[1] = Math.max(entry[1], far);
+            entry[2]++;
+        }
+        return Object.fromEntries(
+            Object.entries(out).map(([type, [sum, max, n]]) => [
+                type,
+                [round(sum / n), round(max)],
+            ]),
+        );
+    };
+    return {
+        choices,
+        observe() {
+            if (seenTick === sim.tick) return;
+            seenTick = sim.tick;
+            for (const [id, flight] of flights) {
+                const unit = sim.unitById.get(id);
+                if (unit)
+                    flight[3] = Math.max(
+                        flight[3],
+                        Math.hypot(unit.x - flight[1], unit.y - flight[2]),
+                    );
+            }
+            for (const e of sim.events) {
+                if (e.type === 'bowlingThrow')
+                    throws.push([
+                        sim.tick,
+                        e.kind,
+                        round((Math.atan2(e.vy, e.vx) * 180) / Math.PI),
+                        e.spin,
+                    ]);
+                else if (e.type === 'bowlingHit') {
+                    struck(e.targetId, e.side);
+                    const type = sim.unitById.get(e.targetId)?.type;
+                    hits[type] = (hits[type] ?? 0) + 1;
+                    if (e.braced) braced++;
+                } else if (e.type === 'bowlingChain') {
+                    struck(e.targetId, e.side);
+                    chains++;
+                    chainDepth = Math.max(chainDepth, e.depth);
+                } else if (e.type === 'bowlingBounce') {
+                    if (bounces.length < 24)
+                        bounces.push([
+                            sim.tick,
+                            round(e.x),
+                            round(e.y),
+                            e.speed,
+                            e.isBuilding ? 1 : 0,
+                        ]);
+                } else if (e.type === 'bowlingRest') rests.push(sim.tick);
+                else if (e.type === 'death' && e.side === 1 && reached.has(e.id))
+                    kills[e.entity] = (kills[e.entity] ?? 0) + 1;
+                else if (e.type === 'hit' && e.isBuilding && e.sourceType === 'melon-ball')
+                    buildingDamage += e.amount;
+            }
+        },
+        state: () => ({
+            throws,
+            choices,
+            hits,
+            braced,
+            chains,
+            chainDepth,
+            kills,
+            reached: reached.size,
+            flung: flung(),
+            allyHits,
+            airHits,
+            bounces,
+            buildingDamage,
+            rests,
+            balls: (sim.bowling?.balls ?? []).map((ball) => [
+                ball.id,
+                ball.mode,
+                round(ball.x),
+                round(ball.y),
+                round(Math.hypot(ball.vx, ball.vy)),
+                round(BowlingBall.spinLevel(ball)),
+            ]),
+        }),
     };
 }
 
@@ -4063,6 +4222,8 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
          * 무너지면 끝난다. 예: `?debug=1&scene=ai-match&map=standard&seed=7&tick=900`,
          * `host=idle`이면 호스트는 투입 명령을 내리지 않는다. `fixture`는 지정 지도에서 초기 위치를 놓는다.
          * 민들레씨 포함: `?debug=1&scene=ai-match&map=standard&seed=7&deck=watermelon,rice,pea,corn,popcorn,chestnut,sunflower-seed,dandelion&tick=6000`
+         * `guestDeck`은 게스트 덱만 바꾸고, `heroAi=1`이면 양쪽 AI가 덱의 영웅도 쏘고 체력이 낮으면 회수한다(BotHero).
+         * 상태 `heroes`는 진영별 영웅(`type`·`level`·`kills`·`dead`·발사 수 `sorties`), `trade`는 진영별 [처치 수, 잃은 병력].
          */
         'ai-match'(params) {
             const profile = params.profile === undefined ? null : soloBotProfile(params.profile);
@@ -4090,11 +4251,54 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                           profile.deck,
                       ],
                   )
-                : createMatchSim('ai-match', map, params.seed, params.deck);
+                : params.guestDeck === undefined
+                  ? createMatchSim('ai-match', map, params.seed, params.deck)
+                  : new StrategySim(
+                        integer('ai-match', 'seed', params.seed),
+                        GameRuleRuntime.resolveMatchRules({ presetId: map }),
+                        [
+                            params.deck === undefined
+                                ? LaunchRules.starterDeck
+                                : params.deck.split(','),
+                            params.guestDeck.split(','),
+                        ],
+                    );
             const setup = fixture ? prepareAiMatchFixture(sim, params.fixture, fixture) : null;
             const roles = params.host === 'idle' ? ['guest'] : ['host', 'guest'];
             const evidence = profile || setup ? createAiMatchEvidence(sim) : null;
-            const bots = attachBots(sim, roles, { guest: profile?.id }),
+            const heroAi = flag('ai-match', 'heroAi', params.heroAi);
+            const heroRecord = [0, 1].map(() => ({
+                type: null,
+                level: 1,
+                kills: 0,
+                dead: false,
+                sorties: 0,
+            }));
+            const observeHeroes = () => {
+                for (const side of [0, 1])
+                    for (const [type, slot] of Object.entries(sim.heroes[side])) {
+                        const record = heroRecord[side],
+                            growth =
+                                sim.unitById.get(slot?.unitId)?.heroGrowth ??
+                                sim.heroGrowth[side][type];
+                        record.type = type;
+                        if (growth) {
+                            record.level = growth.level;
+                            record.kills = growth.kills;
+                        }
+                        record.dead = slot?.mode === 'dead';
+                    }
+                for (const event of sim.events)
+                    if (event.type === 'launchLand' && LaunchRules.isHeroType(event.unit))
+                        heroRecord[event.side].sorties++;
+            };
+            const bots = attachBots(
+                    sim,
+                    roles,
+                    { guest: profile?.id },
+                    undefined,
+                    heroAi || undefined,
+                ),
                 probe = createKnockbackProbe(sim, flag('ai-match', 'trace', params.trace)),
                 flight = createFlightProbe(sim),
                 rider = createRiderProbe(sim),
@@ -4114,11 +4318,17 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                     breath?.observe();
                     chain?.observe();
                     evidence?.observe();
+                    observeHeroes();
                     bots();
                 },
                 isComplete: () => sim.baseOutcome() !== null,
                 extra: () => ({
                     winner: sim.baseOutcome(),
+                    heroes: heroRecord,
+                    trade: [0, 1].map((side) => [
+                        sim.launchStats.kills[side],
+                        sim.launchStats.kills[1 - side],
+                    ]),
                     ...(setup ? { fixture: setup } : {}),
                     wallet: sim.wallet.slice(),
                     premiumWallet: sim.premiumWallet.slice(),
@@ -4362,6 +4572,136 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 undefined,
                 (unit) => lastRow.has(unit.id),
             );
+        },
+        /**
+         * 볼링공 물리(src/sim/capabilities/bowling-ball.js). 던지는 병사 없이 (`x`, `y`)에서 아군 공을 `throwAtMs`(기본
+         * 500)에 던진다. `size=ball|giant`, 방향은 `toX`·`toY`(그 점을 향해)와 `spin`(-1~1, 양수는 화면에서 시계 방향으로
+         * 휨), `auto=1`이면 방향·훅을 BowlingAim이 고른다. `throws=N`·`everyMs`는 같은 투구를 N번. `roller=<구르는 병종>`이면
+         * 공 대신 그 자리에 그 아군 병사를 `toX`·`toY` 쪽으로 세운다(같은 화면에서 비교, 상태 `knockback`). `block`은
+         * `<병종>,<수>,<x>,<y>`를 `;`로 이은 병사 무리(적), `ally`는 같은 꼴의 아군 무리, `enemyIdle=1`이면 적이 서 있기만
+         * 함. `look=<x>,<y>`(기본 던지는 자리)·`follow=1`(첫 공을 따라감)·`zoom`(기본 1.6). 상태의 `bowling`은
+         * createBowlingProbe 설명. 예: `?debug=1&scene=bowling&map=standard&seed=1&x=1400&y=3000&toX=1400&toY=2500&spin=1&tick=20`
+         */
+        bowling(params) {
+            const scene = 'bowling';
+            const sim = createMatchSim(scene, params.map, params.seed);
+            const { dir } = baseAxis(sim);
+            const number = (name, text) => {
+                if (!/^-?(\d+|\d*\.\d+)$/.test(text ?? ''))
+                    throw new Error(`${scene} needs a number ${name}: ${text}`);
+                return Number(text);
+            };
+            const at = { x: number('x', params.x), y: number('y', params.y) };
+            const groups = (name, text, side, facing) => {
+                for (const group of text === undefined ? [] : String(text).split(';')) {
+                    const [type, count, x, y] = group.split(',');
+                    placeBlock(
+                        sim,
+                        side,
+                        [unitType(scene, name, type)],
+                        integer(scene, name, count),
+                        { x: number(name, x), y: number(name, y) },
+                        facing,
+                    );
+                }
+            };
+            groups('block', params.block, 1, { x: -dir.x, y: -dir.y });
+            groups('ally', params.ally, 0, dir);
+            if (flag(scene, 'enemyIdle', params.enemyIdle))
+                for (const unit of sim.units)
+                    if (unit.side === 1)
+                        unit.combat.moveRecoveryUntil = unit.combat.cooldownUntil =
+                            Number.MAX_SAFE_INTEGER;
+            const size = params.size ?? 'ball';
+            if (size !== 'ball' && size !== 'giant')
+                throw new Error(`${scene} takes size=ball|giant: ${size}`);
+            const kind = size === 'giant' ? 'melonGiant' : 'melon',
+                auto = flag(scene, 'auto', params.auto),
+                first = sim.time.ceilTicks(
+                    params.throwAtMs === undefined
+                        ? 500
+                        : integer(scene, 'throwAtMs', params.throwAtMs),
+                ),
+                count = params.throws === undefined ? 1 : integer(scene, 'throws', params.throws),
+                every =
+                    count > 1 ? sim.time.ceilTicks(integer(scene, 'everyMs', params.everyMs)) : 0;
+            // roller=<rolling unit>: that ally instead of the ball, to compare the two knockbacks.
+            const roller =
+                params.roller === undefined ? null : unitType(scene, 'roller', params.roller);
+            if (roller && !UnitDefinition.get(roller).rolling)
+                throw new Error(`${scene} needs a rolling unit for roller: ${roller}`);
+            const to = auto ? null : { x: number('toX', params.toX), y: number('toY', params.toY) },
+                spin = auto || roller ? null : number('spin', params.spin);
+            const probe = createBowlingProbe(sim),
+                knockback = createKnockbackProbe(sim);
+            let thrown = 0;
+            const beforeStep = () => {
+                probe.observe();
+                knockback.observe();
+                if (thrown >= count || sim.tick + 1 !== first + thrown * every) return;
+                thrown++;
+                if (roller) {
+                    RollingBody.aim(
+                        sim.spawnUnit(0, roller, at.x, at.y),
+                        (to.x - at.x) / Math.hypot(to.x - at.x, to.y - at.y),
+                        (to.y - at.y) / Math.hypot(to.x - at.x, to.y - at.y),
+                    );
+                    return;
+                }
+                const throwing = {
+                    kind,
+                    side: 0,
+                    sourceType: 'melon-ball',
+                    x: at.x,
+                    y: at.y,
+                };
+                if (!auto) {
+                    BowlingBall.throw(sim, { ...throwing, dx: to.x - at.x, dy: to.y - at.y, spin });
+                    return;
+                }
+                const { choice } = BowlingAim.throwBest(sim, {
+                    ...throwing,
+                    fallbackX: dir.x,
+                    fallbackY: dir.y,
+                });
+                probe.choices.push({
+                    predicted: choice.score,
+                    candidates: choice.candidates,
+                    targets: choice.targets,
+                    spin: choice.spin,
+                });
+            };
+            const look =
+                params.look === undefined
+                    ? at
+                    : (() => {
+                          const [x, y] = String(params.look).split(',');
+                          return { x: number('look', x), y: number('look', y) };
+                      })();
+            let shown = look,
+                shownAt = null;
+            const follow = () => {
+                const ball = sim.bowling?.balls[0],
+                    now = performance.now();
+                if (ball && shownAt !== null) {
+                    const k = 1 - Math.exp(-(now - shownAt) / FOLLOW_MS);
+                    shown = {
+                        x: shown.x + (ball.x - shown.x) * k,
+                        y: shown.y + (ball.y - shown.y) * k,
+                    };
+                }
+                shownAt = now;
+                return shown;
+            };
+            return matchScene(scene, params, sim, {
+                zoom: params.zoom === undefined ? 1.6 : positive(scene, 'zoom', params.zoom),
+                focus: flag(scene, 'follow', params.follow) ? follow : () => look,
+                beforeStep,
+                extra: () => {
+                    probe.observe();
+                    return { bowling: probe.state(), knockback: knockback.state() };
+                },
+            });
         },
         /**
          * 타이틀 뒤 전투(src/ui/title-scenes.js)를 반복한다. 장면은 틱 1~42, 43~72, 73~102이고 굴러가는 코코넛

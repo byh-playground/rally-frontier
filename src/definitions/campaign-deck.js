@@ -19,7 +19,7 @@ export function campaignDeckRequired(stage) {
 // `owns(type)` says whether the player owns the card.
 export function campaignDeckPool(stage, owns) {
     const rest = [...LaunchRules.heroTypes, ...LaunchRules.deck].filter(
-        (type) => owns(type) && !stage.deck.includes(type),
+        (type) => owns(type) && !LaunchRules.isVersusOnly(type) && !stage.deck.includes(type),
     );
     return [...stage.deck, ...rest];
 }

@@ -32,6 +32,8 @@ class UnitRenderObject extends RenderField {
         'entity.sustain.nextTick': RenderField.STEP,
         'entity.sustain.readyTick': RenderField.STEP,
         'entity.fruitAttack': RenderField.STEP,
+        // A bowling hero's gauge, delivery and dash (HeroBowling).
+        'entity.heroBowl': RenderField.STEP,
         // A hero level's ground marks: its passive puddles (HeroPassive) and its ally aura's targets (HeroAllyAura).
         'entity.heroPassive': RenderField.STEP,
         'entity.heroAura': RenderField.STEP,

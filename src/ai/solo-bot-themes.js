@@ -31,6 +31,12 @@ export const soloBotThemes = {
         signature: { walnut: 12, coconut: 10, potato: 9 },
         support: ['rice', 'pea', 'buckwheat', 'sesame', 'sunflower-seed'],
     },
+    'melon-lane': {
+        name: '멜론 볼링장',
+        preferredResource: 'basic',
+        signature: { melon: 1, pea: 8, millet: 7 },
+        support: ['rice', 'chestnut', 'walnut', 'sesame'],
+    },
     'leap-and-flight': {
         name: '땅에 발 붙이기 싫어함',
         preferredResource: 'basic',

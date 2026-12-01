@@ -272,12 +272,12 @@ export default {
         'Heroes earn a kill for each enemy soldier they land the final blow on. They reach levels 2–6 at 10, 25, 45, 70, and 100 kills. Their card shows their current level and progress toward the next. Recalled heroes keep their level. Fallen heroes leave the match.',
     '레벨마다 1레벨 기준으로 체력 +20%, 공격력 +10%가 더해져요. 6레벨이면 체력 2배, 공격력 1.5배예요. 레벨이 오르는 순간 늘어난 최대 체력만큼 현재 체력도 차요.':
         'Each level adds 20% of level 1 HP and 10% of level 1 attack. At level 6, heroes have double HP and 1.5× attack. Leveling up also heals them by the increase in max HP.',
-    '2레벨: 영웅마다 마지막 일격 효과가 켜져요. 수박은 체력 회복, 바나나는 다음 기본 공격이 바로 금빛 부메랑, 포도는 근처 적에게 튀는 포도알이에요.':
-        "Level 2 grants an effect on the final blow. Watermelon heals, Banana's next basic attack becomes an immediate golden boomerang, and Grape sends a bouncing grape toward a nearby enemy.",
-    '3레벨: 늘 켜진 패시브가 생겨요. 수박은 피해 50마다 튀는 씨앗, 바나나는 돌아오는 부메랑의 2배 피해, 포도는 곡사탄 자리에 남는 포도즙이에요.':
-        "Level 3 grants a passive effect. Watermelon fires bouncing seeds for every 50 damage taken. Banana's returning boomerang deals double damage. Grape leaves grape juice where their lobbed shots land.",
-    '4레벨: 영웅 주변 150 안의 아군이 버프를 받고 발밑에 고리가 보여요. 수박은 받는 피해 25% 감소, 바나나는 이동 속도 1.3배, 포도는 1초마다 체력 2% 회복이에요.':
-        'At level 4, friendly units within 150 of a hero gain a buff and display a ring beneath them. Watermelon reduces damage taken by 25%. Banana raises movement speed to 1.3×. Grape restores 2% HP each second.',
+    '2레벨: 영웅마다 마지막 일격 효과가 켜져요. 수박은 체력 회복, 바나나는 다음 기본 공격이 바로 금빛 부메랑, 포도는 근처 적에게 튀는 포도알, 멜론은 기본 공격의 마지막 일격이 채우는 공 게이지예요.':
+        "Level 2 grants an effect on the final blow. Watermelon heals, Banana's next basic attack becomes an immediate golden boomerang, Grape sends a bouncing grape toward a nearby enemy, and Melon's basic-attack kills charge its ball.",
+    '3레벨: 늘 켜진 패시브가 생겨요. 수박은 피해 50마다 튀는 씨앗, 바나나는 돌아오는 부메랑의 2배 피해, 포도는 곡사탄 자리에 남는 포도즙, 멜론은 멈춘 공을 주워 다시 던지기예요.':
+        "Level 3 grants a passive effect. Watermelon fires bouncing seeds for every 50 damage taken. Banana's returning boomerang deals double damage. Grape leaves grape juice where their lobbed shots land. Melon picks up its stopped ball and bowls it again.",
+    '4레벨: 영웅 주변 150 안의 아군이 버프를 받고 발밑에 고리가 보여요. 수박은 받는 피해 25% 감소, 바나나는 이동 속도 1.3배, 포도는 1초마다 체력 2% 회복, 멜론은 공격 속도 15% 증가예요.':
+        'At level 4, friendly units within 150 of a hero gain a buff and display a ring beneath them. Watermelon reduces damage taken by 25%. Banana raises movement speed to 1.3×. Grape restores 2% HP each second. Melon raises attack speed by 15%.',
     '진격과 복귀': 'Advance and Recall',
     '발사하면 ON 상태로 진격해요. 카드를 짧게 탭하면 OFF 상태로 바뀌어 도달할 수 있는 가장 가까운 아군 본진이나 완공된 전진 거점으로 돌아가요. 도착 전에 다시 누르면 진격을 재개해요. 살아서 회수하면 체력이 서서히 차오르고, 현재 체력 그대로 다시 무료 발사할 수 있어요.':
         'Launching a hero switches the card ON and sends the hero forward. Tap the card to switch it OFF and recall the hero to the nearest reachable friendly base or completed outpost. Tap again before the hero arrives to resume the advance. Recalled heroes recover HP over time and can launch again for free with their current HP.',

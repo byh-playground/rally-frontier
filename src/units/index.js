@@ -3,6 +3,7 @@
 import { Watermelon } from './watermelon/index.js';
 import { Banana } from './banana/index.js';
 import { Grape } from './grape/index.js';
+import { Melon } from './melon/index.js';
 import { Rice } from './rice/index.js';
 import { Pea } from './pea/index.js';
 import { Corn } from './corn/index.js';
@@ -31,6 +32,7 @@ export const UNITS = Object.freeze([
     Watermelon,
     Banana,
     Grape,
+    Melon,
     Rice,
     Pea,
     Corn,

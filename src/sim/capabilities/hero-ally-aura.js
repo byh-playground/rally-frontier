@@ -1,4 +1,6 @@
 // Contract (HeroAllyAura):
+// - `attackSpeedPct`: 대상의 공격 속도 백분율. 평타 간격(StrategySim.commitAttackTiming)과 지속 피해형 공격의 재사용
+//   대기를 그만큼 줄인다. 겹치면 가장 큰 값을 쓴다.
 // - 영웅 정의의 `growth[레벨].allyAura { radius, refreshMs, takenScale?, movePct?, regen? }`는 그 레벨부터 영웅 둘레
 //   radius 안의 지상 아군 유닛(영웅 자신 제외)이 받는 버프다(HeroGrowth.unlocked, 정의 검사는 defineUnit).
 // - 대상은 매 틱 다시 세지 않는다. 틱 처음(색인을 다시 만든 직후) refreshMs마다 한 번 아군 공간 색인
@@ -151,6 +153,11 @@ export class HeroAllyAura {
     // The move speed percentage the auras around `u` give it (100 without one).
     static movePct(sim, u) {
         return this.fold(sim, u, 'movePct', 100, Math.max);
+    }
+
+    // The attack speed percentage the auras around `u` give it (100 without one).
+    static attackSpeedPct(sim, u) {
+        return this.fold(sim, u, 'attackSpeedPct', 100, Math.max);
     }
 
     static validateState(unit, state) {

@@ -1,3 +1,4 @@
+import { BOWLING_BALLS } from '../definitions/bowling-balls.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { KnockbackRules } from '../definitions/knockback-rules.js';
 import { UnitDefinition } from '../definitions/units.js';
@@ -99,6 +100,15 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
     else if (!suicide && !sustain)
         attack.push(['기본 공격 주기', seconds(unit.attackIntervalMs ?? unit.cooldownMs)]);
     if (unit.leapAttack) attack.push(['도약 발동 거리', number.format(unit.leapAttack.range)]);
+    const bowling = unit.bowlingAttack;
+    if (bowling) {
+        const ball = BOWLING_BALLS[bowling.ball];
+        attack.push(
+            ['볼링 투구', msg('{0}번째 공격마다', number.format(bowling.every))],
+            ['멜론볼 최대 피해', number.format(ball.damage)],
+            ['멜론볼 건물 피해', number.format(ball.buildingDamage)],
+        );
+    }
     if (unit.basicSplash)
         attack.push([
             '기본 공격 주변 피해',
@@ -259,11 +269,14 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
     ];
     if (grain.fire.mode === 'burst') firing.push(['발사 간격', seconds(grain.fire.gapMs)]);
     // A hero's shell has no landing shock: its landing strike (HeroLandingStrike) takes its place.
-    const strike = grain.landingStrike;
+    const strike = grain.landingStrike,
+        // A bowling hero's landing is its opening throw (HeroBowling).
+        blast = strike?.delivery ? null : strike;
     const shellStats = [
         ['포탄 체력 · 발당', number.format(grain.shellHp)],
         ['기준 비행 속도', number.format(LaunchRules.shellSpeed(type))],
-        ...(strike
+        ...(strike?.delivery ? [['착지 공격', '앞으로 개시 투구']] : []),
+        ...(blast
             ? [
                   [
                       '착지 공격',
@@ -286,16 +299,18 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
                       ),
                   ],
               ]
-            : [
-                  ['착탄 위력 · 발당', perShell(shots, 'impact')],
-                  ...(shots.some((shot) => shot.buildingImpact != null)
-                      ? [['건물 착탄 위력 · 발당', perShell(shots, 'buildingImpact')]]
-                      : []),
-                  ...(rider?.relaunchImpact != null
-                      ? [['재발사 착탄 위력 · 발당', number.format(rider.relaunchImpact)]]
-                      : []),
-                  ['착탄 반경 · 발당', perShell(shots, 'splash')],
-              ]),
+            : strike
+              ? []
+              : [
+                    ['착탄 위력 · 발당', perShell(shots, 'impact')],
+                    ...(shots.some((shot) => shot.buildingImpact != null)
+                        ? [['건물 착탄 위력 · 발당', perShell(shots, 'buildingImpact')]]
+                        : []),
+                    ...(rider?.relaunchImpact != null
+                        ? [['재발사 착탄 위력 · 발당', number.format(rider.relaunchImpact)]]
+                        : []),
+                    ['착탄 반경 · 발당', perShell(shots, 'splash')],
+                ]),
     ];
     const shell = [
         ['투입', deployment],

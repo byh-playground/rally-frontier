@@ -105,6 +105,13 @@ class LaunchRules {
         LaunchRules.heroCard,
         ...LaunchRules.deck.slice(0, LaunchRules.deckLimit - 1),
     ]);
+    // Cards of matches only (unit `versusOnly`).
+    static versusOnlyTypes = Object.freeze(
+        UNITS.filter((card) => card.versusOnly).map((card) => card.id),
+    );
+    static isVersusOnly(type) {
+        return this.versusOnlyTypes.includes(type);
+    }
     static isHeroType(type) {
         return this.heroTypes.includes(type);
     }
@@ -250,7 +257,10 @@ class LaunchRules {
     // How far from a shell's landing point its landing reaches, drawn as its aim ring: its shock, or for a hero
     // the circles of its landing strike (HeroLandingStrike).
     static landingArea(type, shot) {
-        const strike = this.grain(type).landingStrike;
+        const grain = this.grain(type),
+            strike = grain.landingStrike;
+        // A delivery strike (HeroBowling) hits nothing where it lands: the ring marks where the hero comes out.
+        if (strike?.delivery) return grain.deployRadius;
         return strike ? (strike.scatter?.ring ?? 0) + strike.radius : shot.splash;
     }
     // 산탄은 부채꼴로 흩어지고, 연사는 같은 곳에 gapMs 간격으로 떨어진다.

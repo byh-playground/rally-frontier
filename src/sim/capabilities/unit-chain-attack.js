@@ -83,7 +83,7 @@ class UnitChainAttack {
     static update(sim, unit, target, isBuilding, d, vision) {
         if (!SustainedAttack.advance(sim, unit.sustain)) {
             if (!SustainedAttack.ready(sim, unit.sustain)) return null;
-            SustainedAttack.start(sim, unit.sustain, d.sustain);
+            SustainedAttack.start(sim, unit.sustain, d.sustain, sim.auraAttackSpeedPct(unit));
             const chain = unit.chain;
             this.clear(chain);
             chain.ids[0] = target.id;

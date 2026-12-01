@@ -16,6 +16,7 @@ import { BlightBoss } from '../blight-boss.js';
 import { Knockback } from '../knockback.js';
 import { HeroGrowth } from '../hero-growth.js';
 import { HeroRollAttack } from './hero-roll-attack.js';
+import { HeroBowling } from './hero-bowling.js';
 
 export class HeroLandingStrike {
     // The strike's circles: the middle one, then the ring starting straight away from the retreat.
@@ -81,6 +82,11 @@ export class HeroLandingStrike {
     // The hero just came out of its shell at the landing point (x, y). `release` is the height it was let out at
     // and its vertical speed then, as LaunchImpact.deploy gives every released soldier.
     static land(sim, unit, strike, x, y, impactHeightFP, release) {
+        // A bowling hero's landing is its opening delivery (HeroBowling): no shock, no backing off.
+        if (strike.delivery) {
+            if (unit.alive) HeroBowling.open(sim, unit);
+            return;
+        }
         const { dx, dy } = this.homeDirection(sim, unit.side, x, y);
         // The blight's boss lands showing its shock but hurting and shoving nobody (BlightBoss).
         const harmless = BlightBoss.landsHarmless(sim, unit),
