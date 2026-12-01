@@ -7,8 +7,8 @@
     width: var(--col-w);
     display: flex;
     flex-direction: column;
-    background: #fbf8e9;
-    color: #293c2d;
+    background: var(--panel);
+    color: var(--ink);
     overflow: hidden;
     word-break: keep-all;
 }
@@ -22,7 +22,9 @@
     gap: 8px;
     padding: 8px 12px;
     padding-top: calc(8px + env(safe-area-inset-top, 0px));
-    border-bottom: 1px solid #c5d8b5;
+    border-bottom: 2px solid var(--ui-dark);
+    background: var(--tray);
+    color: var(--panel);
 }
 .cs-head h2 {
     margin: 0;
@@ -90,14 +92,14 @@
     place-items: center;
     font-size: 10px;
     font-weight: 900;
-    color: #a8b39b;
-    border: 1.5px solid #cfd9c2;
+    color: #8c9298;
+    border: 1.5px solid var(--line);
     background: #fff;
     flex: none;
 }
 .cs-pip.is-on {
-    background: #f7c957;
-    border-color: #c99a24;
+    background: var(--gold);
+    border-color: #ad7126;
     color: #6b4a12;
 }
 .cs-pips.is-small .cs-pip {
@@ -113,9 +115,10 @@
     align-items: center;
     gap: 8px;
     padding: 8px 10px;
-    border: 1px solid #c5d8b5;
-    border-radius: 14px;
-    background: #f5f8e7;
+    border: 2px solid var(--ui-dark);
+    border-radius: 12px;
+    background: var(--ui-paper);
+    box-shadow: var(--ui-paper-shadow);
     color: inherit;
     font: inherit;
     text-align: left;
@@ -127,7 +130,7 @@
 .cs-meta {
     margin: 0;
     font-size: 12px;
-    color: #596d58;
+    color: var(--muted);
     font-weight: 700;
 }
 .cs-row {
@@ -167,7 +170,7 @@
 }
 .cs-label span {
     font-size: 12px;
-    color: #596d58;
+    color: var(--muted);
     font-weight: 700;
 }
 .cs-regions {
@@ -201,7 +204,7 @@
 }
 .cs-region.is-freed .cs-band {
     background: #b9d98a;
-    color: #263c2a;
+    color: var(--ink);
 }
 .cs-blurb {
     font-size: 12px;
@@ -228,7 +231,7 @@
 .cs-bar i {
     display: block;
     height: 100%;
-    background: #f7c957;
+    background: var(--gold);
 }
 .cs-order {
     font-size: 11px;
@@ -239,7 +242,7 @@
 /* Act or region screen: the row of stage dots and the picked stage's briefing. */
 .cs-kicker {
     margin: 0;
-    color: #799167;
+    color: var(--muted);
     font-size: 12px;
     font-weight: 800;
 }
@@ -281,17 +284,17 @@
 }
 .cs-node.is-done .cs-disc {
     background: #fffaf0;
-    border-color: #3e7447;
+    border-color: var(--green);
 }
 .cs-node.is-picked .cs-disc {
     background: #fffaf0;
-    border-color: #c99a24;
-    box-shadow: 0 0 0 4px #f7c957;
+    border-color: #ad7126;
+    box-shadow: 0 0 0 4px var(--gold);
 }
 .cs-num {
     font-size: 11px;
     font-weight: 800;
-    color: #596d58;
+    color: var(--muted);
 }
 .cs-scroll {
     flex: 1;
@@ -303,7 +306,7 @@
     overscroll-behavior: contain;
 }
 .cs-scroll:focus-visible {
-    outline: 2px solid #3e7447;
+    outline: 2px solid var(--green);
     outline-offset: -2px;
 }
 .cs-brief {
@@ -312,9 +315,9 @@
     flex-direction: column;
     gap: 9px;
     padding: 12px;
-    border: 1px solid #c5d8b5;
+    border: 1px solid var(--line);
     border-radius: 16px;
-    background: #fffdf5;
+    background: var(--ui-paper);
 }
 
 .cs-prologue {
@@ -329,7 +332,7 @@
     justify-content: center;
     gap: 12px;
     padding: 8px 0 16px;
-    border-bottom: 1px solid #c5d8b5;
+    border-bottom: 1px solid var(--line);
 }
 .cs-prologue-art .cs-portrait {
     max-width: 43%;
@@ -357,9 +360,9 @@
     margin: 0;
 }
 .cs-story-disclosure {
-    border: 1px solid #c5d8b5;
+    border: 1px solid var(--line);
     border-radius: 10px;
-    background: #f7f5e9;
+    background: #f4e6d0;
     padding: 0 10px;
 }
 .cs-story-disclosure > summary {
@@ -441,22 +444,22 @@
     text-align: center;
     padding: 2px 6px;
     border-radius: 6px;
-    background: #3e7447;
+    background: var(--green);
     color: #fff;
     font-size: 12px;
 }
 .cs-goals b.is-side {
-    background: #e8efd9;
-    color: #416445;
+    background: #ead9bb;
+    color: var(--ink);
 }
 .cs-reward {
     display: flex;
     gap: 10px;
     align-items: center;
     padding: 8px 10px;
-    border: 1px solid #c5d8b5;
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: #f5f8e7;
+    background: var(--ui-paper);
 }
 .cs-join {
     display: flex;
@@ -464,7 +467,7 @@
     align-items: center;
     min-width: 58px;
     font-size: 11px;
-    color: #596d58;
+    color: var(--muted);
     font-weight: 700;
 }
 .cs-join span {
@@ -473,7 +476,7 @@
     align-items: center;
 }
 .cs-join b {
-    color: #263c2a;
+    color: var(--ink);
     font-size: 14px;
 }
 .cs-reward ul {
@@ -500,7 +503,7 @@
     font-variant-numeric: tabular-nums;
 }
 .cs-reward li.is-got em {
-    color: #a8b39b;
+    color: #8c9298;
     text-decoration: line-through;
 }
 .cs-go-row {
@@ -527,7 +530,7 @@
     padding: 10px;
     border: 1px solid var(--line);
     border-radius: 14px;
-    background: #fffdf5;
+    background: var(--ui-paper);
 }
 .result-campaign-story[hidden] {
     display: none;
@@ -653,7 +656,7 @@
     gap: 8px;
     width: 100%;
     padding: 6px 10px;
-    border: 1px solid #c5d8b5;
+    border: 1px solid var(--line);
     border-radius: 12px;
     background: #f1f6e4;
     color: #344c36;
@@ -683,9 +686,9 @@
 }
 .deck-reset {
     padding: 3px 10px;
-    border: 1px solid #c5d8b5;
+    border: 1px solid var(--line);
     border-radius: 999px;
-    background: #f5f8e7;
+    background: var(--ui-paper);
     color: #4a6a3c;
     font: inherit;
     font-size: 12px;
