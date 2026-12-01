@@ -839,10 +839,13 @@ button:disabled {
 .launch-range-btn[aria-disabled='true'] span {
     color: #e4cc97;
 }
-.launch-range-btn:focus-visible,
-.launch-card-info:focus-visible {
+.launch-range-btn:focus-visible {
     outline: 3px solid #fff;
     outline-offset: 2px;
+}
+.launch-card-info:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: -2px;
 }
 .launch-action-hint {
     display: grid;
@@ -870,20 +873,25 @@ button:disabled {
     color: #e8c9b1;
 }
 .launch-inspect-btn {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
     width: 44px;
     height: 44px;
     padding: 0;
     border: 1px solid var(--ui-edge);
     border-radius: 10px;
-    background: var(--ui-surface);
-    color: #fff;
-    font-size: 18px;
-    font-weight: 900;
+    background: transparent;
+    color: var(--ui-soft);
+    font-size: 12px;
+    font-weight: 800;
     pointer-events: auto;
 }
 .launch-inspect-btn[aria-pressed='true'] {
-    border-color: #fff;
-    background: var(--blue);
+    border-color: var(--ui-soft);
+    background: var(--ui-soft);
+    color: var(--ink);
 }
 .launch-inspect-btn:focus-visible {
     outline: 2px solid #fff;
@@ -895,18 +903,13 @@ body.replay-mode .launch-inspect-btn {
 #launchCards .launch-card-info {
     display: none;
 }
+/* Keep the entire card as the detail hit target, without obscuring its contents. */
 #launchHand[data-inspecting] #launchCards .launch-card-info {
     display: grid;
-    place-items: center;
-    position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    border: 2px solid var(--blue);
     border-radius: 8px;
-    background: #343d49b8;
-    color: #fff;
-    font-size: 20px;
 }
 .launch-cards {
     display: grid;
@@ -979,20 +982,38 @@ body.replay-mode .launch-inspect-btn {
     height: 28px;
     padding: 0;
     border: 0;
-    border-radius: 50%;
-    background: var(--ui-dark);
-    color: var(--panel);
-    font-size: 11px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10px;
     font-weight: 800;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-items: center;
+    isolation: isolate;
     z-index: 1;
+}
+/* The small visible glyph and the existing hit area are intentionally separate. */
+:is(.launch-card-info, .launch-inspect-btn)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 16px;
+    height: 16px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    background: var(--panel);
+    z-index: -1;
+    pointer-events: none;
+}
+.launch-inspect-btn::before {
+    width: 20px;
+    height: 20px;
+    background: transparent;
 }
 .launch-card.selected:not(:disabled) {
     border-color: var(--blue);
-    background: var(--ui-selected);
-    box-shadow: inset 0 0 0 1px var(--blue);
+    background: var(--ui-soft);
 }
 .launch-card.unaffordable {
     background: var(--ui-disabled);
@@ -2191,11 +2212,6 @@ body.result-mode .p2p-health {
         gap: 0 3px;
         font-size: 10px;
         line-height: 1;
-    }
-    #gameScreen .launch-card-info {
-        right: 2px;
-        width: 24px;
-        height: 24px;
     }
     #gameScreen .launch-card-ammo {
         max-width: calc(100% - 30px);
