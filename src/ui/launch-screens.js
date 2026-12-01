@@ -31,6 +31,26 @@ const TITLE_SHEETS = Object.freeze({
 // Holding the settings button this long opens the debug mode, which is its own address (`?debug=1`).
 const DEBUG_HOLD_MS = 800;
 
+// Give the browser a paint opportunity before starting or releasing an expensive
+// scene. The timer also retires resources if animation frames stop in a hidden tab.
+function afterPaint(task) {
+    let first, second, fallback;
+    const cancel = () => {
+        cancelAnimationFrame(first);
+        cancelAnimationFrame(second);
+        clearTimeout(fallback);
+    };
+    const run = () => {
+        cancel();
+        task();
+    };
+    first = requestAnimationFrame(() => {
+        second = requestAnimationFrame(run);
+    });
+    fallback = setTimeout(run, 100);
+    return cancel;
+}
+
 export class LaunchScreens {
     static grainInfo(type) {
         return unitCard(type)?.card || { role: '병사', feature: '', land: '', fire: '', notes: [] };
@@ -490,6 +510,8 @@ export class LaunchScreens {
         this.replace(ROUTE.screen === 'play' ? 'play' : ROUTE.screen === 'friend' ? 'versus' : '');
     }
     static closeTitleBattle() {
+        this.cancelTitlePrepare?.();
+        this.cancelTitlePrepare = null;
         const mount = this.titleBattleMount;
         this.titleBattleMount = null;
         mount?.dispose();
@@ -500,7 +522,9 @@ export class LaunchScreens {
             matchMedia('(prefers-reduced-motion: reduce)').matches ||
             this.$('lobby').classList.contains('hidden') ||
             this.$('lobby').inert ||
-            this.cardDetail?.mount ||
+            this.$('deckDialog').open ||
+            document.hidden ||
+            this.cardDetail ||
             this.titleBattleMount ||
             this.titleBattleFailed
         )
@@ -526,18 +550,31 @@ export class LaunchScreens {
     }
     static installTitleBattle() {
         const LOBBY = this.$('lobby');
+        const DECK = this.$('deckDialog');
         const MOTION = matchMedia('(prefers-reduced-motion: reduce)');
         const sync = () => {
             const lobbyVisible = !LOBBY.inert && !LOBBY.classList.contains('hidden');
             if (!lobbyVisible) this.closeTitleBattle();
             const active =
                 !document.hidden &&
-                !this.cardDetail?.mount &&
+                !DECK.open &&
+                !this.cardDetail &&
                 !document.body.classList.contains('boot-loading') &&
                 lobbyVisible &&
                 !MOTION.matches;
-            if (active && !this.titleBattleMount && !this.titleBattleFailed)
-                void this.prepareTitleBattle();
+            if (!active) {
+                this.cancelTitlePrepare?.();
+                this.cancelTitlePrepare = null;
+            } else if (
+                !this.titleBattleMount &&
+                !this.titleBattleFailed &&
+                !this.cancelTitlePrepare
+            ) {
+                this.cancelTitlePrepare = afterPaint(() => {
+                    this.cancelTitlePrepare = null;
+                    void this.prepareTitleBattle();
+                });
+            }
             this.titleBattleMount?.setActive(active);
             this.cardDetail?.syncPlayback?.();
         };
@@ -549,6 +586,12 @@ export class LaunchScreens {
         new MutationObserver(sync).observe(document.body, {
             attributes: true,
             attributeFilter: ['class'],
+        });
+        // The title is behind a modal deck, so don't run or recreate its battle
+        // every time the player opens and closes a card's detail.
+        new MutationObserver(sync).observe(DECK, {
+            attributes: true,
+            attributeFilter: ['open'],
         });
         document.addEventListener('visibilitychange', sync);
         MOTION.addEventListener('change', sync);
@@ -656,11 +699,16 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
         });
     }
 
-    static async startUnitShowcase(detail, panel, motion, manual) {
+    static startUnitShowcase(detail, panel, motion, manual) {
         if (this.cardDetail !== detail) return;
         delete panel.dataset.static;
         panel.innerHTML = `<p role="status">${t('소개를 준비하고 있어요.')}</p>`;
         let mount;
+        const active = () =>
+            this.cardDetail === detail &&
+            detail.tabIndex === 0 &&
+            !document.hidden &&
+            (manual || !motion.matches);
         const fail = (error) => {
             if (this.cardDetail !== detail || (mount && detail.mount !== mount)) return;
             detail.mount = null;
@@ -671,39 +719,63 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
             console.error(error);
             this.syncTitleBattle?.();
         };
-        try {
-            this.closeTitleBattle();
-            mount = this.showcaseSurface.mount({
-                container: panel,
-                scene: { kind: 'unit', unitType: detail.type, onError: fail },
-            });
-            detail.mount = mount;
-            detail.syncPlayback = () =>
-                mount.setActive(
-                    detail.tabIndex === 0 && !document.hidden && (manual || !motion.matches),
-                );
-            detail.syncPlayback();
-            if (
-                (await mount.ready) &&
-                (await mount.presented) &&
-                this.cardDetail === detail &&
-                detail.mount === mount
-            ) {
-                panel.querySelector('p')?.remove();
+        const prepare = async () => {
+            detail.cancelPrepare = null;
+            if (!active()) return;
+            try {
+                this.closeTitleBattle();
+                mount = this.showcaseSurface.mount({
+                    container: panel,
+                    scene: { kind: 'unit', unitType: detail.type, onError: fail },
+                });
+                detail.mount = mount;
+                detail.syncPlayback();
+                if (!(await mount.ready)) return;
+                if (this.cardDetail !== detail || detail.mount !== mount) return;
+                detail.prepared = true;
+                if (
+                    (await mount.presented) &&
+                    this.cardDetail === detail &&
+                    detail.mount === mount
+                ) {
+                    panel.querySelector('p')?.remove();
+                }
+            } catch (error) {
+                fail(error);
             }
-        } catch (error) {
-            fail(error);
-        }
+        };
+        detail.syncPlayback = () => {
+            const playing = active();
+            if (detail.mount) {
+                detail.mount.setActive(playing);
+            } else if (!playing) {
+                detail.cancelPrepare?.();
+                detail.cancelPrepare = null;
+            } else if (!detail.cancelPrepare) {
+                detail.cancelPrepare = afterPaint(() => void prepare());
+            }
+        };
+        // Stop the background title immediately, then let the sheet paint first.
+        this.syncTitleBattle?.();
+        detail.syncPlayback();
     }
 
     static closeCardDetail(resumeTitle = true) {
         const detail = this.cardDetail;
         if (!detail) return;
         this.cardDetail = null;
+        detail.cancelPrepare?.();
+        detail.cancelPrepare = null;
         const mount = detail.mount;
         detail.mount = null;
         detail.syncPlayback = null;
-        mount?.dispose();
+        if (mount) {
+            // A pending import must abort immediately. A live scene stops now,
+            // while the heavier GPU/scene release runs after the sheet closes.
+            mount.setActive(false);
+            if (detail.prepared) afterPaint(() => mount.dispose());
+            else mount.dispose();
+        }
         if (resumeTitle) this.syncTitleBattle?.();
     }
 
