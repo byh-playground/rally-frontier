@@ -112,8 +112,10 @@ export default {
         "Melon fights up close, and each basic attack also damages troops around the target. After four basic attacks, the next one is a melon ball. When the card's dots are full, the throw comes next. Melon picks the direction and hook that hit the most enemies.",
     '멜론볼은 휘어 구르며 벽·바위·건물에 튕기고, 맞은 적 병력에게 피해를 주고 날려 보내요. 날아간 병사는 다른 적과 부딪혀요. 아군은 통과하고, 날고 있는 병사는 맞지 않아요.':
         'The ball hooks as it rolls and bounces off walls, rocks and buildings. It damages enemy troops and sends them flying into other enemies. It passes through allies and misses flying troops.',
-    '착지하자마자 앞으로 멜론볼을 던져요.':
-        'On landing, Melon bowls a melon ball forward right away.',
+    '착지하자마자 앞에 맞힐 것이 있으면 멜론볼을 던져요.':
+        'On landing, Melon bowls a melon ball forward right away if there is something to hit.',
+    '멜론볼은 맞힐 적 병력이나 적 건물이 있을 때만 던져요. 없으면 점을 모은 채 가까이서 계속 때려요.':
+        'Melon only bowls when the ball would hit an enemy troop or building. Otherwise it keeps its charge and keeps fighting up close.',
     '던지기 전에 밀려 넘어지면 일어난 뒤 다시 던져요. 모은 점은 공을 놓을 때 비워져요.':
         'If knocked down before the ball leaves, Melon bowls again after standing up. The charge is spent only when the ball leaves.',
     '2레벨: 멜론이 기본 공격으로 마지막 일격을 치면 공 게이지가 1칸 더 차요.':

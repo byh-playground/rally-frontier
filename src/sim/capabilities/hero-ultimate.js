@@ -18,8 +18,8 @@
 //   berryRadius 안의 지상 적에게 damage를 준다. 떨어질 자리에 예고 원을 그린다. 비는 영웅 상태(`heroUltimate.rain`)라
 //   영웅이 전사·회수되면 함께 그친다.
 // - `spinBall { ball, reach, moreThan, windupMs }`(멜론): reach 안의 적 병력이 moreThan명보다 많으면 가장 가까운 적
-//   쪽으로 큰 공의 투구(HeroBowling.spinBall)를 시작한다. 다른 투구·대시 중이거나 서 있지 않으면(HeroBowling.canAct)
-//   다음 확인으로 미룬다. 재사용 대기는 시작이 아니라 공을 놓는 틱부터 센다.
+//   쪽으로 큰 공의 투구(HeroBowling.spinBall)를 시작한다. 다른 투구·대시 중이거나 서 있지 않거나(HeroBowling.canAct)
+//   큰 공이 맞힐 것이 없으면 다음 확인으로 미룬다. 재사용 대기는 시작이 아니라 공을 놓는 틱부터 센다.
 // - 한 방의 처치도 영웅의 막타다(HeroGrowth). 쓸 때마다 `heroUltimate` 사건을 낸다.
 import { BlightBoss } from '../blight-boss.js';
 import { UnitDefinition } from '../../definitions/units.js';
@@ -205,7 +205,7 @@ export class HeroUltimate {
             dx = x - unit.x,
             dy = y - unit.y,
             length = Math.sqrt(dx * dx + dy * dy) || 1;
-        HeroBowling.spinBall(sim, unit, spec, dx / length, dy / length);
+        if (!HeroBowling.spinBall(sim, unit, spec, dx / length, dy / length)) return null;
         return { count: enemies.length, x, y, onRelease: true };
     }
 

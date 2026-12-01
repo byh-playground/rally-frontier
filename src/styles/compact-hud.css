@@ -384,6 +384,9 @@
     gap: 0 2px;
     flex-wrap: wrap;
     border-radius: 4px;
+}
+/* A deployed or dead hero's badge keeps its own state colour (game.css) behind its white text. */
+#gameScreen[data-compact-hud] .launch-card:not(.hero-card[aria-pressed], .hero-dead) em {
     background: var(--ui-soft);
 }
 #gameScreen[data-compact-hud] .launch-card-info {

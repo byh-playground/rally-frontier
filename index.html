@@ -229,7 +229,7 @@ PM-001~PM-014(버전·PR·검사·배포)을 이곳에 복제하지 않는다. �
   영웅 포탄은 착탄 충격(`impact`·`splash`)이 없고, payload의 `landingStrike`(HeroLandingStrike)가 그 자리를 대신한다.
   영웅이 포탄에서 나온 틱에 포탄이 닿은 자리에서 한 번 범위 공격을 하고 자기 본진 쪽으로 구르거나 뛰어 빠진다.
   구르기·부메랑 중인 영웅은 충격을 받지 않으므로 곡사탄이 닿아도 그 영웅의 속도는 그대로 유지된다.
-  멜론은 착지 공격 대신 `landingStrike.delivery`(앞으로 개시 투구)를 선언한다.
+  멜론은 착지 공격 대신 `landingStrike.delivery`(앞에 맞힐 것이 있을 때의 개시 투구)를 선언한다.
 - 본진과 완공된 거점은 초당 수입을 누적해 정수 자원을 지급한다. 소수분은 다음 지급에 이월하며
   기름 거점은 식량과 기름을 같은 속도로 생산한다.
   실제 지급한 누적량이 정상 생산량 기준 2분치까지는 최대 생산량을 유지하고, 이후 효율이 1%p 단위로 내려가
@@ -442,7 +442,9 @@ PM-001~PM-014(버전·PR·검사·배포)을 이곳에 복제하지 않는다. �
 - 멜론(src/units/melon, src/sim/capabilities/hero-bowling.js HeroBowling)은 수박과 같은 `basicSplash`(25, 50%)를
   가진 근접 평타와 `bowlingAttack`으로 평타 4번 뒤
   다섯 번째에 볼링공(src/sim/capabilities/bowling-ball.js BowlingBall, 수치 src/definitions/bowling-balls.js)을
-  던진다. 방향·훅은 BowlingAim이 고른다. 공은 느려지면 바닥 마찰(`coast`)로 눈에 보이게 감속해 멈춘다. 2레벨
+  던진다. 방향·훅은 BowlingAim이 방향마다의 놓는 자리에서 미리 굴려 보고 고른다. 모든 투구(개시·평타·회수·스핀볼)는
+  적 병력(없으면 적 건물)에 맞는 후보가 있을 때만 시작하고, 휘두름 시작과 놓는 순간에 다시 확인한다. 맞힐 것이
+  없으면 게이지·재사용 대기를 쓰지 않고 근접 평타를 계속한다. 공은 느려지면 바닥 마찰(`coast`)로 눈에 보이게 감속해 멈춘다. 2레벨
   `bowlGauge`(평타 막타마다 게이지 1칸 추가), 3레벨 `recovery`(공이 영웅에게서 `reach` 300 안에 멈췄고 영웅 둘레 `enemyWithin` 450 안에 적 병력이 보이면 짧은 대시를 이어 가 줍고 재투구
   1번. 없으면 공은 사라짐),
   4레벨 `allyAura.attackSpeedPct` 115, 5레벨 `ultimate.spinBall`(450 안 적 5명 초과 → 큰 스핀볼, 회수 안 함),
