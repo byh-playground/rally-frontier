@@ -738,7 +738,7 @@
     padding: 6px 10px;
     border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--ui-soft);
+    background: var(--panel);
     color: var(--ink);
     font: inherit;
     text-align: left;
@@ -784,13 +784,13 @@
     }
 }
 .deck-card[data-required] {
-    border-color: var(--blue);
-    background: var(--ui-selected);
+    border-color: var(--muted);
+    background: var(--ui-soft);
 }
 .deck-card[data-required] .deck-card-check {
     padding: 1px 4px;
     border-radius: 5px;
-    background: var(--ui-info-soft);
+    background: var(--line);
     color: var(--ink);
     font-size: 9px;
 }
