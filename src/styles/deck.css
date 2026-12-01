@@ -1,8 +1,7 @@
 .deck-open {
     min-height: 44px;
     border: 2px solid var(--ui-dark);
-    background: linear-gradient(var(--ui-paper), var(--panel));
-    box-shadow: var(--ui-paper-shadow);
+    background: var(--panel);
     color: var(--ink);
     font-weight: 800;
 }
@@ -44,7 +43,7 @@
     aspect-ratio: 16 / 9;
     overflow: hidden;
     border-radius: 12px;
-    background: #e8d5b7;
+    background: var(--ui-soft);
 }
 .launch-unit-showcase[data-static='true'] {
     aspect-ratio: auto;
@@ -84,7 +83,7 @@
     height: 38px;
     border: 0;
     border-radius: 12px;
-    background: #e8d5b7;
+    background: var(--ui-soft);
     color: var(--ink);
     font-size: 24px;
     cursor: pointer;
@@ -175,7 +174,7 @@
     font-size: 15px;
 }
 .deck-section-head span {
-    color: #829273;
+    color: var(--muted);
     font-size: 12px;
 }
 .deck-selected,
@@ -207,7 +206,7 @@
     min-height: 45px;
     border: 1px solid var(--line);
     border-radius: 9px;
-    background: #ecdab9;
+    background: var(--ui-soft);
     color: var(--ink);
     font-size: 11px;
     font-weight: 800;
@@ -216,8 +215,8 @@ button.deck-slot {
     cursor: pointer;
 }
 .deck-slot[data-hero] {
-    border-color: #c6a659;
-    background: #fff2cd;
+    border-color: var(--blue);
+    background: #e8f1ff;
 }
 .deck-slot img {
     width: 100%;
@@ -230,8 +229,8 @@ button.deck-slot {
     color: var(--muted);
 }
 .deck-slot-empty[aria-pressed='true'] {
-    border: 2px solid #d39327;
-    background: #fff0bd;
+    border: 2px solid var(--blue);
+    background: #e8f1ff;
     color: var(--ink);
 }
 .deck-card {
@@ -241,15 +240,14 @@ button.deck-slot {
     padding: 4px 2px;
     border: 2px solid var(--ui-dark);
     border-radius: 10px;
-    background: linear-gradient(var(--ui-sand), var(--ui-paper));
-    box-shadow: var(--ui-paper-shadow);
+    background: var(--panel);
     color: var(--ink);
     cursor: pointer;
 }
 .deck-card[aria-pressed='true'] {
-    border-color: #d39327;
-    background: #fff0bd;
-    box-shadow: inset 0 0 0 1px var(--gold);
+    border-color: var(--blue);
+    background: #e8f1ff;
+    box-shadow: inset 0 0 0 1px var(--blue);
 }
 .deck-card img {
     display: block;
@@ -266,13 +264,13 @@ button.deck-slot {
     line-height: 1.15;
 }
 .deck-card[data-capacity-blocked] {
-    background: #f1eee3;
-    color: #58634e;
+    background: var(--ui-soft);
+    color: var(--muted);
 }
 .deck-card:disabled {
-    border-color: #d4d1c2;
-    background: #f0eee5;
-    color: #4d5547;
+    border-color: var(--line);
+    background: #e8edf3;
+    color: var(--muted);
     cursor: not-allowed;
     opacity: 1;
 }
@@ -285,13 +283,13 @@ button.deck-slot {
     justify-content: center;
     gap: 2px;
     margin-top: 2px;
-    color: #8b7042;
+    color: var(--ink);
     font-size: 10px;
     line-height: 1.15;
     white-space: nowrap;
 }
 .deck-card:disabled small {
-    color: #605747;
+    color: var(--muted);
     white-space: normal;
     overflow-wrap: anywhere;
 }
@@ -299,20 +297,20 @@ button.deck-slot {
     position: absolute;
     top: 5px;
     left: 5px;
-    color: #27755a;
+    color: var(--green);
     font-weight: 900;
 }
 .deck-card:disabled .deck-card-check {
     padding: 1px 4px;
     border-radius: 5px;
-    background: #e1ddcf;
-    color: #524d40;
+    background: var(--line);
+    color: var(--ink);
     font-size: 9px;
 }
 .deck-notice {
     min-height: 18px;
     margin: 12px 0;
-    color: #a35d35;
+    color: var(--red);
     font-size: 12px;
 }
 .deck-done {
@@ -355,7 +353,7 @@ button.deck-slot {
     margin-left: auto;
     padding: 2px 8px;
     border-radius: 999px;
-    background: #f5ecc0;
+    background: var(--ui-soft);
     color: #7a5a12;
     font-size: 13px;
     font-weight: 800;

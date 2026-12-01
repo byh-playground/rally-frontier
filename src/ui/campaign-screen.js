@@ -7,7 +7,8 @@ import { briefGoal, sideGoalBrief } from './campaign-presentation.js';
 // The new campaign's screens (고장 카드형, docs/campaign-ux-mockup/b.html):
 //   #/campaign/intro                 the world of the campaign before the first stage
 //   #/campaign                       home: act 1's row, act 2's region cards, act 3's row (only chapters with stages)
-//   #/campaign/<chapter>?stage=<id>  one act or region: its stages as a row of dots and the picked stage's briefing
+//   #/campaign/<chapter>            the chapter's vertical journey and next open stage
+//   #/campaign/<chapter>?stage=<id>  the selected stage's briefing
 // Chapter content scrolls when it exceeds the viewport. The header and sortie controls stay in view.
 // CampaignActs reads the roster's clear records to determine which stages are open.
 const MARKS = Object.freeze([
@@ -71,7 +72,14 @@ export class CampaignScreen {
         }
         const chapter = CampaignActs.chapter(item);
         if (!chapter || !CampaignActs.isChapterOpen(chapter, this.cleared)) return false;
-        this.renderChapter(chapter, query.get('stage'));
+        const stageId = query.get('stage');
+        if (!stageId) {
+            this.renderJourney(chapter);
+            return true;
+        }
+        const stage = chapter.stages.find((entry) => entry.id === stageId);
+        if (!stage || !CampaignActs.isOpen(stage, this.cleared)) return false;
+        this.renderChapter(chapter, stage.id);
         return true;
     }
 
@@ -190,43 +198,49 @@ export class CampaignScreen {
         return `<p class="cs-label"><b>${escape(t('2막 · 세 고장 조사'))}</b><span>${escape(t('늦게 가는 고장일수록 적이 세져요'))}</span></p><div class="cs-regions">${cards.join('')}</div>`;
     }
 
-    static renderChapter(chapter, stageId, scrollTop = 0) {
-        this.header(t(chapter.title), () => this.nav.home());
-        const stages = chapter.stages,
-            picked =
-                stages.find((stage) => stage.id === stageId) ??
-                CampaignActs.nextIn(chapter, this.cleared) ??
-                stages.at(-1);
+    static chapterProgress(chapter) {
         const roster = this.actions.roster,
             done = this.clearedCount(chapter);
-        const kicker = chapter.region
+        return chapter.region
             ? msg(
                   '2막 · {0}번째 고장 · {1}/{2} 해방',
                   roster.regionPlace(chapter.id) || (roster.campaign?.regionOrder.length ?? 0) + 1,
                   done,
-                  stages.length,
+                  chapter.stages.length,
               )
-            : msg('{0}막 · {1}/{2} 해방', chapter.act, done, stages.length);
-        const nodes = stages.map((stage, index) => {
+            : msg('{0}막 · {1}/{2} 해방', chapter.act, done, chapter.stages.length);
+    }
+
+    static renderJourney(chapter) {
+        this.header(t(chapter.title), () => this.nav.home());
+        const next = CampaignActs.nextIn(chapter, this.cleared);
+        const nodes = chapter.stages.map((stage, index) => {
             const cleared = this.cleared.has(stage.id),
                 open = CampaignActs.isOpen(stage, this.cleared),
-                last = chapter.region && index === stages.length - 1;
-            return `<button type="button" class="cs-node${cleared ? ' is-done' : ''}${stage === picked ? ' is-picked' : ''}" data-stage="${stage.id}" ${
-                open ? '' : 'disabled'
-            } aria-label="${escape(msg('{0}판 {1}', index + 1, t(stage.title)) + (cleared ? t(', 해방') : open ? '' : t(', 잠김')))}"><span class="cs-disc">${this.portrait(
-                this.stageArt(stage),
-                { freed: cleared, size: 38 },
-            )}</span>${cleared ? this.marksMarkup(stage, true) : `<span class="cs-num">${last ? escape(t('보스')) : index + 1}</span>`}</button>`;
+                picked = stage === next;
+            const status = cleared ? t('클리어') : open ? t('출격 가능') : t('잠김');
+            return `<button type="button" class="cs-node${cleared ? ' is-done' : ''}${picked ? ' is-picked' : ''}" data-stage="${stage.id}" ${open ? '' : 'disabled'} aria-label="${escape(msg('{0}판 {1}', index + 1, t(stage.title)) + ' · ' + status)}"><span class="cs-disc">${cleared ? '✓' : index + 1}</span><span class="cs-node-copy"><span class="cs-num">${escape(msg('{0}판', index + 1))} · ${escape(status)}</span><b>${escape(t(stage.title))}</b>${this.marksMarkup(stage, true)}</span>${this.portrait(this.stageArt(stage), { freed: cleared || open, size: 52 })}</button>`;
         });
+        const reward = next?.rewardCard
+            ? `<div class="cs-next">${this.portrait(next.rewardCard, { freed: true, size: 56 })}<div class="cs-next-copy"><small>${escape(t('다음 해방 병종'))}</small><b>${escape(t(this.actions.grainName(next.rewardCard)))}</b></div></div>`
+            : '';
         const body = this.$('campaignScreenBody');
-        body.className = 'cs-body cs-chapter';
-        body.innerHTML = `<div class="cs-scroll" role="region" aria-label="${escape(t('판 선택과 브리핑'))}" tabindex="0"><p class="cs-kicker">${escape(kicker)}</p><div class="cs-track">${nodes.join('')}</div><section class="cs-brief" aria-labelledby="csStageTitle">${this.briefMarkup(
-            picked,
-            stages.indexOf(picked),
-        )}</section></div>
-<div class="cs-go-row"><div class="campaign-difficulty" role="group" aria-label="${escape(t('적 난이도'))}"></div><button type="button" class="launch-btn primary cs-go">${escape(t('출격'))}</button></div>`;
+        body.className = 'cs-body cs-journey';
+        body.innerHTML = `<p class="cs-kicker">${escape(this.chapterProgress(chapter))}</p>${reward}<div class="cs-scroll" role="region" aria-label="${escape(t('판 선택과 브리핑'))}" tabindex="0"><div class="cs-track">${nodes.join('')}</div></div>${next ? `<div class="cs-go-row"><button type="button" class="launch-btn primary cs-go">${escape(t('출격 준비'))} ›</button></div>` : ''}`;
         for (const node of body.querySelectorAll('[data-stage]'))
             node.onclick = () => this.nav.chapter(chapter.id, node.dataset.stage);
+        const go = body.querySelector('.cs-go');
+        if (go) go.onclick = () => this.nav.chapter(chapter.id, next.id);
+        this.fillPortraits(body);
+    }
+
+    static renderChapter(chapter, stageId, scrollTop = 0) {
+        const picked = chapter.stages.find((stage) => stage.id === stageId);
+        this.header(t('출격 준비'), () => this.nav.chapter(chapter.id));
+        const body = this.$('campaignScreenBody');
+        body.className = 'cs-body cs-chapter';
+        body.innerHTML = `<div class="cs-scroll" role="region" aria-label="${escape(t('판 선택과 브리핑'))}" tabindex="0"><p class="cs-kicker">${escape(this.chapterProgress(chapter))}</p><section class="cs-brief" aria-labelledby="csStageTitle">${this.briefMarkup(picked, chapter.stages.indexOf(picked))}</section></div>
+<div class="cs-go-row">${this.deckMarkup(picked)}<div class="campaign-difficulty" role="group" aria-label="${escape(t('적 난이도'))}"></div><button type="button" class="launch-btn primary cs-go">${escape(t('출격'))}</button></div>`;
         this.difficulty(body.querySelector('.campaign-difficulty'));
         const content = body.querySelector('.cs-scroll');
         content.scrollTop = scrollTop;
@@ -287,13 +301,14 @@ export class CampaignScreen {
             ([glyph, label, key], i) =>
                 `<li class="${got[i] ? 'is-got' : ''}"><i class="cs-pip${got[i] ? ' is-on' : ''}">${glyph}</i><span>${escape(t(label))}</span><em>☀ ${SUNSHINE[key]}</em></li>`,
         ).join('');
-        return `<div><p class="cs-kicker">${escape(msg('{0}판', index + 1))}</p><h3 id="csStageTitle" class="cs-title">${escape(t(stage.title))}</h3></div>
+        return `<div class="cs-mission-banner"><div><p class="cs-kicker">${escape(msg('{0}판', index + 1))}</p><h3 id="csStageTitle" class="cs-title">${escape(t(stage.title))}</h3><p>${escape(t(stage.story.text))}</p></div>${this.portrait(this.stageArt(stage), { freed: true, size: 66 })}</div>
+<h4 class="cs-section-title">${escape(t('전투 목표'))}</h4>
 ${goals}
-<details class="cs-story-disclosure"${got[0] ? '' : ' open'}>
+<h4 class="cs-section-title">${escape(t('보상'))}</h4>
+<div class="cs-reward">${reward}<ul>${rows}</ul></div>
+<details class="cs-story-disclosure">
     <summary>${escape(t('이야기와 작전 안내'))}</summary>
     <div class="cs-story">${storyMarkup(stage, { brief: true })}</div>
-</details>
-<div class="cs-reward">${reward}<ul>${rows}</ul></div>
-${this.deckMarkup(stage)}`;
+</details>`;
     }
 }
