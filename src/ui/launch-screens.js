@@ -439,7 +439,7 @@ export class LaunchScreens {
             AMMO = STATS.ammo
                 ? `<span class="launch-card-ammo" aria-hidden="true"><span class="launch-card-rounds">${'<i></i>'.repeat(STATS.ammo.max)}</span><span class="launch-card-charge"></span></span>`
                 : '';
-        return `<div class="launch-card-slot"><button type="button" class="launch-card" data-launch-card="${type}">${AMMO}<img class="launch-card-portrait" data-portrait="${type}" alt=""><b>${NAME}${hero ? '' : ` ×${STATS.count}`}</b><em>${ResourceDisplay.costMarkup(STATS)}</em></button><button type="button" class="launch-card-info" data-card-info="${type}" aria-label="${msg('{0} 상세', NAME)}">i</button></div>`;
+        return `<div class="launch-card-slot"><button type="button" class="launch-card" data-launch-card="${type}">${AMMO}<img class="launch-card-portrait" data-portrait="${type}" alt=""><b><span class="launch-card-name">${NAME}</span>${hero ? '' : ` <span class="launch-card-count">×${STATS.count}</span>`}</b><em>${ResourceDisplay.costMarkup(STATS)}</em></button><button type="button" class="launch-card-info" data-card-info="${type}" aria-label="${msg('{0} 상세', NAME)}">i</button></div>`;
     }
     static fillCardPortraits(host) {
         for (const IMG of host.querySelectorAll('img[data-portrait]')) {
@@ -592,6 +592,8 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
         const $ = this.$;
         $('launchHudMine').textContent = msg('나 ♥ {0}%', myHpPct);
         $('launchHudEnemy').textContent = msg('적 ♥ {0}%', enemyHpPct);
+        $('launchHudMine').style.setProperty('--base-hp', `${myHpPct}%`);
+        $('launchHudEnemy').style.setProperty('--base-hp', `${enemyHpPct}%`);
         $('launchHudTime').textContent = formatClock(elapsedMs);
         const ARROW = $('enemyBaseArrow');
         ARROW.classList.toggle('hidden', !enemyDirection);

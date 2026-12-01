@@ -108,6 +108,7 @@ import { PRODUCT_VERSION } from './core/product-version.js';
 import { RallyBoot, RallyBootMarks, RallyGamekit } from './core/gamekit.js';
 import { RallyUsageMetrics } from './session/usage-metrics.js';
 import { LaunchScreens } from './ui/launch-screens.js';
+import { CompactHud } from './ui/compact-hud.js';
 import { createShowcaseHost } from './ui/showcase-host.js';
 import { DeckEditor } from './ui/deck-editor.js';
 import { CampaignDeck } from './ui/campaign-deck.js';
@@ -10531,6 +10532,9 @@ UiRegistry.refs.launchRangeBtn = DomUtil.byId('launchRangeBtn');
 UiRegistry.refs.launchRangeText = DomUtil.byId('launchRangeText');
 UiRegistry.refs.launchRangeCost = DomUtil.byId('launchRangeCost');
 UiRegistry.refs.launchRangeStatus = DomUtil.byId('launchRangeStatus');
+const compactHud = new CompactHud(DomUtil.byId('gameScreen'), () =>
+    ActiveViewState.minimap?.draw(),
+);
 UiRegistry.refs.launchRangeBtn?.addEventListener('click', () => LaunchPresentation.upgradeRange());
 UiRegistry.refs.launchCards?.addEventListener('click', (e) => {
     const button = e.target.closest('[data-launch-card]');
@@ -10656,6 +10660,7 @@ class UiController {
         UiRegistry.refs.game?.classList.toggle('hidden', !gameShellVisible);
         document.body.classList.toggle('playing', gameShellVisible);
         document.body.classList.toggle('replay-mode', screen === 'replay');
+        compactHud.setLive(screen === 'game');
         document.body.classList.toggle('result-mode', screen === 'result');
         UiRegistry.refs.result?.classList.toggle('hidden', screen !== 'result');
         if (typeof UiController.syncModalState === 'function') UiController.syncModalState();
@@ -13021,6 +13026,7 @@ class LaunchPresentation {
         populationText.title = breakdown;
         populationText.setAttribute('aria-label', `${populationText.textContent} · ${breakdown}`);
         populationText.toggleAttribute('data-limit', atLimit);
+        compactHud.renderSummary(balance, population.total, limit);
         const level = s.launchRangeLevel?.[side] ?? 0,
             cost = LaunchRules.upgradeCost(level),
             premiumCost = LaunchRules.upgradePremiumCost(level),
@@ -13091,7 +13097,7 @@ class LaunchPresentation {
     static presentEvents(snapshot, side) {
         for (const event of snapshot.events || []) {
             if (event.type === 'launchFire' && event.side === side && this.active(snapshot)) {
-                const hint = DomUtil.byId('launchActionHint');
+                const hint = compactHud.confirmLaunch() ?? DomUtil.byId('launchActionHint');
                 if (
                     hint &&
                     !hint.hidden &&
@@ -13262,12 +13268,19 @@ class LaunchPresentation {
         const alerts = [];
         const { width, height } = r.canvas,
             kx = r.canvas.clientWidth / width,
-            ky = r.canvas.clientHeight / height,
-            inset = { left: 30, right: 30, top: 160, bottom: 30 };
+            ky = r.canvas.clientHeight / height;
+        if (!(kx > 0 && ky > 0)) return alerts;
+        const inset = compactHud.insets;
         for (const announced of mapAlerts(s, tps)) {
             const [x, y] = r.worldToPx(r.viewX(announced.x), r.viewY(announced.y));
-            // On screen (with room for its mark there): the mark itself tells.
-            if (x >= 40 && x <= width - 40 && y >= 40 && y <= height - 40) continue;
+            // On screen and outside the occupied HUD: the mark itself tells.
+            if (
+                x * kx >= inset.left &&
+                x * kx <= width * kx - inset.right &&
+                y * ky >= inset.top &&
+                y * ky <= height * ky - inset.bottom
+            )
+                continue;
             const cx = (width / 2) * kx,
                 cy = (height / 2) * ky,
                 dx = x * kx - cx,
@@ -13323,13 +13336,14 @@ class LaunchPresentation {
                 : null;
         const tps = s.tps || ActiveSimulationTiming.tps();
         CampaignPresentation.renderBattle(stage, s, tps);
-        LaunchScreens.renderMapAlerts(this.mapEdgeAlerts(r, s, tps));
         LaunchScreens.renderHud({
             myHpPct: hp(side),
             enemyHpPct: hp(1 - side),
             elapsedMs: (1000 * s.tick) / tps,
             enemyDirection,
         });
+        if (r) compactHud.measure(r.canvas);
+        LaunchScreens.renderMapAlerts(this.mapEdgeAlerts(r, s, tps));
     }
     static selectCard(type) {
         const s = ActiveViewState.snap;
@@ -13430,6 +13444,7 @@ class LaunchPresentation {
             card: this.card,
             lastPower: this.lastPower,
             side,
+            hudInsets: compactHud.insets,
         };
         this.renderActionHint(s, side);
         if (navigator.vibrate) navigator.vibrate(12);
@@ -13538,11 +13553,16 @@ class LaunchPresentation {
             maxY = Math.max(maxY, y + radiusY);
         }
         // Give the label and HUD room above the outline. Center oversized patterns in a narrow view.
-        const hud = (120 * vw) / Math.max(1, r.canvas.clientWidth);
+        const scale = vw / Math.max(1, r.canvas.clientWidth);
+        const inset = hold.hudInsets ?? compactHud.insets;
         const frame = (current, low, high) =>
             low > high ? (low + high) / 2 : RangeUtil.clamp(current, low, high);
         const left = frame(r.cameraLeft, maxX + 80 - vw, minX - 80),
-            top = frame(r.cameraTop, maxY + 80 - vh, minY - 80 - hud);
+            top = frame(
+                r.cameraTop,
+                maxY + 80 - vh + inset.bottom * scale,
+                minY - 80 - inset.top * scale,
+            );
         // The shared camera eases toward that framing by half-life, so the pace does not depend on the frame rate.
         const camera = r.stableCamera(),
             halfH = vh / 2,

@@ -908,6 +908,7 @@ END OF DEVELOPMENT CONTRACT
         <link rel="stylesheet" data-boot-required href="./src/styles/campaign-screen.css" />
         <link rel="stylesheet" href="./src/styles/help.css" />
         <link rel="stylesheet" href="./src/styles/result-stats.css" />
+        <link rel="stylesheet" data-boot-required href="./src/styles/compact-hud.css" />
     </head>
     <body class="boot-loading">
         <div
@@ -1616,6 +1617,17 @@ END OF DEVELOPMENT CONTRACT
                     <span class="campaign-objective-tag">목표</span>
                     <span id="campaignObjectiveLabel" role="status" aria-atomic="true"></span>
                     <span id="campaignObjectiveTimer" aria-live="off" hidden></span>
+                    <button
+                        id="campaignSideToggle"
+                        class="campaign-side-toggle"
+                        type="button"
+                        aria-expanded="false"
+                        aria-controls="campaignObjectiveSide"
+                        aria-label="보조 목표"
+                        hidden
+                    >
+                        보조
+                    </button>
                     <span id="campaignObjectiveSide" class="campaign-objective-side" hidden>
                         <span class="campaign-objective-tag">보조</span>
                         <span id="campaignObjectiveSideText" aria-live="off"></span>
@@ -1623,6 +1635,15 @@ END OF DEVELOPMENT CONTRACT
                 </div>
                 <div id="minimapWrap" class="minimap">
                     <canvas id="minimapCanvas" aria-label="미니맵"></canvas>
+                    <button
+                        id="minimapExpandBtn"
+                        class="minimap-expand-btn"
+                        type="button"
+                        aria-label="미니맵 확대"
+                        aria-pressed="false"
+                    >
+                        ↗
+                    </button>
                 </div>
                 <div id="aimLabel" class="aim-label hidden" aria-hidden="true"></div>
                 <div
@@ -1643,19 +1664,36 @@ END OF DEVELOPMENT CONTRACT
             </div>
             <div id="launchHand" class="launch-hand hidden" aria-label="발사 카드">
                 <div class="launch-economy">
-                    <div
-                        id="launchResources"
-                        class="launch-resources"
-                        aria-label="자원 보유량"
-                    ></div>
-                    <div class="launch-wallet-hints">
-                        <span
-                            id="launchPopulationText"
-                            class="launch-population"
-                            role="status"
-                            aria-live="off"
-                        ></span>
-                        <span id="launchReachText" class="launch-reach">쌀 최대 사거리 500</span>
+                    <button
+                        id="launchWalletToggle"
+                        class="launch-wallet-toggle"
+                        type="button"
+                        aria-expanded="false"
+                        aria-controls="launchWalletPanel"
+                        aria-label="자원과 인구 상세"
+                    >
+                        <span data-wallet-summary="basic"></span>
+                        <span data-wallet-summary="premium"></span>
+                        <span data-wallet-summary="population"></span>
+                        <span aria-hidden="true">⌃</span>
+                    </button>
+                    <div id="launchWalletPanel" class="launch-wallet-panel">
+                        <div
+                            id="launchResources"
+                            class="launch-resources"
+                            aria-label="자원 보유량"
+                        ></div>
+                        <div class="launch-wallet-hints">
+                            <span
+                                id="launchPopulationText"
+                                class="launch-population"
+                                role="status"
+                                aria-live="off"
+                            ></span>
+                            <span id="launchReachText" class="launch-reach"
+                                >쌀 최대 사거리 500</span
+                            >
+                        </div>
                     </div>
                     <button id="launchRangeBtn" class="launch-range-btn" type="button">
                         <b id="launchRangeText">사거리 ×1 → ×2</b
