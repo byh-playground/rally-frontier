@@ -878,6 +878,13 @@ class MapGeneration {
             },
         };
     }
+    static proceduralTopology(rules, rootSeed) {
+        const requestedTopology = String(rules?.map?.topology || 'mixed');
+        const topologyPool = ['open', 'braided', 'hourglass', 'split', 'wild'];
+        return requestedTopology === 'mixed'
+            ? topologyPool[HashUtil.hash(`${rootSeed}|topology`) % topologyPool.length]
+            : requestedTopology;
+    }
     static proceduralFrontierMapDescriptor(
         rules = GameRuleDefinition.current,
         baseSeed = 0,
@@ -885,11 +892,7 @@ class MapGeneration {
     ) {
         const rootSeed = MapGeneration.mapRuleSeed(baseSeed, rules, roundNumber);
         const requestedTopology = String(rules?.map?.topology || 'mixed');
-        const topologyPool = ['open', 'braided', 'hourglass', 'split', 'wild'];
-        const topology =
-            requestedTopology === 'mixed'
-                ? topologyPool[HashUtil.hash(`${rootSeed}|topology`) % topologyPool.length]
-                : requestedTopology;
+        const topology = MapGeneration.proceduralTopology(rules, rootSeed);
         const candidateRules =
             requestedTopology === 'mixed'
                 ? GameRuleRuntime.mergeGameRules(rules, { map: { topology } })

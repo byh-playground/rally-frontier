@@ -680,9 +680,9 @@ class TerrainNavigation {
     }
     // Loading step: builds every radius bucket's chunk and portal structure now, so the first queries of a match
     // only compute flow fields.
-    prepare() {
+    prepare(types = Object.keys(UNIT_RUNTIME_GEOMETRY)) {
         this.sync();
-        for (const type in UNIT_RUNTIME_GEOMETRY) {
+        for (const type of types) {
             const { radius } = UNIT_RUNTIME_GEOMETRY[type],
                 scale = HeroGrowth.maxBodyScale(type);
             this.fieldsFor(radius).graph.prepare();

@@ -243,6 +243,7 @@ class StrategySim {
         rules = GameRuleDefinition.current,
         decks = [LaunchRules.starterDeck, LaunchRules.starterDeck],
         campaignUpgrades = CampaignUpgrades.none(),
+        { mapDescriptor, prepareNavigation = true } = {},
     ) {
         this.seed = seed >>> 0;
         this.decks = StateValue.freeze(LaunchRules.normalizeDeckPair(decks));
@@ -257,11 +258,14 @@ class StrategySim {
             30,
         );
         this.time = SimulationTiming.time(this.tps);
-        this.mapDescriptor = MapGeneration.generateMapDescriptor({
-            rules: this.rules,
-            seed: this.seed,
-            roundNumber: this.rules?.roundNumber || 1,
-        });
+        // Authored presentation scenes can provide their final map directly.
+        this.mapDescriptor =
+            mapDescriptor ??
+            MapGeneration.generateMapDescriptor({
+                rules: this.rules,
+                seed: this.seed,
+                roundNumber: this.rules?.roundNumber || 1,
+            });
         StateValue.freeze(this.mapDescriptor);
         this.world = WorldContext.fromMap(this.mapDescriptor);
         this.tick = 0;
@@ -349,7 +353,7 @@ class StrategySim {
         // The stage's side goal (SideGoal), after every device it reads: only in a stage that declares one.
         SideGoal.initialize(this);
         // Loading: every radius bucket's chunk and portal structure, before the first tick asks for a field.
-        this.navigation.prepare();
+        if (prepareNavigation) this.navigation.prepare();
     }
     dispose(reason = 'disposed') {
         if (this.disposed) return false;
