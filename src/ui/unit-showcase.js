@@ -1,6 +1,9 @@
 import { UnitDefinition } from '../definitions/units.js';
 import { LaunchRules } from '../sim/launch-rules.js';
 import { StrategySim } from '../sim/strategy-sim.js';
+import { GameRuleDefinition } from '../core/game-rules.js';
+import { MapGeneration } from '../sim/map-generation.js';
+import { WorldContext } from '../sim/world-context.js';
 import { buildOutpost, centerCamera, prepareSimScene, queueLaunch } from './sim-scene.js';
 
 const SEED = 12345;
@@ -104,9 +107,13 @@ const PINE_NUT = Object.freeze({
 });
 
 function createArena(unitType, interception) {
-    const sim = new StrategySim(SEED, undefined, [[unitType], [interception?.launchType ?? 'pea']]);
-    const { x, y } = sim.world.center;
-    const state = sim.exportState();
+    // The arena has no generated terrain, objectives or map-quality checks. Start
+    // directly from the final flat descriptor instead of building and replacing a match map.
+    const rules = GameRuleDefinition.current;
+    const descriptor = MapGeneration.fixedStandardMapDescriptor(rules, SEED);
+    if (rules.map.generator === 'procedural-frontier')
+        descriptor.topology = MapGeneration.proceduralTopology(rules, descriptor.seed);
+    const { x, y } = WorldContext.fromMap(descriptor).center;
     const siege = UnitDefinition.onlyAttacksBuildings(unitType),
         grows = UnitDefinition.get(unitType)?.growsCannon,
         rider = UnitDefinition.get(unitType)?.cannonRider ? CANNON_RIDER : null,
@@ -132,11 +139,14 @@ function createArena(unitType, interception) {
         : roller
           ? { x: x + roller.landOffset, y }
           : { x, y };
-    state.launchRangeLevel[0] = 0;
-    state.mapDescriptor = {
-        ...state.mapDescriptor,
+    const mapDescriptor = {
+        ...descriptor,
         spawns: { host, guest: base },
         capturePoints: [],
+        flags: [
+            { ...base, forced: false },
+            { ...host, forced: false },
+        ],
         laneControlPoints: { top: [], mid: [host, guest], bot: [] },
         terrain: {
             layers: [],
@@ -150,13 +160,13 @@ function createArena(unitType, interception) {
             bridges: [],
         },
     };
-    state.capturePoints = [];
-    state.flags = [
-        { ...base, forced: false },
-        { ...host, forced: false },
-    ];
-    for (const building of state.buildings) {
-        Object.assign(building, building.side === 0 ? host : base);
+    const launchType = interception?.launchType ?? 'pea';
+    const sim = new StrategySim(SEED, rules, [[unitType], [launchType]], undefined, {
+        mapDescriptor,
+        prepareNavigation: false,
+    });
+    sim.launchRangeLevel[0] = 0;
+    for (const building of sim.buildings) {
         // The showcase's artillery is available to launch, while its automatic fire stays quiet.
         // A rooting potato is left alone for the whole preview.
         if (interception || siege || grows || rider || roller || framed)
@@ -167,8 +177,7 @@ function createArena(unitType, interception) {
                           interception?.durationMs ?? Math.round(DURATION_SECONDS * 1000),
                       );
     }
-    if (interception) state.launchRangeLevel[1] = interception.rangeLevel;
-    sim.importState(state);
+    if (interception) sim.launchRangeLevel[1] = interception.rangeLevel;
     if (wrapsOutpost) {
         const outpost = buildOutpost(sim, { id: 'showcase', ...guest }, 1);
         outpost.cooldownUntil = sim.time.ceilTicks(Math.round(DURATION_SECONDS * 1000));
@@ -211,6 +220,9 @@ function createArena(unitType, interception) {
     } else if (!siege && !grows) {
         for (const [dx, dy] of DEFENDERS) sim.spawnUnit(1, 'pea', x + dx, y + dy);
     }
+    // Only the actual showcase participants need prewarmed radius graphs.
+    // Other types, if summoned by a capability, still use the ordinary lazy lookup.
+    sim.navigation.prepare(new Set([unitType, launchType, ...sim.units.map((unit) => unit.type)]));
     return { sim, x, y, host, target, rider, roller, framed };
 }
 
