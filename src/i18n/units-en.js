@@ -85,6 +85,47 @@ export default {
         'Level 5: If more than 10 enemies gather within 250 units ahead, Watermelon leaps and shakes the ground for 40 damage within 150 units. Then Watermelon doubles in size and rolls 600 units in that direction, dealing 100 damage and knocking troops away. An enemy building stops the roll and takes 400 damage. Cooldown: 20 seconds.',
     '6레벨: 수박이 1.5배로 커지고, 기본 공격 2번마다 휩쓸기를 써요.':
         'Level 6: Watermelon grows 1.5× larger and sweeps after every two basic attacks.',
+    멜론: 'Melon',
+    '볼링 근접 영웅': 'Bowling hero',
+    '볼링 투구': 'Bowling',
+    '{0}번째 공격마다': 'Every {0}th attack',
+    '멜론볼 최대 피해': 'Max melon ball damage',
+    '멜론볼 건물 피해': 'Melon ball building damage',
+    '앞으로 개시 투구': 'Opening throw forward',
+    '근접 공격 4번 → 멜론볼 투구': 'Four melee hits, then a melon ball',
+    '착지하면 앞으로 멜론볼을 던져요. 공은 휘어 구르고 벽에 튕겨요.':
+        'On landing, bowls a melon ball forward. The ball hooks and bounces off walls.',
+    '기본 공격 4번 뒤 다섯 번째에 멜론볼을 던져요. 방향과 훅은 스스로 골라요.':
+        'Every fifth attack bowls a melon ball. Melon picks the direction and hook.',
+    '2레벨: 기본 공격으로 마지막 일격을 치면 공 게이지 1칸 추가':
+        'Level 2: A basic-attack killing blow fills one extra ball charge.',
+    '3레벨: 적이 가까우면 멈춘 공까지 대시해 줍고 다시 던지기':
+        'Level 3: With enemies near, dashes to the stopped ball and bowls it again.',
+    '멜론은 대전 덱에서만 써요. 캠페인 편성에는 나오지 않아요.':
+        'Melon is for matches only. It does not appear in campaign decks.',
+    '4레벨: 주변 아군 공격 속도 15% 증가': 'Level 4: Nearby allies attack 15% faster.',
+    '5레벨: 적이 몰리면 큰 스핀볼': 'Level 5: Bowls a giant spin ball into a crowd.',
+    '6레벨: 공 회수 최대 3연속, 던질수록 빠르고 크게 휘어요':
+        'Level 6: Up to three pickups in a row, each throw faster with a bigger hook.',
+    '멜론의 멜론볼': "Melon's melon ball",
+    '멜론은 가까이 붙어 때려요. 기본 공격은 맞은 적 주변 병력에게도 피해를 줘요. 기본 공격을 4번 하면 다음 공격 자리에 멜론볼을 던져요. 카드의 점이 모두 차면 다음이 투구예요. 던지는 방향과 휘는 정도는 적이 많이 맞는 쪽으로 스스로 골라요.':
+        "Melon fights up close, and each basic attack also damages troops around the target. After four basic attacks, the next one is a melon ball. When the card's dots are full, the throw comes next. Melon picks the direction and hook that hit the most enemies.",
+    '멜론볼은 휘어 구르며 벽·바위·건물에 튕기고, 맞은 적 병력에게 피해를 주고 날려 보내요. 날아간 병사는 다른 적과 부딪혀요. 아군은 통과하고, 날고 있는 병사는 맞지 않아요.':
+        'The ball hooks as it rolls and bounces off walls, rocks and buildings. It damages enemy troops and sends them flying into other enemies. It passes through allies and misses flying troops.',
+    '착지하자마자 앞으로 멜론볼을 던져요.':
+        'On landing, Melon bowls a melon ball forward right away.',
+    '던지기 전에 밀려 넘어지면 일어난 뒤 다시 던져요. 모은 점은 공을 놓을 때 비워져요.':
+        'If knocked down before the ball leaves, Melon bowls again after standing up. The charge is spent only when the ball leaves.',
+    '2레벨: 멜론이 기본 공격으로 마지막 일격을 치면 공 게이지가 1칸 더 차요.':
+        'Level 2: When Melon delivers a killing blow with a basic attack, one extra ball charge fills.',
+    '3레벨: 자기 공이 멈췄을 때 450 안에 적 병력이 있으면 짧은 대시를 이어서 달려가 줍고 곧바로 다시 던져요. 다시 던진 공은 또 줍지 않아요. 대시 중에는 병사를 통과하고 밀려나지 않아요.':
+        'Level 3: When its ball stops with enemy troops within 450 units, Melon chains short dashes to it, picks it up and bowls it again at once. A re-bowled ball is not picked up again. While dashing, Melon passes through troops and cannot be knocked back.',
+    '4레벨: 멜론 주변 150 안의 아군 공격 속도가 15% 빨라져요. 아군 발밑에 연두 고리가 보여요.':
+        'Level 4: Allies within 150 units of Melon attack 15% faster and show a light green ring beneath them.',
+    '5레벨: 450 안에 적 병력이 6명 이상이면 두 배 크기의 스핀볼을 던져요. 크게 휘고 벽에서 더 세게 꺾여요. (재사용 대기시간 20초, 이 공은 줍지 않아요.)':
+        'Level 5: With 6 or more enemy troops within 450 units, Melon bowls a spin ball twice the size. It hooks wide and kicks harder off walls. Cooldown: 20 seconds. This ball is not picked up.',
+    '6레벨: 다시 던진 공도 이어서 줍고, 최대 3번까지 연속으로 던져요. 던질수록 공이 빠르고 크게 휘어요.':
+        'Level 6: Re-bowled balls can be picked up too, up to three throws in a row. Each throw is faster and hooks harder.',
     바나나: 'Banana',
     '왕복 원거리 영웅': 'Boomerang hero',
     '네 번째 공격 · 왕복 관통': 'Every fourth attack pierces enemies both ways',

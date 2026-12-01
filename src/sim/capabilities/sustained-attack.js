@@ -61,7 +61,8 @@ class SustainedAttack {
     static ready(sim, state) {
         return !state.active && sim.tick >= state.readyTick;
     }
-    static start(sim, state, spec) {
+    // `speedPct` over 100 shortens the cooldown (a hero's ally aura, HeroAllyAura attackSpeedPct).
+    static start(sim, state, spec, speedPct = 100) {
         state.active = true;
         state.startTick = sim.tick;
         state.nextTick = sim.tick + this.windupTicks(sim.tps, spec);
@@ -73,7 +74,16 @@ class SustainedAttack {
         // cooldownMs; it is ready again when it ends.
         state.readyTick =
             state.endTick +
-            (spec.cooldownMs ? this.span(sim, state, 'cooldownPhase', spec.cooldownMs) : 0);
+            (spec.cooldownMs
+                ? this.span(
+                      sim,
+                      state,
+                      'cooldownPhase',
+                      speedPct > 100
+                          ? Math.round((spec.cooldownMs * 100) / speedPct)
+                          : spec.cooldownMs,
+                  )
+                : 0);
         state.uses++;
     }
     // True once per damage tick while the attack's duration runs (consumes it).

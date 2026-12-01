@@ -32,7 +32,7 @@ export class UnitBurstAttack {
             aimY: target.y,
             aimHeightFP: this.aimHeightFP(sim, target, targetKind),
         };
-        SustainedAttack.start(sim, unit.sustain, definition.sustain);
+        SustainedAttack.start(sim, unit.sustain, definition.sustain, sim.auraAttackSpeedPct(unit));
         return this.shoot(sim, unit, target, definition, vision);
     }
 

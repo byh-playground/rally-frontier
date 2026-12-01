@@ -2,6 +2,8 @@
 //
 //   id       stable identifier (decks, snapshots, replays, assets)
 //   hero     hero card: one per deck, launched alone and free, recalled to a cannon
+//   versusOnly  a card of matches only: open in the match deck editor without a campaign reward, never offered to a
+//            campaign deck (campaign-deck.js)
 //   unit     simulation Definition. A capability is a named field whose value is its parameters
 //            (stickyCling, leapAttack, spinAttack, ...); the simulation reads it directly. A sustained attack
 //            (breathAttack, a pulsing spinAttack, burstAttack, chainAttack) also has `sustain { durationMs, tickMs, cooldownMs,
@@ -67,12 +69,17 @@
 //                (UnitFlight.speed; needs flight)
 //              longCling { durationMs }: it holds a muzzle for `durationMs` instead of stickyCling.durationMs
 //                (StickyCling.tryBegin; needs stickyCling)
+//            `bowlingAttack { ball, every, windupMs, swingMs, followMs, holdMs }` (a hero): a melee basic whose `every`th
+//            attack throws a bowling ball (HeroBowling). Its levels unlock bowlGauge { killGauge }, recovery { reach,
+//            enemyWithin, chain, dashSpeed, dashMs, restMs, pickupMs, speedStep?, spinStep? } and the ultimate's spinBall; its
+//            shell's landingStrike is `{ delivery: true }`, the opening throw.
 //   payload  the cannon shell that carries the unit (LaunchRules). A hero's shell has no landing shock (impact,
 //            splash) but `landingStrike { radius, damage, knockback?, scatter? { ring, count }, retreat { motion:
 //            'roll'|'hop', distance } }`, the hero's own strike when it lands (HeroLandingStrike)
 //            buildingImpact overrides a shell's base damage to buildings. cannonRider.relaunchImpact
 //            overrides the base impact of a soldier's solo return shot.
-//   visual   body scale, team accent, hit effect family, optional landing husk colors
+//   visual   body scale, team accent, hit effect family, optional landing husk colors and a hero's `auraColor`
+//            (the ally aura ring, else the accent)
 //   card     deck card and card detail copy
 //   help     optional in-game help entries { section, summary, paragraphs }; section names a
 //            [data-unit-help] slot in index.html (hero, construction)
@@ -204,7 +211,7 @@ const GROWTH_EFFECTS = Object.freeze({
     },
     // HeroUltimate: the automatic strike, one kind of it.
     ultimate(id, spec, unit) {
-        const kinds = ['siegeRoll', 'boomerang', 'berryRain'];
+        const kinds = ['siegeRoll', 'boomerang', 'berryRain', 'spinBall'];
         const keys = Object.keys(spec || {});
         const kind = keys.filter((key) => kinds.includes(key));
         if (
@@ -238,11 +245,13 @@ const GROWTH_EFFECTS = Object.freeze({
                 'berryRadius',
                 'damage',
             ],
+            spinBall: ['reach', 'windupMs'],
         }[kind[0]];
         const needs = {
             siegeRoll: !!unit.rollAttack,
             boomerang: unit.fruitAttack?.kind === 'boomerang',
             berryRain: unit.fruitAttack?.kind === 'grape',
+            spinBall: !!unit.bowlingAttack && typeof block.ball === 'string',
         }[kind[0]];
         if (
             !needs ||
@@ -291,21 +300,68 @@ const GROWTH_EFFECTS = Object.freeze({
                 `병종 ${id}의 awaken.fruitAttack은 every(양의 정수) 또는 twinCurve(부메랑, 양수) 하나여야 합니다.`,
             );
     },
+    // HeroBowling: a basic-attack kill fills the gauge further.
+    bowlGauge(id, spec, unit) {
+        if (
+            Object.keys(spec || {}).join(',') !== 'killGauge' ||
+            !(Number.isInteger(spec.killGauge) && spec.killGauge > 0) ||
+            !unit.bowlingAttack
+        )
+            throw new Error(
+                `병종 ${id}의 bowlGauge는 killGauge(양의 정수)와 bowlingAttack이 필요합니다.`,
+            );
+    },
+    // HeroBowling: dashing to the stopped ball and throwing it again.
+    recovery(id, spec, unit) {
+        const positive = [
+                'reach',
+                'enemyWithin',
+                'chain',
+                'dashSpeed',
+                'dashMs',
+                'restMs',
+                'pickupMs',
+            ],
+            optional = ['speedStep', 'spinStep'];
+        if (
+            !unit.bowlingAttack ||
+            !positive.every((key) => spec?.[key] > 0) ||
+            !Number.isInteger(spec.chain) ||
+            Object.keys(spec).some((key) => !positive.includes(key) && !optional.includes(key)) ||
+            optional.some((key) => spec[key] !== undefined && !(spec[key] >= 0))
+        )
+            throw new Error(
+                `병종 ${id}의 recovery는 양수 ${positive.join('·')}와 bowlingAttack이 필요합니다.`,
+            );
+    },
     // HeroAllyAura: the allies around the hero.
     allyAura(id, spec) {
-        const effects = ['takenScale', 'movePct', 'regen'].filter(
+        const effects = ['takenScale', 'movePct', 'attackSpeedPct', 'regen'].filter(
             (key) => spec?.[key] !== undefined,
         );
         if (
             !(spec?.radius > 0 && spec.refreshMs > 0) ||
             !effects.length ||
             Object.keys(spec).some(
-                (key) => !['radius', 'refreshMs', 'takenScale', 'movePct', 'regen'].includes(key),
+                (key) =>
+                    ![
+                        'radius',
+                        'refreshMs',
+                        'takenScale',
+                        'movePct',
+                        'attackSpeedPct',
+                        'regen',
+                    ].includes(key),
             )
         )
             throw new Error(
-                `병종 ${id}의 allyAura는 양수 radius·refreshMs와 takenScale·movePct·regen 중 하나 이상이 필요합니다.`,
+                `병종 ${id}의 allyAura는 양수 radius·refreshMs와 takenScale·movePct·attackSpeedPct·regen 중 하나 이상이 필요합니다.`,
             );
+        if (
+            spec.attackSpeedPct !== undefined &&
+            !(Number.isInteger(spec.attackSpeedPct) && spec.attackSpeedPct > 100)
+        )
+            throw new Error(`병종 ${id}의 allyAura.attackSpeedPct는 100보다 큰 정수여야 합니다.`);
         if (spec.takenScale !== undefined && !(spec.takenScale > 0 && spec.takenScale < 1))
             throw new Error(`병종 ${id}의 allyAura.takenScale은 0과 1 사이여야 합니다.`);
         if (spec.movePct !== undefined && !(Number.isInteger(spec.movePct) && spec.movePct > 100))
@@ -579,7 +635,7 @@ function validateCampaignUpgrade(id, upgrade, unit, payload) {
     return Object.freeze({ name, summary, [effect]: Object.freeze({ ...effects[effect] }) });
 }
 
-export function defineUnit({ id, hero = false, help = [], ...parts }) {
+export function defineUnit({ id, hero = false, versusOnly = false, help = [], ...parts }) {
     if (typeof id !== 'string' || !id) throw new Error('병종 id가 필요합니다.');
     for (const key of REQUIRED)
         if (!parts[key] || typeof parts[key] !== 'object')
@@ -718,6 +774,22 @@ export function defineUnit({ id, hero = false, help = [], ...parts }) {
         throw new Error(
             `병종 ${id}의 rapidHitscan에는 주기와 피해를 가진 지상 즉시 사격이 필요합니다.`,
         );
+    const bowling = unit.bowlingAttack;
+    if (
+        bowling !== undefined &&
+        !(
+            hero &&
+            typeof bowling.ball === 'string' &&
+            Number.isInteger(bowling.every) &&
+            bowling.every > 1 &&
+            [bowling.windupMs, bowling.swingMs, bowling.followMs, bowling.holdMs].every(
+                (ms) => ms > 0,
+            )
+        )
+    )
+        throw new Error(
+            `병종 ${id}의 bowlingAttack은 영웅의 ball·every(2 이상)·windupMs·swingMs·followMs·holdMs입니다.`,
+        );
     if (unit.growth !== undefined) validateGrowth(id, unit.growth, unit, hero);
     if (unit.campaignUpgrade !== undefined)
         unit.campaignUpgrade = validateCampaignUpgrade(
@@ -750,7 +822,10 @@ export function defineUnit({ id, hero = false, help = [], ...parts }) {
         throw new Error(
             `병종 ${id}: 영웅 포탄만 landingStrike를 가지며 영웅 포탄에는 꼭 있어야 합니다.`,
         );
-    if (strike) {
+    if (strike?.delivery) {
+        if (Object.keys(strike).join(',') !== 'delivery' || !unit.bowlingAttack)
+            throw new Error(`병종 ${id}의 landingStrike.delivery는 bowlingAttack이 필요합니다.`);
+    } else if (strike) {
         if (impact !== undefined || shellSplash !== undefined)
             throw new Error(
                 `병종 ${id}의 영웅 포탄은 착탄 충격(impact·splash) 대신 landingStrike를 씁니다.`,
@@ -772,6 +847,7 @@ export function defineUnit({ id, hero = false, help = [], ...parts }) {
     return Object.freeze({
         id,
         hero,
+        versusOnly,
         unit,
         payload: Object.freeze({ ...parts.payload }),
         visual: Object.freeze({ ...parts.visual }),

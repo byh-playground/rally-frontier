@@ -143,7 +143,7 @@ export class UnitSpinAttack {
                 hitIds: {},
                 lastUpdatedTick: sim.tick - 1,
             };
-        } else SustainedAttack.start(sim, unit.sustain, d.sustain);
+        } else SustainedAttack.start(sim, unit.sustain, d.sustain, sim.auraAttackSpeedPct(unit));
         sim.events.push({
             type: 'spinStart',
             side: unit.side,

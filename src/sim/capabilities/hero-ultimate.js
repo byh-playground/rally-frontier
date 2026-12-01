@@ -17,6 +17,9 @@
 //   안에 떨어뜨린다. 알은 dropHeight에서 fallMs 동안 곧게 떨어져(FruitHeroAttack `ultimate` 열매) 반경
 //   berryRadius 안의 지상 적에게 damage를 준다. 떨어질 자리에 예고 원을 그린다. 비는 영웅 상태(`heroUltimate.rain`)라
 //   영웅이 전사·회수되면 함께 그친다.
+// - `spinBall { ball, reach, moreThan, windupMs }`(멜론): reach 안의 적 병력이 moreThan명보다 많으면 가장 가까운 적
+//   쪽으로 큰 공의 투구(HeroBowling.spinBall)를 시작한다. 다른 투구·대시 중이거나 서 있지 않으면(HeroBowling.canAct)
+//   다음 확인으로 미룬다. 재사용 대기는 시작이 아니라 공을 놓는 틱부터 센다.
 // - 한 방의 처치도 영웅의 막타다(HeroGrowth). 쓸 때마다 `heroUltimate` 사건을 낸다.
 import { BlightBoss } from '../blight-boss.js';
 import { UnitDefinition } from '../../definitions/units.js';
@@ -24,6 +27,7 @@ import { HeroGrowth } from '../hero-growth.js';
 import { IndexList } from '../index-list.js';
 import { UnitMotion } from '../navigation.js';
 import { FruitHeroAttack } from './fruit-hero-attack.js';
+import { HeroBowling } from './hero-bowling.js';
 import { HeroLandingStrike } from './hero-landing-strike.js';
 import { HeroRollAttack } from './hero-roll-attack.js';
 
@@ -66,10 +70,11 @@ export class HeroUltimate {
         if (!due) return;
         if (sim.tick < state.readyTick || hero.mode !== 'advance' || !UnitMotion.isGrounded(unit))
             return;
-        const kind = spec.siegeRoll ? 'siegeRoll' : spec.boomerang ? 'boomerang' : 'berryRain';
+        const kind = ['siegeRoll', 'boomerang', 'berryRain', 'spinBall'].find((key) => spec[key]);
         const aim = this[kind](sim, unit, spec[kind], state);
         if (!aim) return;
-        state.readyTick = sim.tick + sim.time.ceilTicks(spec.cooldownMs);
+        // A strike that only winds up here (spinBall) starts its recharge when it actually leaves (HeroBowling).
+        if (!aim.onRelease) state.readyTick = sim.tick + sim.time.ceilTicks(spec.cooldownMs);
         sim.events.push({
             type: 'heroUltimate',
             side: unit.side,
@@ -189,6 +194,19 @@ export class HeroUltimate {
         if (!best || best.count <= spec.moreThan) return null;
         FruitHeroAttack.ultimateBoomerang(sim, unit, best.target, spec);
         return { count: best.count, x: best.end.x, y: best.end.y };
+    }
+
+    static spinBall(sim, unit, spec) {
+        if (HeroBowling.busy(unit) || !HeroBowling.canAct(sim, unit)) return null;
+        const sources = sim.visionSources(unit.side);
+        const enemies = this.enemies(sim, unit, unit.x, unit.y, spec.reach, sources);
+        if (enemies.length <= spec.moreThan) return null;
+        const { x, y } = enemies[0].unit,
+            dx = x - unit.x,
+            dy = y - unit.y,
+            length = Math.sqrt(dx * dx + dy * dy) || 1;
+        HeroBowling.spinBall(sim, unit, spec, dx / length, dy / length);
+        return { count: enemies.length, x, y, onRelease: true };
     }
 
     static berryRain(sim, unit, spec, state) {

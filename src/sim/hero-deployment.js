@@ -4,6 +4,7 @@ import { FruitHeroAttack } from './capabilities/fruit-hero-attack.js';
 import { HeroAllyAura } from './capabilities/hero-ally-aura.js';
 import { HeroPassive } from './capabilities/hero-passive.js';
 import { HeroUltimate } from './capabilities/hero-ultimate.js';
+import { HeroBowling } from './capabilities/hero-bowling.js';
 import { HeroGrowth } from './hero-growth.js';
 import { LaunchRules } from './launch-rules.js';
 import { NavigationGoal, UnitMotion } from './navigation.js';
@@ -240,6 +241,7 @@ export class HeroDeployment {
     static stopAbilities(unit) {
         if (unit.fruitAttack) FruitHeroAttack.endSortie(unit);
         HeroRollAttack.cancel(unit);
+        HeroBowling.endSortie(unit);
         HeroPassive.endSortie(unit);
         HeroUltimate.endSortie(unit);
         HeroAllyAura.endSortie(unit);

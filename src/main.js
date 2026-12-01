@@ -92,6 +92,7 @@ import { DEAD_UNIT_LOOK, DeadUnitLook } from './render/dead-unit-look.js';
 import { BLIGHT_LOOK, BlightFieldLook, BlightLook } from './render/blight-look.js';
 import { BlightField } from './sim/blight-field.js';
 import { GinkgoLook } from './render/ginkgo-look.js';
+import { BowlingLook } from './render/bowling-look.js';
 import { PlumLook } from './render/plum-look.js';
 import { mapLookFor } from './render/map-look.js';
 import {
@@ -988,6 +989,7 @@ class GLRenderer {
                             ...new Set(Object.values(globalThis.RallySpriteCanvases)),
                             globalThis.RallyShellImage,
                             globalThis.RallyBlackFogImage,
+                            globalThis.RallyBowlingBallImage,
                         ],
                         { width: 2048, height: 1024, gutter: 1 },
                     ) + 1,
@@ -1306,6 +1308,8 @@ class GLRenderer {
         this.paintedShells = null;
         this.blackFogLook?.dispose();
         this.blackFogLook = null;
+        this.bowlingLook?.dispose();
+        this.bowlingLook = null;
         this.spriteRenderers = {};
         this.effectArt = {};
         this.gameResourceHolds = null;
@@ -1428,6 +1432,7 @@ class GLRenderer {
             }
             this.paintedShells ||= new PaintedShells(C, globalThis.RallyShellImage);
             this.blackFogLook ||= new BlackFogLook(C, globalThis.RallyBlackFogImage);
+            this.bowlingLook ||= new BowlingLook(C, globalThis.RallyBowlingBallImage);
             this.grainFaces.prepare();
             this.combatFxLook.prepare();
             if (!C.beginFrame()) throw new Error(translate('그래픽 장치를 준비할 수 없습니다.'));
@@ -1510,6 +1515,8 @@ class GLRenderer {
             C.flush('painted-shell-resource-preparation');
             this.blackFogLook.prepare();
             C.flush('black-fog-resource-preparation');
+            this.bowlingLook.prepare();
+            C.flush('bowling-ball-resource-preparation');
             C.depthTest = false;
             this.buildingArt.prune([]);
             C.endFrame();
@@ -1528,6 +1535,8 @@ class GLRenderer {
             this.paintedShells = null;
             this.blackFogLook?.dispose();
             this.blackFogLook = null;
+            this.bowlingLook?.dispose();
+            this.bowlingLook = null;
             this.spriteRenderers = {};
             this.effectArt = {};
             throw error;
@@ -1966,10 +1975,17 @@ class GLRenderer {
 
         this.renderState.capture(source, now, snap, targetIntervalMs);
         if (snap) {
+            this.bowlingLook?.reset();
             this.ginkgoLook.reset();
             this.plumLook.reset();
         }
         this.ginkgoLook.observe(source.ginkgoClouds ?? source.ginkgoEffect?.clouds);
+        // The published snapshot's balls, or the live sim's (BowlingBall).
+        this.bowlingLook?.observe(
+            source.bowlingBalls ?? source.bowling?.balls,
+            source.events,
+            source.tick,
+        );
         const liveFacingIds = new Set(units.filter((u) => u?.alive !== false).map((u) => u.id));
         for (const id of this.unitFacingStates.keys())
             if (!liveFacingIds.has(id)) this.unitFacingStates.delete(id);
@@ -2855,6 +2871,7 @@ class GLRenderer {
             this.cornBursts.length = 0;
             this.ginkgoLook.reset();
             this.plumLook.reset();
+            this.bowlingLook?.reset();
             this.milletBursts.length = 0;
             for (const track of this.corpseTracks.values()) this.releaseCorpse(track);
             this.corpseTracks.clear();
@@ -2874,6 +2891,7 @@ class GLRenderer {
         this.world = WorldContext.forState(s);
         this.snapshot = s;
         this.ginkgoLook.observe(s.ginkgoClouds);
+        this.bowlingLook?.observe(s.bowlingBalls, s.events, s.tick);
         this.unitHealthLook.observe(s.units || [], s.tick);
         this.syncMapLook();
         if (!old || old.mapDescriptor?.seed !== s.mapDescriptor?.seed)
@@ -6414,8 +6432,16 @@ class GLRenderer {
                 roll = GRAIN_SPRITES[u.type]?.roll && grounded ? entity.heroRoll : null;
             const rollArt = GRAIN_SPRITES[u.type]?.roll;
             const rollProgress = roll?.phase ? rollArt.progress(roll, renderTick) : 0;
+            // A hero art's own action pose (sprite.action, the melon's delivery and dash) replaces its attack and walk.
+            const action =
+                sprite?.action && grounded && !impact.active && u.alive !== false
+                    ? sprite.action(entity, renderTick)
+                    : null;
+            if (action)
+                grain.heroFacing =
+                    this.viewX(entity.x + action.dx * 100) < this.viewX(entity.x) ? -1 : 1;
             const heroBasic =
-                sprite?.heroBasic && grounded && !impact.active && !work?.active
+                sprite?.heroBasic && grounded && !impact.active && !work?.active && !action
                     ? heroBasicAttackElapsedMs(
                           entity.combat,
                           renderTick,
@@ -6441,6 +6467,7 @@ class GLRenderer {
                 );
             if (spin) clip = 'spin';
             if (roll?.phase) clip = 'roll';
+            if (action) clip = action.clip;
             if (actor.setTeam) actor.setTeam(this.isFriendlySide(u.side));
             // A breathing unit's art (UnitBreathAttack): it faces and tilts toward its aim on screen, and its flame
             // (drawBreathFlames) grows in when it starts breathing and runs out when it stops, on the render clock.
@@ -6600,7 +6627,8 @@ class GLRenderer {
                           ? 1000 + ((elapsed - windupTicks) / activeTicks) * 2000
                           : 3000 + ((elapsed - windupTicks - activeTicks) / recoveryTicks) * 1000,
                 );
-            } else if (rapidFireMs != null) actor.seekElapsed(rapidFireMs);
+            } else if (action) actor.seekElapsed(action.elapsed);
+            else if (rapidFireMs != null) actor.seekElapsed(rapidFireMs);
             else if (heroBasic != null) actor.seekElapsed(heroBasic);
             else if (cornElapsed != null) actor.seekElapsed(cornElapsed);
             else if (chestnutFireMs !== null && clip === 'fire') actor.seekElapsed(chestnutFireMs);
@@ -6650,6 +6678,7 @@ class GLRenderer {
                     impact.scaleX *
                     (work?.facing ??
                         (sprite?.fruitAttack ||
+                        action ||
                         (sprite?.heroBasic && heroBasic != null && !spin && !roll)
                             ? grain.heroFacing || 1
                             : sprite?.hitscanMuzzle
@@ -6693,7 +6722,14 @@ class GLRenderer {
                 m[1] *= tall;
                 m[3] *= tall;
                 m[5] = ground + (m[5] - ground) * tall - 14 * Math.sin(t * Math.PI) * unit;
-            } else if (motionStyle && !spinning && grounded && !impact.active && !work?.active)
+            } else if (
+                motionStyle &&
+                !spinning &&
+                grounded &&
+                !impact.active &&
+                !work?.active &&
+                !action
+            )
                 UnitMotionLook.compose(
                     m,
                     p.x,
@@ -6707,6 +6743,23 @@ class GLRenderer {
                         ? UnitMotionLook.hop(grain.sway) * motionStyle.bob
                         : 0,
                 );
+            if (sprite?.action) {
+                // One dash ghost step on screen: the ground point behind along the dash.
+                actor.ghost = null;
+                if (action?.ghost > 0) {
+                    const behind = Object.assign((this._ghostWorld ??= {}), world);
+                    behind.x = world.x - action.dx * sprite.ghostSpacing * action.ghost;
+                    behind.z = world.z - action.dy * sprite.ghostSpacing * action.ghost;
+                    const back = this.projectRenderWorldPosition(
+                        behind,
+                        (this._ghostScreen ??= {}),
+                    );
+                    const step = (actor.ghostStep ??= [0, 0]);
+                    step[0] = back.x - p.x;
+                    step[1] = back.y - p.y;
+                    actor.ghost = step;
+                }
+            }
             grain.black = !!u.rootsAs;
             grain.beacon = u.rootsAs ? BuildingDefinition.get(u.rootsAs).beacon : null;
             grain.flash =
@@ -8026,6 +8079,17 @@ class GLRenderer {
             art.drawPopcorn(i % 3, matrix, this.spriteDepthForWorld(world), alpha);
         }
     }
+    renderBowlingEffects() {
+        const time = this.cornPresentationTime(),
+            step = this.presentationTargetIntervalMs();
+        if (!this.bowlingLook?.hasEffects(time, step)) return;
+        this.begin();
+        this.passState.depthWrite = false;
+        this.bowlingLook.drawEffects(this, time, step);
+        this.flush();
+        this.passState.depthWrite = true;
+    }
+
     renderCombatFxLook() {
         const air = [
             'spark',
@@ -8489,6 +8553,12 @@ class GLRenderer {
         // The blight fields go into this same triangle stream: no draw of their own.
         this.drawBlightField();
         this.drawFogArrivalGround();
+        // Bowling balls' curved marks, shadows and spin arcs: the same triangle stream.
+        this.bowlingLook?.drawGround(
+            this,
+            this.cornPresentationTime(),
+            this.presentationTargetIntervalMs(),
+        );
         this.ginkgoLook.drawGround(
             this,
             this.cornPresentationTime(),
@@ -8656,6 +8726,15 @@ class GLRenderer {
             )
                 add('building', b, { x: b.x, y: 0, z: b.y });
         for (const u of visibleUnits) add('unit', u, this.resolveRenderWorldPosition(u, 'unit'));
+        for (const ball of this.bowlingLook?.sample(
+            this.cornPresentationTime(),
+            this.presentationTargetIntervalMs(),
+        ) || []) {
+            if (!this.onScreenAuth(ball.x, ball.y, ball.radius * 2)) continue;
+            if (!this.visibleRaw(ball.x, ball.y)) continue;
+            // Sorted by the row it stands on, as a soldier is: those in front of it cover it.
+            add('bowlingBall', ball, { x: ball.x, y: 0, z: ball.y });
+        }
         const fruitNow = this.presentationNow();
         for (const unit of this.renderState.displayed('unit', fruitNow)) {
             if (!GRAIN_SPRITES[unit.type]?.fruitAttack) continue;
@@ -8894,6 +8973,7 @@ class GLRenderer {
                 kind === 'unitLob' ||
                 kind === 'thorn' ||
                 kind === 'thornImpact' ||
+                kind === 'bowlingBall' ||
                 (kind === 'unit' &&
                     (this.hasGrainArt(entity) || !!UnitVisualDefinition.get(entity.type)?.look)) ||
                 (kind === 'building' && !!BuildingDefinition.get(entity.type)?.blightRoot)
@@ -8921,6 +9001,7 @@ class GLRenderer {
                 else if (kind === 'fruitProjectile') this.drawFruitProjectile(entity, world);
                 else if (kind === 'thorn') this.drawThorn(entity, world);
                 else if (kind === 'thornImpact') this.drawThornImpact(entity, world);
+                else if (kind === 'bowlingBall') this.bowlingLook.drawBall(this, entity);
                 else this.drawProjectileSafely(entity, world);
             });
         }
@@ -9045,7 +9126,9 @@ class GLRenderer {
                 );
             }
             const spec = definition?.spinAttack;
-            if (!spec && !definition?.rollAttack && !definition?.fruitAttack) continue;
+            // Any hero with level effects draws its ground marks (drawHeroGrowthEffects).
+            if (!spec && !definition?.rollAttack && !definition?.fruitAttack && !definition?.growth)
+                continue;
             const model = this.renderState.model('unit', entry.entity.id, now);
             const ultimate = HeroGrowth.declared(entry.entity.type, 'ultimate');
             if (ultimate?.siegeRoll && entry.entity.alive)
@@ -9342,7 +9425,9 @@ class GLRenderer {
         }
         const ids = hero?.heroAura?.allyIds;
         if (!ids?.length) return;
-        const accent = UnitVisualDefinition.get(type)?.accent || [1, 1, 1, 1],
+        // The ring's colour: the hero's own `auraColor` where its accent would not show on the ground.
+        const visual = UnitVisualDefinition.get(type),
+            accent = visual?.auraColor || visual?.accent || [1, 1, 1, 1],
             { scale, alpha } = EffectObjectFactory.heroAuraRing,
             wanted = new Set(ids);
         for (const entry of entries) {
@@ -9886,6 +9971,7 @@ class GLRenderer {
                 this.ginkgoLook.drawImpacts(this);
                 this.renderMilletParticles();
                 this.renderCombatFxLook();
+                this.renderBowlingEffects();
             });
             this.passProfiler.measure('shadow', () => this.renderShadowPass(visibleUnits));
             // Previews observe everything; a debug scene may draw one side's fog (src/debug-scenes.js).
@@ -13193,8 +13279,14 @@ class LaunchPresentation {
             spinSpec = unit ? HeroGrowth.spec(unit, 'spinAttack') : definition.spinAttack;
         const attackCounter = this.renderAttackCounter(
             el,
-            unit?.alive ? (unit.fruitAttack?.combo ?? unit.spinAttackBasicHits ?? 0) : null,
-            fruitSpec ? fruitSpec.every - 1 : spinSpec?.rhythm?.basicsPerSweep,
+            unit?.alive
+                ? (unit.fruitAttack?.combo ?? unit.heroBowl?.gauge ?? unit.spinAttackBasicHits ?? 0)
+                : null,
+            fruitSpec
+                ? fruitSpec.every - 1
+                : definition.bowlingAttack
+                  ? definition.bowlingAttack.every - 1
+                  : spinSpec?.rhythm?.basicsPerSweep,
         );
         el.setAttribute(
             'aria-label',
@@ -14583,7 +14675,9 @@ async function startTitleApp() {
         nameOf: (type) => translate(UnitDefinition.get(type)?.name || type),
         statsOf: (type) => ({ ...LaunchRules.payload(type), ...UnitDefinition.get(type) }),
         infoOf: (type) => LaunchScreens.grainInfo(type),
-        isUnlocked: (type) => campaignProgress.debugUnlocked || roster.owns(type),
+        // A match-only card needs no campaign reward.
+        isUnlocked: (type) =>
+            LaunchRules.isVersusOnly(type) || campaignProgress.debugUnlocked || roster.owns(type),
         isTemporary: () => campaignProgress.debugUnlocked,
         unlockHint: (type) => {
             const stage = campaignProgress.unlockStage(type);

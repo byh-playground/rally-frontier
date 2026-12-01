@@ -107,7 +107,7 @@ class UnitBreathAttack {
         if (!SustainedAttack.advance(sim, sustain)) {
             if (!SustainedAttack.ready(sim, sustain) || !this.touches(sim, unit, target, d))
                 return null;
-            SustainedAttack.start(sim, sustain, d.sustain);
+            SustainedAttack.start(sim, sustain, d.sustain, sim.auraAttackSpeedPct(unit));
         }
         return SustainedAttack.takeTick(sim, sustain, d.sustain) ? this.pulse(sim, unit, d) : null;
     }

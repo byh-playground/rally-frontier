@@ -331,7 +331,11 @@ class UnitMotion {
     // spore sac's captive (SporeSac.bound) or a seated seed rooting (`anchored`, BlackCannon): each stands where it
     // is.
     static locked(unit) {
-        return unit.heroRoll?.phase === 'roll' || this.fixed(unit);
+        return (
+            unit.heroRoll?.phase === 'roll' ||
+            unit.heroBowl?.action?.phase === 'dash' ||
+            this.fixed(unit)
+        );
     }
     // A body nothing moves: contacts leave it where it is and the other body takes the whole of them.
     static fixed(unit) {
@@ -511,7 +515,8 @@ class UnitMotion {
             definition = UnitDefinition.get(u.type),
             radius = sim.unitRadius(u),
             radiusFP = radius * FP,
-            pairs = u.alive && !u.heroRoll,
+            // A rolling or dashing hero passes through bodies.
+            pairs = u.alive && !u.heroRoll && u.heroBowl?.action?.phase !== 'dash',
             // A flying unit's own step already placed it; its body stays inactive where it is (no contacts).
             flying = UnitFlight.airborne(u);
         bodies.x[i] = flying ? u.fx : startFx;

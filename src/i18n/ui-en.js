@@ -41,6 +41,11 @@ export default {
         'GPU poses are unavailable for the bean sprites.',
     '과일 영웅 스프라이트를 불러오지 못했습니다: {0}': 'Could not load the fruit hero sprite: {0}',
     '과일 영웅 SVG 무결성 오류: {0}': 'Fruit hero SVG integrity check failed: {0}',
+    '멜론 스프라이트를 불러오지 못했습니다: {0}': 'Could not load the melon sprite: {0}',
+    '멜론 SVG 무결성 오류': 'Melon SVG integrity check failed',
+    '멜론볼 그림 목록이 올바르지 않습니다.': 'The melon ball art list is invalid.',
+    '멜론볼 그림 무결성 오류': 'Melon ball art integrity check failed',
+    '멜론에 GPU 포즈를 사용할 수 없습니다.': 'GPU poses are not available for the melon.',
     '과일 영웅 스프라이트 시트 크기가 다릅니다: {0}':
         'Unexpected fruit hero sprite sheet size: {0}',
     '과일 영웅 스프라이트 파츠가 시트를 벗어났습니다: {0}':
