@@ -389,12 +389,6 @@
 #gameScreen[data-compact-hud] .launch-card:not(.hero-card[aria-pressed], .hero-dead) em {
     background: var(--ui-soft);
 }
-#gameScreen[data-compact-hud] .launch-card-info {
-    width: 24px;
-    height: 24px;
-    right: 2px;
-    top: 2px;
-}
 #gameScreen[data-compact-hud] .launch-card-ammo {
     top: 3px;
     left: 3px;
@@ -410,11 +404,6 @@
 }
 #gameScreen[data-compact-hud] .launch-card-charge {
     height: 2px;
-}
-#gameScreen[data-compact-hud] .launch-card.selected:not(:disabled) {
-    border-color: var(--blue);
-    background: var(--ui-selected);
-    box-shadow: inset 0 0 0 1px var(--blue);
 }
 #gameScreen[data-compact-hud] .launch-card.unaffordable {
     opacity: 1;
