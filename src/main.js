@@ -12859,6 +12859,50 @@ class LaunchPresentation {
         clearTimeout(this.feedbackTimer);
         this.feedbackTimer = 0;
         DomUtil.byId('launchFeedback')?.classList.add('hidden');
+        this.renderActionHint(null, 0);
+    }
+    // UI hint only: derive from the current card, hold and snapshot, never own game state.
+    static renderActionHint(
+        s = ActiveViewState.snap,
+        side = ConnectionSideUtil.roleSide(ActiveViewState.role),
+    ) {
+        const el = DomUtil.byId('launchActionHint');
+        if (!el) return;
+        el.hidden = !this.active(s);
+        if (el.hidden) {
+            for (const animation of el.getAnimations()) animation.cancel();
+            return;
+        }
+        let state = 'idle';
+        let text;
+        if (this.hold) {
+            const elapsedMs = Math.max(0, Math.round(performance.now() - this.hold.armedAt));
+            if (LaunchRules.overheated(elapsedMs)) {
+                state = 'blocked';
+                text = translate('과열 · 발사 불가');
+            } else {
+                state = 'aiming';
+                text = translate('조준 중 · 떼면 발사');
+            }
+        } else if (!this.card) {
+            text = translate('발사할 카드를 선택하세요');
+        } else if (LaunchRules.population(s, side).total >= LaunchRules.populationLimit) {
+            state = 'blocked';
+            text = translate('인구가 가득 찼어요.');
+        } else if (this.ammoWarning(s, side, this.card)) {
+            state = 'blocked';
+            text = translate('탄약 충전 중 · 다른 카드를 선택하세요');
+        } else if (this.resourceWarning(s, side, LaunchRules.payload(this.card))) {
+            state = 'blocked';
+            text = translate('자원 부족 · 다른 카드를 선택하세요');
+        } else {
+            text = msg(
+                '{0} · 전장을 꾹 누른 뒤 떼면 발사',
+                translate(UnitDefinition.get(this.card).name),
+            );
+        }
+        if (el.textContent !== text) el.textContent = text;
+        if (el.dataset.state !== state) el.dataset.state = state;
     }
     static resourceBalance(s, side) {
         return {
@@ -12912,7 +12956,10 @@ class LaunchPresentation {
         const on = !!s;
         document.body.classList.toggle('launch-mode', on);
         UiRegistry.refs.launchHand?.classList.toggle('hidden', !on);
-        if (!on) return;
+        if (!on) {
+            this.renderActionHint(null, side);
+            return;
+        }
         const deck = s.decks?.[side] ?? LaunchRules.starterDeck,
             heroes = s.heroes?.[side],
             balance = this.resourceBalance(s, side),
@@ -13009,6 +13056,7 @@ class LaunchPresentation {
             (maxed
                 ? translate('모든 대포의 발사 사거리가 최대로 강화됐어요.')
                 : msg('모든 대포의 발사 사거리 강화 · {0}', ResourceDisplay.costText(price, true)));
+        this.renderActionHint(s, side);
         this.renderHud(s, side);
         for (const event of s.events || [])
             if (event.type === 'launchRejected' && event.side === side)
@@ -13042,6 +13090,25 @@ class LaunchPresentation {
     }
     static presentEvents(snapshot, side) {
         for (const event of snapshot.events || []) {
+            if (event.type === 'launchFire' && event.side === side && this.active(snapshot)) {
+                const hint = DomUtil.byId('launchActionHint');
+                if (
+                    hint &&
+                    !hint.hidden &&
+                    !matchMedia('(prefers-reduced-motion: reduce)').matches
+                ) {
+                    for (const animation of hint.getAnimations()) animation.cancel();
+                    hint.animate(
+                        [
+                            { transform: 'scale(1)' },
+                            { transform: 'scale(1.025)' },
+                            { transform: 'scale(1)' },
+                        ],
+                        { duration: 160, easing: 'ease-out' },
+                    );
+                }
+                continue;
+            }
             if (event.type === 'heroLevelUp' && event.side === side && this.active(snapshot)) {
                 const button = UiRegistry.refs.launchCards.querySelector(
                     `[data-launch-card="${event.heroType}"]`,
@@ -13364,6 +13431,7 @@ class LaunchPresentation {
             lastPower: this.lastPower,
             side,
         };
+        this.renderActionHint(s, side);
         if (navigator.vibrate) navigator.vibrate(12);
         return this.hold;
     }
@@ -13500,12 +13568,15 @@ class LaunchPresentation {
         );
     }
     static cancel() {
+        const wasHolding = this.hold !== null;
         this.hold = null;
+        if (wasHolding) this.renderActionHint();
     }
     static release(a) {
         const hold = this.hold;
         this.hold = null;
         if (!hold) return;
+        this.renderActionHint();
         if (a) {
             hold.aimX = a.x;
             hold.aimY = a.y;

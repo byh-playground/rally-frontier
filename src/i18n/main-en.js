@@ -177,6 +177,13 @@ export default {
     '적 찹쌀이 포구를 막고 있어 이 대포는 쏠 수 없어요.':
         'Enemy Glutinous Rice is blocking this cannon.',
     '탄약 충전 중 · {0}초 뒤 1발': '1 round in {0}s',
+    '이야기와 작전 안내': 'Story and briefing',
+    '과열 · 발사 불가': 'Overheated · cannot fire',
+    '조준 중 · 떼면 발사': 'Aiming · release to fire',
+    '발사할 카드를 선택하세요': 'Choose a troop card',
+    '탄약 충전 중 · 다른 카드를 선택하세요': 'Reloading · choose another card',
+    '자원 부족 · 다른 카드를 선택하세요': 'Low resources · choose another card',
+    '{0} · 전장을 꾹 누른 뒤 떼면 발사': '{0} · Hold the field, release to fire',
     '{0} {1}명 · {2}{3}{4}': '{0} ×{1} · {2}{3}{4}',
     ' · 탄약 {0}/{1}': ' · Ammo {0}/{1}',
     '전장 {0}명 · 출격 대기 {1}명': '{0} deployed · {1} queued',

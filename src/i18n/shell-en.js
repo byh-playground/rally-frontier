@@ -112,6 +112,8 @@ export default {
     '곡식 병사를 대포로 쏘아 적 본진을 무너뜨리세요!':
         'Fire grain soldiers from your cannons and destroy the enemy base.',
     '대전 시작': 'Start Battle',
+    'AI 대전': 'AI Battle',
+    '병종을 익히고 해금하세요': 'Learn and unlock troops',
     '덱 편성': 'Edit Deck',
     '친구와 대전': 'Play with a Friend',
     리플레이: 'Replay',

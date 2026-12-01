@@ -288,8 +288,11 @@ export class CampaignScreen {
                 `<li class="${got[i] ? 'is-got' : ''}"><i class="cs-pip${got[i] ? ' is-on' : ''}">${glyph}</i><span>${escape(t(label))}</span><em>☀ ${SUNSHINE[key]}</em></li>`,
         ).join('');
         return `<div><p class="cs-kicker">${escape(msg('{0}판', index + 1))}</p><h3 id="csStageTitle" class="cs-title">${escape(t(stage.title))}</h3></div>
-<div class="cs-story">${storyMarkup(stage, { brief: true })}</div>
 ${goals}
+<details class="cs-story-disclosure"${got[0] ? '' : ' open'}>
+    <summary>${escape(t('이야기와 작전 안내'))}</summary>
+    <div class="cs-story">${storyMarkup(stage, { brief: true })}</div>
+</details>
 <div class="cs-reward">${reward}<ul>${rows}</ul></div>
 ${this.deckMarkup(stage)}`;
     }
