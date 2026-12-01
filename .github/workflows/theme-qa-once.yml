@@ -1,0 +1,39 @@
+name: Temporary tactical UI browser observation
+on:
+    push:
+        branches: [codex/qa-tactical-ui-theme]
+permissions:
+    contents: read
+jobs:
+    observe:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  persist-credentials: false
+                  fetch-depth: 0
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - name: Format candidate and report patch
+              run: |
+                  mapfile -d '' files < <(git diff --name-only --diff-filter=ACMR -z e2468b1a686a6b565aae2349d545e3d11ab2df9b HEAD -- '*.js' '*.html' '*.css' '*.md')
+                  npx --no-install prettier --write --ignore-unknown "${files[@]}"
+                  echo THEME_FORMAT_PATCH_BEGIN
+                  git diff -- index.html src README.md
+                  echo THEME_FORMAT_PATCH_END
+                  git diff --check
+                  git diff --exit-code e2468b1a686a6b565aae2349d545e3d11ab2df9b HEAD -- assets/sprites assets/units assets/boss assets/shells src/units src/sim src/render src/session gamekit.lock.json
+            - name: Prepare Korean glyphs
+              run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+            - name: Observe actual source in browser
+              run: timeout 180s bash -c 'npm run setup:gamekit && node scripts/theme-qa-once.cjs'
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: tactical-ui-observations
+                  path: .qa/theme/
+                  if-no-files-found: ignore
+                  retention-days: 2
