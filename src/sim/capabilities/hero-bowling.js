@@ -4,6 +4,10 @@
 //   공격이 투구다. 투구는 서서 준비(windupMs) → 휘두름(swingMs, 시작할 때 방향·훅을 BowlingAim이 고름) → 놓기 →
 //   마무리(followMs)이고 그동안 다른 행동을 하지 않는다. 영웅 포탄의 `landingStrike.delivery`는 착지하자마자 앞(적 본진
 //   쪽)으로 던지는 개시 투구다.
+// - 공은 맞힐 것이 있을 때만 나간다: BowlingAim이 고른 투구가 적 병력(없으면 적 건물)에 맞아야 한다. 맞힐 투구가 없으면
+//   평타 투구는 시작하지 않고 근접 평타를 계속하며(게이지는 찬 채), 개시 투구는 하지 않고, 자동 한 방은 다음 확인으로
+//   미룬다. 휘두름 시작과 놓는 순간에 다시 확인해, 놓을 때 고른 방향이 빗나가게 됐으면 방향을 다시 고르고 그래도 없으면
+//   던지지 않고 동작을 끝낸다(게이지·재사용 대기 그대로, 회수 투구면 주워 든 공은 없어진다).
 // - 2레벨 `bowlGauge { killGauge }`: 평타(Definition `basicSplash`의 주변 피해 포함, BasicSplash)로 적 병력을 쓰러뜨리면
 //   한 명마다 게이지가 killGauge칸 더 찬다(공의 처치는 안 셈).
 // - `recovery { reach, enemyWithin, chain, dashSpeed, dashMs, restMs, pickupMs, speedStep, spinStep }`: 자기가 마지막에
@@ -80,15 +84,16 @@ export class HeroBowling {
         if (state.gauge >= full) {
             const dx = target.x - unit.x,
                 dy = target.y - unit.y,
-                length = Math.sqrt(dx * dx + dy * dy) || 1;
-            this.start(sim, unit, 'windup', spec.windupMs, {
-                ball: spec.ball,
-                chain: 0,
-                dx: dx / length,
-                dy: dy / length,
-                spendsGauge: true,
-            });
-            return null;
+                length = Math.sqrt(dx * dx + dy * dy) || 1,
+                delivery = {
+                    ball: spec.ball,
+                    chain: 0,
+                    dx: dx / length,
+                    dy: dy / length,
+                    spendsGauge: true,
+                };
+            // With nothing a ball would strike it keeps hitting by hand and holds the gauge.
+            if (this.offer(sim, unit, spec.windupMs, delivery)) return null;
         }
         // The soldiers this one attack finishes: the struck one and, with `basicSplash`, those around it.
         const splash = UnitDefinition.get(unit.type).basicSplash,
@@ -110,7 +115,7 @@ export class HeroBowling {
     static open(sim, unit) {
         const home = HeroLandingStrike.homeDirection(sim, unit.side, unit.x, unit.y),
             spec = this.declared(unit.type);
-        this.start(sim, unit, 'windup', spec.windupMs, {
+        this.offer(sim, unit, spec.windupMs, {
             ball: spec.ball,
             chain: 0,
             dx: -home.dx,
@@ -121,7 +126,33 @@ export class HeroBowling {
 
     // The automatic strike's delivery (HeroUltimate spinBall).
     static spinBall(sim, unit, spec, dx, dy) {
-        this.start(sim, unit, 'windup', spec.windupMs, { ball: spec.ball, chain: -1, dx, dy });
+        return this.offer(sim, unit, spec.windupMs, { ball: spec.ball, chain: -1, dx, dy });
+    }
+
+    // Starts the delivery's windup if some throw of it would hit something now; tells whether it did.
+    static offer(sim, unit, windupMs, delivery) {
+        const choice = BowlingAim.choose(sim, this.throwing(sim, unit, delivery));
+        if (!choice.score && !choice.building) return false;
+        this.start(sim, unit, 'windup', windupMs, delivery);
+        return true;
+    }
+
+    // The delivery as BowlingAim reads it: from this body, each direction's ball leaving the hand its own way.
+    static throwing(sim, unit, delivery) {
+        const { ball, chain, dx, dy, forward = false, minSpin = 0 } = delivery;
+        return {
+            kind: ball,
+            side: unit.side,
+            x: unit.x,
+            y: unit.y,
+            origin: (x, y) => this.releasePoint(sim, unit, ball, x, y),
+            fallbackX: dx,
+            fallbackY: dy,
+            forward,
+            spins: chain < 0 ? HARD_SPINS : undefined,
+            minSpin,
+            ...this.boost(unit, chain),
+        };
     }
 
     static start(sim, unit, phase, ms, delivery) {
@@ -195,11 +226,12 @@ export class HeroBowling {
         if (sim.tick < action.endTick) return;
         const spec = this.declared(unit.type);
         if (action.phase === 'windup' || action.phase === 'pickup') {
-            this.aim(sim, unit, action);
-            this.next(sim, action, 'swing', spec.swingMs);
+            if (this.aim(sim, unit, action)) this.next(sim, action, 'swing', spec.swingMs);
+            else state.action = null;
         } else if (action.phase === 'swing') {
-            this.release(sim, unit, state, action);
-            this.next(sim, action, 'follow', spec.followMs);
+            if (this.release(sim, unit, state, action))
+                this.next(sim, action, 'follow', spec.followMs);
+            else state.action = null;
         } else state.action = null;
     }
 
@@ -248,28 +280,24 @@ export class HeroBowling {
             : { x: unit.x, y: unit.y };
     }
 
-    // The direction and hook, chosen as the swing starts (the pose faces them).
+    // The direction and hook, chosen as the swing starts (the pose faces them). False: nothing would be hit.
     static aim(sim, unit, action) {
-        const from = this.releasePoint(sim, unit, action.ball, action.dx, action.dy),
-            boost = this.boost(unit, action.chain),
-            choice = BowlingAim.choose(sim, {
-                kind: action.ball,
-                side: unit.side,
-                x: from.x,
-                y: from.y,
-                fallbackX: action.dx,
-                fallbackY: action.dy,
-                forward: action.forward,
-                spins: action.chain < 0 ? HARD_SPINS : undefined,
-                minSpin: action.minSpin,
-                ...boost,
-            });
+        const choice = BowlingAim.choose(sim, this.throwing(sim, unit, action));
+        if (!choice.score && !choice.building) return false;
         action.dx = choice.dx;
         action.dy = choice.dy;
         action.spin = choice.spin;
+        return true;
     }
 
+    // The ball leaves the hand, along the posed throw while that still hits, else re-aimed. False: no ball left.
     static release(sim, unit, state, action) {
+        const throwing = this.throwing(sim, unit, action);
+        if (
+            !BowlingAim.strikes(sim, throwing, action.dx, action.dy, action.spin) &&
+            !this.aim(sim, unit, action)
+        )
+            return false;
         const from = this.releasePoint(sim, unit, action.ball, action.dx, action.dy),
             boost = this.boost(unit, action.chain),
             ball = BowlingBall.throw(sim, {
@@ -292,6 +320,7 @@ export class HeroBowling {
             const { cooldownMs } = HeroGrowth.unlocked(unit, 'ultimate');
             unit.heroUltimate.readyTick = sim.tick + sim.time.ceilTicks(cooldownMs);
         }
+        return true;
     }
 
     static ball(sim, id) {
