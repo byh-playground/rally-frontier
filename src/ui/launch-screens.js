@@ -159,6 +159,7 @@ export class LaunchScreens {
             return;
         }
         CampaignScreen.show(CAMPAIGN);
+        this.setInspect(false);
         if (SCREEN === 'friend') this.syncFriendDeckChoice();
         this.showSheet('friendSheet', SCREEN === 'friend');
         this.showSheet('settingsSheet', SCREEN === 'settings');
@@ -219,6 +220,18 @@ export class LaunchScreens {
             if (!held) this.go('settings');
         };
     }
+    static inspecting = false;
+
+    static setInspect(open) {
+        this.inspecting = open;
+        this.$('launchHand').toggleAttribute('data-inspecting', open);
+        this.$('launchInspectBtn').setAttribute('aria-pressed', String(open));
+        this.$('launchInspectBtn').setAttribute(
+            'aria-label',
+            t(open ? '정보를 볼 병종을 선택하세요' : '병종 정보'),
+        );
+    }
+
     static friendDeckMode() {
         return this.$('friendDeckRandom').checked ? 'random' : 'own';
     }
@@ -280,15 +293,36 @@ export class LaunchScreens {
                 }
             });
         }
+        $('launchInspectBtn').onclick = () => this.setInspect(!this.inspecting);
         $('launchCards').addEventListener(
             'click',
             (e) => {
                 const INFO = e.target.closest('[data-card-info]');
                 if (INFO) {
                     e.stopPropagation();
-                    this.cardDetailTrigger = INFO;
+                    this.cardDetailTrigger = $('launchInspectBtn');
+                    this.setInspect(false);
                     this.go('play', INFO.dataset.cardInfo);
                 }
+            },
+            true,
+        );
+        document.addEventListener('pointerdown', (event) => {
+            if (
+                this.inspecting &&
+                !$('launchCards').contains(event.target) &&
+                !$('launchInspectBtn').contains(event.target)
+            )
+                this.setInspect(false);
+        });
+        document.addEventListener(
+            'keydown',
+            (event) => {
+                if (event.key !== 'Escape' || !this.inspecting) return;
+                this.setInspect(false);
+                $('launchInspectBtn').focus();
+                event.preventDefault();
+                event.stopPropagation();
             },
             true,
         );

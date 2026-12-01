@@ -1,9 +1,9 @@
 .campaign-objective,
 .campaign-cue {
     --campaign-paper: var(--panel);
-    --campaign-inset: #efdbba;
+    --campaign-inset: var(--ui-soft);
     --campaign-ink: var(--ink);
-    --campaign-accent: #765021;
+    --campaign-accent: var(--ink);
     --campaign-edge: var(--line);
 }
 

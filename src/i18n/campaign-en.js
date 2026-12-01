@@ -1,5 +1,9 @@
 // Campaign copy is translated at the UI boundary. Stage and unit definitions keep their source text.
 export default {
+    '출격 준비': 'Prepare battle',
+    '다음 해방 병종': 'Next unit to liberate',
+    '출격 가능': 'Available',
+    '보상': 'Rewards',
     '견과 숲': 'Nutwood',
     '밤톨·도토리·땅콩·호두·코코넛이 합류해 숲길을 뚫고 단단히 지켜요.':
         'Chestnut, acorn, peanut, walnut, and coconut join you to break through the forest paths and hold firm.',
