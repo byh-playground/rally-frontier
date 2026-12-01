@@ -1602,6 +1602,7 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
             }
             return { seed, viewport: { width: 1280, height: 800 }, rows };
         });
+        await page.locator('#titleVersusBtn').click();
         await page.locator('#gameStartBtn').click();
         await page.locator('#gameScreen').waitFor({ state: 'visible', timeout: 35000 });
         await page.waitForFunction(

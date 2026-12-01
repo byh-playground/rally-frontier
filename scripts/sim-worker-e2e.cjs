@@ -46,6 +46,7 @@ const observer = `window.__simWorkerE2E={MatchLifecycle,RecoveryTelemetry,AppLif
         );
         await routePinnedSDK(page);
         await page.goto(server.url, { waitUntil: 'domcontentloaded' });
+        await page.locator('#titleVersusBtn').click({ timeout: 60_000 });
         await page.locator('#gameStartBtn').click({ timeout: 60_000 });
         await page.waitForFunction(
             () =>

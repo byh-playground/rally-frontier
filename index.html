@@ -1328,46 +1328,24 @@ END OF DEVELOPMENT CONTRACT
                 </h1>
             </div>
             <div class="launch-title-actions">
-                <p class="launch-tagline">곡식 병사를 대포로 쏘아 적 본진을 무너뜨리세요!</p>
                 <div id="singleStatus" class="single-status hidden" aria-live="polite"></div>
                 <button id="campaignBtn" class="launch-btn primary" type="button">
-                    <span>캠페인</span>
+                    <span>캠페인 시작</span>
                     <small>병종을 익히고 해금하세요</small>
                 </button>
-                <button id="gameStartBtn" class="launch-btn secondary" type="button">
-                    AI 대전
+                <button
+                    id="titleVersusBtn"
+                    class="launch-btn secondary"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-controls="versusSheet"
+                    aria-expanded="false"
+                >
+                    대전
                 </button>
                 <button id="deckEditBtn" class="launch-btn deck-open" type="button">
-                    덱 편성 <span id="deckSummary"></span>
+                    덱 편성 <span id="deckSummary" class="title-deck-count"></span>
                 </button>
-                <div class="launch-row">
-                    <button id="friendMatchBtn" class="launch-btn secondary" type="button">
-                        친구와 대전
-                    </button>
-                    <button id="replayOpenBtn" class="launch-btn secondary" type="button">
-                        리플레이
-                    </button>
-                </div>
-                <input
-                    id="replayFileInput"
-                    class="hidden"
-                    type="file"
-                    accept="application/json,.json"
-                />
-                <button id="installPwaBtn" class="pwa-install-button hidden" type="button">
-                    <span class="pwa-install-main">⬇ 앱으로 설치</span>
-                    <span id="installPwaMeta">설치할 수 있으면 표시돼요</span>
-                </button>
-                <button id="installGuideBtn" class="install-guide-link hidden" type="button">
-                    앱 설치 안내
-                </button>
-            </div>
-            <div
-                id="titleUpdateStamp"
-                class="launch-version"
-                title="이 빌드의 마지막 업데이트 시각"
-            >
-                확인 중
             </div>
         </section>
 
@@ -1943,6 +1921,43 @@ END OF DEVELOPMENT CONTRACT
         </div>
 
         <div
+            id="versusSheet"
+            class="launch-sheet hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="versusSheetTitle"
+        >
+            <div class="launch-sheet-panel">
+                <div class="title-sheet-head">
+                    <h2 id="versusSheetTitle">대전 방식 선택</h2>
+                    <button
+                        class="title-sheet-close"
+                        type="button"
+                        data-sheet-close
+                        aria-label="닫기"
+                    >
+                        ×
+                    </button>
+                </div>
+                <button
+                    id="gameStartBtn"
+                    class="launch-btn secondary title-mode-option"
+                    type="button"
+                >
+                    <b>AI 대전</b>
+                    <small>혼자서 바로 전투</small>
+                </button>
+                <button
+                    id="friendMatchBtn"
+                    class="launch-btn secondary title-mode-option"
+                    type="button"
+                >
+                    <b>친구와 대전</b>
+                    <small>방 만들기 또는 참가</small>
+                </button>
+            </div>
+        </div>
+        <div
             id="friendSheet"
             class="launch-sheet hidden"
             role="dialog"
@@ -2011,9 +2026,32 @@ END OF DEVELOPMENT CONTRACT
                         효과음 끄기
                     </button>
                 </div>
-                <button id="settingsHelpBtn" class="launch-btn primary" type="button">
+                <button id="settingsHelpBtn" class="launch-btn secondary" type="button">
                     하는 법
                 </button>
+                <button id="replayOpenBtn" class="launch-btn secondary" type="button">
+                    리플레이
+                </button>
+                <input
+                    id="replayFileInput"
+                    class="hidden"
+                    type="file"
+                    accept="application/json,.json"
+                />
+                <button id="installPwaBtn" class="pwa-install-button hidden" type="button">
+                    <span class="pwa-install-main">⬇ 앱으로 설치</span>
+                    <span id="installPwaMeta">설치할 수 있으면 표시돼요</span>
+                </button>
+                <button id="installGuideBtn" class="install-guide-link hidden" type="button">
+                    앱 설치 안내
+                </button>
+                <p
+                    id="titleUpdateStamp"
+                    class="launch-version"
+                    title="이 빌드의 마지막 업데이트 시각"
+                >
+                    확인 중
+                </p>
                 <button class="launch-btn secondary" type="button" data-sheet-close>닫기</button>
             </div>
         </div>

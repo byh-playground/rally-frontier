@@ -173,6 +173,7 @@ async function runRole(browser, url, humanRole) {
         });
         // The player presses 대전 시작 once the observer ran, so its CONFIG override (in-page AI) is in place.
         await page.waitForFunction(() => window.__netcodeE2E, null, { timeout: 60000 });
+        await page.locator('#titleVersusBtn').click();
         await page.locator('#gameStartBtn').click();
         await page.locator('#gameScreen').waitFor({ state: 'visible', timeout: 35000 });
         await page.waitForFunction(

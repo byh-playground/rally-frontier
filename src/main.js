@@ -14127,6 +14127,8 @@ UiRegistry.refs.replayOpenBtn?.addEventListener('click', () =>
 UiRegistry.refs.replayFileInput?.addEventListener('change', async () => {
     const file = UiRegistry.refs.replayFileInput.files?.[0];
     if (!file) return;
+    // The file picker is in settings. Close that route before replay or a title error is shown.
+    LaunchScreens.replace('');
     ReplayPresentation.clearReplayImportError();
     try {
         const data = JSON.parse(await file.text());
