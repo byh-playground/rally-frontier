@@ -29,7 +29,7 @@ async function run() {
         };
         await page.goto(app.url, { waitUntil: 'domcontentloaded' });
         await ready('ko');
-        assert.equal(await page.locator('#campaignBtn > span').innerText(), '캠페인');
+        assert.equal(await page.locator('#campaignBtn > span').innerText(), '캠페인 시작');
         assert.equal(
             await page.locator('#campaignBtn > small').innerText(),
             '병종을 익히고 해금하세요',
@@ -40,7 +40,7 @@ async function run() {
         await selection.selectOption('en');
         await ready('en');
         assert.equal(await selection.inputValue(), 'en');
-        assert.equal(await page.locator('#campaignBtn > span').innerText(), 'Campaign');
+        assert.equal(await page.locator('#campaignBtn > span').innerText(), 'Start Campaign');
         assert.equal(
             await page.locator('#campaignBtn > small').innerText(),
             'Learn and unlock troops',

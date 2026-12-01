@@ -170,6 +170,17 @@ button:disabled {
 }
 
 /* Title */
+:is(#lobby, #versusSheet, #friendSheet, #settingsSheet) {
+    --panel: #fff;
+    --ink: #26352d;
+    --muted: #536b58;
+    --line: #c5d5bf;
+    --ui-dark: #26352d;
+    --ui-soft: #e6f0df;
+    --blue: #3b7546;
+    --green: #3b7546;
+    --gold: #ffd35c;
+}
 #lobby {
     display: flex;
     flex-direction: column;
@@ -221,7 +232,7 @@ button:disabled {
     text-shadow: none;
 }
 .frontier-accent {
-    color: #7ccbff;
+    color: var(--gold);
 }
 .game-title-en {
     display: table;
@@ -238,22 +249,15 @@ button:disabled {
     -webkit-text-stroke: 0;
     text-shadow: none;
 }
-.launch-tagline {
-    margin: 0 0 3px;
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: 800;
-    text-align: center;
-}
 .launch-title-actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-content: start;
     gap: 9px;
-    padding: 8px 14px calc(34px + var(--safe-bottom));
+    padding: 12px 14px calc(14px + var(--safe-bottom));
     background: var(--panel);
 }
-.launch-title-actions > :not(#gameStartBtn, #deckEditBtn) {
+.launch-title-actions > :not(#titleVersusBtn, #deckEditBtn) {
     grid-column: 1 / -1;
 }
 .launch-title-actions .launch-btn {
@@ -264,25 +268,115 @@ button:disabled {
 }
 #campaignBtn {
     display: grid;
-    grid-template-columns: auto auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-content: center;
-    justify-content: center;
     align-items: center;
     justify-items: start;
     column-gap: 9px;
     row-gap: 1px;
-    font-size: 22px;
+    padding-inline: 14px;
+    min-height: 60px;
+    height: auto;
+    background: var(--gold);
+    color: var(--ink);
+    font-size: 20px;
     line-height: 1.15;
+    text-align: left;
 }
 #campaignBtn::before {
     grid-row: 1 / 3;
+}
+#campaignBtn::after {
+    content: '›';
+    grid-column: 3;
+    grid-row: 1 / 3;
+    font-size: 26px;
 }
 #campaignBtn small {
     grid-column: 2;
     font-size: 11px;
     font-weight: 800;
-    color: #fff;
+    color: var(--ink);
 }
+.title-deck-count {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+#lobby #deckEditBtn,
+#lobby #titleVersusBtn {
+    border: 1px solid var(--ui-dark);
+    border-radius: 10px;
+    height: 48px;
+}
+.title-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.title-sheet-close {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    font-size: 24px;
+    font-weight: 800;
+}
+:is(#versusSheet, #settingsSheet, #friendSheet) .launch-sheet-panel {
+    background: #f3f7ef;
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    max-height: calc(100dvh - 12px);
+    overflow-y: auto;
+}
+:is(#versusSheet, #settingsSheet, #friendSheet) .launch-sheet-panel > * {
+    flex-shrink: 0;
+}
+#versusSheet .title-mode-option {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    justify-items: start;
+    gap: 3px 12px;
+    min-height: 64px;
+    height: auto;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    text-align: left;
+}
+#versusSheet .title-mode-option::before {
+    grid-row: 1 / 3;
+    width: 28px;
+    height: 28px;
+    margin: 0;
+}
+#versusSheet .title-mode-option::after {
+    content: '›';
+    grid-row: 1 / 3;
+    grid-column: 3;
+    color: var(--muted);
+    font-size: 24px;
+}
+#versusSheet .title-mode-option small {
+    grid-column: 2;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+#settingsSheet .install-guide-link {
+    min-height: 44px;
+}
+#titleVersusBtn,
 #gameStartBtn,
 #deckEditBtn,
 #friendMatchBtn,
@@ -290,6 +384,7 @@ button:disabled {
     min-height: 44px;
 }
 #campaignBtn::before,
+#titleVersusBtn::before,
 #gameStartBtn::before,
 #deckEditBtn::before,
 #friendMatchBtn::before,
@@ -307,6 +402,9 @@ button:disabled {
     width: 34px;
     height: 34px;
     margin-right: 0;
+}
+#titleVersusBtn::before {
+    --ui-icon: url('../../assets/ui/campaign.svg');
 }
 #gameStartBtn::before {
     --ui-icon: url('../../assets/ui/ai.svg');
@@ -328,7 +426,7 @@ button:disabled {
 @media (max-height: 650px) {
     .launch-title-actions {
         gap: 6px;
-        padding-bottom: calc(26px + var(--safe-bottom));
+        padding-bottom: calc(10px + var(--safe-bottom));
     }
     .launch-btn.primary {
         height: 52px;
@@ -338,9 +436,6 @@ button:disabled {
     }
     .game-title {
         font-size: clamp(38px, 16vw, 62px);
-    }
-    .launch-tagline {
-        font-size: 12px;
     }
 }
 .single-status {
@@ -358,8 +453,8 @@ button:disabled {
     position: absolute;
     top: 12px;
     right: 12px;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     border-radius: 12px;
     border: 1.5px solid var(--line);
     background: var(--panel);
@@ -368,14 +463,12 @@ button:disabled {
     font-weight: 800;
     z-index: 1;
 }
-.launch-version {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: calc(10px + var(--safe-bottom));
+.launch-sheet-panel .launch-version {
+    margin: 0;
     text-align: center;
     font-size: 11px;
     color: var(--muted);
+    overflow-wrap: anywhere;
 }
 .pwa-install-button {
     display: flex;
@@ -1983,7 +2076,7 @@ body.result-mode .p2p-health {
         display: grid;
         width: min(100%, 960px);
         grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-        grid-template-rows: minmax(0, 1fr) auto;
+        grid-template-rows: minmax(0, 1fr);
         padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
     }
     #lobby .launch-hero {
@@ -2016,7 +2109,7 @@ body.result-mode .p2p-health {
         padding: max(10px, env(safe-area-inset-top, 0px)) clamp(10px, 3vw, 24px) 6px;
         overflow-y: auto;
     }
-    #lobby .launch-title-actions > :not(#gameStartBtn, #deckEditBtn) {
+    #lobby .launch-title-actions > :not(#titleVersusBtn, #deckEditBtn) {
         grid-column: 1 / -1;
     }
     #lobby .launch-title-actions #deckEditBtn {
@@ -2028,23 +2121,14 @@ body.result-mode .p2p-health {
         white-space: normal;
     }
     #lobby .launch-title-actions .primary {
-        height: 48px;
+        min-height: 56px;
+        height: auto;
         font-size: clamp(15px, 3.2vw, 20px);
-        padding-inline: 8px;
+        padding-inline: 12px;
     }
     #lobby .launch-title-actions .secondary {
         height: 44px;
         font-size: 13px;
-    }
-    #lobby .install-guide-link {
-        min-height: 36px;
-    }
-    #lobby .launch-version {
-        grid-area: 2 / 2;
-        position: static;
-        padding: 4px 10px calc(8px + var(--safe-bottom));
-        background: var(--panel);
-        overflow-wrap: anywhere;
     }
     #gameScreen {
         display: grid;
@@ -2184,12 +2268,12 @@ html:lang(en) :is(#matchMenuMusicBtn, #matchMenuEffectsBtn, #matchMenuHelpBtn) {
     line-height: 1.2;
 }
 @media (orientation: landscape) and (max-height: 600px) {
-    :is(#settingsSheet, #friendSheet) .launch-sheet-panel {
+    :is(#settingsSheet, #friendSheet, #versusSheet) .launch-sheet-panel {
         width: min(520px, calc(100% - 24px));
         max-height: calc(100dvh - 16px);
         overflow-y: auto;
     }
-    :is(#settingsSheet, #friendSheet) .launch-sheet-panel > * {
+    :is(#settingsSheet, #friendSheet, #versusSheet) .launch-sheet-panel > * {
         flex-shrink: 0;
     }
 }

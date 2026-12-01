@@ -18,10 +18,16 @@ const SUNSHINE_LABELS = Object.freeze({
 });
 
 // Launch match screens (title, friend, help, in-game HUD and cards, match menu, result) and their addresses.
-// Routes: #/ title, #/settings, #/friend, #/help, #/play, #/play/menu, #/play/help, #/play/<grain> card detail, #/result, and
+// Routes: #/ title, #/versus, #/settings, #/friend, #/help, #/play, #/play/menu, #/play/help, #/play/<grain> card detail, #/result, and
 // and the campaign: #/campaign/intro, #/campaign, #/campaign/<chapter>?stage=<id> (CampaignScreen).
 // The game owns matches; this module owns which screen and sheet the address shows, and asks the game through `actions`.
-const SCREENS = new Set(['', 'settings', 'friend', 'help', 'play', 'result']);
+const SCREENS = new Set(['main', 'versus', 'settings', 'friend', 'help', 'play', 'result']);
+const TITLE_SHEETS = Object.freeze({
+    versus: 'versusSheet',
+    settings: 'settingsSheet',
+    friend: 'friendSheet',
+    help: 'launchHelpSheet',
+});
 // Holding the settings button this long opens the debug mode, which is its own address (`?debug=1`).
 const DEBUG_HOLD_MS = 800;
 
@@ -68,7 +74,9 @@ export class LaunchScreens {
         this.renderHelp();
         this.bindButtons();
         this.installTitleBattle();
-        this.navigation.subscribe((route) => this.apply(route), { immediate: true });
+        this.navigation.subscribe((route, { previous }) => this.apply(route, previous), {
+            immediate: true,
+        });
     }
     // Unit-specific help lives with each unit (src/units/<id>/index.js `help`); the page holds only the slots.
     static renderHelp() {
@@ -124,7 +132,7 @@ export class LaunchScreens {
             this.replace('');
         }
     }
-    static apply(route) {
+    static apply(route, previousRoute) {
         const A = this.actions,
             SCREEN = route.screen,
             ITEM = route.item;
@@ -159,6 +167,13 @@ export class LaunchScreens {
             return;
         }
         CampaignScreen.show(CAMPAIGN);
+        this.renderTitleCampaign();
+        const previous = TITLE_SHEETS[previousRoute?.screen] ? previousRoute.screen : null;
+        const titleSheet = TITLE_SHEETS[SCREEN];
+        this.$('lobby').querySelector('.launch-title-actions').inert = !!titleSheet;
+        this.$('titleSettingsBtn').inert = !!titleSheet;
+        this.$('titleVersusBtn').setAttribute('aria-expanded', String(SCREEN === 'versus'));
+        this.showSheet('versusSheet', SCREEN === 'versus');
         this.setInspect(false);
         if (SCREEN === 'friend') this.syncFriendDeckChoice();
         this.showSheet('friendSheet', SCREEN === 'friend');
@@ -171,6 +186,19 @@ export class LaunchScreens {
         if (CARD) this.renderCardDetail(CARD);
         else if (this.cardDetail?.host === this.$('cardDetail')) this.closeCardDetail();
         this.showSheet('cardSheet', !!CARD);
+        if (titleSheet && previous !== SCREEN) {
+            this.$(titleSheet).querySelector('button:not(:disabled), select')?.focus();
+        } else if (SCREEN === 'main' && previous) {
+            const trigger =
+                previous === 'versus' || previous === 'friend'
+                    ? 'titleVersusBtn'
+                    : 'titleSettingsBtn';
+            // Wait until the browser has applied the removal of inert and the sheet is hidden.
+            requestAnimationFrame(() => {
+                if (this.navigation.snapshot().screen === 'main')
+                    this.$(trigger).focus({ preventScroll: true });
+            });
+        }
         if (CARD) this.$('cardDetail').querySelector('[data-sheet-close]')?.focus();
         else if (this.cardDetailTrigger) {
             if (SCREEN === 'play' && !ITEM && this.cardDetailTrigger.isConnected)
@@ -179,6 +207,40 @@ export class LaunchScreens {
         }
     }
     // The music and effects switches, in the settings and in the match menu.
+    static renderTitleCampaign() {
+        const { roster, campaignProgress } = this.actions;
+        const cleared = roster.clearedStages;
+        const stages = CampaignActs.chapters.flatMap((chapter) => chapter.stages);
+        const total = stages.length;
+        const done = stages.filter((stage) => cleared.has(stage.id)).length;
+        const complete = done === total;
+        const started = done > 0 || !campaignProgress.needsIntroduction;
+        const button = this.$('campaignBtn');
+        button.querySelector('span').textContent = t(
+            complete ? '캠페인 다시 보기' : started ? '캠페인 이어하기' : '캠페인 시작',
+        );
+        button.querySelector('small').textContent = started
+            ? msg('{0}/{1}판 해방', done, total)
+            : t('병종을 익히고 해금하세요');
+    }
+
+    static openTitleCampaign() {
+        const { roster, campaignProgress } = this.actions;
+        if (campaignProgress.needsIntroduction) {
+            this.go('campaign', CampaignScreen.introRoute);
+            return;
+        }
+        const cleared = roster.clearedStages;
+        const available = CampaignActs.chapters.filter((chapter) =>
+            CampaignActs.nextIn(chapter, cleared),
+        );
+        if (cleared.size && available.length === 1) {
+            this.go('campaign', available[0].id);
+            return;
+        }
+        this.go('campaign');
+    }
+
     static renderSoundButtons() {
         const A = this.actions,
             music = t(A.musicOn() ? '음악 끄기' : '음악 켜기'),
@@ -244,11 +306,8 @@ export class LaunchScreens {
             if (this.navigation.snapshot().screen === 'play') A.startAiMatch();
             else this.go('play');
         };
-        $('campaignBtn').onclick = () =>
-            this.go(
-                'campaign',
-                A.campaignProgress.needsIntroduction ? CampaignScreen.introRoute : '',
-            );
+        $('campaignBtn').onclick = () => this.openTitleCampaign();
+        $('titleVersusBtn').onclick = () => this.go('versus');
         $('friendMatchBtn').onclick = () => this.go('friend');
         this.bindSettingsButton($('titleSettingsBtn'));
         $('settingsHelpBtn').onclick = () => this.go('help');
@@ -286,13 +345,43 @@ export class LaunchScreens {
         for (const id of ['matchMenuContinueBtn', 'matchMenuCloseBtn', 'matchMenuBackdrop']) {
             $(id).onclick = () => this.replace('play');
         }
-        for (const id of ['friendSheet', 'settingsSheet', 'launchHelpSheet', 'cardSheet']) {
+        for (const id of [
+            'versusSheet',
+            'friendSheet',
+            'settingsSheet',
+            'launchHelpSheet',
+            'cardSheet',
+        ]) {
             $(id).addEventListener('click', (e) => {
                 if (e.target.id === id || e.target.closest('[data-sheet-close]')) {
                     this.closeSheet();
                 }
             });
         }
+        document.addEventListener('keydown', (event) => {
+            const sheet = TITLE_SHEETS[this.navigation.snapshot().screen];
+            if (!sheet || !['Escape', 'Tab'].includes(event.key)) return;
+            if (event.key === 'Escape') {
+                // The install guide sits above the settings sheet and owns its own Escape.
+                if (!$('installGuideModal').classList.contains('hidden')) return;
+                this.closeSheet();
+                event.preventDefault();
+                return;
+            }
+            if (!$('installGuideModal').classList.contains('hidden')) return;
+            const focusable = [
+                ...$(sheet).querySelectorAll('button, select, input, summary, [tabindex]'),
+            ].filter(
+                (element) =>
+                    !element.disabled && element.tabIndex >= 0 && element.getClientRects().length,
+            );
+            if (!focusable.length) return;
+            const index = focusable.indexOf(document.activeElement);
+            if (index < 0 || (event.shiftKey ? index === 0 : index === focusable.length - 1)) {
+                (event.shiftKey ? focusable.at(-1) : focusable[0]).focus();
+                event.preventDefault();
+            }
+        });
         $('launchInspectBtn').onclick = () => this.setInspect(!this.inspecting);
         $('launchCards').addEventListener(
             'click',
@@ -398,7 +487,7 @@ export class LaunchScreens {
     }
     static closeSheet() {
         const ROUTE = this.navigation.snapshot();
-        this.replace(ROUTE.screen === 'play' ? 'play' : '');
+        this.replace(ROUTE.screen === 'play' ? 'play' : ROUTE.screen === 'friend' ? 'versus' : '');
     }
     static closeTitleBattle() {
         const mount = this.titleBattleMount;

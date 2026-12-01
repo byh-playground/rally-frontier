@@ -67,6 +67,7 @@ RoomCodeUtil.randomCode=()=>window.__friend.generatedCodes.shift()||window.__fri
         }
         const [host, guest] = pages;
         const create = async (page) => {
+            await page.locator('#titleVersusBtn').click();
             await page.locator('#friendMatchBtn').click();
             await page.locator('#friendCreateBtn').click();
         };
@@ -75,6 +76,7 @@ RoomCodeUtil.randomCode=()=>window.__friend.generatedCodes.shift()||window.__fri
             return (await page.locator('#hostCode').textContent()).trim();
         };
         const join = async (page, value) => {
+            await page.locator('#titleVersusBtn').click();
             await page.locator('#friendMatchBtn').click();
             await page.locator('#friendCodeInput').fill(value);
             await page.locator('#friendJoinBtn').click();
