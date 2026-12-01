@@ -1608,10 +1608,18 @@ END OF DEVELOPMENT CONTRACT
                     >
                         ☰
                     </button>
-                    <span id="launchHudMine" class="launch-hud-chip mine">나 ♥ 100%</span>
-                    <span id="launchHudEnemy" class="launch-hud-chip enemy">적 ♥ 100%</span>
-                    <span class="launch-hud-gap"></span>
-                    <span id="launchHudTime" class="launch-hud-chip">0:00</span>
+                    <div class="launch-scoreboard">
+                        <span id="launchHudMine" class="launch-hud-chip mine">
+                            <span class="launch-team-label">나 ♥</span>
+                            <b class="launch-team-health">100%</b>
+                        </span>
+                        <span id="launchHudEnemy" class="launch-hud-chip enemy">
+                            <span class="launch-team-label">적 ♥</span>
+                            <b class="launch-team-health">100%</b>
+                        </span>
+                        <span class="launch-hud-gap"></span>
+                        <span id="launchHudTime" class="launch-hud-chip">0:00</span>
+                    </div>
                 </div>
                 <div id="campaignObjective" class="launch-hud-chip campaign-objective hidden">
                     <span class="campaign-objective-tag">목표</span>

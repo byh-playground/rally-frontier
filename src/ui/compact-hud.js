@@ -23,6 +23,7 @@ export class CompactHud {
             '#launchHud',
             '#campaignObjective',
             '#minimapWrap',
+            '#minimapExpandBtn',
             '#enemyBaseArrow',
         ].map((selector) => root.querySelector(selector));
         this.objective = root.querySelector('#campaignObjective');
