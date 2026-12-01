@@ -103,6 +103,31 @@ button:disabled {
     height: 48px;
     font-size: 16px;
 }
+.launch-btn,
+.launch-hud-btn,
+.launch-range-btn,
+.launch-card-info {
+    transition: transform 120ms ease-out;
+}
+@media (prefers-reduced-motion: no-preference) {
+    :is(.launch-btn, .launch-hud-btn, .launch-range-btn, .launch-card-info, .launch-card):not(
+            :disabled
+        ):active {
+        transform: scale(0.97);
+    }
+}
+:is(.launch-btn, .launch-hud-btn, .launch-icon-btn, .launch-card):focus-visible {
+    outline: 3px solid var(--blue);
+    outline-offset: 2px;
+}
+#gameScreen .launch-card:focus-visible {
+    outline-color: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+    :is(.launch-btn, .launch-hud-btn, .launch-range-btn, .launch-card-info, .launch-card) {
+        transition: none;
+    }
+}
 .launch-row {
     display: flex;
     gap: 10px;
@@ -209,6 +234,18 @@ button:disabled {
     gap: 9px;
     padding: 4px 22px calc(34px + var(--safe-bottom));
     background: linear-gradient(#e9f2d7, #f7f5e6);
+}
+#campaignBtn {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 2px;
+    line-height: 1.15;
+}
+#campaignBtn small {
+    font-size: 11px;
+    font-weight: 700;
+    color: #f1f8e7;
 }
 @media (prefers-reduced-motion: reduce) {
     .launch-battle .launch-showcase-surface {
@@ -588,7 +625,7 @@ button:disabled {
     color: #cde4ff;
 }
 .launch-range-btn {
-    min-height: 43px;
+    min-height: 44px;
     padding: 4px 8px;
     border: 1.5px solid var(--gold);
     border-radius: 10px;
@@ -623,6 +660,31 @@ button:disabled {
     outline: 3px solid #fff;
     outline-offset: 2px;
 }
+.launch-action-hint {
+    display: grid;
+    place-items: center;
+    min-block-size: calc(2.6em + 10px);
+    margin: 0;
+    padding: 5px 8px;
+    border-radius: 8px;
+    background: #17382c;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.3;
+    text-align: center;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
+}
+.launch-action-hint[hidden] {
+    display: none;
+}
+.launch-action-hint[data-state='aiming'] {
+    color: #ffdf87;
+}
+.launch-action-hint[data-state='blocked'] {
+    color: #ffdbb8;
+}
 .launch-cards {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -646,7 +708,12 @@ button:disabled {
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    transition: transform 0.1s;
+    transition: transform 100ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+    .launch-card {
+        transition: none;
+    }
 }
 .launch-card-portrait {
     position: absolute;
@@ -683,10 +750,10 @@ button:disabled {
 }
 .launch-card-info {
     position: absolute;
-    right: 4px;
-    top: 4px;
-    width: 22px;
-    height: 22px;
+    right: 3px;
+    top: 3px;
+    width: 28px;
+    height: 28px;
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -712,11 +779,33 @@ button:disabled {
     filter: grayscale(0.55);
     opacity: 0.66;
 }
+.launch-card.unaffordable::after {
+    content: '자원 부족';
+    position: absolute;
+    top: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 6px);
+    padding: 2px 3px;
+    border-radius: 6px;
+    background: #5d5649;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 900;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+html:lang(en) .launch-card.unaffordable::after {
+    content: 'No funds';
+}
 /* Card ammo (CardAmmo): round dots and the next round's recharge bar in the top-left corner. */
 .launch-card-ammo {
     position: absolute;
     top: 5px;
     left: 5px;
+    max-width: calc(100% - 36px);
     z-index: 1;
     display: grid;
     gap: 2px;
@@ -724,6 +813,7 @@ button:disabled {
 }
 .launch-card-rounds {
     display: flex;
+    flex-wrap: wrap;
     gap: 2px;
 }
 .launch-card-rounds i {
@@ -938,11 +1028,6 @@ button:disabled {
         left: 3px;
         padding: 0 3px;
         letter-spacing: 0;
-    }
-    .launch-card-info {
-        right: 3px;
-        width: 20px;
-        height: 20px;
     }
 }
 
@@ -1776,8 +1861,13 @@ body.result-mode .p2p-health {
         padding: max(10px, env(safe-area-inset-top, 0px)) clamp(10px, 3vw, 24px) 6px;
         overflow-y: auto;
     }
-    #lobby .launch-title-actions > :not(#campaignBtn, #gameStartBtn) {
+    #lobby .launch-title-actions > :not(#gameStartBtn, #deckEditBtn) {
         grid-column: 1 / -1;
+    }
+    #lobby .launch-title-actions #deckEditBtn {
+        white-space: normal;
+        line-height: 1.2;
+        min-height: 44px;
     }
     #lobby .launch-title-actions .launch-btn {
         white-space: nowrap;
@@ -1860,8 +1950,11 @@ body.result-mode .p2p-health {
     }
     #gameScreen .launch-card-info {
         right: 2px;
-        width: 18px;
-        height: 18px;
+        width: 24px;
+        height: 24px;
+    }
+    #gameScreen .launch-card-ammo {
+        max-width: calc(100% - 30px);
     }
     #gameScreen .launch-resource {
         padding-inline: 5px;

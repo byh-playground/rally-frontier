@@ -1313,9 +1313,12 @@ END OF DEVELOPMENT CONTRACT
             <div class="launch-title-actions">
                 <p class="launch-tagline">곡식 병사를 대포로 쏘아 적 본진을 무너뜨리세요!</p>
                 <div id="singleStatus" class="single-status hidden" aria-live="polite"></div>
-                <button id="campaignBtn" class="launch-btn primary" type="button">캠페인</button>
-                <button id="gameStartBtn" class="launch-btn primary" type="button">
-                    대전 시작
+                <button id="campaignBtn" class="launch-btn primary" type="button">
+                    <span>캠페인</span>
+                    <small>병종을 익히고 해금하세요</small>
+                </button>
+                <button id="gameStartBtn" class="launch-btn secondary" type="button">
+                    AI 대전
                 </button>
                 <button id="deckEditBtn" class="launch-btn deck-open" type="button">
                     덱 편성 <span id="deckSummary"></span>
@@ -1660,6 +1663,7 @@ END OF DEVELOPMENT CONTRACT
                         ><small id="launchRangeStatus" hidden></small>
                     </button>
                 </div>
+                <p id="launchActionHint" class="launch-action-hint" role="status" hidden></p>
                 <div id="launchCards" class="launch-cards"></div>
             </div>
             <div id="replayDock" class="panel replay-dock hidden" aria-label="리플레이 조작">
