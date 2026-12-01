@@ -163,6 +163,8 @@ export default {
     '4자리 방 코드': '4-digit room code',
     '경기 메뉴 열기': 'Open match menu',
     '나 ♥ 100%': 'You ♥ 100%',
+    '나 ♥': 'You ♥',
+    '적 ♥': 'Enemy ♥',
     '적 ♥ 100%': 'Enemy ♥ 100%',
     목표: 'Objective',
     미니맵: 'Minimap',
