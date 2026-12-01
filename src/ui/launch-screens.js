@@ -35,12 +35,15 @@ const DEBUG_HOLD_MS = 800;
 // scene. The timer also retires resources if animation frames stop in a hidden tab.
 function afterPaint(task) {
     let first, second, fallback;
+    let pending = true;
     const cancel = () => {
+        pending = false;
         cancelAnimationFrame(first);
         cancelAnimationFrame(second);
         clearTimeout(fallback);
     };
     const run = () => {
+        if (!pending) return;
         cancel();
         task();
     };
@@ -524,6 +527,7 @@ export class LaunchScreens {
             this.$('lobby').inert ||
             this.$('deckDialog').open ||
             document.hidden ||
+            document.body.classList.contains('boot-loading') ||
             this.cardDetail ||
             this.titleBattleMount ||
             this.titleBattleFailed
