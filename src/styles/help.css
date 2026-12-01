@@ -24,7 +24,7 @@
     padding: 11px 12px;
     border: 1px solid var(--line);
     border-radius: 12px;
-    background: #fffdf5;
+    background: var(--panel);
 }
 
 .help-rule h3 {
@@ -38,7 +38,7 @@
 }
 
 .help-rule summary {
-    color: #416a43;
+    color: var(--blue);
     font-size: 12px;
     font-weight: 700;
     cursor: pointer;

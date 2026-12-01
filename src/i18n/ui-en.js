@@ -1,4 +1,5 @@
 export default {
+    '정보를 볼 병종을 선택하세요': 'Choose a unit to inspect',
     'stats/발사': 'Launches',
     '처음 클리어': 'First Clear',
     '음악 켜기': 'Unmute Music',

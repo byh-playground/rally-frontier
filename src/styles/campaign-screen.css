@@ -7,7 +7,7 @@
     width: var(--col-w);
     display: flex;
     flex-direction: column;
-    background: var(--panel);
+    background: var(--bg);
     color: var(--ink);
     overflow: hidden;
     word-break: keep-all;
@@ -22,9 +22,9 @@
     gap: 8px;
     padding: 8px 12px;
     padding-top: calc(8px + env(safe-area-inset-top, 0px));
-    border-bottom: 2px solid var(--ui-dark);
-    background: var(--tray);
-    color: var(--panel);
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
 }
 .cs-head h2 {
     margin: 0;
@@ -118,7 +118,6 @@
     border: 2px solid var(--ui-dark);
     border-radius: 12px;
     background: var(--ui-paper);
-    box-shadow: var(--ui-paper-shadow);
     color: inherit;
     font: inherit;
     text-align: left;
@@ -139,12 +138,12 @@
     margin-left: auto;
 }
 .cs-act.is-locked {
-    background: #3d2b4a;
-    border-color: #2a2030;
-    color: #e4d6ef;
+    background: #e8edf3;
+    border-color: var(--line);
+    color: var(--muted);
 }
 .cs-act.is-locked .cs-meta {
-    color: #cbb8db;
+    color: var(--muted);
 }
 .cs-lock {
     flex: none;
@@ -153,8 +152,8 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    background: #4a3b55;
-    color: #e4d6ef;
+    background: var(--ui-soft);
+    color: var(--muted);
     font-weight: 800;
 }
 .cs-label {
@@ -187,9 +186,9 @@
     gap: 6px;
     padding: 0 6px 10px;
     border-radius: 16px;
-    border: 2px solid #2a2030;
-    background: #3d2b4a;
-    color: #efe3f7;
+    border: 2px solid var(--line);
+    background: #e8edf3;
+    color: var(--ink);
     overflow: hidden;
     text-align: center;
     font: inherit;
@@ -198,18 +197,18 @@
     align-self: stretch;
     margin: 0 -6px;
     padding: 7px 4px 5px;
-    background: linear-gradient(#5a4268, #4a3b55);
+    background: var(--ui-soft);
     font-weight: 900;
     font-size: 15px;
 }
 .cs-region.is-freed .cs-band {
-    background: #b9d98a;
+    background: #cce9df;
     color: var(--ink);
 }
 .cs-blurb {
     font-size: 12px;
     line-height: 1.35;
-    color: #e4d6ef;
+    color: var(--muted);
 }
 .cs-boss {
     flex: 1;
@@ -225,7 +224,7 @@
     align-self: stretch;
     height: 6px;
     border-radius: 3px;
-    background: #2a2030;
+    background: var(--line);
     overflow: hidden;
 }
 .cs-bar i {
@@ -236,7 +235,7 @@
 .cs-order {
     font-size: 11px;
     font-weight: 800;
-    color: #cbb8db;
+    color: var(--muted);
 }
 
 /* Act or region screen: the row of stage dots and the picked stage's briefing. */
@@ -249,52 +248,125 @@
 .cs-track {
     flex: none;
     position: relative;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    padding: 4px 2px 0;
+    display: grid;
+    gap: 12px;
+    padding: 4px 0 4px 12px;
 }
 .cs-track::before {
     content: '';
     position: absolute;
-    left: 24px;
-    right: 24px;
-    top: 27px;
-    border-top: 3px dashed #c9b38d;
+    left: 29px;
+    top: 26px;
+    bottom: 26px;
+    border-left: 3px dashed var(--ui-edge);
 }
 .cs-node {
     position: relative;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) 54px;
+    gap: 8px;
     align-items: center;
-    gap: 3px;
-    background: none;
-    border: 0;
-    padding: 0;
+    min-height: 78px;
+    padding: 8px;
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--ink);
+    text-align: left;
     font: inherit;
 }
+.cs-node.is-picked {
+    border: 2px solid var(--blue);
+    background: #e8f1ff;
+}
+.cs-node:disabled {
+    background: #e8edf3;
+    color: var(--muted);
+    opacity: 1;
+}
 .cs-disc {
-    width: 46px;
-    height: 46px;
-    border-radius: 50%;
     display: grid;
     place-items: center;
-    background: #2a2030;
-    border: 2.5px solid #6b5a77;
+    width: 36px;
+    height: 36px;
+    border: 1.5px solid var(--ui-edge);
+    border-radius: 50%;
+    background: var(--ui-soft);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 900;
 }
 .cs-node.is-done .cs-disc {
-    background: #fffaf0;
+    background: var(--green);
     border-color: var(--green);
+    color: #fff;
 }
 .cs-node.is-picked .cs-disc {
-    background: #fffaf0;
-    border-color: #ad7126;
-    box-shadow: 0 0 0 4px var(--gold);
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+}
+.cs-node-copy {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+.cs-node-copy b {
+    font-size: 15px;
 }
 .cs-num {
     font-size: 11px;
     font-weight: 800;
     color: var(--muted);
+}
+.cs-node .cs-portrait {
+    justify-self: center;
+    width: 52px;
+    height: 52px;
+}
+.cs-next {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    padding: 9px;
+    border-radius: 12px;
+    background: var(--ui-soft);
+}
+.cs-next-copy {
+    display: grid;
+    gap: 4px;
+}
+.cs-next-copy small {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--muted);
+}
+.cs-mission-banner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 70px;
+    align-items: center;
+    gap: 10px;
+    min-height: 86px;
+    padding: 12px;
+    border-radius: 12px;
+    background: #dceefa;
+}
+.cs-mission-banner p {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+}
+.cs-mission-banner .cs-portrait {
+    justify-self: center;
+}
+.cs-section-title {
+    margin: 2px 0 0;
+    font-size: 13px;
+    font-weight: 900;
+}
+.cs-go-row .cs-deck {
+    min-height: 44px;
 }
 .cs-scroll {
     flex: 1;
@@ -310,7 +382,7 @@
     outline-offset: -2px;
 }
 .cs-brief {
-    flex: 1 0 auto;
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
     gap: 9px;
@@ -321,6 +393,7 @@
 }
 
 .cs-prologue {
+    flex: 1 0 auto;
     justify-content: center;
     gap: 16px;
     padding: 18px;
@@ -331,8 +404,9 @@
     flex-wrap: wrap;
     justify-content: center;
     gap: 12px;
-    padding: 8px 0 16px;
-    border-bottom: 1px solid var(--line);
+    padding: 14px 6px;
+    border-radius: 12px;
+    background: #dceefa;
 }
 .cs-prologue-art .cs-portrait {
     max-width: 43%;
@@ -362,7 +436,7 @@
 .cs-story-disclosure {
     border: 1px solid var(--line);
     border-radius: 10px;
-    background: #f4e6d0;
+    background: var(--ui-soft);
     padding: 0 10px;
 }
 .cs-story-disclosure > summary {
@@ -383,8 +457,8 @@
 /* The main story: the level the player should remember. */
 .cs-story .cs-main {
     padding-left: 10px;
-    border-left: 4px solid #548c55;
-    color: #2b4a30;
+    border-left: 4px solid var(--blue);
+    color: var(--ink);
     font-size: 17px;
     font-weight: 800;
     line-height: 1.45;
@@ -395,8 +469,8 @@
     gap: 6px;
     padding: 8px 10px;
     border-radius: 10px;
-    background: #f4f1e3;
-    color: #5a5446;
+    background: var(--ui-soft);
+    color: var(--ink);
     font-size: 13px;
     line-height: 1.4;
 }
@@ -405,8 +479,8 @@
     margin-right: 6px;
     padding: 0 6px;
     border-radius: 6px;
-    background: #e3ddc6;
-    color: #5a5446;
+    background: #d6e5f8;
+    color: var(--ink);
     font-size: 11px;
     font-weight: 800;
 }
@@ -414,11 +488,11 @@
     display: flex;
     gap: 6px;
     align-items: flex-start;
-    color: #754625;
+    color: var(--ink);
     font-weight: 700;
 }
 .cs-sub .cs-say b {
-    background: #f1d9a6;
+    background: #d6e5f8;
     color: #6b4a12;
 }
 .cs-sub .cs-captain {
@@ -444,12 +518,12 @@
     text-align: center;
     padding: 2px 6px;
     border-radius: 6px;
-    background: var(--green);
+    background: var(--blue);
     color: #fff;
     font-size: 12px;
 }
 .cs-goals b.is-side {
-    background: #ead9bb;
+    background: var(--ui-soft);
     color: var(--ink);
 }
 .cs-reward {
@@ -554,20 +628,33 @@
     .cs-go {
         height: 46px;
     }
-    .cs-disc {
-        width: 36px;
-        height: 36px;
-    }
-    .cs-track::before {
-        top: 22px;
-    }
     .cs-act {
         padding: 5px 8px;
     }
 }
 @media (orientation: landscape) and (max-height: 640px) {
     .campaign-screen {
-        width: min(100vw, 420px);
+        width: min(100vw, 620px);
+    }
+    .cs-chapter {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(184px, 36%);
+        grid-template-rows: minmax(0, 1fr);
+    }
+    .cs-chapter > .cs-go-row {
+        align-self: end;
+    }
+    .cs-chapter .cs-go-row .cs-deck-row {
+        max-height: 64px;
+        overflow-y: auto;
+    }
+    .cs-mission-banner {
+        min-height: 68px;
+        padding: 6px 9px;
+    }
+    .cs-mission-banner .cs-portrait {
+        width: 50px;
+        height: 50px;
     }
     .cs-home {
         overflow: auto;
@@ -632,13 +719,6 @@
         line-height: 1.45;
     }
 }
-.cs-disc .cs-portrait {
-    max-width: 82%;
-    max-height: 82%;
-}
-.cs-node {
-    z-index: 1;
-}
 .cs-node:disabled .cs-portrait {
     opacity: 0.35;
 }
@@ -658,8 +738,8 @@
     padding: 6px 10px;
     border: 1px solid var(--line);
     border-radius: 12px;
-    background: #f1f6e4;
-    color: #344c36;
+    background: var(--ui-soft);
+    color: var(--ink);
     font: inherit;
     text-align: left;
 }
@@ -679,7 +759,7 @@
 }
 .cs-deck em {
     flex: none;
-    color: #5d7050;
+    color: var(--muted);
     font-size: 12px;
     font-style: normal;
     font-weight: 800;
@@ -689,7 +769,7 @@
     border: 1px solid var(--line);
     border-radius: 999px;
     background: var(--ui-paper);
-    color: #4a6a3c;
+    color: var(--ink);
     font: inherit;
     font-size: 12px;
     font-weight: 800;
@@ -704,14 +784,14 @@
     }
 }
 .deck-card[data-required] {
-    border-color: #8aa87a;
-    background: #e6efd6;
+    border-color: var(--blue);
+    background: #e8f1ff;
 }
 .deck-card[data-required] .deck-card-check {
     padding: 1px 4px;
     border-radius: 5px;
-    background: #d3e3bf;
-    color: #365b3e;
+    background: #d6e5f8;
+    color: var(--ink);
     font-size: 9px;
 }
 .campaign-deck-star {
@@ -734,9 +814,9 @@
     align-items: center;
     gap: 8px;
     padding: 6px 8px;
-    border: 1px solid #d5e2c4;
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: #f9fbf1;
+    background: var(--panel);
 }
 .campaign-upgrade-row img {
     width: 36px;
@@ -751,11 +831,11 @@
     font-size: 14px;
 }
 .campaign-upgrade-row span {
-    color: #5d7050;
+    color: var(--muted);
     font-size: 12px;
 }
 .campaign-upgrade-row em {
-    color: #365b3e;
+    color: var(--ink);
     font-size: 13px;
     font-style: normal;
     font-weight: 800;
@@ -777,7 +857,7 @@
 }
 .campaign-upgrade-empty {
     margin: 0;
-    color: #5d7050;
+    color: var(--muted);
     font-size: 14px;
 }
 
