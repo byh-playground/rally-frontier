@@ -64,17 +64,17 @@
     flex: none;
     width: 36px;
     height: 36px;
-    fill: #f1d38a;
-    stroke: #c79b3c;
+    fill: #e5d0a0;
+    stroke: #b69a58;
     stroke-width: 2;
 }
 .cs-captain .eye {
-    fill: #6b4a12;
+    fill: #6b5330;
     stroke: none;
 }
 .cs-captain path {
     fill: none;
-    stroke: #6b4a12;
+    stroke: #6b5330;
     stroke-linecap: round;
 }
 
@@ -99,8 +99,8 @@
 }
 .cs-pip.is-on {
     background: var(--gold);
-    border-color: #ad7126;
-    color: #6b4a12;
+    border-color: #997342;
+    color: #6b5330;
 }
 .cs-pips.is-small .cs-pip {
     width: 13px;
@@ -138,7 +138,7 @@
     margin-left: auto;
 }
 .cs-act.is-locked {
-    background: #e8edf3;
+    background: var(--ui-disabled);
     border-color: var(--line);
     color: var(--muted);
 }
@@ -187,7 +187,7 @@
     padding: 0 6px 10px;
     border-radius: 16px;
     border: 2px solid var(--line);
-    background: #e8edf3;
+    background: var(--ui-disabled);
     color: var(--ink);
     overflow: hidden;
     text-align: center;
@@ -202,7 +202,7 @@
     font-size: 15px;
 }
 .cs-region.is-freed .cs-band {
-    background: #cce9df;
+    background: var(--ui-success-soft);
     color: var(--ink);
 }
 .cs-blurb {
@@ -277,10 +277,10 @@
 }
 .cs-node.is-picked {
     border: 2px solid var(--blue);
-    background: #e8f1ff;
+    background: var(--ui-selected);
 }
 .cs-node:disabled {
-    background: #e8edf3;
+    background: var(--ui-disabled);
     color: var(--muted);
     opacity: 1;
 }
@@ -350,7 +350,7 @@
     min-height: 86px;
     padding: 12px;
     border-radius: 12px;
-    background: #dceefa;
+    background: var(--ui-info-soft);
 }
 .cs-mission-banner p {
     margin: 4px 0 0;
@@ -406,7 +406,7 @@
     gap: 12px;
     padding: 14px 6px;
     border-radius: 12px;
-    background: #dceefa;
+    background: var(--ui-info-soft);
 }
 .cs-prologue-art .cs-portrait {
     max-width: 43%;
@@ -479,7 +479,7 @@
     margin-right: 6px;
     padding: 0 6px;
     border-radius: 6px;
-    background: #d6e5f8;
+    background: var(--ui-info-soft);
     color: var(--ink);
     font-size: 11px;
     font-weight: 800;
@@ -492,8 +492,8 @@
     font-weight: 700;
 }
 .cs-sub .cs-say b {
-    background: #d6e5f8;
-    color: #6b4a12;
+    background: var(--ui-info-soft);
+    color: #6b5330;
 }
 .cs-sub .cs-captain {
     width: 22px;
@@ -573,7 +573,7 @@
 .cs-reward li em {
     font-style: normal;
     font-weight: 800;
-    color: #7a5a12;
+    color: #725a2b;
     font-variant-numeric: tabular-nums;
 }
 .cs-reward li.is-got em {
@@ -785,12 +785,12 @@
 }
 .deck-card[data-required] {
     border-color: var(--blue);
-    background: #e8f1ff;
+    background: var(--ui-selected);
 }
 .deck-card[data-required] .deck-card-check {
     padding: 1px 4px;
     border-radius: 5px;
-    background: #d6e5f8;
+    background: var(--ui-info-soft);
     color: var(--ink);
     font-size: 9px;
 }
@@ -798,7 +798,7 @@
     position: absolute;
     top: 5px;
     right: 6px;
-    color: #d49a1a;
+    color: #a5863a;
     font-size: 13px;
     font-style: normal;
     line-height: 1;
