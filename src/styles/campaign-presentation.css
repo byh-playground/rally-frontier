@@ -166,20 +166,20 @@
     margin: -23px 0 0 -23px;
     border: 3px solid #fff;
     border-radius: 50%;
-    background: #6a3a8c;
+    background: #775b8a;
     color: #fff;
     box-shadow:
-        0 0 0 3px #ff5a5a,
+        0 0 0 3px #dd8c8c,
         0 4px 10px #0007;
     pointer-events: auto;
     animation: map-alert-pulse 0.7s ease-in-out infinite alternate;
 }
 .map-alert-target {
-    background: #b3261e;
+    background: #a34f49;
 }
 .map-alert-cannon {
-    border-color: #ffed9e;
-    background: #3a1650;
+    border-color: #eadba8;
+    background: #51405e;
 }
 .map-alert i {
     position: absolute;
@@ -187,7 +187,7 @@
     margin: 0 auto;
     width: 18px;
     height: 18px;
-    background: #ff5a5a;
+    background: #dd8c8c;
     filter: drop-shadow(0 0 2px #fff);
     clip-path: polygon(50% 0, 100% 100%, 0 100%);
     transform-origin: 50% 43px;
