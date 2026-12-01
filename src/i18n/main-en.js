@@ -178,6 +178,8 @@ export default {
         'Enemy Glutinous Rice is blocking this cannon.',
     '탄약 충전 중 · {0}초 뒤 1발': '1 round in {0}s',
     '이야기와 작전 안내': 'Story and briefing',
+    '미니맵 축소': 'Collapse minimap',
+    '자원과 인구 상세 · {0} · {1} · {2}': 'Resource and population details · {0} · {1} · {2}',
     '과열 · 발사 불가': 'Overheated · cannot fire',
     '조준 중 · 떼면 발사': 'Aiming · release to fire',
     '발사할 카드를 선택하세요': 'Choose a troop card',

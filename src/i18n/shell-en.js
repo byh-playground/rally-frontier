@@ -113,6 +113,8 @@ export default {
         'Fire grain soldiers from your cannons and destroy the enemy base.',
     '대전 시작': 'Start Battle',
     'AI 대전': 'AI Battle',
+    '자원과 인구 상세': 'Resource and population details',
+    '미니맵 확대': 'Expand minimap',
     '병종을 익히고 해금하세요': 'Learn and unlock troops',
     '덱 편성': 'Edit Deck',
     '친구와 대전': 'Play with a Friend',

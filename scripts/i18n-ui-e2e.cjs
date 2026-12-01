@@ -29,14 +29,22 @@ async function run() {
         };
         await page.goto(app.url, { waitUntil: 'domcontentloaded' });
         await ready('ko');
-        assert.equal(await page.locator('#campaignBtn').innerText(), '캠페인');
+        assert.equal(await page.locator('#campaignBtn > span').innerText(), '캠페인');
+        assert.equal(
+            await page.locator('#campaignBtn > small').innerText(),
+            '병종을 익히고 해금하세요',
+        );
         await page.locator('#titleSettingsBtn').tap();
         const selection = page.locator('#languageSelect');
         assert.equal(await selection.count(), 1);
         await selection.selectOption('en');
         await ready('en');
         assert.equal(await selection.inputValue(), 'en');
-        assert.equal(await page.locator('#campaignBtn').textContent(), 'Campaign');
+        assert.equal(await page.locator('#campaignBtn > span').innerText(), 'Campaign');
+        assert.equal(
+            await page.locator('#campaignBtn > small').innerText(),
+            'Learn and unlock troops',
+        );
         const catalogErrors = await page.evaluate(async () => {
             const { t, shellText } = await import('./src/i18n/locale.js');
             const { UNITS } = await import('./src/units/index.js');

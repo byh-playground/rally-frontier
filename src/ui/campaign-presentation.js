@@ -272,6 +272,7 @@ export class CampaignPresentation {
         const sideLine = $('campaignObjectiveSide'),
             sideText = side ? sideGoalLine(side, tick, tps) : null;
         sideLine.hidden = sideText == null;
+        $('campaignSideToggle').hidden = sideText == null;
         $('campaignObjective').classList.toggle('has-side', sideText != null);
         const sideValue = $('campaignObjectiveSideText');
         if (sideText != null && sideValue.textContent !== sideText)
