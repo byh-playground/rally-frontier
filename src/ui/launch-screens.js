@@ -590,10 +590,19 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
     // Top HUD: both main bases' health and the elapsed match time. enemyDirection is null while the base is on screen.
     static renderHud({ myHpPct, enemyHpPct, elapsedMs, enemyDirection }) {
         const $ = this.$;
-        $('launchHudMine').textContent = msg('나 ♥ {0}%', myHpPct);
-        $('launchHudEnemy').textContent = msg('적 ♥ {0}%', enemyHpPct);
-        $('launchHudMine').style.setProperty('--base-hp', `${myHpPct}%`);
-        $('launchHudEnemy').style.setProperty('--base-hp', `${enemyHpPct}%`);
+        for (const [id, hp, label] of [
+            ['launchHudMine', myHpPct, '나 ♥ {0}%'],
+            ['launchHudEnemy', enemyHpPct, '적 ♥ {0}%'],
+        ]) {
+            const team = $(id);
+            const value = team.querySelector('.launch-team-health');
+            const percent = `${hp}%`;
+            if (value.textContent !== percent) {
+                value.textContent = percent;
+                team.style.setProperty('--base-hp', percent);
+            }
+            team.setAttribute('aria-label', msg(label, hp));
+        }
         $('launchHudTime').textContent = formatClock(elapsedMs);
         const ARROW = $('enemyBaseArrow');
         ARROW.classList.toggle('hidden', !enemyDirection);
