@@ -1,0 +1,36 @@
+name: Temporary compact HUD observation
+on:
+    push:
+        branches: [codex/qa-mobile-compact-hud]
+permissions:
+    contents: read
+jobs:
+    observe:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - name: Format candidate and report patch
+              run: |
+                  npx --no-install prettier --write index.html src/main.js src/styles/compact-hud.css src/ui/compact-hud.js scripts/i18n-ui-e2e.cjs
+                  echo COMPACT_FORMAT_PATCH_BEGIN
+                  git diff -- index.html src/main.js src/styles/compact-hud.css src/ui/compact-hud.js scripts/i18n-ui-e2e.cjs
+                  echo COMPACT_FORMAT_PATCH_END
+                  git diff --check
+            - name: Prepare Korean glyphs
+              run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+            - name: Observe actual source in browser
+              run: timeout 180s bash -c 'npm run setup:gamekit && node scripts/compact-hud-qa-once.cjs'
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: compact-hud-observations
+                  path: .qa/compact-hud/
+                  if-no-files-found: ignore
+                  retention-days: 2
