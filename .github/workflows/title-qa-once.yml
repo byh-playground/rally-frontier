@@ -1,0 +1,41 @@
+name: Temporary progressive grain title observation
+on:
+    push:
+        branches: [codex/qa-progressive-grain-title]
+permissions:
+    contents: read
+jobs:
+    observe:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  persist-credentials: false
+                  fetch-depth: 0
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - name: Format candidate and report patch
+              run: |
+                  mapfile -d '' files < <(git diff --name-only --diff-filter=ACMR -z 9a813befb403766978c6992313abb400ba3263fa HEAD -- '*.js' '*.html' '*.css' '*.md' '*.cjs' ':!scripts/title-qa-once.cjs')
+                  npx --no-install prettier --write --ignore-unknown "${files[@]}"
+                  echo TITLE_FORMAT_PATCH_BEGIN
+                  git diff -- index.html src scripts README.md
+                  echo TITLE_FORMAT_PATCH_END
+                  git diff --check
+                  git diff --exit-code 9a813befb403766978c6992313abb400ba3263fa HEAD -- assets/sprites assets/units assets/boss assets/shells src/units src/sim src/render src/session gamekit.lock.json
+            - name: Prepare Korean glyphs
+              run: timeout 25s sudo apt-get install -y --no-install-recommends fonts-noto-cjk || echo 'Korean font installation timed out; functional DOM validation continues.'
+            - name: Observe actual source in browser
+              run: |
+                  git worktree add --detach "$RUNNER_TEMP/title-base" 9a813befb403766978c6992313abb400ba3263fa
+                  TITLE_BASE="$RUNNER_TEMP/title-base" timeout 180s bash -c 'npm run setup:gamekit && node scripts/title-qa-once.cjs'
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: progressive-grain-title
+                  path: .qa/title/
+                  if-no-files-found: ignore
+                  retention-days: 2
