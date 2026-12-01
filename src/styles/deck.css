@@ -1,28 +1,29 @@
 .deck-open {
-    min-height: 43px;
-    border: 2px solid #96b77b;
-    background: #f5f8e7;
-    color: #365b3e;
+    min-height: 44px;
+    border: 2px solid var(--ui-dark);
+    background: linear-gradient(var(--ui-paper), var(--panel));
+    box-shadow: var(--ui-paper-shadow);
+    color: var(--ink);
     font-weight: 800;
 }
 .deck-open span {
     margin-left: 6px;
-    color: #758c63;
+    color: var(--muted);
     font-size: 12px;
 }
 .deck-dialog {
     width: min(440px, calc(100vw - 24px));
     max-height: min(760px, calc(100dvh - 24px));
     padding: 0;
-    border: 1px solid #c5d8b5;
+    border: 1px solid var(--ui-dark);
     border-radius: 22px;
-    background: #fbf8e9;
-    color: #293c2d;
-    box-shadow: 0 18px 60px #1023176b;
+    background: var(--panel);
+    color: var(--ink);
+    box-shadow: 0 18px 60px #1423366b;
     overflow: auto;
 }
 .deck-dialog::backdrop {
-    background: #1d342ab3;
+    background: #142336b3;
 }
 .deck-panel {
     padding: 22px;
@@ -43,7 +44,7 @@
     aspect-ratio: 16 / 9;
     overflow: hidden;
     border-radius: 12px;
-    background: #e8efd9;
+    background: #e8d5b7;
 }
 .launch-unit-showcase[data-static='true'] {
     aspect-ratio: auto;
@@ -74,7 +75,7 @@
 }
 .deck-kicker {
     margin: 0;
-    color: #799167;
+    color: var(--muted);
     font-size: 11px;
     font-weight: 800;
 }
@@ -83,15 +84,15 @@
     height: 38px;
     border: 0;
     border-radius: 12px;
-    background: #e8efd9;
-    color: #416445;
+    background: #e8d5b7;
+    color: var(--ink);
     font-size: 24px;
     cursor: pointer;
 }
 .deck-intro {
     margin: 8px 0 16px;
     font-size: 13px;
-    color: #6a7c60;
+    color: var(--muted);
 }
 .deck-tabs,
 .deck-filters {
@@ -106,18 +107,18 @@
 .deck-tabs button,
 .deck-filters button {
     min-height: 40px;
-    border: 1px solid #cad9bd;
+    border: 1px solid var(--line);
     border-radius: 11px;
-    color: #52704d;
-    background: #fffdf5;
+    color: var(--ink);
+    background: var(--ui-paper);
     font-weight: 800;
     cursor: pointer;
 }
 .deck-tabs button[aria-pressed='true'],
 .deck-tabs button[aria-selected='true'],
 .deck-filters button[aria-pressed='true'] {
-    background: #4b8050;
-    border-color: #4b8050;
+    background: var(--ui-dark);
+    border-color: var(--ui-dark);
     color: white;
 }
 .unit-info-panel {
@@ -195,7 +196,7 @@
     cursor: pointer;
 }
 .deck-card-info:focus-visible {
-    outline-color: #365b3e;
+    outline-color: var(--ink);
 }
 .deck-slot {
     display: flex;
@@ -204,10 +205,10 @@
     justify-content: center;
     min-width: 0;
     min-height: 45px;
-    border: 1px solid #a5c193;
+    border: 1px solid var(--line);
     border-radius: 9px;
-    background: #e7f0da;
-    color: #365b3e;
+    background: #ecdab9;
+    color: var(--ink);
     font-size: 11px;
     font-weight: 800;
 }
@@ -226,27 +227,29 @@ button.deck-slot {
 .deck-slot-empty {
     border-style: dashed;
     background: transparent;
-    color: #70816a;
+    color: var(--muted);
 }
 .deck-slot-empty[aria-pressed='true'] {
-    border: 2px solid #548c55;
-    background: #edf6de;
-    color: #365b3e;
+    border: 2px solid #d39327;
+    background: #fff0bd;
+    color: var(--ink);
 }
 .deck-card {
     position: relative;
     min-width: 0;
     min-height: 76px;
     padding: 4px 2px;
-    border: 2px solid #d9e3ca;
-    border-radius: 14px;
-    background: #fffdf5;
-    color: #344c36;
+    border: 2px solid var(--ui-dark);
+    border-radius: 10px;
+    background: linear-gradient(var(--ui-sand), var(--ui-paper));
+    box-shadow: var(--ui-paper-shadow);
+    color: var(--ink);
     cursor: pointer;
 }
 .deck-card[aria-pressed='true'] {
-    border-color: #548c55;
-    background: #edf6de;
+    border-color: #d39327;
+    background: #fff0bd;
+    box-shadow: inset 0 0 0 1px var(--gold);
 }
 .deck-card img {
     display: block;
@@ -296,7 +299,7 @@ button.deck-slot {
     position: absolute;
     top: 5px;
     left: 5px;
-    color: #4a844c;
+    color: #27755a;
     font-weight: 900;
 }
 .deck-card:disabled .deck-card-check {

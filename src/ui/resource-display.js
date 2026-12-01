@@ -36,7 +36,7 @@ export class ResourceDisplay {
         if (!host.childElementCount) {
             host.innerHTML = RESOURCES.map(
                 ({ key, symbol, name }) =>
-                    `<div class="launch-resource" data-resource="${key}"><span class="launch-resource-name">${symbol} ${t(name)}</span><b class="launch-resource-balance"></b><span class="launch-resource-meter" aria-hidden="true"><span></span></span><span class="launch-resource-state"></span>${key === 'basic' ? '<span class="launch-resource-state launch-base-income"></span>' : ''}</div>`,
+                    `<div class="launch-resource" data-resource="${key}"><span class="launch-resource-name"><span class="ui-resource-symbol">${symbol}</span> ${t(name)}</span><b class="launch-resource-balance"></b><span class="launch-resource-meter" aria-hidden="true"><span></span></span><span class="launch-resource-state"></span>${key === 'basic' ? '<span class="launch-resource-state launch-base-income"></span>' : ''}</div>`,
             ).join('');
         }
         const producers = [...s.baseProducers, ...s.capturePoints];
@@ -123,7 +123,7 @@ export class ResourceDisplay {
             this.costs(price)
                 .map(
                     ({ key, symbol, amount }) =>
-                        `<span data-cost-resource="${key}">${symbol} ${amount}</span>`,
+                        `<span data-cost-resource="${key}"><span class="ui-resource-symbol">${symbol}</span>${amount}</span>`,
                 )
                 .join('') || t('무료')
         );

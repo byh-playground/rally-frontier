@@ -1,10 +1,10 @@
 .campaign-objective,
 .campaign-cue {
-    --campaign-paper: #fff7e9;
-    --campaign-inset: #f1e5d5;
-    --campaign-ink: #2d251f;
-    --campaign-accent: #754625;
-    --campaign-edge: #d7c3aa;
+    --campaign-paper: var(--panel);
+    --campaign-inset: #efdbba;
+    --campaign-ink: var(--ink);
+    --campaign-accent: #765021;
+    --campaign-edge: var(--line);
 }
 
 .campaign-objective {
@@ -101,7 +101,7 @@
     padding: 8px 13px;
     border: 1px solid var(--campaign-edge);
     border-radius: 12px;
-    background: #332921;
+    background: var(--ui-dark);
     color: var(--campaign-paper);
     font-size: 13px;
     line-height: 1.4;
@@ -118,7 +118,7 @@
 }
 
 .campaign-cue strong {
-    color: #efc79c;
+    color: var(--gold);
 }
 
 @keyframes campaign-cue-in {

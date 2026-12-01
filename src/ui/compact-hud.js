@@ -105,12 +105,10 @@ export class CompactHud {
 
     renderSummary(balance, total, limit) {
         if (!this.mode) return;
-        const values = [
-            ...RESOURCES.map(({ key, symbol }) => `${symbol} ${balance[key]}`),
-            `♟ ${total}/${limit}`,
-        ];
+        const values = [...RESOURCES.map(({ key }) => String(balance[key])), `${total}/${limit}`];
         for (const [index, element] of this.summary.entries()) {
-            if (element.textContent !== values[index]) element.textContent = values[index];
+            const value = element.querySelector('.wallet-value');
+            if (value.textContent !== values[index]) value.textContent = values[index];
         }
         this.summary[2].toggleAttribute('data-limit', total >= limit);
         this.wallet.setAttribute(

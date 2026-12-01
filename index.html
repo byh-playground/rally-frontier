@@ -1680,9 +1680,18 @@ END OF DEVELOPMENT CONTRACT
                         aria-controls="launchWalletPanel"
                         aria-label="자원과 인구 상세"
                     >
-                        <span data-wallet-summary="basic"></span>
-                        <span data-wallet-summary="premium"></span>
-                        <span data-wallet-summary="population"></span>
+                        <span data-wallet-summary="basic">
+                            <span class="ui-resource-symbol">◆</span
+                            ><span class="wallet-value"></span>
+                        </span>
+                        <span data-wallet-summary="premium">
+                            <span class="ui-resource-symbol">✦</span
+                            ><span class="wallet-value"></span>
+                        </span>
+                        <span data-wallet-summary="population">
+                            <span class="ui-resource-symbol">♟</span
+                            ><span class="wallet-value"></span>
+                        </span>
                         <span aria-hidden="true">⌃</span>
                     </button>
                     <div id="launchWalletPanel" class="launch-wallet-panel">
