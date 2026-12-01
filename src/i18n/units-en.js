@@ -118,8 +118,8 @@ export default {
         'If knocked down before the ball leaves, Melon bowls again after standing up. The charge is spent only when the ball leaves.',
     '2레벨: 멜론이 기본 공격으로 마지막 일격을 치면 공 게이지가 1칸 더 차요.':
         'Level 2: When Melon delivers a killing blow with a basic attack, one extra ball charge fills.',
-    '3레벨: 자기 공이 멈췄을 때 450 안에 적 병력이 있으면 짧은 대시를 이어서 달려가 줍고 곧바로 다시 던져요. 다시 던진 공은 또 줍지 않아요. 대시 중에는 병사를 통과하고 밀려나지 않아요.':
-        'Level 3: When its ball stops with enemy troops within 450 units, Melon chains short dashes to it, picks it up and bowls it again at once. A re-bowled ball is not picked up again. While dashing, Melon passes through troops and cannot be knocked back.',
+    '3레벨: 자기 공이 300 안에 멈추고 450 안에 적 병력이 있으면 짧은 대시를 이어서 달려가 줍고 곧바로 다시 던져요. 다시 던진 공은 또 줍지 않아요. 대시 중에는 병사를 통과하고 밀려나지 않아요.':
+        'Level 3: When its ball stops within 300 units and enemy troops are within 450 units, Melon chains short dashes to it, picks it up and bowls it again at once. A re-bowled ball is not picked up again. While dashing, Melon passes through troops and cannot be knocked back.',
     '4레벨: 멜론 주변 150 안의 아군 공격 속도가 15% 빨라져요. 아군 발밑에 연두 고리가 보여요.':
         'Level 4: Allies within 150 units of Melon attack 15% faster and show a light green ring beneath them.',
     '5레벨: 450 안에 적 병력이 6명 이상이면 두 배 크기의 스핀볼을 던져요. 크게 휘고 벽에서 더 세게 꺾여요. (재사용 대기시간 20초, 이 공은 줍지 않아요.)':

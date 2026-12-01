@@ -443,7 +443,7 @@ PM-001~PM-014(버전·PR·검사·배포)을 이곳에 복제하지 않는다. �
   가진 근접 평타와 `bowlingAttack`으로 평타 4번 뒤
   다섯 번째에 볼링공(src/sim/capabilities/bowling-ball.js BowlingBall, 수치 src/definitions/bowling-balls.js)을
   던진다. 방향·훅은 BowlingAim이 고른다. 공은 느려지면 바닥 마찰(`coast`)로 눈에 보이게 감속해 멈춘다. 2레벨
-  `bowlGauge`(평타 막타마다 게이지 1칸 추가), 3레벨 `recovery`(공이 멈췄고 영웅 둘레 `enemyWithin` 450 안에 적 병력이 보이면 짧은 대시를 이어 가 줍고 재투구
+  `bowlGauge`(평타 막타마다 게이지 1칸 추가), 3레벨 `recovery`(공이 영웅에게서 `reach` 300 안에 멈췄고 영웅 둘레 `enemyWithin` 450 안에 적 병력이 보이면 짧은 대시를 이어 가 줍고 재투구
   1번. 없으면 공은 사라짐),
   4레벨 `allyAura.attackSpeedPct` 115, 5레벨 `ultimate.spinBall`(450 안 적 5명 초과 → 큰 스핀볼, 회수 안 함),
   6레벨 `recovery.chain` 3(회수 투구마다 속도 +12%·훅 +30%, 훅 크기는 주운 공보다 작아지지 않음). 게이지는 공을 놓을

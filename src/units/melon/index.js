@@ -5,7 +5,7 @@ import { VIEW_W } from '../../definitions/world-rules.js';
 const MELON_SIZE = 30;
 // The dashes to a stopped ball (HeroBowling recovery): short bursts, one after another, as the duck bowler dashes.
 const RECOVERY = Object.freeze({
-    reach: 1100,
+    reach: 300,
     // It goes for the ball only with an enemy soldier this near it (half the design view width, the spin ball's
     // own trigger reach); otherwise the ball just goes.
     enemyWithin: VIEW_W / 2,
@@ -117,7 +117,7 @@ export const Melon = defineUnit({
                 '착지하자마자 앞으로 멜론볼을 던져요.',
                 '던지기 전에 밀려 넘어지면 일어난 뒤 다시 던져요. 모은 점은 공을 놓을 때 비워져요.',
                 '2레벨: 멜론이 기본 공격으로 마지막 일격을 치면 공 게이지가 1칸 더 차요.',
-                '3레벨: 자기 공이 멈췄을 때 450 안에 적 병력이 있으면 짧은 대시를 이어서 달려가 줍고 곧바로 다시 던져요. 다시 던진 공은 또 줍지 않아요. 대시 중에는 병사를 통과하고 밀려나지 않아요.',
+                '3레벨: 자기 공이 300 안에 멈추고 450 안에 적 병력이 있으면 짧은 대시를 이어서 달려가 줍고 곧바로 다시 던져요. 다시 던진 공은 또 줍지 않아요. 대시 중에는 병사를 통과하고 밀려나지 않아요.',
                 '4레벨: 멜론 주변 150 안의 아군 공격 속도가 15% 빨라져요. 아군 발밑에 연두 고리가 보여요.',
                 '5레벨: 450 안에 적 병력이 6명 이상이면 두 배 크기의 스핀볼을 던져요. 크게 휘고 벽에서 더 세게 꺾여요. (재사용 대기시간 20초, 이 공은 줍지 않아요.)',
                 '6레벨: 다시 던진 공도 이어서 줍고, 최대 3번까지 연속으로 던져요. 던질수록 공이 빠르고 크게 휘어요.',
