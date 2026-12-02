@@ -4007,11 +4007,21 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 lastDeploymentTick = sim.tick;
                 for (const event of sim.events) {
                     if (event.side !== 0) continue;
-                    if (event.type === 'launchFire' && sim.tick === launchTick)
+                    if (
+                        event.type === 'launchFire' &&
+                        !event.rider &&
+                        (sim.tick === launchTick || event.shot > 0)
+                    )
                         deployedShells.set(event.projectileId, {
                             cannonId: event.cannonId,
                             count: 0,
                         });
+                    if (event.type === 'launchSplit' || event.type === 'launchRebound') {
+                        const parent = deployedShells.get(event.projectileId);
+                        if (parent)
+                            for (const child of event.children)
+                                deployedShells.set(child, { cannonId: parent.cannonId, count: 0 });
+                    }
                     if (event.type === 'launchLand') {
                         const shell = deployedShells.get(event.projectileId);
                         if (shell) shell.count += event.count;
