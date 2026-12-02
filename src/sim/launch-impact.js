@@ -161,7 +161,14 @@ class LaunchImpact {
             y: Math.round((y - uy * back) * FP) / FP,
         };
     }
-    static enqueue(sim, p, x, y, impactHeightFP = null, { emergencyDrop = false } = {}) {
+    static enqueue(
+        sim,
+        p,
+        x,
+        y,
+        impactHeightFP = null,
+        { emergencyDrop = false, airRelease = false } = {},
+    ) {
         const { type, count, passengerHp, ride, rootsAs, rootSite } = p.payload;
         let holdPointId = null,
             best = LaunchRules.captureHoldRadius;
@@ -196,6 +203,7 @@ class LaunchImpact {
             nextTick: sim.tick,
             heightFP,
             ...(emergencyDrop ? { emergencyDropHeightFP: heightFP } : {}),
+            ...(airRelease ? { airRelease: true } : {}),
             // A soldier that launched itself lands again with the health it boarded with.
             ...(passengerHp == null ? {} : { passengerHp, ride }),
             ...(rootsAs && { rootsAs, rootSite }),
@@ -308,29 +316,32 @@ class LaunchImpact {
             const vx = (dx / radialLength) * radialSpeed + (group.dirX ?? 0) * forward * releaseScale;
             const vy = (dy / radialLength) * radialSpeed + (group.dirY ?? 0) * forward * releaseScale;
             this.rush(sim, u, grain);
-            this.start(sim, u, {
-                kind: 'deploy',
-                dx: vx,
-                dy: vy,
-                speed: Math.hypot(vx, vy),
-                lift:
-                    fallDamage == null && !grain.rollingDeployPct
-                        ? LaunchImpactRules.deploymentLift * releaseScale
-                        : 0,
-                sourceId: group.projectileId,
-                originX: group.x,
-                originY: group.y,
-                initialHeightFP: Math.max(
-                    0,
-                    group.heightFP +
-                        Math.round(
-                            (sim.world.terrain.surfaces.heightAt(group.x, group.y) -
-                                sim.world.terrain.surfaces.heightAt(u.x, u.y)) *
-                                FP,
-                        ),
-                ),
-                initialVzFP: group.vzFP,
-            });
+            if (group.airRelease && fallDamage == null)
+                UnitFlight.releaseInAir(sim, u, group.x, group.y, absoluteHeight);
+            else
+                this.start(sim, u, {
+                    kind: 'deploy',
+                    dx: vx,
+                    dy: vy,
+                    speed: Math.hypot(vx, vy),
+                    lift:
+                        fallDamage == null && !grain.rollingDeployPct
+                            ? LaunchImpactRules.deploymentLift * releaseScale
+                            : 0,
+                    sourceId: group.projectileId,
+                    originX: group.x,
+                    originY: group.y,
+                    initialHeightFP: Math.max(
+                        0,
+                        group.heightFP +
+                            Math.round(
+                                (sim.world.terrain.surfaces.heightAt(group.x, group.y) -
+                                    sim.world.terrain.surfaces.heightAt(u.x, u.y)) *
+                                    FP,
+                            ),
+                    ),
+                    initialVzFP: group.vzFP,
+                });
             sim.events.push({
                 type: 'launchLand',
                 side: group.side,
@@ -511,7 +522,11 @@ class LaunchImpact {
             ground =
                 atlas.heightAt(p.launchX, p.launchY) * (1 - progress) +
                 atlas.heightAt(p.lockedAimX, p.lockedAimY) * progress;
-        return ground + LaunchImpactRules.flightHeight(progress, p.arcHeight);
+        return (
+            ground +
+            LaunchImpactRules.flightHeight(progress, p.arcHeight) +
+            progress * (p.payload ? (LaunchRules.grain(p.payload.type).airReleaseHeight ?? 0) : 0)
+        );
     }
     static terrainSweep(sim, x0, y0, x1, y1) {
         const atlas = sim.world.terrain.surfaces;
@@ -721,7 +736,9 @@ class LaunchImpact {
             // so a slab entry can be found for an ascending OR descending shot without sampling gaps.
             const distance = Math.hypot(p.lockedAimX - p.launchX, p.lockedAimY - p.launchY) || 1;
             const fromGround = sim.world.terrain.surfaces.heightAt(p.launchX, p.launchY),
-                toGround = sim.world.terrain.surfaces.heightAt(p.lockedAimX, p.lockedAimY);
+                toGround =
+                    sim.world.terrain.surfaces.heightAt(p.lockedAimX, p.lockedAimY) +
+                    (p.payload ? (LaunchRules.grain(p.payload.type).airReleaseHeight ?? 0) : 0);
             const arc = p.arcHeight,
                 q0 = Math.hypot(p.x - p.launchX, p.y - p.launchY) / distance;
             const q1 = Math.hypot(toX - p.launchX, toY - p.launchY) / distance;
