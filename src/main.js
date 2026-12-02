@@ -2125,13 +2125,7 @@ class GLRenderer {
                     groundY = arc.groundHeight;
                     height =
                         entity.payload || entity.mortar
-                            ? LaunchImpactRules.flightHeight(
-                                  arc.progress,
-                                  motionState.arcHeight,
-                                  entity.payload
-                                      ? (LaunchRules.grain(entity.payload.type).airReleaseHeight ?? 0)
-                                      : 0,
-                              )
+                            ? LaunchRules.flightHeight(entity, arc.progress, motionState.arcHeight)
                             : arc.height;
                     progress = arc.progress;
                     motion = arc.motion;
@@ -3431,6 +3425,14 @@ class GLRenderer {
             } else if (e.type === 'launchLand' && e.index === 0 && e.fallDamage != null) {
                 this.addClientFx('emergencyLanding', e, snapshot, index, {
                     impactHeightFP: e.impactHeightFP,
+                });
+            } else if (e.type === 'launchSplit') {
+                this.addClientFx('launchBlast', e, snapshot, index, {
+                    peak: 1,
+                    hits: 0,
+                    groundRing: false,
+                    impactHeightFP: e.impactHeightFP,
+                    impactStyle: LaunchImpactArt.style(null),
                 });
             } else if (e.type === 'launchImpact') {
                 this.launchImpactFx(e, snapshot, index);
@@ -9693,7 +9695,7 @@ class GLRenderer {
             }
             const rings = new Map();
             // Split shells may launch at different times to land together. Only bursts show an order.
-            const ordered = LaunchRules.grain(hold.card).fire.mode === 'burst';
+            const ordered = ['burst', 'bounce'].includes(LaunchRules.grain(hold.card).fire.mode);
             for (const [groupIndex, { shots }] of groups.entries()) {
                 for (const [index, shot] of shots.entries()) {
                     // Equal-radius shells on the same point share a ring and show all their turns.
