@@ -64,7 +64,7 @@ export class HeroDeployment {
         );
     }
 
-    static validate(state) {
+    static validate(state, time) {
         if (!Array.isArray(state.heroes) || state.heroes.length !== 2)
             throw new Error('게임 snapshot의 영웅 슬롯이 잘못되었습니다.');
         if (!Array.isArray(state.heroRecovery) || state.heroRecovery.length !== 2)
@@ -103,7 +103,8 @@ export class HeroDeployment {
                         (!unit.alive ||
                             !deployed ||
                             slot.mode !== 'return' ||
-                            dash <= state.tick)))
+                            dash <= state.tick ||
+                            dash > state.tick + time.ceilTicks(HERO_DASH.durationMs))))
             )
                 throw new Error('게임 snapshot의 영웅 복귀 대시 상태가 잘못되었습니다.');
             if (unit.alive && !deployed)
@@ -320,10 +321,16 @@ export class HeroDeployment {
             return true;
         }
         if (unit.returnDashUntilTick !== 0) {
-            const result = sim.navigation.dashToward(unit, site.goal, HERO_DASH.speed);
+            const durationTicks = sim.time.ceilTicks(HERO_DASH.durationMs),
+                end = unit.returnDashUntilTick ?? sim.tick + durationTicks,
+                elapsedTicks = sim.tick - (end - durationTicks),
+                // The last tick may cover only a fraction of 200ms.
+                remaining = Math.max(0, HERO_DASH.durationMs * sim.tps - elapsedTicks * 1000),
+                limit = (HERO_DASH.speed * Math.min(1000, remaining)) / (1000 * sim.tps);
+            const result = sim.navigation.dashToward(unit, site.goal, HERO_DASH.speed, limit);
             if (result?.travel > 0) {
                 if (unit.returnDashUntilTick === undefined) {
-                    unit.returnDashUntilTick = sim.tick + sim.time.ceilTicks(HERO_DASH.durationMs);
+                    unit.returnDashUntilTick = end;
                     // The committed dash takes ownership of settled ground motion.
                     unit.impactMotion = null;
                 }
@@ -376,7 +383,10 @@ export class HeroDeployment {
             hero.unitId = null;
             return;
         }
-        if (unit.returnDashUntilTick > 0 && sim.tick >= unit.returnDashUntilTick)
+        if (
+            unit.returnDashUntilTick > 0 &&
+            (sim.tick >= unit.returnDashUntilTick || UnitMotion.fixed(unit))
+        )
             this.endReturnDash(unit);
         if (hero.mode !== 'return' || unit.heroRoll || !UnitMotion.isGrounded(unit)) return;
         const site = this.returnSites(sim, unit).find(({ arrived }) => arrived);
