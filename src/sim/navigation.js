@@ -334,6 +334,7 @@ class UnitMotion {
         return (
             unit.heroRoll?.phase === 'roll' ||
             unit.heroBowl?.action?.phase === 'dash' ||
+            unit.returnDashUntilTick > 0 ||
             this.fixed(unit)
         );
     }
@@ -516,7 +517,11 @@ class UnitMotion {
             radius = sim.unitRadius(u),
             radiusFP = radius * FP,
             // A rolling or dashing hero passes through bodies.
-            pairs = u.alive && !u.heroRoll && u.heroBowl?.action?.phase !== 'dash',
+            pairs =
+                u.alive &&
+                !u.heroRoll &&
+                u.heroBowl?.action?.phase !== 'dash' &&
+                !(u.returnDashUntilTick > 0),
             // A flying unit's own step already placed it; its body stays inactive where it is (no contacts).
             flying = UnitFlight.airborne(u);
         bodies.x[i] = flying ? u.fx : startFx;
@@ -689,6 +694,31 @@ class TerrainNavigation {
             // An awakened hero's larger body walks its own field, prepared with the others.
             if (scale !== 1) this.fieldsFor(radius * scale).graph.prepare();
         }
+    }
+    // A committed dash follows the same route and terrain cast for both ball
+    // recovery and hero recall. The caller owns the action's lifetime.
+    dashToward(unit, goal, speed, limit = Infinity) {
+        const sim = this.sim,
+            point = this.nextPoint(unit, goal, 'route'),
+            wx = point ? point.x - unit.x : 0,
+            wy = point ? point.y - unit.y : 0,
+            way = Math.hypot(wx, wy);
+        if (!(way > 1e-6)) return null;
+        const dx = wx / way,
+            dy = wy / way,
+            step = Math.min(speed / sim.tps, way, limit),
+            travel = this.traceStraightTravel(
+                unit.x,
+                unit.y,
+                dx,
+                dy,
+                step,
+                sim.unitRadius(unit),
+            ).distance;
+        if (travel > 0)
+            this.motion.commit(unit, { x: unit.x + dx * travel, y: unit.y + dy * travel });
+        unit.movement.lastMoveTick = sim.tick;
+        return { dx, dy, step, travel };
     }
     traceStraightTravel(x, y, dx, dy, distance, radius, source = this.sim) {
         this.sync(source);
