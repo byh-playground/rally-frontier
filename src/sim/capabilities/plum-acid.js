@@ -34,6 +34,23 @@ export class PlumAcid {
         }
     }
 
+    // A deployment shell marks the grounded enemies covered by its own impact,
+    // without applying a second damage event.
+    static markArea(sim, side, type, x, y, radius) {
+        const level = sim.terrainLevelAt(x, y),
+            count = sim.nearbyHostileUnits(side, x, y, radius, CANDIDATES);
+        for (let i = 0; i < count; i++) {
+            const target = sim.units[CANDIDATES.items[i]];
+            if (
+                sim.isHostileCombatUnit(side, target) &&
+                UnitMotion.isGrounded(target) &&
+                (target.x - x) ** 2 + (target.y - y) ** 2 <= radius ** 2 &&
+                sim.terrainLevelAt(target.x, target.y) === level
+            )
+                this.mark(sim, target, type, side);
+        }
+    }
+
     static mark(sim, target, sourceType, side) {
         const spec = UnitDefinition.get(sourceType)?.plumAcid;
         if (!spec || !sim.isHostileCombatUnit(side, target) || !UnitMotion.isGrounded(target))
