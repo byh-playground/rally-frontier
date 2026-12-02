@@ -55,13 +55,13 @@ class LaunchImpactRules {
         maxDamageRatio: 0.5,
     });
     // Integer-quantized parabola shared by collision and presentation, including the physical muzzle height.
-    static flightHeight(progress, arcHeight, arrivalHeight = 0) {
+    static flightHeight(progress, arcHeight, arrivalHeight = 0, startHeight = this.launchHeight) {
         const t = Math.max(0, Math.min(10000, Math.round(progress * 10000))),
             remaining = 10000 - t;
         return (
             Math.round(
                 (4 * Math.round(arcHeight * 100) * t * remaining +
-                    this.launchHeight * 100 * remaining * remaining +
+                    Math.round(startHeight * 100) * remaining * remaining +
                     Math.round(arrivalHeight * 100) * t * 10000) /
                     100000000,
             ) / 100
