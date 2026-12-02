@@ -256,16 +256,21 @@ class LaunchRules {
     // The previous arc's derivative gives its incoming vertical velocity.
     // Reflect it with restitution, damp horizontal velocity and integrate the
     // next ballistic arc under the shared gravity. The preview uses the same leg.
-    static bounceLeg(type, { distance, speed, arcHeight, startHeight, progress = 1, terrainDelta = 0 }) {
+    static bounceLeg(
+        type,
+        { distance, speed, arcHeight, startHeight, progress = 1, terrainDelta = 0 },
+    ) {
         const spec = this.grain(type).fire.rebound;
         if (!spec || !(distance > 0) || !(speed > 0)) return null;
         const duration = distance / speed;
         const vz =
-            (4 * arcHeight - 2 * startHeight +
-                2 * (startHeight - 4 * arcHeight) * progress + terrainDelta) /
+            (4 * arcHeight -
+                2 * startHeight +
+                2 * (startHeight - 4 * arcHeight) * progress +
+                terrainDelta) /
             duration;
         if (!(vz < 0)) return null;
-        const upward = -vz * spec.verticalPct / 100,
+        const upward = (-vz * spec.verticalPct) / 100,
             horizontal = Math.round(speed * spec.horizontalPct) / 100,
             start = LaunchImpactRules.projectileRadius + 2,
             gravity = LaunchImpactRules.gravity;
@@ -291,17 +296,17 @@ class LaunchRules {
             if (i) {
                 const leg = this.bounceLeg(type, { distance, speed, startHeight, arcHeight });
                 if (leg) {
-                    const target = this.boundedPoint(
-                        x + dx / length * leg.distance,
-                        y + dy / length * leg.distance,
-                        world,
-                    );
-                    distance = Math.hypot(target.x - x, target.y - y);
-                    x = target.x;
-                    y = target.y;
-                    speed = leg.speed;
-                    startHeight = leg.startHeight;
-                    arcHeight = leg.height;
+                    const nextX = x + (dx / length) * leg.distance,
+                        nextY = y + (dy / length) * leg.distance,
+                        target = this.boundedPoint(nextX, nextY, world);
+                    if (Math.hypot(target.x - nextX, target.y - nextY) <= 1) {
+                        distance = Math.hypot(target.x - x, target.y - y);
+                        x = target.x;
+                        y = target.y;
+                        speed = leg.speed;
+                        startHeight = leg.startHeight;
+                        arcHeight = leg.height;
+                    } else distance = 0;
                 }
             }
             return { x, y, ...shot };
