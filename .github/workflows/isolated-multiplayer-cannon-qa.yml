@@ -1,0 +1,88 @@
+name: Isolated multiplayer cannon verification
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  peers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {mode: lockstep, tps: 10, group: 0}
+          - {mode: lockstep, tps: 20, group: 1}
+          - {mode: rollback, tps: 10, group: 1}
+          - {mode: rollback, tps: 20, group: 0}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run setup:gamekit
+      - name: Actual RTC peer verification
+        env:
+          QA_NETCODE_MODE: ${{ matrix.mode }}
+          QA_TPS: ${{ matrix.tps }}
+          QA_GROUP: ${{ matrix.group }}
+        run: timeout 300s node scripts/.qa-artillery-peer.cjs
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run setup:gamekit
+      - name: Worker recovery and traffic
+        env:
+          QA_BROWSER_CHANNEL: chrome
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('scripts/sim-worker-e2e.cjs')
+          s=p.read_text().replace("headless: process.env.QA_HEADED !== '1',","headless: process.env.QA_HEADED !== '1',\n        args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],")
+          p.write_text(s)
+          PY
+          timeout 240s node scripts/sim-worker-e2e.cjs
+      - name: Worker failure evidence
+        if: failure()
+        run: cat .qa/sim-worker/failure.json || true
+  public-friend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [lockstep, rollback]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run setup:gamekit
+      - name: Native friend match public relay
+        env:
+          QA_BROWSER_CHANNEL: chrome
+          QA_NETCODE_MODE: ${{ matrix.mode }}
+          QA_CHECK_SETUP: '0'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('scripts/friend-match-e2e.cjs')
+          s=p.read_text().replace("channel: process.env.QA_BROWSER_CHANNEL || 'chromium',","channel: process.env.QA_BROWSER_CHANNEL || 'chromium',\n        args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],")
+          s=s.replace('const page = await context.newPage();','const page = await context.newPage();\n            page.setDefaultTimeout(20000);')
+          p.write_text(s)
+          PY
+          timeout 240s node scripts/friend-match-e2e.cjs
+      - name: Friend failure evidence
+        if: failure()
+        run: find .qa -name failure.json -exec cat {} \; || true
