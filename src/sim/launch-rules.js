@@ -1,6 +1,7 @@
 // Cannon launch rules: income, wallet and grain data.
 import { RangeUtil } from '../core/game-rules.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
+import { LaunchImpactRules } from '../definitions/launch-impact-rules.js';
 import { StickyCling } from './capabilities/sticky-cling.js';
 import { FOOD_CARD_AMMO, OIL_CARD_AMMO, RESOURCE_SCALE } from '../units/baseline.js';
 import { UNITS } from '../units/index.js';
@@ -229,6 +230,83 @@ class LaunchRules {
         const height = RangeUtil.clamp(Math.round(distance * 0.3), 80, 600);
         return Math.round(height * (this.grain(type)?.arcScale ?? 1) * this.shellFlight.arcScale);
     }
+    static startHeightOf(projectile) {
+        return projectile.flightArc?.startHeight ?? LaunchImpactRules.launchHeight;
+    }
+    static arrivalHeightOf(projectile) {
+        return (
+            projectile.flightArc?.arrivalHeight ??
+            (projectile.payload ? (this.grain(projectile.payload.type)?.airReleaseHeight ?? 0) : 0)
+        );
+    }
+    static flightHeight(projectile, progress, arcHeight = projectile.arcHeight) {
+        return LaunchImpactRules.flightHeight(
+            progress,
+            arcHeight,
+            this.arrivalHeightOf(projectile),
+            this.startHeightOf(projectile),
+        );
+    }
+    static boundedPoint(x, y, world) {
+        return {
+            x: RangeUtil.clamp(Math.round(x), 40, world.width - 40),
+            y: RangeUtil.clamp(Math.round(y), 40, world.height - 40),
+        };
+    }
+    // The previous arc's derivative gives its incoming vertical velocity.
+    // Reflect it with restitution, damp horizontal velocity and integrate the
+    // next ballistic arc under the shared gravity. The preview uses the same leg.
+    static bounceLeg(type, { distance, speed, arcHeight, startHeight, progress = 1, terrainDelta = 0 }) {
+        const spec = this.grain(type).fire.rebound;
+        if (!spec || !(distance > 0) || !(speed > 0)) return null;
+        const duration = distance / speed;
+        const vz =
+            (4 * arcHeight - 2 * startHeight +
+                2 * (startHeight - 4 * arcHeight) * progress + terrainDelta) /
+            duration;
+        if (!(vz < 0)) return null;
+        const upward = -vz * spec.verticalPct / 100,
+            horizontal = Math.round(speed * spec.horizontalPct) / 100,
+            start = LaunchImpactRules.projectileRadius + 2,
+            gravity = LaunchImpactRules.gravity;
+        const seconds = (upward + Math.sqrt(upward ** 2 + 2 * gravity * start)) / gravity;
+        return {
+            distance: horizontal * seconds,
+            speed: horizontal,
+            startHeight: start,
+            height: Math.round((gravity * seconds ** 2 / 2 + start) * 25) / 100,
+        };
+    }
+    static bouncePreview(type, aim, cannon, world, shots) {
+        const dx = aim.x - cannon.x,
+            dy = aim.y - cannon.y,
+            length = Math.hypot(dx, dy) || 1;
+        let x = aim.x,
+            y = aim.y,
+            distance = Math.max(1, length - this.muzzleReach(cannon)),
+            speed = this.shellSpeed(type),
+            startHeight = LaunchImpactRules.launchHeight,
+            arcHeight = this.arcHeight(distance, type);
+        return shots.map((shot, i) => {
+            if (i) {
+                const leg = this.bounceLeg(type, { distance, speed, startHeight, arcHeight });
+                if (leg) {
+                    const target = this.boundedPoint(
+                        x + dx / length * leg.distance,
+                        y + dy / length * leg.distance,
+                        world,
+                    );
+                    distance = Math.hypot(target.x - x, target.y - y);
+                    x = target.x;
+                    y = target.y;
+                    speed = leg.speed;
+                    startHeight = leg.startHeight;
+                    arcHeight = leg.height;
+                }
+            }
+            return { x, y, ...shot };
+        });
+    }
     // A single cannon's shell stats are independent of aim and map position. `impact` and `splash` are the shell's
     // landing shock; a hero's shell has none (0), its landing strike (payload.landingStrike) replaces it.
     static volleyStats(type) {
@@ -274,6 +352,7 @@ class LaunchRules {
             dy = aim.y - cannon.y,
             len = Math.hypot(dx, dy);
         if (n === 1 || len === 0) return shots.map((shot) => ({ x: aim.x, y: aim.y, ...shot }));
+        if (fire.mode === 'bounce') return this.bouncePreview(type, aim, cannon, world, shots);
         const ux = dx / len,
             uy = dy / len;
         const offsets = shots.map((_, i) => ({
