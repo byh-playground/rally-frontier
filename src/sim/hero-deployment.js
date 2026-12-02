@@ -296,6 +296,16 @@ export class HeroDeployment {
         if (unit.returnDashUntilTick > 0) unit.returnDashUntilTick = 0;
     }
 
+    static expireReturnDashes(sim) {
+        for (const heroes of sim.heroes)
+            for (const hero of Object.values(heroes)) {
+                if (hero?.unitId == null) continue;
+                const unit = sim.unitById.get(hero.unitId);
+                if (unit?.returnDashUntilTick > 0 && sim.tick >= unit.returnDashUntilTick)
+                    this.endReturnDash(unit);
+            }
+    }
+
     static moveReturningUnit(sim, unit, definition) {
         const hero = sim.heroes[unit.side][unit.type];
         if (hero?.unitId !== unit.id || hero.mode !== 'return') {
