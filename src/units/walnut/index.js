@@ -42,9 +42,11 @@ export const Walnut = defineUnit({
         ...SINGLE_BUNDLE_SHELL,
         cost: 40 * RESOURCE_SCALE,
         count: 1,
-        shellHp: 25,
-        impact: 10,
-        splash: 50,
+        shellHp: 45,
+        impact: 20,
+        splash: 80,
+        speed: 450,
+        arcScale: 2.2,
     },
     visual: {
         family: 'grain',
@@ -57,7 +59,7 @@ export const Walnut = defineUnit({
         role: '탱커',
         feature: '단단한 껍질 · 받는 피해 절반',
         land: '착지점에 한 알',
-        fire: '단발',
+        fire: '고각 중량탄',
         notes: [
             '단단한 껍질 덕분에 받는 피해가 절반으로 줄어요. 느리지만 오래 버티며 앞줄을 지켜요.',
             '0.5초마다 가까이 붙은 적을 치고, 맞은 적 주변의 작은 범위에도 같은 피해를 줘요.',
