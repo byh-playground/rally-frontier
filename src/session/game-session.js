@@ -376,6 +376,7 @@ class RallySimulationAdapter {
             )
                 throw new Error('게임 snapshot의 비상 착지 높이가 잘못되었습니다.');
         }
+        StrategySim.validateCaptureCooldowns(state, this.session.sim.time);
         HeroDeployment.validate(state, this.session.sim.time);
         CardAmmo.validate(state);
         CampaignMission.validate(state, this.session.sim.rules.campaign?.mission);
