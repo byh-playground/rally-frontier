@@ -47,7 +47,7 @@ export const Corn = defineUnit({
     // Provisional corn deployment: a single shell releases one grouped squad.
     payload: {
         ...SINGLE_BUNDLE_SHELL,
-        shellHp: 30,
+        shellHp: 12,
         speed: 550,
         arcScale: 1.5,
         splash: 65,
