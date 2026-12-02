@@ -33,6 +33,14 @@ export const FRONT_LINE_BUNDLE_COST = 45;
 export const HERO_MOVE_SPEED = 75;
 // Shared short dash: the melon's ball recovery and every hero's one retreat dash.
 export const HERO_DASH = Object.freeze({ speed: 700, durationMs: 200 });
+// Poise is independent of HP; mass has already scaled each incoming velocity delta.
+export const HERO_POISE = Object.freeze({
+    capacity: 100,
+    resetMs: 1000,
+    guardMs: 1000,
+    pushPct: 50,
+    committedPct: 150,
+});
 
 // A hero grows within one match (HeroGrowth): the enemy soldiers it struck the killing blow on, one each
 // whatever their kind. Reaching HERO_LEVEL_KILLS[n] kills makes it level n + 1 (1 to 6). Recovering keeps the
