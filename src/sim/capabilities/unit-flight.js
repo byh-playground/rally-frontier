@@ -62,7 +62,9 @@ class UnitFlight {
             0,
             Math.min(
                 spec.altitude * FP,
-                Math.round((absoluteHeight - sim.world.terrain.surfaces.heightAt(unit.x, unit.y)) * FP),
+                Math.round(
+                    (absoluteHeight - sim.world.terrain.surfaces.heightAt(unit.x, unit.y)) * FP,
+                ),
             ),
         );
         sim.syncUnitSpatial(unit);
