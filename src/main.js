@@ -2125,7 +2125,13 @@ class GLRenderer {
                     groundY = arc.groundHeight;
                     height =
                         entity.payload || entity.mortar
-                            ? LaunchImpactRules.flightHeight(arc.progress, motionState.arcHeight)
+                            ? LaunchImpactRules.flightHeight(
+                                  arc.progress,
+                                  motionState.arcHeight,
+                                  entity.payload
+                                      ? (LaunchRules.grain(entity.payload.type).airReleaseHeight ?? 0)
+                                      : 0,
+                              )
                             : arc.height;
                     progress = arc.progress;
                     motion = arc.motion;
