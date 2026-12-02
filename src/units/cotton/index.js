@@ -41,7 +41,7 @@ export const Cotton = defineUnit({
         cost: 30 * RESOURCE_SCALE,
         premiumCost: 10 * RESOURCE_SCALE,
         count: 4,
-        shellHp: 25,
+        shellHp: 8,
         impact: 4,
         reach: 0.9,
         splash: 50,
