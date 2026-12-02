@@ -279,7 +279,7 @@ class LaunchRules {
             distance: horizontal * seconds,
             speed: horizontal,
             startHeight: start,
-            height: Math.round((gravity * seconds ** 2 / 2 + start) * 25) / 100,
+            height: Math.round(((gravity * seconds ** 2) / 2 + start) * 25) / 100,
         };
     }
     static bouncePreview(type, aim, cannon, world, shots) {
