@@ -6222,7 +6222,9 @@ class GLRenderer {
                 pop = motionStyle ? this.poppingUnits.get(u.id) : null;
             // A body busy with its own movement (a spin, a hero's roll) or art that is a rolling ball (`rigid`)
             // takes no flip, brace, lunge or spring transform.
+            const returnDashing = entity.returnDashUntilTick > renderTick && grounded;
             const spinning =
+                returnDashing ||
                 entity.spinAttack?.endTick > renderTick ||
                 !!entity.heroRoll?.phase ||
                 !!motionStyle?.rigid;
@@ -6434,20 +6436,22 @@ class GLRenderer {
             const rollProgress = roll?.phase ? rollArt.progress(roll, renderTick) : 0;
             // A hero art's own action pose (sprite.action, the melon's delivery and dash) replaces its attack and walk.
             const action =
-                sprite?.action && grounded && !impact.active && u.alive !== false
+                sprite?.action && grounded && !returnDashing && !impact.active && u.alive !== false
                     ? sprite.action(entity, renderTick)
                     : null;
             if (action)
                 grain.heroFacing =
                     this.viewX(entity.x + action.dx * 100) < this.viewX(entity.x) ? -1 : 1;
             const heroBasic =
-                sprite?.heroBasic && grounded && !impact.active && !work?.active && !action
+                sprite?.heroBasic && grounded && !returnDashing && !work?.active && !action
                     ? heroBasicAttackElapsedMs(
                           entity.combat,
                           renderTick,
                           this.snapshot.tps || SIM_TPS,
                       )
                     : null;
+            const heroFacesTarget =
+                sprite?.heroBasic && (returnDashing || heroBasic != null) && !spin && !roll;
             const fruit = sprite?.fruitAttack ? entity.fruitAttack : null;
             if (heroBasic != null) {
                 const targetId = entity.combat?.attackWindupTargetId ?? entity.target;
@@ -6468,6 +6472,11 @@ class GLRenderer {
             if (spin) clip = 'spin';
             if (roll?.phase) clip = 'roll';
             if (action) clip = action.clip;
+            if (returnDashing) {
+                clip = 'walk';
+                const dx = this.viewX(entity.x + delta.x) - this.viewX(entity.x);
+                if (Math.abs(dx) > 0.01) grain.heroFacing = dx < 0 ? -1 : 1;
+            }
             if (actor.setTeam) actor.setTeam(this.isFriendlySide(u.side));
             // A breathing unit's art (UnitBreathAttack): it faces and tilts toward its aim on screen, and its flame
             // (drawBreathFlames) grows in when it starts breathing and runs out when it stops, on the render clock.
@@ -6677,9 +6686,7 @@ class GLRenderer {
                     scale *
                     impact.scaleX *
                     (work?.facing ??
-                        (sprite?.fruitAttack ||
-                        action ||
-                        (sprite?.heroBasic && heroBasic != null && !spin && !roll)
+                        (sprite?.fruitAttack || action || heroFacesTarget
                             ? grain.heroFacing || 1
                             : sprite?.hitscanMuzzle
                               ? grain.hitscanFacing || 1
@@ -6724,25 +6731,32 @@ class GLRenderer {
                 m[5] = ground + (m[5] - ground) * tall - 14 * Math.sin(t * Math.PI) * unit;
             } else if (
                 motionStyle &&
-                !spinning &&
                 grounded &&
-                !impact.active &&
                 !work?.active &&
-                !action
-            )
+                ((!spinning && !impact.active && !action) ||
+                    (spinDefinition?.poise &&
+                        !roll &&
+                        !motionStyle.rigid &&
+                        entity.heroBowl?.action?.phase !== 'dash'))
+            ) {
+                // A braced body keeps its authoritative action clip. Its hit
+                // springs deform the finished pose, not the attack clock.
+                const reactionOnly = spinning || impact.active || !!action;
                 UnitMotionLook.compose(
                     m,
                     p.x,
                     p.y + r * 0.55,
                     grain.sway,
                     bodyUnit,
-                    brace,
+                    reactionOnly ? 0 : brace,
                     facingSide || 1,
-                    reach,
-                    moving && motionStyle.bob
+                    reactionOnly ? 0 : reach,
+                    !reactionOnly && moving && motionStyle.bob
                         ? UnitMotionLook.hop(grain.sway) * motionStyle.bob
                         : 0,
+                    !!spinDefinition?.poise,
                 );
+            }
             if (sprite?.action) {
                 // One dash ghost step on screen: the ground point behind along the dash.
                 actor.ghost = null;

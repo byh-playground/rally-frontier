@@ -30,6 +30,8 @@ import { FP } from '../core/config.js';
 import { LaunchImpactRules } from '../definitions/launch-impact-rules.js';
 import { UnitLeapAttack } from './capabilities/unit-leap-attack.js';
 import { HeroRollAttack } from './capabilities/hero-roll-attack.js';
+import { ImpactPoise } from './capabilities/impact-poise.js';
+import { UnitSpinAttack } from './capabilities/unit-spin-attack.js';
 import { RollingBody } from './capabilities/rolling-body.js';
 import { UnitFlight } from './capabilities/unit-flight.js';
 import { SporeSac } from './spore-sac.js';
@@ -311,6 +313,20 @@ class UnitMotion {
             !UnitFlight.airborne(unit) && (!motion || (motion.heightFP <= 0 && motion.vzFP <= 0))
         );
     }
+    // A resisted shove never blocks an action; ordinary knockback keeps the settled-body gate.
+    static canCommit(unit, tick) {
+        const motion = unit.impactMotion;
+        return (
+            this.isGrounded(unit) &&
+            (!motion ||
+                (tick >= motion.recoverUntilTick &&
+                    (motion.kind === 'shove' || (!motion.vxFP && !motion.vyFP))))
+        );
+    }
+    // Committed travel takes ownership of motion, as it did before poise.
+    static clearShove(unit) {
+        if (unit.impactMotion?.kind === 'shove') unit.impactMotion = null;
+    }
     // The single source of a body's height: its bottom above the ground under it (FP). The impact motion
     // (knockback, launch, leap) and a flight's altitude lift a body; every body-height reader goes through here.
     static heightFP(unit) {
@@ -334,6 +350,7 @@ class UnitMotion {
         return (
             unit.heroRoll?.phase === 'roll' ||
             unit.heroBowl?.action?.phase === 'dash' ||
+            unit.returnDashUntilTick > 0 ||
             this.fixed(unit)
         );
     }
@@ -407,11 +424,63 @@ class UnitMotion {
             return;
         const mass = this.navigation.sim.mass(u),
             m = this.impactRecord(u, initialHeightFP);
-        m.vxFP += Math.round(((Number(impulse.x) || 0) / mass) * FP);
-        m.vyFP += Math.round(((Number(impulse.y) || 0) / mass) * FP);
-        m.vzFP += Math.round(((Number(impulse.z) || 0) / mass) * FP);
-        this.markImpact(u, kind, sourceId, originX, originY);
+        const dx = Math.round(((Number(impulse.x) || 0) / mass) * FP),
+            dy = Math.round(((Number(impulse.y) || 0) / mass) * FP),
+            lift = Math.round(((Number(impulse.z) || 0) / mass) * FP);
+        if (kind === 'knockback' && sourceId !== u.id && u.poise && u.alive) {
+            const pushPct = this.resolveKnockback(
+                u,
+                Math.round(Math.hypot(dx, dy, lift)),
+                lift,
+                sourceId,
+                originX,
+                originY,
+            );
+            m.vxFP += Math.round((dx * pushPct) / 100);
+            m.vyFP += Math.round((dy * pushPct) / 100);
+        } else {
+            m.vxFP += dx;
+            m.vyFP += dy;
+            m.vzFP += lift;
+            this.markImpact(u, kind, sourceId, originX, originY);
+        }
         return m;
+    }
+    // Both direct impulses and rolling contacts use this same action gate.
+    // Returns the horizontal share; the caller owns its velocity columns.
+    resolveKnockback(u, speedFP, liftFP, sourceId, originX, originY) {
+        const sim = this.navigation.sim,
+            m = this.impactRecord(u),
+            spec = UnitDefinition.get(u.type).poise;
+        if (spec && u.alive) {
+            const lift = ImpactPoise.lift(sim, u, spec, speedFP, liftFP);
+            if (!lift) {
+                this.markShove(u, sourceId, originX, originY);
+                return spec.pushPct;
+            }
+            m.vzFP += lift;
+            this.markImpact(u, 'knockback', sourceId, originX, originY);
+            if (u.spinAttack) UnitSpinAttack.cancel(sim, u);
+        } else {
+            m.vzFP += liftFP;
+            this.markImpact(u, 'knockback', sourceId, originX, originY);
+        }
+        return 100;
+    }
+    // Ground displacement without an action interrupt or a new recovery window.
+    markShove(u, sourceId, originX, originY) {
+        const sim = this.navigation.sim,
+            m = this.impactRecord(u);
+        if (!UnitMotion.isGrounded(u) || sim.tick < m.recoverUntilTick) return;
+        Object.assign(m, {
+            kind: 'shove',
+            sourceId,
+            originX,
+            originY,
+            startTick: sim.tick,
+            endTick: sim.tick,
+            recoverUntilTick: sim.tick,
+        });
     }
     // The unit's impact record, made at rest when it has none.
     impactRecord(u, initialHeightFP = 0) {
@@ -474,6 +543,7 @@ class UnitMotion {
                 m.remainderZ = 0;
                 m.endTick = sim.tick;
                 m.recoverUntilTick = sim.tick + sim.time.ceilTicks(LaunchImpactRules.recoveryMs);
+                if (u.poise) ImpactPoise.landed(sim, u, UnitDefinition.get(u.type).poise);
             }
         }
         if (m.heightFP === 0 && m.vzFP < 0) {
@@ -516,7 +586,11 @@ class UnitMotion {
             radius = sim.unitRadius(u),
             radiusFP = radius * FP,
             // A rolling or dashing hero passes through bodies.
-            pairs = u.alive && !u.heroRoll && u.heroBowl?.action?.phase !== 'dash',
+            pairs =
+                u.alive &&
+                !u.heroRoll &&
+                u.heroBowl?.action?.phase !== 'dash' &&
+                !(u.returnDashUntilTick > 0),
             // A flying unit's own step already placed it; its body stays inactive where it is (no contacts).
             flying = UnitFlight.airborne(u);
         bodies.x[i] = flying ? u.fx : startFx;
@@ -567,7 +641,7 @@ class UnitMotion {
             const m = a.impactMotion;
             if (!m || UnitMotion.locked(a)) return;
             const rolled = !!a.heroRoll;
-            this.markImpact(a, m.kind, m.sourceId, m.originX, m.originY);
+            this.markContactMotion(a, m.kind, m.sourceId, m.originX, m.originY);
             // A cancelled hero roll meets units again from its next cast on (it is in this group, so it recasts).
             if (rolled && !a.heroRoll && a.alive)
                 bodies.flags[i] |=
@@ -586,13 +660,20 @@ class UnitMotion {
     markContact(u, sourceId, k) {
         const bodies = this.contacts.bodies;
         if (!UnitMotion.locked(u))
-            this.markImpact(
+            this.markContactMotion(
                 u,
                 u.impactMotion?.kind || 'knockback',
                 sourceId,
                 bodies.x[k] / FP,
                 bodies.y[k] / FP,
             );
+    }
+    markContactMotion(u, kind, sourceId, originX, originY) {
+        // Contact-only changes to horizontal velocity must not restart a
+        // protected body's stagger or convert a resisted shove into hitstun.
+        if (u.poise && u.alive && ['knockback', 'shove', 'deploy', 'leap'].includes(kind))
+            this.markShove(u, sourceId, originX, originY);
+        else this.markImpact(u, kind, sourceId, originX, originY);
     }
     commitBody(bodies, i, u) {
         if (UnitMotion.fixed(u)) return;
@@ -689,6 +770,31 @@ class TerrainNavigation {
             // An awakened hero's larger body walks its own field, prepared with the others.
             if (scale !== 1) this.fieldsFor(radius * scale).graph.prepare();
         }
+    }
+    // A committed dash follows the same route and terrain cast for both ball
+    // recovery and hero recall. The caller owns the action's lifetime.
+    dashToward(unit, goal, speed, limit = Infinity) {
+        const sim = this.sim,
+            point = this.nextPoint(unit, goal, 'route'),
+            wx = point ? point.x - unit.x : 0,
+            wy = point ? point.y - unit.y : 0,
+            way = Math.sqrt(wx * wx + wy * wy);
+        if (!(way > 1e-6)) return null;
+        const dx = wx / way,
+            dy = wy / way,
+            step = Math.min(speed / sim.tps, way, limit),
+            travel = this.traceStraightTravel(
+                unit.x,
+                unit.y,
+                dx,
+                dy,
+                step,
+                sim.unitRadius(unit),
+            ).distance;
+        if (travel > 0)
+            this.motion.commit(unit, { x: unit.x + dx * travel, y: unit.y + dy * travel });
+        unit.movement.lastMoveTick = sim.tick;
+        return { dx, dy, step, travel };
     }
     traceStraightTravel(x, y, dx, dy, distance, radius, source = this.sim) {
         this.sync(source);

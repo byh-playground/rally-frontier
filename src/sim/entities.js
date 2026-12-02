@@ -12,6 +12,7 @@ import { FruitHeroAttack } from './capabilities/fruit-hero-attack.js';
 import { HeroAllyAura } from './capabilities/hero-ally-aura.js';
 import { HeroPassive } from './capabilities/hero-passive.js';
 import { HeroUltimate } from './capabilities/hero-ultimate.js';
+import { ImpactPoise } from './capabilities/impact-poise.js';
 import { HeroBowling } from './capabilities/hero-bowling.js';
 import { StickyCling } from './capabilities/sticky-cling.js';
 import { CannonRider } from './capabilities/cannon-rider.js';
@@ -46,6 +47,8 @@ class Unit {
     );
     constructor(spec = {}) {
         const data = Unit.stateContract.create(spec);
+        if (UnitDefinition.get(data.type)?.poise && !Object.hasOwn(data, 'poise'))
+            data.poise = ImpactPoise.initialState();
         if (UnitDefinition.get(data.type)?.rollAttack && !Object.hasOwn(data, 'heroRoll'))
             data.heroRoll = null;
         if (UnitDefinition.get(data.type)?.fruitAttack && !Object.hasOwn(data, 'fruitAttack'))

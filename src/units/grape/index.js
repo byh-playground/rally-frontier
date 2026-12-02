@@ -1,4 +1,4 @@
-import { HERO_MOVE_SPEED, HERO_SHELL } from '../baseline.js';
+import { HERO_MOVE_SPEED, HERO_POISE, HERO_SHELL } from '../baseline.js';
 import { defineUnit } from '../define-unit.js';
 
 export const Grape = defineUnit({
@@ -10,6 +10,7 @@ export const Grape = defineUnit({
         atk: 20,
         range: 175,
         speed: HERO_MOVE_SPEED,
+        poise: HERO_POISE,
         attackIntervalMs: 900,
         size: 25,
         sizeClass: 'medium',

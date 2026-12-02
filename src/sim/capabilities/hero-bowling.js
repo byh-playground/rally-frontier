@@ -68,11 +68,7 @@ export class HeroBowling {
 
     // On its feet and settled: it can bowl or dash.
     static canAct(sim, unit) {
-        const motion = unit.impactMotion;
-        return (
-            UnitMotion.isGrounded(unit) &&
-            (!motion || (sim.tick >= motion.recoverUntilTick && !motion.vxFP && !motion.vyFP))
-        );
+        return UnitMotion.canCommit(unit, sim.tick);
     }
 
     // The basic attack: a melee hit that fills the gauge, or, with the gauge full, the delivery. Returns what the
@@ -156,6 +152,7 @@ export class HeroBowling {
     }
 
     static start(sim, unit, phase, ms, delivery) {
+        if (phase === 'dash') UnitMotion.clearShove(unit);
         const { ball, chain, dx, dy } = delivery,
             { forward = false, spendsGauge = false, minSpin = 0 } = delivery;
         unit.heroBowl.action = {
@@ -416,6 +413,7 @@ export class HeroBowling {
                 this.giveUp(state);
                 return;
             }
+            UnitMotion.clearShove(unit);
             this.next(sim, action, 'dash', spec.dashMs);
             this.burst(sim, unit, action);
         } else if (sim.tick >= action.endTick) {
@@ -430,36 +428,19 @@ export class HeroBowling {
             this.pickup(sim, unit, state, action, ball, spec);
             return;
         }
-        const point = sim.navigation.nextPoint(
+        const dash = sim.navigation.dashToward(
             unit,
             NavigationGoal.range(ball.x, ball.y, reach - PICKUP_GAP / 2, 0, true, true),
-            'route',
+            spec.dashSpeed,
+            distance - reach + PICKUP_GAP / 2,
         );
-        const wx = point ? point.x - unit.x : 0,
-            wy = point ? point.y - unit.y : 0,
-            way = Math.sqrt(wx * wx + wy * wy);
-        if (!(way > 1e-6)) {
+        if (!dash) {
             this.giveUp(state);
             return;
         }
-        const ux = wx / way,
-            uy = wy / way,
-            step = Math.min(spec.dashSpeed / sim.tps, way, distance - reach + PICKUP_GAP / 2),
-            travel = sim.navigation.traceStraightTravel(
-                unit.x,
-                unit.y,
-                ux,
-                uy,
-                step,
-                sim.unitRadius(unit),
-            ).distance,
-            x = unit.x,
-            y = unit.y;
-        action.dx = ux;
-        action.dy = uy;
-        if (travel > 0)
-            sim.navigation.motion.commit(unit, { x: x + ux * travel, y: y + uy * travel });
-        unit.movement.lastMoveTick = sim.tick;
+        const { dx, dy, step, travel } = dash;
+        action.dx = dx;
+        action.dy = dy;
         const left = Math.sqrt((ball.x - unit.x) ** 2 + (ball.y - unit.y) ** 2);
         if (left <= reach) this.pickup(sim, unit, state, action, ball, spec);
         else if (travel < Math.min(STUCK, step)) this.giveUp(state);

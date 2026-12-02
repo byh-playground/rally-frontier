@@ -1,4 +1,4 @@
-import { COCONUT_MASS, HERO_MOVE_SPEED, HERO_SHELL } from '../baseline.js';
+import { COCONUT_MASS, HERO_DASH, HERO_MOVE_SPEED, HERO_POISE, HERO_SHELL } from '../baseline.js';
 import { defineUnit } from '../define-unit.js';
 import { VIEW_W } from '../../definitions/world-rules.js';
 
@@ -10,8 +10,8 @@ const RECOVERY = Object.freeze({
     // own trigger reach); otherwise the ball just goes.
     enemyWithin: VIEW_W / 2,
     chain: 1,
-    dashSpeed: 700,
-    dashMs: 200,
+    dashSpeed: HERO_DASH.speed,
+    dashMs: HERO_DASH.durationMs,
     restMs: 100,
     pickupMs: 200,
 });
@@ -29,6 +29,7 @@ export const Melon = defineUnit({
         atk: 20,
         range: 25,
         speed: HERO_MOVE_SPEED,
+        poise: HERO_POISE,
         attackIntervalMs: 500,
         size: MELON_SIZE,
         mass: COCONUT_MASS,

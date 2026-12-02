@@ -32,11 +32,7 @@ const STOP_EPSILON = 1e-8;
 
 export class HeroRollAttack {
     static canDrive(unit, tick) {
-        const motion = unit.impactMotion;
-        return (
-            UnitMotion.isGrounded(unit) &&
-            (!motion || (tick >= motion.recoverUntilTick && !motion.vxFP && !motion.vyFP))
-        );
+        return UnitMotion.canCommit(unit, tick);
     }
 
     static cancel(unit) {
@@ -67,6 +63,7 @@ export class HeroRollAttack {
     }
 
     static start(sim, unit, mode, dx, dy, length) {
+        UnitMotion.clearShove(unit);
         unit.heroRoll = {
             mode,
             startTick: sim.tick,
@@ -117,6 +114,7 @@ export class HeroRollAttack {
         }
         if (roll.phase === 'hop') {
             if (sim.tick < roll.phaseEndTick) return;
+            UnitMotion.clearShove(unit);
             roll.phase = 'roll';
             roll.phaseStartTick = sim.tick;
             roll.phaseEndTick = null;

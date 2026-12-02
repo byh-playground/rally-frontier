@@ -1,4 +1,4 @@
-import { HERO_MOVE_SPEED, HERO_SHELL } from '../baseline.js';
+import { HERO_MOVE_SPEED, HERO_POISE, HERO_SHELL } from '../baseline.js';
 import { defineUnit } from '../define-unit.js';
 
 const BANANA_ATK = 24;
@@ -12,6 +12,7 @@ export const Banana = defineUnit({
         atk: BANANA_ATK,
         range: 225,
         speed: HERO_MOVE_SPEED,
+        poise: HERO_POISE,
         attackIntervalMs: 750,
         size: 25,
         sizeClass: 'medium',

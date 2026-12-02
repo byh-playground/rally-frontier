@@ -355,13 +355,41 @@ class RollingBody {
         if (rollingB) b.rolling.bumpTick = sim.tick;
         const gainA = !rollingA && strikeA ? KnockbackRules.gain.roll : 1,
             gainB = !rollingB && strikeB ? KnockbackRules.gain.roll : 1,
-            impulse = solver.exchange(ev, KnockbackRules.restitution, gainA, gainB),
             ax = bodies.x[i] / FP,
             ay = bodies.y[i] / FP,
             bx = bodies.x[j] / FP,
             by = bodies.y[j] / FP;
-        // The struck body leaves the ground too; the rolling one keeps its kind 'roll'.
+        // Decide poise before exchange: the solver must own both its impact
+        // columns and its live velocity/recast state. Never patch its output.
+        const incoming =
+            (a.poise && a.alive) || (b.poise && b.alive)
+                ? KnockbackRules.impulse(bodies.mass[i], solver.closing(ev), bodies.mass[j], 1)
+                : 0;
+        const protectedShare = (unit, rolls, gain, sourceId, x, y) => {
+            if (rolls || !unit.poise || !unit.alive) return null;
+            const speed = (incoming * gain * FP) / sim.mass(unit),
+                lift = Math.round(speed * KnockbackRules.liftRatio);
+            return motion.resolveKnockback(
+                unit,
+                Math.round(Math.hypot(speed, lift)),
+                lift,
+                sourceId,
+                x,
+                y,
+            );
+        };
+        const shareA = protectedShare(a, rollingA, gainA, b.id, bx, by),
+            shareB = protectedShare(b, rollingB, gainB, a.id, ax, ay),
+            impulse = solver.exchange(
+                ev,
+                KnockbackRules.restitution,
+                shareA === null ? gainA : (gainA * shareA) / 100,
+                shareB === null ? gainB : (gainB * shareB) / 100,
+            );
+        // Other bodies keep the original exchange and lift; poise bodies were
+        // already resolved above. Damage still reads the solver's full impulse.
         for (let side = 0; side < 2; side++) {
+            if ((side === 0 ? shareA : shareB) !== null) continue;
             const unit = side === 0 ? a : b,
                 rolls = side === 0 ? rollingA : rollingB,
                 m = motion.impactRecord(unit);
@@ -424,7 +452,8 @@ class RollingBody {
                     !other?.alive ||
                     this.rolling(other) ||
                     !UnitMotion.isGrounded(other) ||
-                    other.heroRoll
+                    other.heroRoll ||
+                    other.returnDashUntilTick > 0
                 )
                     continue;
                 const reach = radius + sim.unitRadius(other);
