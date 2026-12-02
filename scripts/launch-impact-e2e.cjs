@@ -367,7 +367,10 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     sim.unitResultStats[0].acorn.deployed === 7 &&
                         !sim.launchDeployments.some((group) => group.type === 'acorn'),
                     'all passengers are delivered once, even between overlapping outposts',
-                    { deployed: sim.unitResultStats[0].acorn.deployed, pending: sim.launchDeployments },
+                    {
+                        deployed: sim.unitResultStats[0].acorn.deployed,
+                        pending: sim.launchDeployments,
+                    },
                 );
                 rows.push({ scenario: 'two cannon bounce restores and delivers seven troops' });
             }
