@@ -61,7 +61,13 @@ export const Acorn = defineUnit({
         fire: Object.freeze({
             mode: 'bounce',
             shots: 3,
-            rebound: Object.freeze({ horizontalPct: 65, verticalPct: 35 }),
+            // The first impact releases its first passengers. A lighter continuing shell
+            // retains more momentum, avoiding an abrupt collapse of the second hop.
+            rebound: Object.freeze({
+                horizontalPct: 65,
+                verticalPct: 35,
+                repeat: Object.freeze({ horizontalPct: 85, verticalPct: 75 }),
+            }),
             impacts: Object.freeze([35, 25, 20]),
             splashes: Object.freeze([90, 60, 40]),
         }),
