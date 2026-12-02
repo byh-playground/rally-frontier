@@ -386,7 +386,7 @@ class RollingBody {
                     ),
                     pushPct = motion.resolveKnockback(
                         unit,
-                        Math.round(Math.hypot(dx, dy, lift)),
+                        unit.poise && unit.alive ? Math.round(Math.hypot(dx, dy, lift)) : 0,
                         lift,
                         sourceId,
                         originX,
