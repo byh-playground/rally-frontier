@@ -640,6 +640,7 @@ export default {
         'Shell impact also applies one acid mark to affected enemies.',
     '조준점 위 공중에서 흩어져 비행': 'Releases flying troops above the aim point',
     '공중 방출탄': 'Air-release shell',
+    '공중 방출 높이': 'Air-release height',
     '포탄이 조준점 위 공중에서 열리면 솜털로 날아 벽·절벽·건물을 곧장 넘어가요.':
         'The shell opens above the aim point, releasing fluff-winged troops that fly over walls, cliffs and buildings.',
     '공중 분열 후 두 명씩 투입': 'Two troops per airborne fragment',
