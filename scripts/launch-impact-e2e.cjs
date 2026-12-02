@@ -641,7 +641,9 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     });
                 }
                 {
-                    const { sim, grain } = launch('acorn');
+                    const { sim, grain, home } = launch('acorn');
+                    const aim = { x: home.x + LaunchRules.maxReachOf('acorn'), y: home.y };
+                    const predicted = LaunchRules.volley('acorn', aim, home, sim.world);
                     const copy = restored(sim),
                         hits = [],
                         speeds = [];
@@ -665,6 +667,12 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                             hits[1].tick < hits[2].tick &&
                             speeds.length === 2 &&
                             speeds[0] > speeds[1] &&
+                            hits.every(
+                                (hit, i) =>
+                                    Math.abs(
+                                        hit.x - hits[0].x - (predicted[i].x - predicted[0].x),
+                                    ) <= 2,
+                            ) &&
                             sim.unitResultStats[0].acorn.deployed === grain.count &&
                             sim.checksum() === copy.checksum(),
                         'ground contact produces two real damped rebounds and three deployments',
@@ -709,6 +717,92 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         rows.push({ scenario: type + ' carrier interception' });
                     }
                 }
+            }
+            // All ordinary cards still spend one order and deliver their declared cargo.
+            {
+                const cards = [];
+                for (const type of LaunchRules.deck) {
+                    const { sim } = arena({ deck: [type] });
+                    const cannon = sim.launchCannons(0)[0],
+                        grain = LaunchRules.grain(type),
+                        aim = LaunchRules.target(
+                            cannon,
+                            cannon.x,
+                            cannon.y + 1000,
+                            LaunchRules.chargeMs,
+                            sim.world,
+                            sim.flags[0],
+                            type,
+                        ),
+                        plan = LaunchRules.volley(type, aim, cannon, sim.world);
+                    const near = Math.min(
+                        ...plan.map((p) => Math.hypot(p.x - cannon.x, p.y - cannon.y)),
+                    );
+                    check(
+                        Math.abs(near - LaunchRules.maxReachOf(type)) <= 1 &&
+                            plan.reduce((sum, p) => sum + p.count, 0) === grain.count,
+                        'the card preserves its declared nearest range and cargo',
+                        { type, near, count: grain.count },
+                    );
+                    sim.creditResources(0, grain.premiumCost || 0, 'premium');
+                    const wallet = sim.wallet[0];
+                    check(
+                        sim.applyCommand('host', {
+                            type: 'LAUNCH',
+                            cannonId: cannon.id,
+                            unitType: type,
+                            holdMs: LaunchRules.chargeMs,
+                            ...aim,
+                        }) &&
+                            sim.wallet[0] === wallet - grain.cost &&
+                            LaunchRules.population(sim, 0).reserved === grain.count,
+                        'one order spends once and reserves the full cargo',
+                        type,
+                    );
+                    let flew = false,
+                        rolled = false,
+                        impacts = 0;
+                    step(sim, 70, (world) => {
+                        impacts += world.events.filter((e) => e.type === 'launchImpact').length;
+                        flew ||= world.units.some((u) => u.flight?.phase === 'fly');
+                        rolled ||= world.units.some((u) => u.rolling?.kicked);
+                    });
+                    check(
+                        sim.unitResultStats[0][type].deployed === grain.count &&
+                            (type !== 'dandelion' || flew) &&
+                            (type !== 'coconut' || rolled),
+                        'all cargo deploys with its special movement',
+                        { type, flew, rolled, impacts },
+                    );
+                    cards.push({ type, count: grain.count, near, impacts });
+                }
+                rows.push({ scenario: 'every ordinary artillery card', cards });
+            }
+            {
+                const { sim } = arena({ deck: ['plum'] }),
+                    cannon = sim.launchCannons(0)[0],
+                    aim = { x: cannon.x, y: cannon.y + 350 },
+                    enemy = defender(sim, aim.x, aim.y);
+                enemy.combat.cooldownUntil = enemy.combat.moveRecoveryUntil =
+                    Number.MAX_SAFE_INTEGER;
+                sim.creditResources(0, LaunchRules.grain('plum').premiumCost, 'premium');
+                check(
+                    sim.applyCommand('host', {
+                        type: 'LAUNCH',
+                        cannonId: cannon.id,
+                        unitType: 'plum',
+                        holdMs: LaunchRules.holdFor(350, 'plum'),
+                        ...aim,
+                    }),
+                    'launch an acid shell at a grounded target',
+                );
+                let marked = false;
+                step(sim, 25, (world) => {
+                    if (world.events.some((e) => e.type === 'launchImpact' && e.unit === 'plum'))
+                        marked ||= !!world.plumAcid?.[enemy.id]?.expires.length;
+                });
+                check(marked, 'the impact itself applies acid before troops attack');
+                rows.push({ scenario: 'acid shell marks a grounded direct hit' });
             }
             // One ordinary launch must produce its promised pattern in the authoritative world.
             {
