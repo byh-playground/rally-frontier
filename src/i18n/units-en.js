@@ -640,4 +640,16 @@ export default {
     '공중 방출탄': 'Air-release shell',
     '포탄이 조준점 위 공중에서 열리면 솜털로 날아 벽·절벽·건물을 곧장 넘어가요.':
         'The shell opens above the aim point, releasing fluff-winged troops that fly over walls, cliffs and buildings.',
+    '공중 분열 후 두 명씩 투입': 'Two troops per airborne fragment',
+    '공중 5갈래 분열탄': 'Five-way airborne split',
+    '한 발이 공중에서 다섯 갈래로 갈라져 적이 모인 곳에 내려요. 병사는 닿으면 바로 터져요.':
+        'One shell splits into five in the air. Troops explode on contact after landing.',
+    '한 번 더 튕겨 2명이 더 나와요.': 'One more rebound deploys two additional troops.',
+    '착탄할 때 두 명씩 투입': 'Two troops per impact',
+    '두 번 튕기는 도탄': 'Two-rebound shell',
+    '한 발이 바닥에서 두 번 더 튕겨요. 착탄마다 병력을 내리고 적을 밀어요.':
+        'One shell rebounds twice, unloading troops and shoving enemies on each impact.',
+    '착탄 횟수': 'Number of impacts',
+    '1발 → {0}발': '1 shell → {0} shells',
+    '{0}회': '{0} times',
 };
