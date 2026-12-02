@@ -659,8 +659,13 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         }
                     });
                     step(copy, 60);
+                    const firstDistance = hits[1]?.x - hits[0]?.x,
+                        secondDistance = hits[2]?.x - hits[1]?.x,
+                        ratio = secondDistance / firstDistance;
                     check(
                         hits.length === 3 &&
+                            ratio >= 0.55 &&
+                            ratio <= 0.75 &&
                             hits[0].x < hits[1].x &&
                             hits[1].x < hits[2].x &&
                             hits[0].tick < hits[1].tick &&
@@ -684,7 +689,14 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         firstBounce.checksum() === sim.checksum(),
                         'mid-rebound checkpoint retains the remaining payload and trajectory',
                     );
-                    rows.push({ scenario: 'physical acorn rebound', hits, speeds });
+                    rows.push({
+                        scenario: 'physical acorn rebound',
+                        hits,
+                        speeds,
+                        firstDistance,
+                        secondDistance,
+                        ratio,
+                    });
                 }
                 {
                     const { LaunchInterception } = await import(
