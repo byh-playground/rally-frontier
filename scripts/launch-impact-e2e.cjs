@@ -629,8 +629,8 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         0,
                         [
                             [0, 0, 95, 20, 4],
-                            [0, 0, 95, 20, 3],
-                            [0, 0, 95, 20, 3],
+                            [110, 0, 95, 20, 3],
+                            [220, 0, 95, 20, 3],
                         ],
                         300,
                     ],
@@ -639,18 +639,20 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         200,
                         0,
                         [
-                            [-100, 0, 45, 10, 10],
-                            [0, 0, 45, 10, 10],
+                            [0, 0, 45, 5, 5],
+                            [70, 0, 45, 5, 5],
+                            [140, 0, 45, 5, 5],
+                            [210, 0, 45, 5, 5],
                         ],
-                        0,
+                        200,
                     ],
                     [
                         'popcorn',
                         175,
                         0,
                         [
-                            [0, -80, 60, 15, 5],
-                            [0, 80, 60, 15, 5],
+                            [-9, -80, 60, 15, 5],
+                            [-9, 80, 60, 15, 5],
                         ],
                         0,
                     ],
@@ -665,8 +667,20 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         ],
                         500,
                     ],
-                    ['corn', 100, 50, [[0, 0, 65, 25, 6]], 0, 440, 191],
-                    ['chestnut', 125, 25, [[0, 0, 50, 10, 10]], 0, 800, 91],
+                    [
+                        'corn',
+                        100,
+                        50,
+                        [
+                            [0, 0, 65, 8, 2],
+                            [90, 0, 65, 8, 2],
+                            [180, 0, 65, 9, 2],
+                        ],
+                        400,
+                        440,
+                        191,
+                    ],
+                    ['chestnut', 125, 25, [[0, 0, 50, 10, 10]], 0, 1000, 62],
                 ];
                 const flights = {};
                 for (const [type, cost, oil, expected, gapMs, speed, midHeight] of cases) {
@@ -726,6 +740,14 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         p.impact,
                         p.count,
                     ]);
+                    check(
+                        Math.abs(
+                            Math.min(...shots.map((p) => Math.hypot(350 + p.offsetX, p.offsetY))) -
+                                350,
+                        ) <= 1,
+                        'the nearest nominal shell centre is the charged range',
+                        { type, pattern },
+                    );
                     check(
                         JSON.stringify(pattern) === JSON.stringify(expected),
                         'actual ordered projectiles match the artillery profile',
