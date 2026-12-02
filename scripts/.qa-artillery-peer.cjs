@@ -80,6 +80,7 @@ const decks = group === 0
             const checkpoints = {};
             const events = {};
             const seen = {};
+            const publicationErrors = [];
             const phases = [];
             for (const [i, role] of roles.entries()) {
                 const tr = new RoomTransport(role, token, { signalMode: 'local' });
@@ -99,6 +100,30 @@ const decks = group === 0
                 checkpoints[role] = [];
                 events[role] = [];
                 seen[role] = new Set();
+                // Observe each exact confirmed publication before the production journal prunes it.
+                // This does not poll or change core frames, and doesn't change the game's publication.
+                const publish = s.publishConfirmedFrames.bind(s);
+                s.publishConfirmedFrames = () => {
+                    const before = s.publishedGameTick;
+                    const captured = new Map(s.frameOutputs);
+                    const value = publish();
+                    for (let tick = before + 1; tick <= s.publishedGameTick; tick++) {
+                        const frame = captured.get(tick);
+                        if (!frame || seen[role].has(tick)) {
+                            publicationErrors.push({role,tick,missing:!frame,duplicate:seen[role].has(tick)});
+                            continue;
+                        }
+                        seen[role].add(tick);
+                        for (const e of frame.events || []) {
+                            if (['launchFire','launchSplit','launchRebound','launchImpact','launchLand','launchRejected','antiAirHit'].includes(e.type)) {
+                                events[role].push({tick,type:e.type,side:e.side,unit:e.unit ?? null,
+                                    id:e.projectileId ?? null,children:e.children ?? null,
+                                    x:e.x ?? null,y:e.y ?? null,count:e.count ?? null,reason:e.reason ?? null});
+                            }
+                        }
+                    }
+                    return value;
+                };
                 s.onLog = message => logs.push({role,message});
                 s.onSimulationFatal = info => fatal.push({role,info});
                 tr.onOpen = () => s.onTransportOpen();
@@ -115,17 +140,6 @@ const decks = group === 0
                 for (const role of roles) {
                     const s = sessions[role];
                     if (!s.sim) continue;
-                    for (const [tick, frame] of s.frameOutputs) {
-                        if (tick > s.confirmedGameTick || seen[role].has(tick)) continue;
-                        seen[role].add(tick);
-                        for (const e of frame.events || []) {
-                            if (['launchFire','launchSplit','launchRebound','launchImpact','launchLand','launchRejected','antiAirHit'].includes(e.type)) {
-                                events[role].push({tick,type:e.type,side:e.side,unit:e.unit ?? null,
-                                    id:e.projectileId ?? null,children:e.children ?? null,
-                                    x:e.x ?? null,y:e.y ?? null,count:e.count ?? null,reason:e.reason ?? null});
-                            }
-                        }
-                    }
                     // Encode and validate actual authoritative in-flight state using the production
                     // adapter. This exercises the same binary snapshot contract used by recovery.
                     const kinds = new Set(s.sim.projectiles.filter(p=>p.alive).map(p=>p.pattern?.kind ||
@@ -153,7 +167,7 @@ const decks = group === 0
                 generation:transports[r].room?.generation,
                 metrics:sessions[r].netcodeSession?.metrics,
             }]));
-            globalThis.__cannonPeerQADiagnostics = () => ({telemetry:telemetry(), logs:logs.slice(-15), fatal, checkpoints, phases, events:events.host.slice(-10)});
+            globalThis.__cannonPeerQADiagnostics = () => ({telemetry:telemetry(), logs:logs.slice(-15), fatal, checkpoints, phases, publicationErrors, seen:roles.map(r=>seen[r].size), events:events.host.slice(-10)});
             const hashPair = () => {
                 const confirmed = Math.min(...roles.map(r=>Math.min(sessions[r].netcodeSession.tick,sessions[r].confirmedGameTick)));
                 const tick = Math.floor(confirmed/20)*20;
@@ -209,10 +223,15 @@ const decks = group === 0
                 const beforeEnd=await until(()=>hashPair(),'final confirmed checksum');
                 // Validate same accepted command journal, and same authoritative presentation events
                 // up to the common confirmed tick, not speculative events.
-                const common=Math.min(...roles.map(r=>sessions[r].confirmedGameTick));
+                const common=Math.min(...roles.map(r=>sessions[r].publishedGameTick));
                 const ev=role=>events[role].filter(e=>e.tick<=common);
-                check(JSON.stringify(ev('host'))===JSON.stringify(ev('guest')),'confirmed events differ',
-                    {host:ev('host').length,guest:ev('guest').length,common});
+                check(!publicationErrors.length,'publication observer errors',publicationErrors);
+                check(roles.every(r=>Array.from({length:common},(_,i)=>i+1).every(t=>seen[r].has(t))),
+                    'observer must capture every confirmed tick', {common,seen:roles.map(r=>seen[r].size)});
+                const hEvents=ev('host'),gEvents=ev('guest');
+                const first=hEvents.findIndex((e,i)=>JSON.stringify(e)!==JSON.stringify(gEvents[i]));
+                check(JSON.stringify(hEvents)===JSON.stringify(gEvents),'confirmed events differ',
+                    {host:hEvents.length,guest:gEvents.length,common,first,hostEvent:hEvents[first],guestEvent:gEvents[first]});
                 for(const cmd of submitted){
                     check(roles.every(r=>sessions[r].replayRecorder.commands.some(c=>
                         c.actor===cmd.role && c.action?.type==='LAUNCH' && c.action.unitType===cmd.type)),
@@ -248,7 +267,7 @@ const decks = group === 0
                     }finally{p.stop();}
                 }
                 return {pass:true,mode,tps,group,submitted,counts,common,phases,beforeEnd,checkpoints,
-                    observed,packetBytes,preSurrender,results,replay,logs:logs.slice(-10)};
+                    observed,packetBytes,preSurrender,results,replay,publishedTicks:roles.map(r=>seen[r].size),logs:logs.slice(-10)};
             } finally {
                 StrategySim.createForMatch=create;
                 roles.forEach(r=>sessions[r].dispose('qa-finished'));
