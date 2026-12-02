@@ -169,7 +169,8 @@ class Projectile {
         this.visualTag = 'launchAmmo';
         this.arcHeight = this.mortar
             ? BuildingDefinition.get(this.type).mortar.arcHeight
-            : (this.flightArc?.height ?? LaunchRules.arcHeight(
+            : (this.flightArc?.height ??
+              LaunchRules.arcHeight(
                   this.arcDistance ??
                       Math.hypot(
                           (Number(this.lockedAimX) || 0) - (Number(this.launchX) || 0),
