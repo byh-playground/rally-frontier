@@ -51,6 +51,14 @@ export const Corn = defineUnit({
         speed: 550,
         arcScale: 1.5,
         splash: 65,
+        impact: 10,
+        fire: Object.freeze({
+            mode: 'burst',
+            shots: 3,
+            gapMs: 400,
+            offsets: Object.freeze([0, 90, 180]),
+            impacts: Object.freeze([8, 8, 9]),
+        }),
         cost: 20 * RESOURCE_SCALE,
         premiumCost: 10 * RESOURCE_SCALE,
         count: 6,
@@ -65,9 +73,9 @@ export const Corn = defineUnit({
     card: {
         role: '범위 원거리',
         feature: '알 착지 후 지연 폭발',
-        land: '착지점에서 사방으로 튀어나옴',
-        fire: '높고 느린 곡사 단발',
-        notes: ['한곳에 착지한 뒤 알을 던져 잠시 후 폭발시켜요.'],
+        land: '전방으로 두 명씩 순차 투입',
+        fire: '고각 융단 3연사',
+        notes: ['높은 곡사탄이 전방으로 차례로 떨어지고, 병사들은 알을 던져 잠시 후 폭발시켜요.'],
     },
     sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });
