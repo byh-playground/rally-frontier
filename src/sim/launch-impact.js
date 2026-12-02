@@ -129,37 +129,41 @@ class LaunchImpact {
         if (!length) return { x, y };
         const ux = dx / length,
             uy = dy / length;
-        let back = 0;
+        let originX = x,
+            originY = y;
         // Friendly buildings do not intercept a shell, but their footprints still block release.
-        // Backtrack only the release point; the impact can still be on terrain or an enemy body.
-        const buildingCount = sim.nearbyBuildingIndices(
-            x,
-            y,
-            sim.maxBuildingRadius,
-            RELEASE_BUILDING_QUERY,
-        );
-        for (let k = 0; k < buildingCount; k++) {
-            const index = RELEASE_BUILDING_QUERY.items[k];
-            const building = sim.buildings[index];
-            if (!building || building.alive === false) continue;
-            const radius = BuildingDefinition.get(building.type)?.size || 30;
-            const offsetX = x - building.x,
-                offsetY = y - building.y,
-                offsetSquared = offsetX * offsetX + offsetY * offsetY;
-            if (offsetSquared > radius * radius) continue;
-
-            const along = offsetX * ux + offsetY * uy,
-                outside = radius + 2 / FP;
-            back = Math.max(
-                back,
-                along + Math.sqrt(along * along + outside * outside - offsetSquared),
+        // Escape the union of overlapping footprints along the incoming ray. Each pass exits
+        // at least one convex footprint; there is no need to traverse more than the building count.
+        for (let pass = 0; pass < sim.buildings.length; pass++) {
+            let back = 0;
+            const buildingCount = sim.nearbyBuildingIndices(
+                originX,
+                originY,
+                sim.maxBuildingRadius,
+                RELEASE_BUILDING_QUERY,
             );
+            for (let k = 0; k < buildingCount; k++) {
+                const index = RELEASE_BUILDING_QUERY.items[k];
+                const building = sim.buildings[index];
+                if (!building || building.alive === false) continue;
+                const radius = BuildingDefinition.get(building.type)?.size || 30;
+                const offsetX = originX - building.x,
+                    offsetY = originY - building.y,
+                    offsetSquared = offsetX * offsetX + offsetY * offsetY;
+                if (offsetSquared > radius * radius) continue;
+
+                const along = offsetX * ux + offsetY * uy,
+                    outside = radius + 2 / FP;
+                back = Math.max(
+                    back,
+                    along + Math.sqrt(along * along + outside * outside - offsetSquared),
+                );
+            }
+            if (!back) break;
+            originX = Math.round((originX - ux * back) * FP) / FP;
+            originY = Math.round((originY - uy * back) * FP) / FP;
         }
-        if (!back) return { x, y };
-        return {
-            x: Math.round((x - ux * back) * FP) / FP,
-            y: Math.round((y - uy * back) * FP) / FP,
-        };
+        return { x: originX, y: originY };
     }
     static enqueue(
         sim,
