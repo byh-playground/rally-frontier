@@ -315,11 +315,12 @@ class LaunchImpact {
                 spread *
                 stretch *
                 (radiusSpan ? (radii[i] - closest) / radiusSpan : 0);
-            const forward =
-                group.emergencyDropHeightFP == null ? (grain.forwardDeploySpeed ?? 0) : 0;
+            const forward = group.emergencyDropHeightFP == null ? (grain.forwardDeploySpeed ?? 0) : 0;
             const radialLength = Math.hypot(dx, dy) || 1;
-            const vx = (dx / radialLength) * radialSpeed + (group.dirX ?? 0) * forward * releaseScale;
-            const vy = (dy / radialLength) * radialSpeed + (group.dirY ?? 0) * forward * releaseScale;
+            const vx =
+                (dx / radialLength) * radialSpeed + (group.dirX ?? 0) * forward * releaseScale;
+            const vy =
+                (dy / radialLength) * radialSpeed + (group.dirY ?? 0) * forward * releaseScale;
             this.rush(sim, u, grain);
             if (group.airRelease && fallDamage == null)
                 UnitFlight.releaseInAir(sim, u, group.x, group.y, absoluteHeight);
