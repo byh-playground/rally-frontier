@@ -1,0 +1,45 @@
+name: One-off launch QA
+on:
+  push:
+    branches: [codex/qa-launch-pattern-496]
+permissions:
+  contents: read
+jobs:
+  formatting:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Report formatter-only patch without modifying the PR
+        shell: bash
+        run: |
+          mapfile -d '' files < <(git diff --name-only --diff-filter=ACMR -z f0d0b778ca474f7ef4a6128cf00587654e7dfaf5 9f90e056a0e547627809838872b7644571ae6fb5 -- '*.js' '*.cjs' '*.mjs' '*.html' '*.css' '*.json' '*.md')
+          npx --no-install prettier --write --ignore-unknown "${files[@]}"
+          echo FORMAT_PATCH_START
+          git diff --no-color --unified=0 -- "${files[@]}"
+          echo FORMAT_PATCH_END
+  scenarios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [launch-impact-e2e, capture-economy-e2e, sim-worker-e2e, netcode-ui-e2e, friend-match-e2e]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 9f90e056a0e547627809838872b7644571ae6fb5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run setup:gamekit
+      - name: Run existing scenario
+        env:
+          QA_BROWSER_CHANNEL: chrome
+        run: timeout 180s node scripts/${{ matrix.scenario }}.cjs
