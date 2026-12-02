@@ -633,7 +633,12 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         'one airborne split conserves HP and passengers and restores to five impacts',
                         { split, childCount, initialHp, sameOrigin, impacts },
                     );
-                    rows.push({ scenario: 'airborne popcorn split', childCount, initialHp, impacts });
+                    rows.push({
+                        scenario: 'airborne popcorn split',
+                        childCount,
+                        initialHp,
+                        impacts,
+                    });
                 }
                 {
                     const { sim, grain } = launch('acorn');
@@ -697,8 +702,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                             ).length;
                         });
                         check(
-                            !continuations &&
-                                sim.unitResultStats[0][type].deployed === grain.count,
+                            !continuations && sim.unitResultStats[0][type].deployed === grain.count,
                             'a destroyed carrier never splits or rebounds',
                             type,
                         );
@@ -2473,7 +2477,9 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     );
                     const shots = sim.events.filter(
                         (event) =>
-                            event.type === 'launchFire' && event.cannonId === cannon.id && event.rider,
+                            event.type === 'launchFire' &&
+                            event.cannonId === cannon.id &&
+                            event.rider,
                     );
                     const returns = sim.events.filter(
                         (event) =>
