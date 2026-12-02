@@ -46,7 +46,12 @@ export const Redbean = defineUnit({
         land: 'burst',
         rushMs: 2000,
         rushPct: 150,
-        fire: Object.freeze({ mode: 'burst', shots: 3, gapMs: 300 }),
+        fire: Object.freeze({
+            mode: 'burst',
+            shots: 3,
+            gapMs: 300,
+            offsets: Object.freeze([0, 110, 220]),
+        }),
     },
     visual: {
         family: 'grain',
@@ -60,7 +65,7 @@ export const Redbean = defineUnit({
         role: '돌격 근접',
         feature: '높이 뛰어 내려찍기 · 착지 충격파',
         land: '착지 후 돌격',
-        fire: '한 지점을 덮는 3연사',
+        fire: '적진 깊숙이 3연사',
         notes: ['시간차로 투입되어 적에게 뛰어들어 내려찍어요.'],
     },
     sprite: () => import('./sprite.js').then((art) => art.SPRITE),
