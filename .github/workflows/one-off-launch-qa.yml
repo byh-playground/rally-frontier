@@ -1,61 +1,21 @@
-name: One-off launch QA
+name: One-off match QA
 on:
   pull_request:
     branches: [codex/outpost-rebuild-5s]
 permissions:
   contents: read
 jobs:
-  formatting:
+  match:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: aeeb7b9a8b1ca54a0e02a1452eb2a1b5a12d7e46
-          fetch-depth: 0
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Report formatter-only patch without modifying the PR
-        shell: bash
-        run: |
-          mapfile -d '' files < <(git diff --name-only --diff-filter=ACMR -z f0d0b778ca474f7ef4a6128cf00587654e7dfaf5 aeeb7b9a8b1ca54a0e02a1452eb2a1b5a12d7e46 -- '*.js' '*.cjs' '*.mjs' '*.html' '*.css' '*.json' '*.md')
-          npx --no-install prettier --write --ignore-unknown "${files[@]}"
-          echo FORMAT_PATCH_START
-          git diff --no-color --unified=0 -- "${files[@]}"
-          echo FORMAT_PATCH_END
-  scenarios:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
         include:
           - variant: head
-            scenario: launch-impact-e2e
-            ref: aeeb7b9a8b1ca54a0e02a1452eb2a1b5a12d7e46
-          - variant: head
-            scenario: capture-economy-e2e
-            ref: aeeb7b9a8b1ca54a0e02a1452eb2a1b5a12d7e46
-          - variant: head
-            scenario: sim-worker-e2e
-            ref: aeeb7b9a8b1ca54a0e02a1452eb2a1b5a12d7e46
+            ref: b6956651538ad605ce2cf651c24f476519c5c4f0
           - variant: base
-            scenario: sim-worker-e2e
             ref: f0d0b778ca474f7ef4a6128cf00587654e7dfaf5
-          - variant: head
-            scenario: netcode-ui-e2e
-            ref: aeeb7b9a8b1ca54a0e02a1452eb2a1b5a12d7e46
-          - variant: base
-            scenario: netcode-ui-e2e
-            ref: f0d0b778ca474f7ef4a6128cf00587654e7dfaf5
-          - variant: head
-            scenario: friend-match-e2e
-            ref: aeeb7b9a8b1ca54a0e02a1452eb2a1b5a12d7e46
-          - variant: base
-            scenario: friend-match-e2e
-            ref: f0d0b778ca474f7ef4a6128cf00587654e7dfaf5
-    name: scenarios (${{ matrix.variant }} ${{ matrix.scenario }})
     steps:
       - uses: actions/checkout@v6
         with:
@@ -65,100 +25,21 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run setup:gamekit
-      - name: Run existing scenario
+      - name: UI scenario with extra failure observation
         env:
           QA_BROWSER_CHANNEL: chrome
-        run: timeout 180s node scripts/${{ matrix.scenario }}.cjs
+          QA_SOFTWARE_GPU: '1'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('scripts/netcode-ui-e2e.cjs')
+          t=p.read_text()
+          needle='        const evidence = {'
+          t=t.replace(needle, '        console.log("LOBBY_DOM", await page.locator("body").innerText().catch(()=> ""));\n        console.log("BROWSER_FAILURE", errors, consoleErrors);\n'+needle)
+          p.write_text(t)
+          PY
+          timeout 240s node scripts/netcode-ui-e2e.cjs
       - name: Failure evidence
         if: failure()
         run: |
           find .qa -name '*failure.json' -print -exec head -c 18000 {} \; || true
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: ${{ matrix.variant }}-${{ matrix.scenario }}-failure
-          path: .qa/
-          if-no-files-found: ignore
-          retention-days: 2
-  visuals:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - variant: head
-            ref: aeeb7b9a8b1ca54a0e02a1452eb2a1b5a12d7e46
-          - variant: base
-            ref: f0d0b778ca474f7ef4a6128cf00587654e7dfaf5
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ matrix.ref }}
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run setup:gamekit
-      - name: Capture real debug scenes
-        env:
-          QA_VARIANT: ${{ matrix.variant }}
-        shell: bash
-        run: |
-          mkdir -p .qa/launch-visual
-          cat > scripts/.one-off-launch-visual.cjs <<'JS'
-          const fs = require('node:fs');
-          const path = require('node:path');
-          const assert = require('node:assert/strict');
-          const { chromium } = require('playwright');
-          const { serveSource, routePinnedSDK } = require('./netcode-qa-module.cjs');
-          (async () => {
-              const server = await serveSource(path.resolve('index.html'));
-              const browser = await chromium.launch({ channel: 'chrome' });
-              const page = await browser.newPage({ viewport: { width: 960, height: 640 } });
-              const errors = [];
-              page.on('pageerror', e => errors.push(e.message));
-              await routePinnedSDK(page);
-              try {
-                  const units = process.env.QA_VARIANT === 'base' ? ['popcorn', 'acorn'] :
-                      ['popcorn', 'acorn', 'millet', 'dandelion', 'cotton', 'sesame', 'coconut', 'plum'];
-                  for (const unit of units) {
-                      const url = server.url + '?debug=1&scene=launch&map=standard&seed=1&unit=' +
-                          unit + '&distance=425&zoom=1.6&tick=10';
-                      await page.goto(url, { waitUntil: 'domcontentloaded' });
-                      await page.waitForFunction(() => window.__bloomDebug?.ready ||
-                          window.__bloomDebug?.error || window.__RALLY_STARTUP__?.phase === 'failed',
-                          null, { timeout: 60000 });
-                      assert.equal(await page.evaluate(() => window.__bloomDebug?.error), null);
-                      assert.ok(await page.evaluate(() => window.__bloomDebug?.ready));
-                      for (const tick of [13, 15, 17, 20, 24, 30]) {
-                          const state = await page.evaluate(tick => {
-                              const d = window.__bloomDebug;
-                              d.step(tick - d.tick);
-                              const s = d.state();
-                              return { tick: d.tick, checksum: d.hash(), deployment: s.deployment,
-                                  landing: s.landing, flight: s.flight };
-                          }, tick);
-                          console.log('QA_VISUAL_STATE ' + JSON.stringify({ unit, ...state }));
-                          const file = '.qa/launch-visual/' + unit + '-' + tick + '.jpg';
-                          const bytes = await page.screenshot({ path: file, type: 'jpeg', quality: 55,
-                              animations: 'disabled' });
-                          if (['popcorn','acorn'].includes(unit) && [15,20].includes(tick))
-                              console.log('QA_IMAGE ' + unit + '-' + tick + ' ' + bytes.toString('base64'));
-                      }
-                  }
-                  assert.deepEqual(errors, []);
-              } finally {
-                  await browser.close();
-                  await server.close();
-              }
-          })().catch(e => { console.error(e); process.exitCode=1; });
-          JS
-          timeout 180s node scripts/.one-off-launch-visual.cjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ${{ matrix.variant }}-launch-visuals
-          path: .qa/launch-visual/
-          if-no-files-found: ignore
-          retention-days: 2
