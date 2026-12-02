@@ -42,6 +42,7 @@ class BuildingDefinition {
             showsFactionPennant: true,
             visualCategory: 'outpost',
             isOutpost: true,
+            rebuildCooldownMs: 10000,
             launch: CANNON_LAUNCH,
             construction: {
                 cost: 100,
