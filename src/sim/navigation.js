@@ -702,7 +702,7 @@ class TerrainNavigation {
             point = this.nextPoint(unit, goal, 'route'),
             wx = point ? point.x - unit.x : 0,
             wy = point ? point.y - unit.y : 0,
-            way = Math.hypot(wx, wy);
+            way = Math.sqrt(wx * wx + wy * wy);
         if (!(way > 1e-6)) return null;
         const dx = wx / way,
             dy = wy / way,
