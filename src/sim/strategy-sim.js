@@ -3155,6 +3155,7 @@ class StrategySim {
 
         this.tick++;
         this.events = [];
+        HeroDeployment.expireReturnDashes(this);
 
         CampaignMission.beforeCommands(this);
         // An announced fog arrives where a wave's soldiers do (FogArrival), and the black cannons are raised and
