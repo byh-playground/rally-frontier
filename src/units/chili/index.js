@@ -48,6 +48,13 @@ export const Chili = defineUnit({
         premiumCost: 10 * RESOURCE_SCALE,
         count: 6,
         shellHp: 25,
+        impact: 8,
+        splash: 65,
+        fire: Object.freeze({
+            mode: 'split',
+            offsets: Object.freeze([0, 60, 60]),
+            laterals: Object.freeze([0, -90, 90]),
+        }),
     },
     visual: {
         family: 'grain',
@@ -59,8 +66,8 @@ export const Chili = defineUnit({
     card: {
         role: '화염 방사',
         feature: '좁은 부채꼴 불(30°) · 1초 뿜고 1초 쉼 · 범위 내 적 모두 태움',
-        land: '착지점에서 사방으로 튀어나옴',
-        fire: '단발',
+        land: '부채꼴로 두 명씩 투입',
+        fire: '부채꼴 3발',
         notes: [
             '멈춰 서서 앞으로 뻗는 좁은 부채꼴(30°) 불을 1초 동안 뿜고, 1초 쉬었다가 다시 뿜어요. 부채꼴 안의 적은 모두 함께 타요.',
             '방향을 천천히 돌려서 옆이나 뒤로 돌아오는 적, 빠른 적에 약해요.',
