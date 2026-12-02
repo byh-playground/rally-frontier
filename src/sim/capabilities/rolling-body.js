@@ -424,7 +424,8 @@ class RollingBody {
                     !other?.alive ||
                     this.rolling(other) ||
                     !UnitMotion.isGrounded(other) ||
-                    other.heroRoll
+                    other.heroRoll ||
+                    other.returnDashUntilTick > 0
                 )
                     continue;
                 const reach = radius + sim.unitRadius(other);
