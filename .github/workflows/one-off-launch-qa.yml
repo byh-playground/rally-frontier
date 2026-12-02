@@ -1,7 +1,7 @@
 name: One-off launch QA
 on:
-  push:
-    branches: [codex/qa-launch-pattern-496]
+  pull_request:
+    branches: [codex/outpost-rebuild-5s]
 permissions:
   contents: read
 jobs:
