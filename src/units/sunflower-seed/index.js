@@ -35,7 +35,7 @@ export const SunflowerSeed = defineUnit({
     },
     payload: {
         ...SINGLE_BUNDLE_SHELL,
-        shellHp: 25,
+        shellHp: 15,
         cost: 30 * RESOURCE_SCALE,
         premiumCost: 10 * RESOURCE_SCALE,
         count: 10,
