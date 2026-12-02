@@ -355,48 +355,57 @@ class RollingBody {
         if (rollingB) b.rolling.bumpTick = sim.tick;
         const gainA = !rollingA && strikeA ? KnockbackRules.gain.roll : 1,
             gainB = !rollingB && strikeB ? KnockbackRules.gain.roll : 1,
-            vxA = bodies.ivx[i],
-            vyA = bodies.ivy[i],
-            vxB = bodies.ivx[j],
-            vyB = bodies.ivy[j],
-            impulse = solver.exchange(ev, KnockbackRules.restitution, gainA, gainB),
             ax = bodies.x[i] / FP,
             ay = bodies.y[i] / FP,
             bx = bodies.x[j] / FP,
             by = bodies.y[j] / FP;
-        // The struck body leaves the ground too; the rolling one keeps its kind 'roll'.
+        // Decide poise before exchange: the solver must own both its impact
+        // columns and its live velocity/recast state. Never patch its output.
+        const incoming =
+            (a.poise && a.alive) || (b.poise && b.alive)
+                ? KnockbackRules.impulse(bodies.mass[i], solver.closing(ev), bodies.mass[j], 1)
+                : 0;
+        const protectedShare = (unit, rolls, gain, sourceId, x, y) => {
+            if (rolls || !unit.poise || !unit.alive) return null;
+            const speed = (incoming * gain * FP) / sim.mass(unit),
+                lift = Math.round(speed * KnockbackRules.liftRatio);
+            return motion.resolveKnockback(
+                unit,
+                Math.round(Math.hypot(speed, lift)),
+                lift,
+                sourceId,
+                x,
+                y,
+            );
+        };
+        const shareA = protectedShare(a, rollingA, gainA, b.id, bx, by),
+            shareB = protectedShare(b, rollingB, gainB, a.id, ax, ay),
+            impulse = solver.exchange(
+                ev,
+                KnockbackRules.restitution,
+                shareA === null ? gainA : (gainA * shareA) / 100,
+                shareB === null ? gainB : (gainB * shareB) / 100,
+            );
+        // Other bodies keep the original exchange and lift; poise bodies were
+        // already resolved above. Damage still reads the solver's full impulse.
         for (let side = 0; side < 2; side++) {
+            if ((side === 0 ? shareA : shareB) !== null) continue;
             const unit = side === 0 ? a : b,
                 rolls = side === 0 ? rollingA : rollingB,
                 m = motion.impactRecord(unit);
-            const sourceId = side === 0 ? b.id : a.id,
-                originX = side === 0 ? bx : ax,
-                originY = side === 0 ? by : ay;
-            if (rolls) motion.markImpact(unit, m.kind, sourceId, originX, originY);
-            else {
-                const k = side === 0 ? i : j,
-                    vx = side === 0 ? vxA : vxB,
-                    vy = side === 0 ? vyA : vyB,
-                    dx = bodies.ivx[k] - vx,
-                    dy = bodies.ivy[k] - vy,
-                    lift = Math.round(
-                        ((impulse * KnockbackRules.liftRatio * (side === 0 ? gainA : gainB)) /
-                            sim.mass(unit)) *
-                            FP,
-                    ),
-                    pushPct = motion.resolveKnockback(
-                        unit,
-                        unit.poise && unit.alive ? Math.round(Math.hypot(dx, dy, lift)) : 0,
-                        lift,
-                        sourceId,
-                        originX,
-                        originY,
-                    );
-                if (pushPct !== 100) {
-                    bodies.ivx[k] = vx + Math.round((dx * pushPct) / 100);
-                    bodies.ivy[k] = vy + Math.round((dy * pushPct) / 100);
-                }
-            }
+            if (!rolls)
+                m.vzFP += Math.round(
+                    ((impulse * KnockbackRules.liftRatio * (side === 0 ? gainA : gainB)) /
+                        sim.mass(unit)) *
+                        FP,
+                );
+            motion.markImpact(
+                unit,
+                rolls ? m.kind : 'knockback',
+                side === 0 ? b.id : a.id,
+                side === 0 ? bx : ax,
+                side === 0 ? by : ay,
+            );
         }
         if (strikeB)
             this.queue(
