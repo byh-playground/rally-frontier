@@ -524,8 +524,11 @@ class LaunchImpact {
                 atlas.heightAt(p.lockedAimX, p.lockedAimY) * progress;
         return (
             ground +
-            LaunchImpactRules.flightHeight(progress, p.arcHeight) +
-            progress * (p.payload ? (LaunchRules.grain(p.payload.type).airReleaseHeight ?? 0) : 0)
+            LaunchImpactRules.flightHeight(
+                progress,
+                p.arcHeight,
+                p.payload ? (LaunchRules.grain(p.payload.type).airReleaseHeight ?? 0) : 0,
+            )
         );
     }
     static terrainSweep(sim, x0, y0, x1, y1) {
