@@ -47,7 +47,7 @@ export const Chili = defineUnit({
         cost: 30 * RESOURCE_SCALE,
         premiumCost: 10 * RESOURCE_SCALE,
         count: 6,
-        shellHp: 25,
+        shellHp: 10,
         impact: 8,
         splash: 65,
         fire: Object.freeze({
