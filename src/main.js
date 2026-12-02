@@ -6455,8 +6455,7 @@ class GLRenderer {
                           this.snapshot.tps || SIM_TPS,
                       )
                     : null;
-            const heroFacesTarget =
-                sprite?.heroBasic && heroBasic != null && !spin && !roll;
+            const heroFacesTarget = sprite?.heroBasic && heroBasic != null && !spin && !roll;
             const fruit = sprite?.fruitAttack ? entity.fruitAttack : null;
             if (heroBasic != null) {
                 const targetId = entity.combat?.attackWindupTargetId ?? entity.target;
