@@ -25,9 +25,16 @@ export const PineNut = defineUnit({
         cost: 35 * RESOURCE_SCALE,
         premiumCost: 5 * RESOURCE_SCALE,
         count: 14,
-        shellHp: 25,
-        impact: 10,
+        shellHp: 8,
+        impact: 3,
         splash: 50,
+        speed: 1100,
+        arcScale: 0.5,
+        fire: Object.freeze({
+            mode: 'burst',
+            shots: 4,
+            gapMs: 100,
+        }),
     },
     visual: {
         family: 'grain',
@@ -39,8 +46,8 @@ export const PineNut = defineUnit({
     card: {
         role: '물량 사수',
         feature: '빠른 단발 · 발사 즉시 명중',
-        land: '착지점에서 사방으로 튀어나옴',
-        fire: '단발',
+        land: '한곳에 네 차례 순차 투입',
+        fire: '저각 속사 4연발',
         notes: [
             '쏘는 순간 적에게 피해를 줘요. 앞선 사격에 표적이 쓰러지면, 다음에 쏠 잣은 곧바로 다른 적을 겨눠요.',
             '한 발은 약해요. 여럿이 모이면 사거리 안에 들어온 앞줄부터 빠르게 쓰러뜨려요.',
