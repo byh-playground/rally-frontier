@@ -1,0 +1,101 @@
+name: Isolated acorn rebound QA
+on:
+  pull_request:
+    branches: [codex/acorn-smooth-rebound]
+permissions:
+  contents: read
+jobs:
+  impact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: c50cca2d00bb0085e96b1887e8438211595eb85c
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run setup:gamekit
+      - run: node scripts/launch-impact-e2e.cjs
+        env:
+          QA_BROWSER_CHANNEL: chrome
+  rtc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {mode: lockstep, tps: 10}
+          - {mode: rollback, tps: 20}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run setup:gamekit
+      - name: Existing production RTC scenario
+        env:
+          QA_NETCODE_MODE: ${{ matrix.mode }}
+          QA_TPS: ${{ matrix.tps }}
+          QA_GROUP: 0
+        run: timeout 240s node scripts/.qa-artillery-peer.cjs
+  visuals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: before
+            ref: 21bd72fce1486c5bd187eae74721c3a1f21e8f4a
+          - variant: after
+            ref: c50cca2d00bb0085e96b1887e8438211595eb85c
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run setup:gamekit
+      - name: Capture identical actual game frames
+        shell: bash
+        run: |
+          mkdir -p .qa/acorn
+          cat > scripts/.qa-acorn-visual.cjs <<'JS'
+          const assert = require('node:assert/strict');
+          const path = require('node:path');
+          const {chromium}=require('playwright');
+          const {serveSource,routePinnedSDK}=require('./netcode-qa-module.cjs');
+          (async()=>{
+            const server=await serveSource(path.resolve('index.html'));
+            const browser=await chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            const page=await browser.newPage({viewport:{width:960,height:640}});
+            const errors=[];
+            page.on('pageerror',e=>errors.push(e.message));
+            await routePinnedSDK(page);
+            try{
+              await page.goto(server.url+'?debug=1&scene=launch&map=standard&seed=1&unit=acorn&distance=425&zoom=1.2&tick=10');
+              await page.waitForFunction(()=>window.__bloomDebug?.ready||window.__bloomDebug?.error,null,{timeout:60000});
+              assert.equal(await page.evaluate(()=>window.__bloomDebug.error),null);
+              for(const tick of [16,20,24,26,28,30,34]){
+                const state=await page.evaluate(t=>{const d=window.__bloomDebug;d.step(t-d.tick);const s=d.state();return{tick:d.tick,deployment:s.deployment,landing:s.landing,hash:d.hash()}},tick);
+                console.log('QA_STATE '+JSON.stringify(state));
+                const bytes=await page.screenshot({path:'.qa/acorn/tick-'+tick+'.jpg',type:'jpeg',quality:55});
+                if([26,28].includes(tick)) console.log('QA_IMAGE '+tick+' '+bytes.toString('base64'));
+              }
+              assert.deepEqual(errors,[]);
+            }finally{await browser.close();await server.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          timeout 120s node scripts/.qa-acorn-visual.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acorn-${{ matrix.variant }}
+          path: .qa/acorn/
+          include-hidden-files: true
+          retention-days: 2
