@@ -19,7 +19,7 @@ const decks = group === 0
 
 (async () => {
     const server = await serveSource(path.resolve('index.html'), {
-        observer: 'globalThis.__cannonPeerQAReady = true;',
+        observer: 'globalThis.__cannonPeerQAReady = true; globalThis.__cannonPeerQAApp = AppLifecycle;',
     });
     const browser = await chromium.launch({
         channel: 'chrome',
@@ -93,6 +93,8 @@ const decks = group === 0
                     role === 'host' ? {presetId:'standard',simulationTps:tps} : null,
                     decks[i]);
                 sessions[role] = s;
+                s.onSimulationStarted = globalThis.__cannonPeerQAApp.registerBackgroundSession;
+                s.onSimulationStopped = globalThis.__cannonPeerQAApp.unregisterBackgroundSession;
                 observed[role] = [];
                 checkpoints[role] = [];
                 events[role] = [];
@@ -146,11 +148,12 @@ const decks = group === 0
                 phase:sessions[r].recoveryPhase,
                 connected:!!sessions[r].transportConnected,
                 rtc:transports[r].room?.peerConnection?.connectionState,
+                ready:sessions[r].netcodeSession?.ready,
+                hold:sessions[r].syncHold,
                 generation:transports[r].room?.generation,
                 metrics:sessions[r].netcodeSession?.metrics,
             }]));
             globalThis.__cannonPeerQADiagnostics = () => ({telemetry:telemetry(), logs:logs.slice(-15), fatal, checkpoints, phases, events:events.host.slice(-10)});
-            let sampler;
             const hashPair = () => {
                 const confirmed = Math.min(...roles.map(r=>Math.min(sessions[r].netcodeSession.tick,sessions[r].confirmedGameTick)));
                 const tick = Math.floor(confirmed/20)*20;
@@ -247,7 +250,6 @@ const decks = group === 0
                 return {pass:true,mode,tps,group,submitted,counts,common,phases,beforeEnd,checkpoints,
                     observed,packetBytes,preSurrender,results,replay,logs:logs.slice(-10)};
             } finally {
-                if(sampler)clearInterval(sampler);
                 StrategySim.createForMatch=create;
                 roles.forEach(r=>sessions[r].dispose('qa-finished'));
             }
