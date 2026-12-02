@@ -178,6 +178,7 @@ export class LaunchShellPattern {
             speed: parent.speed,
             arcHeight: parent.arcHeight,
             startHeight: LaunchRules.startHeightOf(parent),
+            continued: parent.flightArc !== undefined,
             progress: Math.min(1, Math.hypot(x - parent.launchX, y - parent.launchY) / distance),
             terrainDelta:
                 atlas.heightAt(parent.lockedAimX, parent.lockedAimY) -
