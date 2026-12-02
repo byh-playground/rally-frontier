@@ -124,6 +124,7 @@
 import { COLLISION_RADIUS_SCALE } from '../definitions/world-rules.js';
 import { GRAIN_SIZE, HERO_LEVEL_KILLS } from './baseline.js';
 import { SustainedAttack } from '../sim/capabilities/sustained-attack.js';
+import { ImpactPoise } from '../sim/capabilities/impact-poise.js';
 
 const REQUIRED = ['unit', 'payload', 'visual', 'card'];
 // The attacks timed by the shared sustained-attack grammar (Definition `sustain`, SustainedAttack).
@@ -642,6 +643,7 @@ export function defineUnit({ id, hero = false, versusOnly = false, help = [], ..
             throw new Error(`병종 ${id}에 ${key}가 없습니다.`);
     if (typeof parts.sprite !== 'function') throw new Error(`병종 ${id}에 sprite 로더가 없습니다.`);
     const unit = { ...parts.unit };
+    if (unit.poise !== undefined) ImpactPoise.validateDefinition(id, unit.poise);
     // A flight (UnitFlight) is a walking soldier's one way of moving: it takes the ordinary melee path once landed.
     if (unit.flight) {
         if (hero || unit.rolling || unit.growsCannon || unit.cannonRider)
