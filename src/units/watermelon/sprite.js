@@ -1,9 +1,5 @@
 import { createHeroBasicAttackClip } from '../../render/hero-basic-motion.js';
-import {
-    drawHeroDashGhosts,
-    heroDashClips,
-    heroDashPartPose,
-} from '../../render/hero-dash-look.js';
+import { drawHeroDashGhosts, heroDashClips, heroDashPartPose } from '../../render/hero-dash-look.js';
 
 import { WATERMELON_RIND_RADIUS_X } from './index.js';
 import { drawUnitQuads } from '../../render/dead-unit-look.js';
@@ -370,7 +366,9 @@ export class WatermelonSpriteRenderer {
 
     drawFace(actor, matrix, depth, face) {
         const expression =
-            face === 'neutral' && ['dash', 'dashRest'].includes(actor.currentClip) ? 'attack' : face;
+            face === 'neutral' && ['dash', 'dashRest'].includes(actor.currentClip)
+                ? 'attack'
+                : face;
         this.draw(
             (this.faces[expression] || this.faces.neutral)[Number(actor.frontHand)],
             matrix,
