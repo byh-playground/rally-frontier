@@ -169,14 +169,14 @@ class Projectile {
         this.visualTag = 'launchAmmo';
         this.arcHeight = this.mortar
             ? BuildingDefinition.get(this.type).mortar.arcHeight
-            : LaunchRules.arcHeight(
+            : (this.flightArc?.height ?? LaunchRules.arcHeight(
                   this.arcDistance ??
                       Math.hypot(
                           (Number(this.lockedAimX) || 0) - (Number(this.launchX) || 0),
                           (Number(this.lockedAimY) || 0) - (Number(this.launchY) || 0),
                       ),
                   this.type,
-              );
+              ));
         this.drawRadius = 8 + Math.min(10, (this.payload?.count || 0) / 3);
     }
     toState(mode = 'snapshot') {
