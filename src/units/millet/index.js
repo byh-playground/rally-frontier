@@ -23,7 +23,7 @@ export const Millet = defineUnit({
     },
     payload: {
         ...SINGLE_BUNDLE_SHELL,
-        shellHp: 20,
+        shellHp: 12,
         cost: 40 * RESOURCE_SCALE,
         count: 20,
         impact: 10,
