@@ -37,9 +37,9 @@ export const Potato = defineUnit({
         reach: 0.75,
         count: 1,
         perCannonLoad: true,
-        shellHp: 25,
-        impact: 10,
-        splash: 50,
+        shellHp: 45,
+        impact: 3,
+        splash: 40,
     },
     visual: {
         family: 'grain',
@@ -52,7 +52,7 @@ export const Potato = defineUnit({
         role: '전진 대포',
         feature: '착지 5초 뒤 그 자리에 전진 대포',
         land: '대포마다 한 명, 착지점에 바로',
-        fire: '단발 · 사거리 75%',
+        fire: '고내구도 단발 · 사거리 75%',
         notes: [
             '착지한 자리에 파고들어 5초 뒤 전진 대포가 돼요. 뿌리내리는 동안 공격받아 쓰러지면 대포는 생기지 않아요.',
             '전진 대포는 거점 대포처럼 발사하지만 포탑·생산·점령이 없고, 체력이 초당 10씩 줄어 약 15초 뒤 사라져요.',
