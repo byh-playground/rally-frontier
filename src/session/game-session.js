@@ -365,6 +365,13 @@ class RallySimulationAdapter {
             }
         }
         for (const group of state.launchDeployments) {
+            if (
+                group?.airRelease !== undefined &&
+                (group.airRelease !== true ||
+                    !LaunchRules.grain(group.type)?.airReleaseHeight ||
+                    group.emergencyDropHeightFP !== undefined)
+            )
+                throw new Error('게임 snapshot의 공중 방출 상태가 잘못되었습니다.');
             const dropHeight = group?.emergencyDropHeightFP;
             if (
                 dropHeight !== undefined &&
