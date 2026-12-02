@@ -385,6 +385,7 @@ export class AudioSystem {
             e.type === 'buildingDeath' ||
             e.type === 'launchFire' ||
             e.type === 'mortarFire' ||
+            e.type === 'launchSplit' ||
             e.type === 'launchImpact' ||
             e.type === 'mortarImpact' ||
             (e.type === 'hit' && e.isBuilding);
@@ -400,6 +401,7 @@ export class AudioSystem {
         else if (e.type === 'buildingDeath') this.buildingCollapse(gain);
         else if (e.type === 'death') this.death(gain);
         else if (e.type === 'launchFire' || e.type === 'mortarFire') this.cannonFire(gain * 0.8);
+        else if (e.type === 'launchSplit') this.explosion(gain * 0.4);
         else if (e.type === 'launchImpact' || e.type === 'mortarImpact') this.shellLand(gain * 0.8);
         else if (e.type === 'hit' && e.isBuilding) {
             if (!e.ambient) this.wallHit(gain);
