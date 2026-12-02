@@ -3005,11 +3005,7 @@ class StrategySim {
                     Math.round(this.world.terrain.surfaces.heightAt(aimX, aimY) * FP);
                 if (p.payload) LaunchImpact.enqueue(this, p, aimX, aimY, impactHeightFP);
                 // A shell without a landing shock (a hero's: splash 0, its landing strike replaces it) only lands.
-                const radius = p.splash,
-                    blast = radius
-                        ? this.landingShock(p, aimX, aimY, radius, impactHeightFP)
-                        : { hits: 0, peak: 1, radius, heavy: false };
-                if (radius) UpgradeEchoShock.queue(this, p, aimX, aimY, radius, impactHeightFP);
+                const radius = p.splash;
                 if (
                     p.payload &&
                     LaunchRules.grain(p.payload.type).acidLanding &&
@@ -3017,6 +3013,10 @@ class StrategySim {
                         Math.round(this.world.terrain.surfaces.heightAt(aimX, aimY) * FP)
                 )
                     PlumAcid.markArea(this, p.side, p.type, aimX, aimY, radius);
+                const blast = radius
+                        ? this.landingShock(p, aimX, aimY, radius, impactHeightFP)
+                        : { hits: 0, peak: 1, radius, heavy: false };
+                if (radius) UpgradeEchoShock.queue(this, p, aimX, aimY, radius, impactHeightFP);
                 const impact = {
                     type: p.mortar ? 'mortarImpact' : 'launchImpact',
                     side: p.side,
