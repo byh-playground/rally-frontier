@@ -426,14 +426,35 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 premium.extractedResources = 1500;
                 supply.miningCarry = oil.miningCarry = 0;
                 destroy(sim, oilCannon);
-                check(premium.owner === null, 'destroying the outpost leaves the site neutral');
-                const rebuilt = sim.spawnOutpost(premium, 1);
+                check(
+                    premium.owner === null && !premium.enabled,
+                    'destroying the outpost leaves the site neutral and locked',
+                );
+                check(sim.spawnOutpost(premium, 1) === null, 'cannot bypass the rebuild cooldown');
+                const rebuildTicks = sim.time.ceilTicks(
+                    BuildingDefinition.get('outpost').rebuildCooldownMs,
+                );
+                const emptyField = sim.exportState();
+                emptyField.units = [];
+                emptyField.projectiles = [];
+                emptyField.launchDeployments = [];
+                sim.importState(emptyField);
+                const reclaimed = point('oil-near-1');
+                check(
+                    reclaimed.rebuildUntilTick === sim.tick + rebuildTicks,
+                    'restore preserves the site deadline',
+                );
+                step(sim, rebuildTicks - 1);
+                check(!reclaimed.enabled && !reclaimed.outpostId, 'locked until the last tick');
+                step(sim, 1);
+                check(reclaimed.enabled, 'the empty site unlocks on its deadline');
+                const rebuilt = sim.spawnOutpost(reclaimed, 1);
                 sim.completeConstruction(rebuilt);
                 check(
-                    premium.owner === 1 &&
-                        LaunchRules.productionEfficiency(premium) === 50 &&
-                        LaunchRules.productionRate(premium, 'basic') === 1.25 &&
-                        LaunchRules.productionRate(premium, 'premium') === 1.25,
+                    reclaimed.owner === 1 &&
+                        LaunchRules.productionEfficiency(reclaimed) === 50 &&
+                        LaunchRules.productionRate(reclaimed, 'basic') === 1.25 &&
+                        LaunchRules.productionRate(reclaimed, 'premium') === 1.25,
                     'recapturing the site keeps its efficiency and exact fractional rates',
                 );
                 sim.wallet[1] = LaunchRules.walletCap;
@@ -1330,6 +1351,41 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     'unfinished cannon rejects launch without spending',
                 );
                 rows.push({ scenario: 'contested capture and unfinished cannon reject', wallet });
+                // Standing enemy soldiers cannot immediately rebuild a destroyed outpost.
+                // Exercise both finished and unfinished projects through the normal capture loop.
+                for (const complete of [false, true]) {
+                    const match = arena(),
+                        point = match.capturePoints[0],
+                        original = match.spawnOutpost(point, 0),
+                        cooldown = match.time.ceilTicks(
+                            BuildingDefinition.get('outpost').rebuildCooldownMs,
+                        );
+                    if (complete) match.completeConstruction(original);
+                    destroy(match, original);
+                    const soldier = match.spawnUnit(1, 'rice', point.x + 100, point.y);
+                    soldier.combat.moveRecoveryUntil = soldier.combat.cooldownUntil =
+                        Number.MAX_SAFE_INTEGER;
+                    step(match, cooldown - 1, () => {
+                        check(
+                            !point.enabled && !point.outpostId && point.owner === null,
+                            'enemy presence cannot rebuild during cooldown',
+                        );
+                    });
+                    step(match, 1);
+                    const successor = match.buildings.find((b) => b.id === point.outpostId);
+                    check(
+                        successor?.side === 1 &&
+                            successor.id !== original.id &&
+                            successor.construction &&
+                            point.rebuildUntilTick === undefined,
+                        'normal enemy construction resumes at the deadline',
+                    );
+                    rows.push({
+                        scenario: 'outpost rebuild cooldown',
+                        complete,
+                        cooldownMs: (cooldown * 1000) / match.tps,
+                    });
+                }
             }
             // Global range, capture income and loss remain part of the worker scenario.
             {
