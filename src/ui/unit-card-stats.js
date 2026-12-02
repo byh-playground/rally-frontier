@@ -204,7 +204,8 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
     const rolling = unit.rolling;
     if (rolling) {
         // The motor's speed curve: top - (top - start)·e^(-drag·t).
-        const start = rolling.topSpeed * rolling.launchSpeedRatio;
+        const start =
+            rolling.topSpeed * ((grain.rollingDeployPct ?? rolling.launchSpeedRatio * 100) / 100);
         troop.splice(1, 1, [
             '구르기',
             [
