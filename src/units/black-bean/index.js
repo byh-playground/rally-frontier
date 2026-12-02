@@ -44,8 +44,14 @@ export const BlackBean = defineUnit({
         premiumCost: 10 * RESOURCE_SCALE,
         count: 10,
         shellHp: 25,
-        impact: 25,
-        splash: 80,
+        impact: 8,
+        splash: 60,
+        fire: Object.freeze({
+            mode: 'burst',
+            shots: 3,
+            gapMs: 300,
+            offsets: Object.freeze([0, 90, 180]),
+        }),
     },
     visual: {
         family: 'grain',
@@ -57,8 +63,8 @@ export const BlackBean = defineUnit({
     card: {
         role: '재발사 근접',
         feature: '아군 대포를 연달아 타고 전선으로 날아감',
-        land: '착지점에 한 명씩',
-        fire: '단발',
+        land: '전방으로 순차 투입',
+        fire: '징검다리 3연사',
         notes: [
             '적에게 떨어지면 2.5초 동안 싸우고, 그 뒤엔 전투 중이라도 전방(적 본진 쪽)의 가장 가까운 아군 대포로 2배 빠르게 달려가 올라타요. 앞에 없으면 가까운 후방 대포로 돌아가요.',
             '포구에는 한 명씩 올라타 0.5초 뒤 날아가며, 다른 검은콩은 포구가 빌 때까지 곁에서 기다려요. 대포 사거리 안의 가장 가까운 적 병사, 없으면 적 건물을 노려요. 둘 다 없으면 적 본진에 더 가까운 아군 대포 곁에 내려 바로 다시 타요. 최전방 대포에서는 적 본진 쪽 사거리 끝으로 날아가요. (비용·재장전 없음)',
