@@ -258,9 +258,10 @@ class LaunchRules {
     // next ballistic arc under the shared gravity. The preview uses the same leg.
     static bounceLeg(
         type,
-        { distance, speed, arcHeight, startHeight, progress = 1, terrainDelta = 0 },
+        { distance, speed, arcHeight, startHeight, progress = 1, terrainDelta = 0, continued = false },
     ) {
-        const spec = this.grain(type).fire.rebound;
+        const rebound = this.grain(type).fire.rebound,
+            spec = continued ? (rebound?.repeat ?? rebound) : rebound;
         if (!spec || !(distance > 0) || !(speed > 0)) return null;
         const duration = distance / speed;
         const vz =
@@ -314,7 +315,14 @@ class LaunchRules {
                 anchorY = aim.y - y;
             }
             last = this.boundedPoint(x + anchorX, y + anchorY, world);
-            const leg = this.bounceLeg(type, { distance, speed, startHeight, arcHeight, progress });
+            const leg = this.bounceLeg(type, {
+                distance,
+                speed,
+                startHeight,
+                arcHeight,
+                progress,
+                continued: i > 0,
+            });
             if (leg) {
                 const nextX = x + (legX / distance) * leg.distance,
                     nextY = y + (legY / distance) * leg.distance;
