@@ -64,6 +64,7 @@ class RollingBody {
     static initialState() {
         return {
             kicked: false,
+            launchPct: null,
             dx: 0,
             dy: 0,
             hits: [],
@@ -208,8 +209,10 @@ class RollingBody {
         if (!state.kicked) {
             // Landing: half the top speed along the launch direction.
             state.kicked = true;
-            speed = topSpeed * (state.launchPct != null ? state.launchPct / 100 : spec.launchSpeedRatio);
-            delete state.launchPct;
+            speed =
+                topSpeed *
+                (state.launchPct != null ? state.launchPct / 100 : spec.launchSpeedRatio);
+            state.launchPct = null;
         } else if (goalLength > 1e-9) {
             // The turn rate falls from turnRateSlow at rest to turnRateTop at full speed. The rotation
             // is the rational half-angle form, so it uses only basic arithmetic.
@@ -554,7 +557,13 @@ class RollingBody {
             tick === null || (Number.isSafeInteger(tick) && tick >= 0 && tick <= state.tick);
         if (
             !rolling ||
-            Object.keys(rolling).sort().join(',') !== 'bumpTick,dx,dy,hits,kicked,wallTick' ||
+            Object.keys(rolling).sort().join(',') !==
+                'bumpTick,dx,dy,hits,kicked,launchPct,wallTick' ||
+            (rolling.launchPct !== null &&
+                (!Number.isInteger(rolling.launchPct) ||
+                    rolling.launchPct < 1 ||
+                    rolling.launchPct > 100 ||
+                    rolling.kicked)) ||
             typeof rolling.kicked !== 'boolean' ||
             !Number.isFinite(rolling.dx) ||
             !Number.isFinite(rolling.dy) ||
