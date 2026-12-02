@@ -100,7 +100,10 @@ export class HeroDeployment {
                 (!Number.isSafeInteger(dash) ||
                     dash < 0 ||
                     (dash > 0 &&
-                        (!unit.alive || !deployed || slot.mode !== 'return' || dash <= state.tick)))
+                        (!unit.alive ||
+                            !deployed ||
+                            slot.mode !== 'return' ||
+                            dash <= state.tick)))
             )
                 throw new Error('게임 snapshot의 영웅 복귀 대시 상태가 잘못되었습니다.');
             if (unit.alive && !deployed)
