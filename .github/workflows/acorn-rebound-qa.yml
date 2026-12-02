@@ -1,4 +1,4 @@
-name: Acorn shared volley diagnosis
+name: Acorn final rebound and release QA
 on:
   pull_request:
     branches: [codex/acorn-smooth-rebound]
@@ -11,20 +11,38 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: c50cca2d00bb0085e96b1887e8438211595eb85c
+          ref: 4f11053227e4cf984f0740a3d11f90fa86d89559
       - uses: actions/setup-node@v6
         with:
           node-version: 22
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run setup:gamekit
-      - name: Inspect stranded cargo at the shared volley assertion
+      - run: node scripts/launch-impact-e2e.cjs
         env:
           QA_BROWSER_CHANNEL: chrome
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('scripts/launch-impact-e2e.cjs')
-          s=p.read_text().replace("'all passengers are delivered once',","'all passengers are delivered once', {deployed:sim.unitResultStats[0].acorn.deployed, groups:sim.launchDeployments, projectiles:sim.projectiles, buildings:sim.buildings.map(b=>({id:b.id,side:b.side,type:b.type,x:b.x,y:b.y,radius:BuildingDefinition.get(b.type).size})),units:sim.units.map(u=>({id:u.id,side:u.side,type:u.type,x:u.x,y:u.y,alive:u.alive}))},")
-          p.write_text(s)
-          PY
-          node scripts/launch-impact-e2e.cjs
+  rtc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {mode: lockstep, tps: 10}
+          - {mode: rollback, tps: 20}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Verify exact product under test
+        run: git diff --exit-code 4f11053227e4cf984f0740a3d11f90fa86d89559 HEAD -- src index.html scripts/launch-impact-e2e.cjs
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run setup:gamekit
+      - name: Existing production RTC scenario
+        env:
+          QA_NETCODE_MODE: ${{ matrix.mode }}
+          QA_TPS: ${{ matrix.tps }}
+          QA_GROUP: 0
+        run: timeout 240s node scripts/.qa-artillery-peer.cjs
