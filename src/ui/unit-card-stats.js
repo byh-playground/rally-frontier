@@ -319,7 +319,12 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
               ]
             : strike
               ? []
-              : [
+              : grain.airReleaseHeight
+                ? [
+                      ['공중 방출 높이', number.format(grain.airReleaseHeight)],
+                      ['착탄 위력 · 발당', number.format(0)],
+                  ]
+                : [
                     ['착탄 위력 · 발당', perShell(shots, 'impact')],
                     ...(shots.some((shot) => shot.buildingImpact != null)
                         ? [['건물 착탄 위력 · 발당', perShell(shots, 'buildingImpact')]]
