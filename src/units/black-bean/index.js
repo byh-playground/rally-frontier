@@ -43,7 +43,7 @@ export const BlackBean = defineUnit({
         cost: 10 * RESOURCE_SCALE,
         premiumCost: 10 * RESOURCE_SCALE,
         count: 10,
-        shellHp: 25,
+        shellHp: 10,
         impact: 8,
         splash: 60,
         fire: Object.freeze({
