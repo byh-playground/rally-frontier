@@ -3032,13 +3032,8 @@ class StrategySim {
                     LaunchImpact.enqueue(this, p, aimX, aimY, impactHeightFP, { airRelease });
                 // An airborne release opens the carrier without a ground shock.
                 const radius = airRelease ? 0 : p.splash;
-                if (
-                    p.payload &&
-                    LaunchRules.grain(p.payload.type).acidLanding &&
-                    impactHeightFP <=
-                        Math.round(this.world.terrain.surfaces.heightAt(aimX, aimY) * FP)
-                )
-                    PlumAcid.markArea(this, p.side, p.type, aimX, aimY, radius);
+                if (p.payload && LaunchRules.grain(p.payload.type).acidLanding)
+                    PlumAcid.markArea(this, p.side, p.type, aimX, aimY, radius, impactHeightFP);
                 const blast = radius
                     ? this.landingShock(p, aimX, aimY, radius, impactHeightFP)
                     : { hits: 0, peak: 1, radius, heavy: false };
