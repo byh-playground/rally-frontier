@@ -12,7 +12,7 @@ const RECOVERY = Object.freeze({
     chain: 1,
     dashSpeed: HERO_DASH.speed,
     dashMs: HERO_DASH.durationMs,
-    restMs: 100,
+    restMs: HERO_DASH.restMs,
     pickupMs: 200,
 });
 

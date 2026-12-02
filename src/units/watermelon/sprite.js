@@ -1,4 +1,9 @@
 import { createHeroBasicAttackClip } from '../../render/hero-basic-motion.js';
+import {
+    drawHeroDashGhosts,
+    heroDashClips,
+    heroDashPartPose,
+} from '../../render/hero-dash-look.js';
 
 import { WATERMELON_RIND_RADIUS_X } from './index.js';
 import { drawUnitQuads } from '../../render/dead-unit-look.js';
@@ -59,6 +64,32 @@ const walkPose = (swing) => {
     };
 };
 const PLANTED_WALK_POSE = walkPose(0);
+// Watermelon's limbs are children of the rind. Map the shared dash pose back
+// into its local body space so the ground line and hand attachments stay intact.
+function dashPose(profile) {
+    const body = heroDashPartPose(profile, [0, -STANDING_GROUND_Y]),
+        cos = Math.cos(body.rotation),
+        sin = Math.sin(body.rotation),
+        result = { body };
+    for (const [id, x, y, limb] of [
+        ['leftFoot', -46, 93, 'footL'],
+        ['rightFoot', 46, 93, 'footR'],
+        ['leftHand', -HAND_REST_X, HAND_REST_Y, 'handL'],
+        ['rightHand', HAND_REST_X, HAND_REST_Y, 'handR'],
+    ]) {
+        const p = heroDashPartPose(profile, [x, y - STANDING_GROUND_Y], limb),
+            dx = x + p.x - body.x,
+            dy = y + p.y - body.y;
+        result[id] = {
+            x: (dx * cos + dy * sin) / body.scaleX - x,
+            y: (-dx * sin + dy * cos) / body.scaleY - y,
+            rotation: p.rotation - body.rotation,
+            scaleX: p.scaleX / body.scaleX,
+            scaleY: p.scaleY / body.scaleY,
+        };
+    }
+    return result;
+}
 const RIG = {
     parts: PARTS,
     clips: {
@@ -94,6 +125,7 @@ const RIG = {
             key(0, { body: { scaleX: 1.08, scaleY: 0.9, rotation: -0.09 } }),
             key(260),
         ]),
+        ...heroDashClips(dashPose),
         roll: clip(1, 'once', [key(0), key(1)]),
         spin: clip(4000, 'once', [
             key(0),
@@ -314,7 +346,7 @@ export class WatermelonSpriteRenderer {
         return actor;
     }
 
-    draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
+    draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0, alpha = 1) {
         this.context.depth = depth;
         drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
@@ -322,6 +354,7 @@ export class WatermelonSpriteRenderer {
             ...data,
             ...(actor ? { pose: actor.pose } : {}),
             matrix,
+            alpha,
             depthWriteAlphaThreshold,
         });
     }
@@ -331,12 +364,17 @@ export class WatermelonSpriteRenderer {
             actor.currentClip === 'roll' && actor.rollTuck >= 1
                 ? this.rollBody
                 : this.body[Number(actor.frontHand)];
+        drawHeroDashGhosts(this, body, actor, matrix, depth);
         this.draw(body, matrix, depth, actor, 0.05);
     }
 
     drawFace(actor, matrix, depth, face) {
+        const expression =
+            face === 'neutral' && ['dash', 'dashRest'].includes(actor.currentClip)
+                ? 'attack'
+                : face;
         this.draw(
-            (this.faces[face] || this.faces.neutral)[Number(actor.frontHand)],
+            (this.faces[expression] || this.faces.neutral)[Number(actor.frontHand)],
             matrix,
             depth,
             actor,

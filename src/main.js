@@ -87,6 +87,7 @@ import {
 import { GRAIN_SPRITES } from './render/grain-sprite-registry.js';
 import { PaintedShells } from './render/painted-shells.js';
 import { heroBasicAttackElapsedMs } from './render/hero-basic-motion.js';
+import { HERO_DASH_GHOSTS, heroDashAction } from './render/hero-dash-look.js';
 import { LaunchImpactArt } from './render/launch-impact-art.js';
 import { DEAD_UNIT_LOOK, DeadUnitLook } from './render/dead-unit-look.js';
 import { BLIGHT_LOOK, BlightFieldLook, BlightLook } from './render/blight-look.js';
@@ -6222,9 +6223,12 @@ class GLRenderer {
                 pop = motionStyle ? this.poppingUnits.get(u.id) : null;
             // A body busy with its own movement (a spin, a hero's roll) or art that is a rolling ball (`rigid`)
             // takes no flip, brace, lunge or spring transform.
-            const returnDashing = entity.returnDashUntilTick > renderTick && grounded;
+            const returnAction =
+                grounded && !impact.active && u.alive !== false
+                    ? heroDashAction(entity.heroReturnDash, renderTick)
+                    : null;
             const spinning =
-                returnDashing ||
+                !!returnAction ||
                 entity.spinAttack?.endTick > renderTick ||
                 !!entity.heroRoll?.phase ||
                 !!motionStyle?.rigid;
@@ -6436,22 +6440,22 @@ class GLRenderer {
             const rollProgress = roll?.phase ? rollArt.progress(roll, renderTick) : 0;
             // A hero art's own action pose (sprite.action, the melon's delivery and dash) replaces its attack and walk.
             const action =
-                sprite?.action && grounded && !returnDashing && !impact.active && u.alive !== false
+                returnAction ??
+                (sprite?.action && grounded && !impact.active && u.alive !== false
                     ? sprite.action(entity, renderTick)
-                    : null;
+                    : null);
             if (action)
                 grain.heroFacing =
                     this.viewX(entity.x + action.dx * 100) < this.viewX(entity.x) ? -1 : 1;
             const heroBasic =
-                sprite?.heroBasic && grounded && !returnDashing && !work?.active && !action
+                sprite?.heroBasic && grounded && !work?.active && !action
                     ? heroBasicAttackElapsedMs(
                           entity.combat,
                           renderTick,
                           this.snapshot.tps || SIM_TPS,
                       )
                     : null;
-            const heroFacesTarget =
-                sprite?.heroBasic && (returnDashing || heroBasic != null) && !spin && !roll;
+            const heroFacesTarget = sprite?.heroBasic && heroBasic != null && !spin && !roll;
             const fruit = sprite?.fruitAttack ? entity.fruitAttack : null;
             if (heroBasic != null) {
                 const targetId = entity.combat?.attackWindupTargetId ?? entity.target;
@@ -6472,11 +6476,6 @@ class GLRenderer {
             if (spin) clip = 'spin';
             if (roll?.phase) clip = 'roll';
             if (action) clip = action.clip;
-            if (returnDashing) {
-                clip = 'walk';
-                const dx = this.viewX(entity.x + delta.x) - this.viewX(entity.x);
-                if (Math.abs(dx) > 0.01) grain.heroFacing = dx < 0 ? -1 : 1;
-            }
             if (actor.setTeam) actor.setTeam(this.isFriendlySide(u.side));
             // A breathing unit's art (UnitBreathAttack): it faces and tilts toward its aim on screen, and its flame
             // (drawBreathFlames) grows in when it starts breathing and runs out when it stops, on the render clock.
@@ -6737,7 +6736,7 @@ class GLRenderer {
                     (spinDefinition?.poise &&
                         !roll &&
                         !motionStyle.rigid &&
-                        entity.heroBowl?.action?.phase !== 'dash'))
+                        action?.clip !== 'dash'))
             ) {
                 // A braced body keeps its authoritative action clip. Its hit
                 // springs deform the finished pose, not the attack clock.
@@ -6757,13 +6756,13 @@ class GLRenderer {
                     !!spinDefinition?.poise,
                 );
             }
-            if (sprite?.action) {
-                // One dash ghost step on screen: the ground point behind along the dash.
+            if (sprite?.heroBasic || sprite?.action) {
+                // All hero dashes use the same ground-projected ghost spacing.
                 actor.ghost = null;
                 if (action?.ghost > 0) {
                     const behind = Object.assign((this._ghostWorld ??= {}), world);
-                    behind.x = world.x - action.dx * sprite.ghostSpacing * action.ghost;
-                    behind.z = world.z - action.dy * sprite.ghostSpacing * action.ghost;
+                    behind.x = world.x - action.dx * HERO_DASH_GHOSTS.spacing * action.ghost;
+                    behind.z = world.z - action.dy * HERO_DASH_GHOSTS.spacing * action.ghost;
                     const back = this.projectRenderWorldPosition(
                         behind,
                         (this._ghostScreen ??= {}),

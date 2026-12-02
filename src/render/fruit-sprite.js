@@ -1,6 +1,7 @@
 import { msg, t } from '../i18n/locale.js';
 import { createHeroBasicAttackClip } from './hero-basic-motion.js';
 import { drawUnitQuads } from './dead-unit-look.js';
+import { drawHeroDashGhosts, heroDashClips, heroDashPartPose } from './hero-dash-look.js';
 
 const ROOT = new URL('../../assets/sprites/', import.meta.url);
 const artwork = new WeakMap();
@@ -44,6 +45,19 @@ function fruitRig(layers, armId) {
         return pose;
     };
     const planted = walkPose(0);
+    const dashPose = (profile) => {
+        const result = {};
+        for (const layer of layers) {
+            if (layer.parent) continue;
+            const { id, part, position } = layer,
+                foot = part === 'boot' || part === 'foot',
+                hand = part === 'arm' || part === 'hand',
+                side = position[0] < 0 ? 'L' : 'R',
+                limb = foot ? 'foot' + side : hand ? 'hand' + side : null;
+            result[id] = heroDashPartPose(profile, position, limb);
+        }
+        return result;
+    };
     return {
         parts: layers.map(({ id, parent, position }) => ({
             id,
@@ -65,6 +79,7 @@ function fruitRig(layers, armId) {
                 followThrough: { [armId]: { x: 10, y: -23, rotation: 0.2 } },
             }),
             hit: clip(295, 'once', [key(0), key(295)]),
+            ...heroDashClips(dashPose),
         },
     };
 }
@@ -302,7 +317,7 @@ export class FruitSpriteRenderer {
         return actor;
     }
 
-    draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
+    draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0, alpha = 1) {
         this.context.depth = depth;
         drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
@@ -310,16 +325,22 @@ export class FruitSpriteRenderer {
             ...data,
             ...(actor ? { pose: actor.pose } : {}),
             matrix,
+            alpha,
             depthWriteAlphaThreshold,
         });
     }
 
     drawBody(actor, matrix, depth) {
+        drawHeroDashGhosts(this, this.body, actor, matrix, depth);
         this.draw(this.body, matrix, depth, actor, 0.05);
     }
 
     drawFace(actor, matrix, depth, face) {
-        this.draw(this.front[face] || this.front.neutral, matrix, depth, actor);
+        const expression =
+            face === 'neutral' && ['dash', 'dashRest'].includes(actor.currentClip)
+                ? 'attack'
+                : face;
+        this.draw(this.front[expression] || this.front.neutral, matrix, depth, actor);
     }
 
     drawCombatAmmo(matrix, depth) {

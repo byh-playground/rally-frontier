@@ -4,6 +4,7 @@ import { BOWLING_BALLS } from '../../definitions/bowling-balls.js';
 import { msg, t } from '../../i18n/locale.js';
 import { drawUnitQuads } from '../../render/dead-unit-look.js';
 import { createHeroBasicAttackClip } from '../../render/hero-basic-motion.js';
+import { drawHeroDashGhosts, heroDashAction, heroDashClips } from '../../render/hero-dash-look.js';
 import { GRAIN_SPRITE_BASE_SCALE, UNIT_RENDER_RADIUS_SCALE } from '../baseline.js';
 
 const ROOT = new URL('../../../assets/sprites/melon/', import.meta.url);
@@ -147,23 +148,6 @@ function deliveryPoses(d) {
     });
     return { windup, low, release, pickup };
 }
-const DASH = pose({
-    body: { x: 14, y: 18, r: 0.36, sx: 1.12, sy: 0.88 },
-    stem: -0.6,
-    handL: { x: -110, y: 10, r: 1.3, s: 0.95 },
-    handR: { x: -58, y: 62, r: 1.1 },
-    footL: { x: -82, y: 64, r: -0.9 },
-    footR: { x: 54, y: 90, r: 0.15 },
-});
-const DASH_REST = pose({
-    body: { x: -4, y: 14, r: -0.06, sx: 1.1, sy: 0.9 },
-    stem: 0.3,
-    handL: { x: -112, y: 52, r: 0.2 },
-    handR: { x: 104, y: 52, r: -0.2 },
-    footL: { x: -62, y: 90, r: -0.1 },
-    footR: { x: 56, y: 90, r: 0.1 },
-});
-
 // The action clips are 1000 ms long and driven by the share of their phase gone by.
 function deliveryClips(suffix, d) {
     const p = deliveryPoses(d);
@@ -215,8 +199,7 @@ const RIG = {
             key(0, pose({ body: { r: -0.1, sx: 1.08, sy: 0.9 }, stem: 0.35 })),
             key(260, IDLE),
         ]),
-        dash: clip(1000, 'once', [key(0, DASH_REST), key(180, DASH, 'outQuad'), key(1000, DASH)]),
-        dashRest: clip(1000, 'once', [key(0, DASH), key(1000, DASH_REST)]),
+        ...heroDashClips(pose),
         ...deliveryClips('', HELD['']),
         ...deliveryClips('Giant', HELD.Giant),
     },
@@ -299,9 +282,6 @@ export function melonSpritePortrait(source, width) {
     draw('neutral', 0, -7);
     return canvas.toDataURL('image/png');
 }
-
-// How far behind each dash ghost stands (world units) and how strong it is.
-export const MELON_GHOSTS = Object.freeze({ count: 3, spacing: 34, alpha: 0.45 });
 
 export class MelonSpriteRenderer {
     constructor(context, canvas, gamekit) {
@@ -502,27 +482,7 @@ export class MelonSpriteRenderer {
 
     drawBody(actor, matrix, depth) {
         const look = actor.look ?? this.variant(0, null, false);
-        if (actor.ghost && !this.paint) {
-            // Faint copies where the dash just was, farthest first.
-            // They write no depth, so the body is drawn over them.
-            const copy = (this.ghostMatrix ??= new Float32Array(6)),
-                write = this.context.depthWrite;
-            this.context.depthWrite = false;
-            for (let k = MELON_GHOSTS.count; k >= 1; k--) {
-                copy.set(matrix);
-                copy[4] += actor.ghost[0] * k;
-                copy[5] += actor.ghost[1] * k;
-                this.draw(
-                    look.body,
-                    copy,
-                    depth,
-                    actor,
-                    0,
-                    (MELON_GHOSTS.alpha * (MELON_GHOSTS.count + 1 - k)) / MELON_GHOSTS.count,
-                );
-            }
-            this.context.depthWrite = write;
-        }
+        drawHeroDashGhosts(this, look.body, actor, matrix, depth);
         this.draw(look.body, matrix, depth, actor, 0.05);
     }
 
@@ -596,6 +556,8 @@ export function melonAction(entity, renderTick) {
     const action = entity.heroBowl?.action;
     // A held delivery (knocked down) has no pose of its own.
     if (!action || action.phase === 'held') return null;
+    const dash = heroDashAction(action, renderTick);
+    if (dash) return dash;
     const share = Math.min(
             1,
             Math.max(
@@ -603,13 +565,12 @@ export function melonAction(entity, renderTick) {
                 (renderTick - action.startTick) / Math.max(1, action.endTick - action.startTick),
             ),
         ),
-        moving = action.phase === 'dash' || action.phase === 'dashRest',
-        giant = !moving && BOWLING_BALLS[action.ball].radius > BOWLING_BALLS.melon.radius;
+        giant = BOWLING_BALLS[action.ball].radius > BOWLING_BALLS.melon.radius;
     ACTION.clip = giant ? GIANT_CLIPS[action.phase] : action.phase;
     ACTION.elapsed = share * 1000;
     ACTION.dx = action.dx;
     ACTION.dy = action.dy;
-    ACTION.ghost = action.phase === 'dash' ? 1 : action.phase === 'dashRest' ? 1 - share : 0;
+    ACTION.ghost = 0;
     return ACTION;
 }
 
@@ -622,7 +583,6 @@ export const SPRITE = Object.freeze({
     groundY: GROUND,
     shell: { draw: 'drawAmmo', depthTest: true },
     action: melonAction,
-    ghostSpacing: MELON_GHOSTS.spacing,
     motion: Object.freeze({
         juice: [0.82, 0.93, 0.45],
         stain: [0.55, 0.68, 0.2],

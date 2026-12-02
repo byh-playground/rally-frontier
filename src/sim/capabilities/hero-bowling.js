@@ -433,6 +433,7 @@ export class HeroBowling {
             NavigationGoal.range(ball.x, ball.y, reach - PICKUP_GAP / 2, 0, true, true),
             spec.dashSpeed,
             distance - reach + PICKUP_GAP / 2,
+            { startTick: action.startTick, durationMs: spec.dashMs },
         );
         if (!dash) {
             this.giveUp(state);

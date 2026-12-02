@@ -32,7 +32,7 @@ export const FRONT_LINE_BUNDLE_COST = 45;
 // Every hero walks at the same speed.
 export const HERO_MOVE_SPEED = 75;
 // Shared short dash: the melon's ball recovery and every hero's one retreat dash.
-export const HERO_DASH = Object.freeze({ speed: 700, durationMs: 200 });
+export const HERO_DASH = Object.freeze({ speed: 700, durationMs: 200, restMs: 100 });
 // Poise is independent of HP; mass has already scaled each incoming velocity delta.
 export const HERO_POISE = Object.freeze({
     capacity: 100,

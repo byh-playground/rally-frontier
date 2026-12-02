@@ -350,7 +350,7 @@ class UnitMotion {
         return (
             unit.heroRoll?.phase === 'roll' ||
             unit.heroBowl?.action?.phase === 'dash' ||
-            unit.returnDashUntilTick > 0 ||
+            unit.heroReturnDash?.phase === 'dash' ||
             this.fixed(unit)
         );
     }
@@ -590,7 +590,7 @@ class UnitMotion {
                 u.alive &&
                 !u.heroRoll &&
                 u.heroBowl?.action?.phase !== 'dash' &&
-                !(u.returnDashUntilTick > 0),
+                u.heroReturnDash?.phase !== 'dash',
             // A flying unit's own step already placed it; its body stays inactive where it is (no contacts).
             flying = UnitFlight.airborne(u);
         bodies.x[i] = flying ? u.fx : startFx;
@@ -773,7 +773,7 @@ class TerrainNavigation {
     }
     // A committed dash follows the same route and terrain cast for both ball
     // recovery and hero recall. The caller owns the action's lifetime.
-    dashToward(unit, goal, speed, limit = Infinity) {
+    dashToward(unit, goal, speed, limit = Infinity, phase = null) {
         const sim = this.sim,
             point = this.nextPoint(unit, goal, 'route'),
             wx = point ? point.x - unit.x : 0,
@@ -782,7 +782,17 @@ class TerrainNavigation {
         if (!(way > 1e-6)) return null;
         const dx = wx / way,
             dy = wy / way,
-            step = Math.min(speed / sim.tps, way, limit),
+            // The last tick of either dash may cover only part of a full step.
+            fraction = phase
+                ? Math.min(
+                      1,
+                      Math.max(
+                          0,
+                          (phase.durationMs * sim.tps - (sim.tick - phase.startTick) * 1000) / 1000,
+                      ),
+                  )
+                : 1,
+            step = Math.min((speed * fraction) / sim.tps, way, limit),
             travel = this.traceStraightTravel(
                 unit.x,
                 unit.y,
