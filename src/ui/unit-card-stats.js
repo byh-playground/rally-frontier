@@ -265,7 +265,15 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
         ]);
     const firing = [
         ['발사 방식', copy.fire],
-        ['포탄 수', msg('{0}발', number.format(shots.length))],
+        [
+            '포탄 수',
+            grain.fire.mode === 'airSplit'
+                ? msg('1발 → {0}발', number.format(shots.length))
+                : msg('{0}발', number.format(grain.fire.mode === 'bounce' ? 1 : shots.length)),
+        ],
+        ...(grain.fire.mode === 'bounce'
+            ? [['착탄 횟수', msg('{0}회', number.format(shots.length))]]
+            : []),
         ['최대 발사 거리', number.format(LaunchRules.maxReachOf(type, rangeLevel))],
     ];
     if (grain.fire.mode === 'burst') firing.push(['발사 간격', seconds(grain.fire.gapMs)]);
@@ -274,7 +282,12 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
         // A bowling hero's landing is its opening throw (HeroBowling).
         blast = strike?.delivery ? null : strike;
     const shellStats = [
-        ['포탄 체력 · 발당', number.format(grain.shellHp)],
+        [
+            '포탄 체력 · 발당',
+            grain.fire.mode === 'airSplit'
+                ? msg('{0} → {1}', number.format(grain.shellHp), number.format(grain.shellHp / shots.length))
+                : number.format(grain.shellHp),
+        ],
         ['기준 비행 속도', number.format(LaunchRules.shellSpeed(type))],
         ...(strike?.delivery ? [['착지 공격', '앞으로 개시 투구']] : []),
         ...(blast
