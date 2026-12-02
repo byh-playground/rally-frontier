@@ -285,7 +285,11 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
         [
             '포탄 체력 · 발당',
             grain.fire.mode === 'airSplit'
-                ? msg('{0} → {1}', number.format(grain.shellHp), number.format(grain.shellHp / shots.length))
+                ? msg(
+                      '{0} → {1}',
+                      number.format(grain.shellHp),
+                      number.format(grain.shellHp / shots.length),
+                  )
                 : number.format(grain.shellHp),
         ],
         ['기준 비행 속도', number.format(LaunchRules.shellSpeed(type))],
