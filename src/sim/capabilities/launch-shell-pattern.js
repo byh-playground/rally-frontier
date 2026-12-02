@@ -114,7 +114,10 @@ export class LaunchShellPattern {
                 y,
                 {
                     startHeight: height,
-                    height: Math.max(30, Math.round(LaunchRules.arcHeight(distance, parent.type) / 2)),
+                    height: Math.max(
+                        30,
+                        Math.round(LaunchRules.arcHeight(distance, parent.type) / 2),
+                    ),
                 },
                 LaunchRules.shellSpeed(parent.type),
                 hp,
@@ -153,9 +156,11 @@ export class LaunchShellPattern {
         const next = parent.pattern.next,
             atlas = sim.world.terrain.surfaces,
             ground = atlas.heightAt(x, y);
+        const gradient = atlas.sample(x, y).gradient;
         if (
             (contact && !contact.isTerrain) ||
-            Math.abs(impactHeightFP / FP - ground) > 1 / FP
+            Math.abs(impactHeightFP / FP - ground) > 1 / FP ||
+            (gradient && Math.hypot(gradient.x, gradient.z) > 0.001)
         )
             return null;
         const dx = parent.lockedAimX - parent.launchX,
@@ -168,16 +173,19 @@ export class LaunchShellPattern {
             arcHeight: parent.arcHeight,
             startHeight: LaunchRules.startHeightOf(parent),
             progress: Math.min(1, Math.hypot(x - parent.launchX, y - parent.launchY) / distance),
-            terrainDelta: atlas.heightAt(parent.lockedAimX, parent.lockedAimY) -
+            terrainDelta:
+                atlas.heightAt(parent.lockedAimX, parent.lockedAimY) -
                 atlas.heightAt(parent.launchX, parent.launchY),
         });
         if (!leg) return null;
-        const target = LaunchRules.boundedPoint(
-            x + (dx / distance) * leg.distance,
-            y + (dy / distance) * leg.distance,
-            sim.world,
-        );
-        if (Math.hypot(target.x - x, target.y - y) < 2) return null;
+        const nextX = x + (dx / distance) * leg.distance,
+            nextY = y + (dy / distance) * leg.distance,
+            target = LaunchRules.boundedPoint(nextX, nextY, sim.world);
+        if (
+            Math.hypot(target.x - nextX, target.y - nextY) > 1 ||
+            Math.hypot(target.x - x, target.y - y) < 2
+        )
+            return null;
         const count = next.reduce((sum, shot) => sum + shot.count, 0);
         parent.payload.count -= count;
         return {
