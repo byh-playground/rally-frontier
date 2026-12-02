@@ -8,6 +8,7 @@ import { Building, Projectile, Unit } from '../sim/entities.js';
 import { HeroDeployment } from '../sim/hero-deployment.js';
 import { CardAmmo } from '../sim/card-ammo.js';
 import { HeroRollAttack } from '../sim/capabilities/hero-roll-attack.js';
+import { ImpactPoise } from '../sim/capabilities/impact-poise.js';
 import { FruitHeroAttack } from '../sim/capabilities/fruit-hero-attack.js';
 import { HeroAllyAura } from '../sim/capabilities/hero-ally-aura.js';
 import { HeroPassive } from '../sim/capabilities/hero-passive.js';
@@ -290,6 +291,12 @@ class RallySimulationAdapter {
                             (entity.combat.attackWindupTargetId === null)
                     )
                         throw new Error('게임 snapshot의 공격 준비 표적이 잘못되었습니다.');
+                    ImpactPoise.validateState(
+                        entity,
+                        UnitDefinition.get(entity.type).poise,
+                        state.tick,
+                        this.session.sim.time,
+                    );
                     HeroRollAttack.validateState(entity, state, this.session.sim.tps);
                     FruitHeroAttack.validateState(entity, state, this.session.sim.tps);
                     HeroPassive.validateState(entity, state);
