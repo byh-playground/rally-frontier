@@ -1,5 +1,9 @@
 import { createHeroBasicAttackClip } from '../../render/hero-basic-motion.js';
-import { drawHeroDashGhosts, heroDashClips, heroDashPartPose } from '../../render/hero-dash-look.js';
+import {
+    drawHeroDashGhosts,
+    heroDashClips,
+    heroDashPartPose,
+} from '../../render/hero-dash-look.js';
 
 import { WATERMELON_RIND_RADIUS_X } from './index.js';
 import { drawUnitQuads } from '../../render/dead-unit-look.js';
