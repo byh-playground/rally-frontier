@@ -67,6 +67,19 @@ class LaunchImpactRules {
             ) / 100
         );
     }
+    // Flat-ground contact happens when the projectile surface, not its centre,
+    // reaches the floor. Use the same quantized flightHeight as the terrain sweep.
+    static groundContactProgress(arcHeight, startHeight) {
+        let lo = 0,
+            hi = 1;
+        for (let i = 0; i < 24; i++) {
+            const mid = (lo + hi) / 2;
+            if (this.flightHeight(mid, arcHeight, 0, startHeight) > this.projectileRadius)
+                lo = mid;
+            else hi = mid;
+        }
+        return hi;
+    }
     // Horizontal travel of one impulse per unit of launch speed, using the same per-tick gravity and drag
     // as impact motion. Drag is linear, so travel is proportional to speed. The impulse tick only applies drag.
     // `untilLanding` stops at the touchdown, before the ground slide.
