@@ -4249,6 +4249,13 @@ class GLRenderer {
                 construction &&
                 (this.isFriendlySide(outpost.side) || this.visibleRaw(outpost.x, outpost.y));
             const locked = !cp.enabled && !outpost;
+            const rebuildSeconds = Math.max(
+                0,
+                Math.ceil(
+                    ((cp.rebuildUntilTick ?? 0) - this.snapshot.tick) /
+                        (this.snapshot.tps || SIM_TPS),
+                ),
+            );
             const relation = this.factionRelation(visibleConstruction ? outpost.side : cp.owner);
             const ownerColor =
                 relation === 'friendly' ? '#4d93ff' : relation === 'enemy' ? '#ef5757' : '#c0cbb2';
@@ -4268,9 +4275,11 @@ class GLRenderer {
                 : cp.owner === side
                   ? translate('아군 거점')
                   : cp.owner == null
-                    ? locked
-                        ? translate('오브젝트 잠김')
-                        : translate('점령 가능')
+                    ? rebuildSeconds > 0
+                        ? msg('재건 대기 {0}초', rebuildSeconds)
+                        : locked
+                          ? translate('오브젝트 잠김')
+                          : translate('점령 가능')
                     : translate('적 거점');
             ctx.font = `900 ${Math.max(9, 11 * sc)}px system-ui,sans-serif`;
             ctx.lineWidth = Math.max(2, 3 * sc);

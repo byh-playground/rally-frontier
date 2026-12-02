@@ -646,12 +646,32 @@ class StrategySim {
         return (v & 1) === 0;
     }
 
+    // The deadline belongs to the site, not a destroyed building or its former owner.
+    static validateCaptureCooldowns(state, time) {
+        const definition = BuildingDefinition.get(BuildingDefinition.forRole('outpost'));
+        const duration = time.ceilTicks(definition.rebuildCooldownMs);
+        for (const cp of state.capturePoints) {
+            if (cp.rebuildUntilTick === undefined) continue;
+            if (
+                !Number.isSafeInteger(cp.rebuildUntilTick) ||
+                cp.rebuildUntilTick <= state.tick ||
+                cp.rebuildUntilTick > state.tick + duration ||
+                cp.enabled !== false ||
+                cp.owner !== null ||
+                cp.outpostId !== null
+            )
+                throw new Error('게임 snapshot의 거점 재건 대기 상태가 잘못되었습니다.');
+        }
+    }
+
     releaseCaptureForOutpost(outpostId) {
         const cp = this.capturePoints.find((p) => p.outpostId === outpostId);
         if (!cp) return;
         cp.owner = null;
         cp.outpostId = null;
-        cp.enabled = true;
+        cp.enabled = false;
+        const definition = BuildingDefinition.get(BuildingDefinition.forRole('outpost'));
+        cp.rebuildUntilTick = this.tick + this.time.ceilTicks(definition.rebuildCooldownMs);
         this.events.push({ type: 'captureLost', captureId: cp.id, x: cp.x, y: cp.y });
     }
 
@@ -663,6 +683,8 @@ class StrategySim {
     }
 
     spawnOutpost(cp, side) {
+        // Even direct construction callers must respect a destroyed site's lock.
+        if (cp.rebuildUntilTick !== undefined) return null;
         const d = BuildingDefinition.get(BuildingDefinition.forRole('outpost'));
         const id = 'outpost-' + cp.id + '-' + ++this.seq;
         const construction = ConstructionRules.create(d.construction, this.tick);
@@ -1053,6 +1075,11 @@ class StrategySim {
     }
     updateCapturePoints() {
         for (const cp of this.capturePoints) {
+            if (cp.rebuildUntilTick !== undefined) {
+                if (this.tick < cp.rebuildUntilTick) continue;
+                delete cp.rebuildUntilTick;
+                cp.enabled = true;
+            }
             if (cp.owner != null || !cp.enabled) continue;
             const side = this.capturePresence(cp.x, cp.y);
             if (side !== null) this.spawnOutpost(cp, side);

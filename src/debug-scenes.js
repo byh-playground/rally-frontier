@@ -1921,6 +1921,7 @@ function createOutpostProbe(sim) {
                     x: Math.round(point.x),
                     y: Math.round(point.y),
                     started: !!point.outpostId,
+                    rebuildUntilTick: point.rebuildUntilTick ?? null,
                     side: outpost ? outpost.side : null,
                     workDone: outpost?.construction?.workDone ?? null,
                     doneTick: done.get(point.id) ?? null,
