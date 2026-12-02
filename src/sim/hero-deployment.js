@@ -96,6 +96,7 @@ export class HeroDeployment {
                 deployed = slot?.unitId === unit.id,
                 dash = unit.heroReturnDash;
             if (dash !== undefined && dash !== null) {
+                const ms = dash.phase === 'dash' ? HERO_DASH.durationMs : HERO_DASH.restMs;
                 if (
                     typeof dash !== 'object' ||
                     Object.keys(dash).sort().join(',') !== 'dx,dy,endTick,phase,startTick' ||
@@ -108,8 +109,7 @@ export class HeroDeployment {
                     dash.startTick < 0 ||
                     dash.startTick > state.tick ||
                     dash.endTick <= state.tick ||
-                    dash.endTick - dash.startTick !==
-                        time.ceilTicks(dash.phase === 'dash' ? HERO_DASH.durationMs : HERO_DASH.restMs) ||
+                    dash.endTick - dash.startTick !== time.ceilTicks(ms) ||
                     !Number.isFinite(dash.dx) ||
                     !Number.isFinite(dash.dy) ||
                     Math.abs(Math.hypot(dash.dx, dash.dy) - 1) > 1e-6
