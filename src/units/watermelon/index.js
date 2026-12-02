@@ -3,6 +3,7 @@ import {
     GRAIN_SIZE,
     GRAIN_SPRITE_BASE_SCALE,
     HERO_MOVE_SPEED,
+    HERO_POISE,
     HERO_SHELL,
     UNIT_RENDER_RADIUS_SCALE,
 } from '../baseline.js';
@@ -31,6 +32,7 @@ export const Watermelon = defineUnit({
         atk: 20,
         range: 25,
         speed: HERO_MOVE_SPEED,
+        poise: HERO_POISE,
         attackIntervalMs: 500,
         size: WATERMELON_SIZE,
         // The big rind weighs twice a coconut, so its roll throws harder than a coconut at the same speed.
