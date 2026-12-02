@@ -1622,6 +1622,7 @@ class StrategySim {
             mode,
             shot,
             shots,
+            ...(passengerHp != null && { rider: true }),
         });
     }
     // A scripted attack's launch (CampaignMission.launchWave): the cannon fires the card's own shells at `aim`, carrying
