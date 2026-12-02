@@ -278,7 +278,8 @@ class LaunchImpact {
                 u = sim.spawnUnit(group.side, group.type, spot.x, spot.y);
             UnitResultStats.add(sim.unitResultStats, group.side, group.type, 'deployed');
             if (group.holdPointId) u.launchHoldPointId = group.holdPointId;
-            if (group.dirX != null) RollingBody.aim(u, group.dirX, group.dirY);
+            if (group.dirX != null)
+                RollingBody.aim(u, group.dirX, group.dirY, grain.rollingDeployPct);
             UnitFlight.formation(u, group.x, group.y);
             const fallDamage = this.applyEmergencyDropDamage(group, u);
             // `start` applies a reference-mass impulse. Scale the input by the
@@ -295,18 +296,27 @@ class LaunchImpact {
                 dy = group.dirY * along + group.dirX * side;
                 stretch = Math.hypot(dx, dy) / radii[i];
             }
+            const radialSpeed =
+                LaunchImpactRules.deploymentSpeed *
+                releaseScale *
+                spread *
+                stretch *
+                (radiusSpan ? (radii[i] - closest) / radiusSpan : 0);
+            const forward =
+                group.emergencyDropHeightFP == null ? (grain.forwardDeploySpeed ?? 0) : 0;
+            const radialLength = Math.hypot(dx, dy) || 1;
+            const vx = (dx / radialLength) * radialSpeed + (group.dirX ?? 0) * forward * releaseScale;
+            const vy = (dy / radialLength) * radialSpeed + (group.dirY ?? 0) * forward * releaseScale;
             this.rush(sim, u, grain);
             this.start(sim, u, {
                 kind: 'deploy',
-                dx,
-                dy,
-                speed:
-                    LaunchImpactRules.deploymentSpeed *
-                    releaseScale *
-                    spread *
-                    stretch *
-                    (radiusSpan ? (radii[i] - closest) / radiusSpan : 0),
-                lift: fallDamage == null ? LaunchImpactRules.deploymentLift * releaseScale : 0,
+                dx: vx,
+                dy: vy,
+                speed: Math.hypot(vx, vy),
+                lift:
+                    fallDamage == null && !grain.rollingDeployPct
+                        ? LaunchImpactRules.deploymentLift * releaseScale
+                        : 0,
                 sourceId: group.projectileId,
                 originX: group.x,
                 originY: group.y,
