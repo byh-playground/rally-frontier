@@ -355,6 +355,10 @@ class RollingBody {
         if (rollingB) b.rolling.bumpTick = sim.tick;
         const gainA = !rollingA && strikeA ? KnockbackRules.gain.roll : 1,
             gainB = !rollingB && strikeB ? KnockbackRules.gain.roll : 1,
+            vxA = bodies.ivx[i],
+            vyA = bodies.ivy[i],
+            vxB = bodies.ivx[j],
+            vyB = bodies.ivy[j],
             impulse = solver.exchange(ev, KnockbackRules.restitution, gainA, gainB),
             ax = bodies.x[i] / FP,
             ay = bodies.y[i] / FP,
@@ -365,19 +369,34 @@ class RollingBody {
             const unit = side === 0 ? a : b,
                 rolls = side === 0 ? rollingA : rollingB,
                 m = motion.impactRecord(unit);
-            if (!rolls)
-                m.vzFP += Math.round(
-                    ((impulse * KnockbackRules.liftRatio * (side === 0 ? gainA : gainB)) /
-                        sim.mass(unit)) *
-                        FP,
-                );
-            motion.markImpact(
-                unit,
-                rolls ? m.kind : 'knockback',
-                side === 0 ? b.id : a.id,
-                side === 0 ? bx : ax,
-                side === 0 ? by : ay,
-            );
+            const sourceId = side === 0 ? b.id : a.id,
+                originX = side === 0 ? bx : ax,
+                originY = side === 0 ? by : ay;
+            if (rolls) motion.markImpact(unit, m.kind, sourceId, originX, originY);
+            else {
+                const k = side === 0 ? i : j,
+                    vx = side === 0 ? vxA : vxB,
+                    vy = side === 0 ? vyA : vyB,
+                    dx = bodies.ivx[k] - vx,
+                    dy = bodies.ivy[k] - vy,
+                    lift = Math.round(
+                        ((impulse * KnockbackRules.liftRatio * (side === 0 ? gainA : gainB)) /
+                            sim.mass(unit)) *
+                            FP,
+                    ),
+                    pushPct = motion.resolveKnockback(
+                        unit,
+                        Math.round(Math.hypot(dx, dy, lift)),
+                        lift,
+                        sourceId,
+                        originX,
+                        originY,
+                    );
+                if (pushPct !== 100) {
+                    bodies.ivx[k] = vx + Math.round((dx * pushPct) / 100);
+                    bodies.ivy[k] = vy + Math.round((dy * pushPct) / 100);
+                }
+            }
         }
         if (strikeB)
             this.queue(
