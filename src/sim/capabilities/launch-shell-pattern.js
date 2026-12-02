@@ -61,8 +61,9 @@ export class LaunchShellPattern {
     }
 
     static spawn(sim, parent, shot, x, y, flightArc, speed, hp, pattern = null) {
+        const id = 'p' + ++sim.seq;
         sim.spawnProjectile({
-            id: 'p' + ++sim.seq,
+            id,
             owner: parent.owner,
             side: parent.side,
             type: parent.type,
@@ -86,6 +87,7 @@ export class LaunchShellPattern {
             hp,
             payload: { type: parent.type, count: shot.count },
         });
+        return id;
     }
 
     // Split only on successful arrival at the airborne opening point. A collision
@@ -98,6 +100,7 @@ export class LaunchShellPattern {
             hpExtra = parent.hp % shots.length;
         sim.retireProjectile(parent, x, y);
         let stranded = 0;
+        const children = [];
         for (let i = 0; i < shots.length; i++) {
             const shot = shots[i],
                 hp = hpBase + (i < hpExtra ? 1 : 0);
@@ -106,21 +109,23 @@ export class LaunchShellPattern {
                 continue;
             }
             const distance = Math.hypot(shot.x - x, shot.y - y);
-            this.spawn(
-                sim,
-                parent,
-                shot,
-                x,
-                y,
-                {
-                    startHeight: height,
-                    height: Math.max(
-                        30,
-                        Math.round(LaunchRules.arcHeight(distance, parent.type) / 2),
-                    ),
-                },
-                LaunchRules.shellSpeed(parent.type),
-                hp,
+            children.push(
+                this.spawn(
+                    sim,
+                    parent,
+                    shot,
+                    x,
+                    y,
+                    {
+                        startHeight: height,
+                        height: Math.max(
+                            30,
+                            Math.round(LaunchRules.arcHeight(distance, parent.type) / 2),
+                        ),
+                    },
+                    LaunchRules.shellSpeed(parent.type),
+                    hp,
+                ),
             );
         }
         const impactHeightFP = Math.round(
@@ -144,6 +149,7 @@ export class LaunchShellPattern {
             radius: 40,
             impactHeightFP,
             projectileId: parent.id,
+            children,
         });
         return true;
     }
@@ -199,7 +205,16 @@ export class LaunchShellPattern {
     static continueBounce(sim, parent, x, y, continuation) {
         if (!continuation) return;
         const { shot, flightArc, speed, pattern } = continuation;
-        this.spawn(sim, parent, shot, x, y, flightArc, speed, parent.hp, pattern);
+        const child = this.spawn(sim, parent, shot, x, y, flightArc, speed, parent.hp, pattern);
+        sim.events.push({
+            type: 'launchRebound',
+            side: parent.side,
+            unit: parent.type,
+            x,
+            y,
+            projectileId: parent.id,
+            children: [child],
+        });
     }
 
     static validate(projectile, world) {
