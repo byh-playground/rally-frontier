@@ -3040,8 +3040,8 @@ class StrategySim {
                 )
                     PlumAcid.markArea(this, p.side, p.type, aimX, aimY, radius);
                 const blast = radius
-                        ? this.landingShock(p, aimX, aimY, radius, impactHeightFP)
-                        : { hits: 0, peak: 1, radius, heavy: false };
+                    ? this.landingShock(p, aimX, aimY, radius, impactHeightFP)
+                    : { hits: 0, peak: 1, radius, heavy: false };
                 if (radius) UpgradeEchoShock.queue(this, p, aimX, aimY, radius, impactHeightFP);
                 const impact = {
                     type: p.mortar ? 'mortarImpact' : 'launchImpact',
