@@ -349,15 +349,11 @@ export class HeroDeployment {
         }
         if (unit.heroReturnDash?.phase === 'dashRest') return true;
         if (unit.heroReturnDash !== null) {
-            const startTick = unit.heroReturnDash?.startTick ?? sim.tick,
-                endTick = startTick + sim.time.ceilTicks(HERO_DASH.durationMs),
-                result = sim.navigation.dashToward(
-                    unit,
-                    site.goal,
-                    HERO_DASH.speed,
-                    Infinity,
-                    { startTick, durationMs: HERO_DASH.durationMs },
-                );
+            const spec = HERO_DASH;
+            const startTick = unit.heroReturnDash?.startTick ?? sim.tick;
+            const endTick = startTick + sim.time.ceilTicks(spec.durationMs);
+            const phase = { startTick, durationMs: spec.durationMs };
+            const result = sim.navigation.dashToward(unit, site.goal, spec.speed, Infinity, phase);
             if (result?.travel > 0) {
                 if (!unit.heroReturnDash) {
                     unit.heroReturnDash = { phase: 'dash', startTick, endTick, dx: 0, dy: 0 };
@@ -418,8 +414,9 @@ export class HeroDeployment {
             hero.unitId = null;
             return;
         }
-        if (unit.heroReturnDash && (UnitMotion.fixed(unit) || !UnitMotion.isGrounded(unit)))
+        if (unit.heroReturnDash && (UnitMotion.fixed(unit) || !UnitMotion.isGrounded(unit))) {
             this.endReturnDash(unit);
+        }
         if (hero.mode !== 'return' || unit.heroRoll || !UnitMotion.isGrounded(unit)) return;
         const site = this.returnSites(sim, unit).find(({ arrived }) => arrived);
         if (!site) return;
