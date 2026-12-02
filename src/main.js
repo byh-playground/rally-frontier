@@ -6436,11 +6436,7 @@ class GLRenderer {
             const rollProgress = roll?.phase ? rollArt.progress(roll, renderTick) : 0;
             // A hero art's own action pose (sprite.action, the melon's delivery and dash) replaces its attack and walk.
             const action =
-                sprite?.action &&
-                grounded &&
-                !returnDashing &&
-                !impact.active &&
-                u.alive !== false
+                sprite?.action && grounded && !returnDashing && !impact.active && u.alive !== false
                     ? sprite.action(entity, renderTick)
                     : null;
             if (action)
@@ -6478,8 +6474,8 @@ class GLRenderer {
             if (action) clip = action.clip;
             if (returnDashing) {
                 clip = 'walk';
-                if (Math.abs(delta.x) > 0.01)
-                    grain.heroFacing = this.viewX(entity.x + delta.x) < this.viewX(entity.x) ? -1 : 1;
+                const dx = this.viewX(entity.x + delta.x) - this.viewX(entity.x);
+                if (Math.abs(dx) > 0.01) grain.heroFacing = dx < 0 ? -1 : 1;
             }
             if (actor.setTeam) actor.setTeam(this.isFriendlySide(u.side));
             // A breathing unit's art (UnitBreathAttack): it faces and tilts toward its aim on screen, and its flame
