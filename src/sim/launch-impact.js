@@ -315,7 +315,8 @@ class LaunchImpact {
                 spread *
                 stretch *
                 (radiusSpan ? (radii[i] - closest) / radiusSpan : 0);
-            const forward = group.emergencyDropHeightFP == null ? (grain.forwardDeploySpeed ?? 0) : 0;
+            const forward =
+                group.emergencyDropHeightFP == null ? (grain.forwardDeploySpeed ?? 0) : 0;
             const radialLength = Math.hypot(dx, dy) || 1;
             const vx =
                 (dx / radialLength) * radialSpeed + (group.dirX ?? 0) * forward * releaseScale;
