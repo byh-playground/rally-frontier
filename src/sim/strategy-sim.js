@@ -3000,12 +3000,18 @@ class StrategySim {
             const arrivalStep = p.arcDistance != null ? step : Math.max(20, step);
             if (dist <= arrivalStep || contact) {
                 this.retireProjectile(p, aimX, aimY);
+                const airRelease =
+                    !contact && !!p.payload && !!LaunchRules.grain(p.payload.type).airReleaseHeight;
                 const impactHeightFP =
                     contact?.impactHeightFP ??
-                    Math.round(this.world.terrain.surfaces.heightAt(aimX, aimY) * FP);
-                if (p.payload) LaunchImpact.enqueue(this, p, aimX, aimY, impactHeightFP);
-                // A shell without a landing shock (a hero's: splash 0, its landing strike replaces it) only lands.
-                const radius = p.splash;
+                    Math.round(
+                        (airRelease
+                            ? LaunchImpact.projectileHeight(this, p, aimX, aimY)
+                            : this.world.terrain.surfaces.heightAt(aimX, aimY)) * FP,
+                    );
+                if (p.payload) LaunchImpact.enqueue(this, p, aimX, aimY, impactHeightFP, { airRelease });
+                // An airborne release opens the carrier without a ground shock.
+                const radius = airRelease ? 0 : p.splash;
                 if (
                     p.payload &&
                     LaunchRules.grain(p.payload.type).acidLanding &&
