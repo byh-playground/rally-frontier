@@ -60,6 +60,7 @@ import { RallyStateCodec } from '../core/rally-state-codec.js';
 import { LaunchRules } from './launch-rules.js';
 import { ConstructionRules } from './construction-rules.js';
 import { LaunchImpact } from './launch-impact.js';
+import { LaunchShellPattern } from './capabilities/launch-shell-pattern.js';
 import { LaunchInterception } from './launch-interception.js';
 import { UnitThornAttack } from './capabilities/unit-thorn-attack.js';
 import { UnitBurstAttack } from './capabilities/unit-burst-attack.js';
@@ -1506,8 +1507,7 @@ class StrategySim {
                     LaunchRules.reloadMs,
             );
         const power = LaunchRules.power(holdMs),
-            mode = grain.fire.mode,
-            eventsBeforeVolley = this.events.length;
+            mode = grain.fire.mode;
         for (const { cannon: launcher, shots } of volley) {
             launcher.launchReadyTick = readyTick;
             const arcDistance =
@@ -1518,14 +1518,15 @@ class StrategySim {
                               LaunchRules.muzzleReach(launcher),
                       )
                     : null;
-            shots.forEach((shot, i) => {
+            const carriers = LaunchShellPattern.carriers(action.unitType, launcher, aim, shots);
+            carriers.forEach((shot, i) => {
                 const fire = {
                     side,
                     cannonId: launcher.id,
                     type: action.unitType,
                     mode,
                     shot: i,
-                    shots: shots.length,
+                    shots: carriers.length,
                     power,
                     holdMs,
                     arcDistance,
@@ -1563,6 +1564,8 @@ class StrategySim {
         ride = null,
         rootsAs = null,
         rootSite,
+        flightArc,
+        pattern,
     }) {
         const cannon =
                 this.buildingById.get(cannonId) || this.buildings.find((b) => b.id === cannonId),
@@ -1590,6 +1593,8 @@ class StrategySim {
                     ? (speed * Math.max(1, length - muzzleReach)) / arcDistance
                     : speed,
             arcDistance,
+            ...(flightArc && { flightArc }),
+            ...(pattern && { pattern }),
             damage: impact,
             splash,
             splashUnitDamage: impact * LaunchRules.unitImpactScale,
@@ -1644,14 +1649,15 @@ class StrategySim {
         const carrying = shots
             .map((shot, i) => ({ ...shot, count: base + (i < extra ? 1 : 0) }))
             .filter((shot) => shot.count > 0);
-        carrying.forEach((shot, i) => {
+        const carriers = LaunchShellPattern.carriers(type, cannon, aim, carrying);
+        carriers.forEach((shot, i) => {
             const fire = {
                 side,
                 cannonId: cannon.id,
                 type,
                 mode,
                 shot: i,
-                shots: carrying.length,
+                shots: carriers.length,
                 power: 1,
                 holdMs: LaunchRules.chargeMs,
                 arcDistance,
@@ -2978,7 +2984,10 @@ class StrategySim {
         return blast;
     }
     updateProjectiles() {
-        for (const p of this.projectiles) {
+        // Continuation shells born this tick start moving on the following tick.
+        const activeCount = this.projectiles.length;
+        for (let index = 0; index < activeCount; index++) {
+            const p = this.projectiles[index];
             if (!p.alive) continue;
             let aimX = Number(p.lockedAimX) || p.x,
                 aimY = Number(p.lockedAimY) || p.y;
@@ -2999,6 +3008,7 @@ class StrategySim {
             }
             const arrivalStep = p.arcDistance != null ? step : Math.max(20, step);
             if (dist <= arrivalStep || contact) {
+                if (LaunchShellPattern.split(this, p, aimX, aimY, contact)) continue;
                 this.retireProjectile(p, aimX, aimY);
                 const airRelease =
                     !contact && !!p.payload && !!LaunchRules.grain(p.payload.type).airReleaseHeight;
@@ -3009,7 +3019,16 @@ class StrategySim {
                             ? LaunchImpact.projectileHeight(this, p, aimX, aimY)
                             : this.world.terrain.surfaces.heightAt(aimX, aimY)) * FP,
                     );
-                if (p.payload) LaunchImpact.enqueue(this, p, aimX, aimY, impactHeightFP, { airRelease });
+                const continuation = LaunchShellPattern.bounce(
+                    this,
+                    p,
+                    aimX,
+                    aimY,
+                    contact,
+                    impactHeightFP,
+                );
+                if (p.payload)
+                    LaunchImpact.enqueue(this, p, aimX, aimY, impactHeightFP, { airRelease });
                 // An airborne release opens the carrier without a ground shock.
                 const radius = airRelease ? 0 : p.splash;
                 if (
@@ -3045,6 +3064,7 @@ class StrategySim {
                 if (blast.impactProfile) impact.impactProfile = blast.impactProfile;
                 if (blast.heavy) impact.heavy = true;
                 this.events.push(impact);
+                LaunchShellPattern.continueBounce(this, p, aimX, aimY, continuation);
                 continue;
             }
             p.x = toX;
