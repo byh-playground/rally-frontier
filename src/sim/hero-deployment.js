@@ -8,6 +8,7 @@ import { HeroBowling } from './capabilities/hero-bowling.js';
 import { HeroGrowth } from './hero-growth.js';
 import { LaunchRules } from './launch-rules.js';
 import { NavigationGoal, UnitMotion } from './navigation.js';
+import { HERO_DASH } from '../units/baseline.js';
 
 const RETURN_PADDING = 10;
 const LANDING_GRACE_MS = 2000;
@@ -87,11 +88,21 @@ export class HeroDeployment {
         }
         for (const unit of state.units) {
             if (!LaunchRules.isHeroType(unit.type)) {
-                if (unit.heroGrowth !== undefined)
+                if (unit.heroGrowth !== undefined || unit.returnDashUntilTick !== undefined)
                     throw new Error('게임 snapshot의 영웅 성장 상태가 잘못되었습니다.');
                 continue;
             }
-            const deployed = state.heroes[unit.side]?.[unit.type]?.unitId === unit.id;
+            const slot = state.heroes[unit.side]?.[unit.type],
+                deployed = slot?.unitId === unit.id,
+                dash = unit.returnDashUntilTick;
+            if (
+                dash !== undefined &&
+                (!Number.isSafeInteger(dash) ||
+                    dash < 0 ||
+                    (dash > 0 &&
+                        (!unit.alive || !deployed || slot.mode !== 'return' || dash <= state.tick)))
+            )
+                throw new Error('게임 snapshot의 영웅 복귀 대시 상태가 잘못되었습니다.');
             if (unit.alive && !deployed)
                 throw new Error('게임 snapshot에 출격 슬롯 없는 영웅이 있습니다.');
             // The deployed hero holds its growth record; every other hero body holds none.
@@ -192,6 +203,10 @@ export class HeroDeployment {
         const hero = this.findSortie(sim, side, sortieId);
         if (!hero || hero.mode === 'dead') return false;
         hero.mode = hero.mode === 'advance' ? 'return' : 'advance';
+        if (hero.mode === 'advance' && hero.unitId !== null) {
+            const unit = sim.liveEntityRefById(hero.unitId, 'unit')?.entity;
+            if (unit) this.endReturnDash(unit);
+        }
         return true;
     }
 
@@ -239,6 +254,7 @@ export class HeroDeployment {
     // Every hero ability the body has running stops (its roll, shots, passive, automatic strike, ally aura); the
     // growth record stays with it (a subdued boss, BlightBoss).
     static stopAbilities(unit) {
+        this.endReturnDash(unit);
         if (unit.fruitAttack) FruitHeroAttack.endSortie(unit);
         HeroRollAttack.cancel(unit);
         HeroBowling.endSortie(unit);
@@ -270,25 +286,50 @@ export class HeroDeployment {
             );
     }
 
+    // Absent = unused this sortie; positive deadline = active; zero = spent.
+    // Cancelling the return or the dash never refunds the dash.
+    static endReturnDash(unit) {
+        if (unit.returnDashUntilTick > 0) unit.returnDashUntilTick = 0;
+    }
+
     static moveReturningUnit(sim, unit, definition) {
         const hero = sim.heroes[unit.side][unit.type];
         if (hero?.unitId !== unit.id || hero.mode !== 'return') {
+            this.endReturnDash(unit);
             if (unit.route) unit.route = null;
             return false;
         }
+        if (unit.returnDashUntilTick > 0 && sim.tick >= unit.returnDashUntilTick)
+            this.endReturnDash(unit);
         unit.combat.cancelWindup();
         unit.constructionWork = null;
         unit.target = null;
         if (
             !UnitMotion.isGrounded(unit) ||
             (unit.impactMotion && sim.tick < unit.impactMotion.recoverUntilTick)
-        )
+        ) {
+            this.endReturnDash(unit);
             return true;
-        const site = this.returnSite(sim, unit);
-        if (site && !site.arrived) {
-            const speed = (definition.speed * sim.timedModifierPct(unit, 'movePct')) / 100;
-            sim.moveToGoal(unit, site.goal, speed, { path: 'route' });
         }
+        const site = this.returnSite(sim, unit);
+        if (!site || site.arrived) {
+            this.endReturnDash(unit);
+            return true;
+        }
+        if (unit.returnDashUntilTick !== 0) {
+            const result = sim.navigation.dashToward(unit, site.goal, HERO_DASH.speed);
+            if (result?.travel > 0) {
+                if (unit.returnDashUntilTick === undefined) {
+                    unit.returnDashUntilTick = sim.tick + sim.time.ceilTicks(HERO_DASH.durationMs);
+                    // The committed dash takes ownership of settled ground motion.
+                    unit.impactMotion = null;
+                }
+                return true;
+            }
+            this.endReturnDash(unit);
+        }
+        const speed = (definition.speed * sim.timedModifierPct(unit, 'movePct')) / 100;
+        sim.moveToGoal(unit, site.goal, speed, { path: 'route' });
         return true;
     }
 
@@ -332,6 +373,8 @@ export class HeroDeployment {
             hero.unitId = null;
             return;
         }
+        if (unit.returnDashUntilTick > 0 && sim.tick >= unit.returnDashUntilTick)
+            this.endReturnDash(unit);
         if (hero.mode !== 'return' || unit.heroRoll || !UnitMotion.isGrounded(unit)) return;
         const site = this.returnSites(sim, unit).find(({ arrived }) => arrived);
         if (!site) return;
