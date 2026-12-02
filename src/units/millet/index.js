@@ -28,7 +28,13 @@ export const Millet = defineUnit({
         count: 20,
         impact: 10,
         splash: 45,
-        fire: Object.freeze({ mode: 'split', offsets: Object.freeze([-100, 0]) }),
+        fire: Object.freeze({
+            mode: 'burst',
+            shots: 4,
+            gapMs: 200,
+            offsets: Object.freeze([0, 70, 140, 210]),
+            impacts: Object.freeze([5, 5, 5, 5]),
+        }),
     },
     visual: {
         family: 'grain',
@@ -40,9 +46,9 @@ export const Millet = defineUnit({
     card: {
         role: '기동 근접',
         feature: '빠른 이동 · 빠른 몸통 돌진',
-        land: '앞뒤로 10명씩 투입',
-        fire: '앞뒤 2발',
-        notes: ['앞뒤에 투입되어 빠르게 달려 몸으로 연달아 부딪쳐요.'],
+        land: '전방으로 5명씩 순차 투입',
+        fire: '전진 4연사',
+        notes: ['가장 가까운 탄부터 앞으로 네 번 떨어지고, 병사들이 달려 몸으로 연달아 부딪쳐요.'],
     },
     sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });
