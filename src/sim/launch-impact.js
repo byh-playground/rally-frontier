@@ -527,14 +527,7 @@ class LaunchImpact {
             ground =
                 atlas.heightAt(p.launchX, p.launchY) * (1 - progress) +
                 atlas.heightAt(p.lockedAimX, p.lockedAimY) * progress;
-        return (
-            ground +
-            LaunchImpactRules.flightHeight(
-                progress,
-                p.arcHeight,
-                p.payload ? (LaunchRules.grain(p.payload.type).airReleaseHeight ?? 0) : 0,
-            )
-        );
+        return ground + LaunchRules.flightHeight(p, progress);
     }
     static terrainSweep(sim, x0, y0, x1, y1) {
         const atlas = sim.world.terrain.surfaces;
@@ -746,13 +739,13 @@ class LaunchImpact {
             const fromGround = sim.world.terrain.surfaces.heightAt(p.launchX, p.launchY),
                 toGround =
                     sim.world.terrain.surfaces.heightAt(p.lockedAimX, p.lockedAimY) +
-                    (p.payload ? (LaunchRules.grain(p.payload.type).airReleaseHeight ?? 0) : 0);
+                    LaunchRules.arrivalHeightOf(p);
             const arc = p.arcHeight,
+                startHeight = LaunchRules.startHeightOf(p),
                 q0 = Math.hypot(p.x - p.launchX, p.y - p.launchY) / distance;
             const q1 = Math.hypot(toX - p.launchX, toY - p.launchY) / distance;
             const peak =
-                (4 * arc - 2 * LaunchImpactRules.launchHeight + toGround - fromGround) /
-                (2 * (4 * arc - LaunchImpactRules.launchHeight));
+                (4 * arc - 2 * startHeight + toGround - fromGround) / (2 * (4 * arc - startHeight));
             const peakFraction = q1 > q0 ? (peak - q0) / (q1 - q0) : -1;
             const cuts =
                 peakFraction > entry && peakFraction < exit
