@@ -462,10 +462,10 @@ const CAMPAIGN_UPGRADE_EFFECTS = Object.freeze({
             Object.keys(spec).sort().join(',') !== 'shots,soldiers' ||
             !(Number.isInteger(spec.shots) && spec.shots > 0) ||
             !(Number.isInteger(spec.soldiers) && spec.soldiers >= spec.shots) ||
-            payload.fire?.mode !== 'burst'
+            !['burst', 'bounce'].includes(payload.fire?.mode)
         )
             throw new Error(
-                `병종 ${id}의 extraShot은 shots(양의 정수)·soldiers(shots 이상의 정수)와 포탄의 fire.mode 'burst'가 필요합니다.`,
+                `병종 ${id}의 extraShot은 shots(양의 정수)·soldiers(shots 이상의 정수)와 포탄의 fire.mode 'burst' 또는 'bounce'가 필요합니다.`,
             );
     },
     // UpgradeChainCharge: after a building falls to its hit.
