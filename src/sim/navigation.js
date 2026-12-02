@@ -788,8 +788,7 @@ class TerrainNavigation {
                       1,
                       Math.max(
                           0,
-                          (phase.durationMs * sim.tps - (sim.tick - phase.startTick) * 1000) /
-                              1000,
+                          (phase.durationMs * sim.tps - (sim.tick - phase.startTick) * 1000) / 1000,
                       ),
                   )
                 : 1,
