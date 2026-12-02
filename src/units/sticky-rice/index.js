@@ -36,7 +36,7 @@ export const StickyRice = defineUnit({
         cost: 20 * RESOURCE_SCALE,
         premiumCost: 5 * RESOURCE_SCALE,
         count: 5,
-        shellHp: 25,
+        shellHp: 15,
         impact: 5,
         splash: 50,
         land: 'burst',
