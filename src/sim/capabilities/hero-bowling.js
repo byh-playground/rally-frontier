@@ -68,11 +68,7 @@ export class HeroBowling {
 
     // On its feet and settled: it can bowl or dash.
     static canAct(sim, unit) {
-        const motion = unit.impactMotion;
-        return (
-            UnitMotion.isGrounded(unit) &&
-            (!motion || (sim.tick >= motion.recoverUntilTick && !motion.vxFP && !motion.vyFP))
-        );
+        return UnitMotion.canCommit(unit, sim.tick);
     }
 
     // The basic attack: a melee hit that fills the gauge, or, with the gauge full, the delivery. Returns what the
@@ -156,6 +152,7 @@ export class HeroBowling {
     }
 
     static start(sim, unit, phase, ms, delivery) {
+        if (phase === 'dash') UnitMotion.clearShove(unit);
         const { ball, chain, dx, dy } = delivery,
             { forward = false, spendsGauge = false, minSpin = 0 } = delivery;
         unit.heroBowl.action = {
@@ -416,6 +413,7 @@ export class HeroBowling {
                 this.giveUp(state);
                 return;
             }
+            UnitMotion.clearShove(unit);
             this.next(sim, action, 'dash', spec.dashMs);
             this.burst(sim, unit, action);
         } else if (sim.tick >= action.endTick) {
