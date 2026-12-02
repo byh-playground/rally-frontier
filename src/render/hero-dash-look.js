@@ -37,7 +37,10 @@ export function heroDashAction(action, renderTick) {
     if (!action || (action.phase !== 'dash' && action.phase !== 'dashRest')) return null;
     const share = Math.min(
         1,
-        Math.max(0, (renderTick - action.startTick) / Math.max(1, action.endTick - action.startTick)),
+        Math.max(
+            0,
+            (renderTick - action.startTick) / Math.max(1, action.endTick - action.startTick),
+        ),
     );
     ACTION.clip = action.phase;
     ACTION.elapsed = share * 1000;
@@ -65,7 +68,8 @@ export function drawHeroDashGhosts(renderer, data, actor, matrix, depth) {
                 depth,
                 actor,
                 0,
-                (HERO_DASH_GHOSTS.alpha * (HERO_DASH_GHOSTS.count + 1 - k)) / HERO_DASH_GHOSTS.count,
+                (HERO_DASH_GHOSTS.alpha * (HERO_DASH_GHOSTS.count + 1 - k)) /
+                    HERO_DASH_GHOSTS.count,
             );
         }
     } finally {
