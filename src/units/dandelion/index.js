@@ -22,6 +22,7 @@ export const Dandelion = defineUnit({
         shellHp: 20,
         impact: 10,
         splash: 45,
+        airReleaseHeight: 120,
     },
     visual: {
         family: 'grain',
@@ -33,10 +34,10 @@ export const Dandelion = defineUnit({
     card: {
         role: '비행 근접',
         feature: '한 번 날아 벽 넘기 · 비행 중엔 대공에만 맞음',
-        land: '착지점에서 사방으로 튀어나옴',
-        fire: '단발',
+        land: '조준점 위 공중에서 흩어져 비행',
+        fire: '공중 방출탄',
         notes: [
-            '발사되면 솜털로 떠올라 벽·절벽·건물을 곧장 넘어가요.',
+            '포탄이 조준점 위 공중에서 열리면 솜털로 날아 벽·절벽·건물을 곧장 넘어가요.',
             '적이 사거리에 들어오면 내려앉아 끝까지 땅에서 싸워요.',
             '비행 중엔 공격하지 않고, 투입탄을 쏘는 대공 병종과 포탑에만 맞아요.',
         ],
