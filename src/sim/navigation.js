@@ -313,8 +313,7 @@ class UnitMotion {
             !UnitFlight.airborne(unit) && (!motion || (motion.heightFP <= 0 && motion.vzFP <= 0))
         );
     }
-    // The single source of a body's height: its bottom above the ground under it (FP). The impact motion
-    // (knockback, launch, leap) and a flight's altitude lift a body; every body-height reader goes through here.
+    // A resisted shove never blocks an action; ordinary knockback keeps the settled-body gate.
     static canCommit(unit, tick) {
         const motion = unit.impactMotion;
         return (
@@ -328,6 +327,8 @@ class UnitMotion {
     static clearShove(unit) {
         if (unit.impactMotion?.kind === 'shove') unit.impactMotion = null;
     }
+    // The single source of a body's height: its bottom above the ground under it (FP). The impact motion
+    // (knockback, launch, leap) and a flight's altitude lift a body; every body-height reader goes through here.
     static heightFP(unit) {
         return (unit.impactMotion?.heightFP || 0) + (unit.flight?.altitudeFP || 0);
     }
@@ -425,7 +426,7 @@ class UnitMotion {
         const dx = Math.round(((Number(impulse.x) || 0) / mass) * FP),
             dy = Math.round(((Number(impulse.y) || 0) / mass) * FP),
             lift = Math.round(((Number(impulse.z) || 0) / mass) * FP);
-        if (kind === 'knockback' && sourceId !== u.id) {
+        if (kind === 'knockback' && sourceId !== u.id && u.poise && u.alive) {
             const pushPct = this.resolveKnockback(
                 u,
                 Math.round(Math.hypot(dx, dy, lift)),
