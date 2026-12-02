@@ -1,6 +1,7 @@
 import { UnitDefinition } from '../../definitions/units.js';
 import { IndexList } from '../index-list.js';
 import { UnitMotion } from '../navigation.js';
+import { LaunchImpact } from '../launch-impact.js';
 
 const CANDIDATES = new IndexList();
 const ACID_HIT = Object.freeze({
@@ -36,7 +37,7 @@ export class PlumAcid {
 
     // A deployment shell marks the grounded enemies covered by its own impact,
     // without applying a second damage event.
-    static markArea(sim, side, type, x, y, radius) {
+    static markArea(sim, side, type, x, y, radius, impactHeightFP) {
         const level = sim.terrainLevelAt(x, y),
             count = sim.nearbyHostileUnits(side, x, y, radius, CANDIDATES);
         for (let i = 0; i < count; i++) {
@@ -44,7 +45,7 @@ export class PlumAcid {
             if (
                 sim.isHostileCombatUnit(side, target) &&
                 UnitMotion.isGrounded(target) &&
-                (target.x - x) ** 2 + (target.y - y) ** 2 <= radius ** 2 &&
+                LaunchImpact.surfaceDistance(sim, target, x, y, impactHeightFP) <= radius &&
                 sim.terrainLevelAt(target.x, target.y) === level
             )
                 this.mark(sim, target, type, side);
