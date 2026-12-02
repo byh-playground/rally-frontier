@@ -116,7 +116,18 @@ export class UnitMotionLook {
     // `unit` is the screen size of one push step.
     // `brace` 0..1: how far into its windup it is; it crouches and draws back from the target (`side`).
     // `reach`: how far it is thrown toward the target just after its blow lands, in push steps.
-    static compose(m, gx, gy, state, unit, brace = 0, side = 1, reach = 0, lift = 0, braced = false) {
+    static compose(
+        m,
+        gx,
+        gy,
+        state,
+        unit,
+        brace = 0,
+        side = 1,
+        reach = 0,
+        lift = 0,
+        braced = false,
+    ) {
         const drawn = brace * brace,
             limit = braced ? SQUASH_LIMIT / 2 : SQUASH_LIMIT,
             squash = Math.max(-limit, Math.min(limit, state.squash + 0.16 * drawn)),
