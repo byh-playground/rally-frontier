@@ -42,7 +42,8 @@ export const Peanut = defineUnit({
         buildingImpact: 15,
         splash: 50,
         land: 'burst',
-        spreadAcross: 1.5,
+        spreadAcross: 1.2,
+        forwardDeploySpeed: 300,
     },
     visual: {
         family: 'grain',
@@ -54,8 +55,8 @@ export const Peanut = defineUnit({
     card: {
         role: '건물 돌격',
         feature: '건물만 몸통으로 공격',
-        land: '착지점에서 좌우로 넓게 튀어나옴',
-        fire: '단발',
+        land: '착지점에서 전방으로 튀어나옴',
+        fire: '직선 돌파탄',
         notes: [
             '착지하면 시야에 들어온 가까운 적 건물에 달려가 들이받아요.',
             '적 병사가 길을 막으면 아군의 엄호가 필요해요.',
