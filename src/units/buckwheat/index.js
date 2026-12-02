@@ -42,9 +42,14 @@ export const Buckwheat = defineUnit({
         ...SINGLE_BUNDLE_SHELL,
         cost: 40 * RESOURCE_SCALE,
         count: 20,
-        shellHp: 20,
-        impact: 10,
+        shellHp: 8,
+        impact: 3,
         splash: 45,
+        fire: Object.freeze({
+            mode: 'split',
+            offsets: Object.freeze([0, 0, 0, 0]),
+            lateralSpread: 240,
+        }),
     },
     visual: {
         family: 'grain',
@@ -56,8 +61,8 @@ export const Buckwheat = defineUnit({
     card: {
         role: '물량 중거리',
         feature: '20명이 가까운 적에게 씨앗을 0.5초마다 던짐 · 대공 없음',
-        land: '착지점에서 사방으로 튀어나옴',
-        fire: '단발',
+        land: '가로 일자 사격선에 5명씩 투입',
+        fire: '가로 전개 4발',
         notes: [
             '착지하면 20명이 각자 가장 가까운 적에게 작은 메밀알을 0.5초마다 던져요. 원거리 병종 중 사거리가 가장 짧아요.',
             '체력이 약하고 공중 적은 맞히지 못해요.',

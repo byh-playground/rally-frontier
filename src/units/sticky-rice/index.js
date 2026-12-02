@@ -36,11 +36,16 @@ export const StickyRice = defineUnit({
         cost: 20 * RESOURCE_SCALE,
         premiumCost: 5 * RESOURCE_SCALE,
         count: 5,
-        shellHp: 25,
-        impact: 10,
+        shellHp: 15,
+        impact: 5,
         splash: 50,
         land: 'burst',
         spreadAcross: 1.5,
+        fire: Object.freeze({
+            mode: 'split',
+            offsets: Object.freeze([0, 0]),
+            lateralSpread: 120,
+        }),
     },
     visual: {
         family: 'grain',
@@ -52,8 +57,8 @@ export const StickyRice = defineUnit({
     card: {
         role: '거점 봉쇄',
         feature: '적 거점 포구에 붙어 발사·포탑 정지',
-        land: '착지점에서 좌우로 넓게 튀어나옴',
-        fire: '단발',
+        land: '좌우에 나누어 투입',
+        fire: '좌우 봉쇄 2발',
         notes: [
             '착지하면 시야에 들어온 가까운 적 건물로 달려가 몸통박치기로 공격해요. 완공된 적 거점에 닿으면 한 명이 포구에 1초 붙어요.',
             '붙어 있는 동안 그 거점은 발사와 포탑 공격을 못 해요. 붙었던 병사는 5초 뒤 다시 붙을 수 있어요.',

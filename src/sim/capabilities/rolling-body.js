@@ -64,6 +64,7 @@ class RollingBody {
     static initialState() {
         return {
             kicked: false,
+            launchPct: null,
             dx: 0,
             dy: 0,
             hits: [],
@@ -82,11 +83,12 @@ class RollingBody {
         );
     }
     // The launch direction, from the shell's flight, is the first heading.
-    static aim(unit, dx, dy) {
+    static aim(unit, dx, dy, launchPct) {
         const length = Math.hypot(dx, dy);
         if (!unit.rolling || !(length > 0)) return;
         unit.rolling.dx = dx / length;
         unit.rolling.dy = dy / length;
+        if (launchPct != null) unit.rolling.launchPct = launchPct;
     }
     // Nearest visible enemy unit or building in sight (ties by id number, units before buildings).
     static nearestEnemy(sim, unit, vision) {
@@ -175,7 +177,13 @@ class RollingBody {
             mass = sim.mass(unit);
         const m = unit.impactMotion;
         // A knocked coconut coasts on the shared drag until it has settled from its own landing.
-        if (!state.kicked && m && (m.vxFP || m.vyFP || sim.tick < m.endTick)) return;
+        if (
+            !state.kicked &&
+            m &&
+            !(state.launchPct != null && m.kind === 'deploy') &&
+            (m.vxFP || m.vyFP || sim.tick < m.endTick)
+        )
+            return;
         let vx = (m?.vxFP || 0) / FP,
             vy = (m?.vyFP || 0) / FP,
             speed = Math.hypot(vx, vy);
@@ -201,7 +209,10 @@ class RollingBody {
         if (!state.kicked) {
             // Landing: half the top speed along the launch direction.
             state.kicked = true;
-            speed = topSpeed * spec.launchSpeedRatio;
+            speed =
+                topSpeed *
+                (state.launchPct != null ? state.launchPct / 100 : spec.launchSpeedRatio);
+            state.launchPct = null;
         } else if (goalLength > 1e-9) {
             // The turn rate falls from turnRateSlow at rest to turnRateTop at full speed. The rotation
             // is the rational half-angle form, so it uses only basic arithmetic.
@@ -546,7 +557,13 @@ class RollingBody {
             tick === null || (Number.isSafeInteger(tick) && tick >= 0 && tick <= state.tick);
         if (
             !rolling ||
-            Object.keys(rolling).sort().join(',') !== 'bumpTick,dx,dy,hits,kicked,wallTick' ||
+            Object.keys(rolling).sort().join(',') !==
+                'bumpTick,dx,dy,hits,kicked,launchPct,wallTick' ||
+            (rolling.launchPct !== null &&
+                (!Number.isInteger(rolling.launchPct) ||
+                    rolling.launchPct < 1 ||
+                    rolling.launchPct > 100 ||
+                    rolling.kicked)) ||
             typeof rolling.kicked !== 'boolean' ||
             !Number.isFinite(rolling.dx) ||
             !Number.isFinite(rolling.dy) ||

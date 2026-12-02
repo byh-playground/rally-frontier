@@ -383,7 +383,7 @@ class CannonRider {
             count: 1,
             impact: spec.relaunchImpact ?? shot.impact,
             buildingImpact: shot.buildingImpact,
-            splash: shot.splash,
+            splash: LaunchRules.grain(unit.type).splash,
             passengerHp: unit.hp,
             ride: ride.flight,
         });

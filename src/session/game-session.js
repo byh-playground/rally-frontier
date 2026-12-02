@@ -19,6 +19,7 @@ import { RollingBody } from '../sim/capabilities/rolling-body.js';
 import { GinkgoCloud } from '../sim/capabilities/ginkgo-cloud.js';
 import { PlumAcid } from '../sim/capabilities/plum-acid.js';
 import { LaunchRules } from '../sim/launch-rules.js';
+import { LaunchShellPattern } from '../sim/capabilities/launch-shell-pattern.js';
 import { StateValue } from '../sim/components.js';
 import { ReplayRecorder } from './replay-recording.js';
 import {
@@ -307,6 +308,7 @@ class RallySimulationAdapter {
                     RollingBody.validateState(entity, state);
                 }
                 if (key === 'projectiles') {
+                    LaunchShellPattern.validate(entity, this.session.sim.world);
                     if (
                         [...Projectile.stateContract.presentation].some((field) =>
                             Object.prototype.hasOwnProperty.call(entity, field),
@@ -365,6 +367,13 @@ class RallySimulationAdapter {
             }
         }
         for (const group of state.launchDeployments) {
+            if (
+                group?.airRelease !== undefined &&
+                (group.airRelease !== true ||
+                    !LaunchRules.grain(group.type)?.airReleaseHeight ||
+                    group.emergencyDropHeightFP !== undefined)
+            )
+                throw new Error('게임 snapshot의 공중 방출 상태가 잘못되었습니다.');
             const dropHeight = group?.emergencyDropHeightFP;
             if (
                 dropHeight !== undefined &&

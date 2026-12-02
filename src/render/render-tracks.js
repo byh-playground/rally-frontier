@@ -142,6 +142,7 @@ class ProjectileRenderObject extends RenderField {
                 'aimOffsetX',
                 'aimOffsetY',
                 'arcHeight',
+                'flightArc',
             ].map((k) => ['entity.' + k, RenderField.STEP]),
         ),
     };

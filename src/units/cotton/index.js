@@ -41,9 +41,15 @@ export const Cotton = defineUnit({
         cost: 30 * RESOURCE_SCALE,
         premiumCost: 10 * RESOURCE_SCALE,
         count: 4,
-        shellHp: 25,
-        impact: 15,
+        shellHp: 8,
+        impact: 4,
         reach: 0.9,
+        splash: 50,
+        fire: Object.freeze({
+            mode: 'split',
+            offsets: Object.freeze([0, 0, 120, 120]),
+            laterals: Object.freeze([-60, 60, -60, 60]),
+        }),
     },
     visual: {
         family: 'grain',
@@ -55,8 +61,8 @@ export const Cotton = defineUnit({
     card: {
         role: '연쇄 번개',
         feature: '가까운 적 4명까지 연쇄 번개 · 1초 잇고 1초 쉼 · 공중 적 타격',
-        land: '착지점에서 사방으로 튀어나옴',
-        fire: '단발',
+        land: '네 꼭짓점에 한 명씩 투입',
+        fire: '사각 4발',
         notes: [
             '멈춰 서서 사거리 안의 적에게 번개를 잇고, 그 옆의 적으로 튀어 모두 4명까지 1초 동안 감전시켜요. 공중 적에게도 닿아요.',
             '튀어도 피해는 같아요. 이어진 적이 쓰러지거나 멀어지면 가까운 다른 적으로 다시 이어요. 1초 감전시킨 뒤 1초 쉬어요.',

@@ -1,6 +1,7 @@
 // Cannon launch rules: income, wallet and grain data.
 import { RangeUtil } from '../core/game-rules.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
+import { LaunchImpactRules } from '../definitions/launch-impact-rules.js';
 import { StickyCling } from './capabilities/sticky-cling.js';
 import { FOOD_CARD_AMMO, OIL_CARD_AMMO, RESOURCE_SCALE } from '../units/baseline.js';
 import { UNITS } from '../units/index.js';
@@ -229,6 +230,105 @@ class LaunchRules {
         const height = RangeUtil.clamp(Math.round(distance * 0.3), 80, 600);
         return Math.round(height * (this.grain(type)?.arcScale ?? 1) * this.shellFlight.arcScale);
     }
+    static startHeightOf(projectile) {
+        return projectile.flightArc?.startHeight ?? LaunchImpactRules.launchHeight;
+    }
+    static arrivalHeightOf(projectile) {
+        return (
+            projectile.flightArc?.arrivalHeight ??
+            (projectile.payload ? (this.grain(projectile.payload.type)?.airReleaseHeight ?? 0) : 0)
+        );
+    }
+    static flightHeight(projectile, progress, arcHeight = projectile.arcHeight) {
+        return LaunchImpactRules.flightHeight(
+            progress,
+            arcHeight,
+            this.arrivalHeightOf(projectile),
+            this.startHeightOf(projectile),
+        );
+    }
+    static boundedPoint(x, y, world) {
+        return {
+            x: RangeUtil.clamp(Math.round(x), 40, world.width - 40),
+            y: RangeUtil.clamp(Math.round(y), 40, world.height - 40),
+        };
+    }
+    // The previous arc's derivative gives its incoming vertical velocity.
+    // Reflect it with restitution, damp horizontal velocity and integrate the
+    // next ballistic arc under the shared gravity. The preview uses the same leg.
+    static bounceLeg(
+        type,
+        { distance, speed, arcHeight, startHeight, progress = 1, terrainDelta = 0 },
+    ) {
+        const spec = this.grain(type).fire.rebound;
+        if (!spec || !(distance > 0) || !(speed > 0)) return null;
+        const duration = distance / speed;
+        const vz =
+            (4 * arcHeight -
+                2 * startHeight +
+                2 * (startHeight - 4 * arcHeight) * progress +
+                terrainDelta) /
+            duration;
+        if (!(vz < 0)) return null;
+        const upward = (-vz * spec.verticalPct) / 100,
+            horizontal = Math.round(speed * spec.horizontalPct) / 100,
+            start = LaunchImpactRules.projectileRadius + 2,
+            gravity = LaunchImpactRules.gravity;
+        const seconds = (upward + Math.sqrt(upward ** 2 + 2 * gravity * start)) / gravity;
+        return {
+            distance: horizontal * seconds,
+            speed: horizontal,
+            startHeight: start,
+            height: Math.round(((gravity * seconds ** 2) / 2 + start) * 25) / 100,
+        };
+    }
+    static bouncePreview(type, aim, cannon, world, shots) {
+        const dx = aim.x - cannon.x,
+            dy = aim.y - cannon.y,
+            length = Math.hypot(dx, dy) || 1,
+            ux = dx / length,
+            uy = dy / length,
+            muzzle = this.muzzleReach(cannon);
+        let x = cannon.x + ux * muzzle,
+            y = cannon.y + uy * muzzle,
+            target = aim,
+            speed = this.shellSpeed(type),
+            startHeight = LaunchImpactRules.launchHeight,
+            arcHeight = this.arcHeight(Math.max(1, length - muzzle), type),
+            anchorX = 0,
+            anchorY = 0,
+            last = aim,
+            stopped = false;
+        return shots.map((shot, i) => {
+            if (stopped) return { x: last.x, y: last.y, ...shot };
+            const legX = target.x - x,
+                legY = target.y - y,
+                distance = Math.hypot(legX, legY) || 1,
+                progress = LaunchImpactRules.groundContactProgress(arcHeight, startHeight);
+            x += legX * progress;
+            y += legY * progress;
+            // The first ring keeps the charged nominal range. The later rings
+            // show the physically predicted distances relative to that contact.
+            if (!i) {
+                anchorX = aim.x - x;
+                anchorY = aim.y - y;
+            }
+            last = this.boundedPoint(x + anchorX, y + anchorY, world);
+            const leg = this.bounceLeg(type, { distance, speed, startHeight, arcHeight, progress });
+            if (leg) {
+                const nextX = x + (legX / distance) * leg.distance,
+                    nextY = y + (legY / distance) * leg.distance;
+                target = this.boundedPoint(nextX, nextY, world);
+                stopped =
+                    Math.hypot(target.x - nextX, target.y - nextY) > 1 ||
+                    Math.hypot(target.x - x, target.y - y) < 2;
+                speed = leg.speed;
+                startHeight = leg.startHeight;
+                arcHeight = leg.height;
+            } else stopped = true;
+            return { ...last, ...shot };
+        });
+    }
     // A single cannon's shell stats are independent of aim and map position. `impact` and `splash` are the shell's
     // landing shock; a hero's shell has none (0), its landing strike (payload.landingStrike) replaces it.
     static volleyStats(type) {
@@ -263,31 +363,49 @@ class LaunchRules {
         if (strike?.delivery) return grain.deployRadius;
         return strike ? (strike.scatter?.ring ?? 0) + strike.radius : shot.splash;
     }
-    // 산탄은 부채꼴로 흩어지고, 연사는 같은 곳에 gapMs 간격으로 떨어진다.
+    // The held range is the nearest nominal shell centre, not the far edge of the pattern.
+    // Translate the whole formation so its nearest centre lies at the held range.
+    // Map boundaries can clip the pattern.
     static volley(type, aim, cannon, world) {
         const { fire } = this.grain(type),
             shots = this.volleyStats(type),
-            n = shots.length;
-        const dx = aim.x - cannon.x,
+            n = shots.length,
+            dx = aim.x - cannon.x,
             dy = aim.y - cannon.y,
-            len = Math.hypot(dx, dy) || 1;
+            len = Math.hypot(dx, dy);
+        if (n === 1 || len === 0) return shots.map((shot) => ({ x: aim.x, y: aim.y, ...shot }));
+        if (fire.mode === 'bounce') return this.bouncePreview(type, aim, cannon, world, shots);
+        const ux = dx / len,
+            uy = dy / len;
+        const offsets = shots.map((_, i) => ({
+            forward: fire.offsets?.[i] ?? 0,
+            lateral:
+                fire.laterals?.[i] ??
+                (i / (n - 1) - 0.5) *
+                    (fire.mode === 'shotgun' ? fire.spread : (fire.lateralSpread ?? 0)),
+        }));
+        // Solve (along + forward)^2 + lateral^2 = len^2.
+        // The greatest root puts every shell at least len away and one exactly len away.
+        const roots = offsets
+            .filter(({ lateral }) => Math.abs(lateral) <= len)
+            .map(({ forward, lateral }) => Math.sqrt(len * len - lateral * lateral) - forward);
+        const along = roots.length ? Math.max(...roots) : len;
         return shots.map((shot, i) => {
-            let x = aim.x,
-                y = aim.y;
-            if (fire.mode === 'shotgun') {
-                // 폭(spread)은 거리와 무관하게 조준점 좌우로 일정하다.
-                const off = n > 1 ? (i / (n - 1) - 0.5) * fire.spread : 0;
-                x = Math.round(aim.x - (dy / len) * off);
-                y = Math.round(aim.y + (dx / len) * off);
-            } else if (fire.mode === 'split') {
-                const forward = fire.offsets[i];
-                const lateral = (i / (n - 1) - 0.5) * (fire.lateralSpread ?? 0);
-                x = Math.round(aim.x + (dx * forward - dy * lateral) / len);
-                y = Math.round(aim.y + (dy * forward + dx * lateral) / len);
-                x = RangeUtil.clamp(x, 40, world.width - 40);
-                y = RangeUtil.clamp(y, 40, world.height - 40);
-            }
-            return { x, y, ...shot };
+            const { forward, lateral } = offsets[i];
+            const distance = along + forward;
+            return {
+                x: RangeUtil.clamp(
+                    Math.round(cannon.x + ux * distance - uy * lateral),
+                    40,
+                    world.width - 40,
+                ),
+                y: RangeUtil.clamp(
+                    Math.round(cannon.y + uy * distance + ux * lateral),
+                    40,
+                    world.height - 40,
+                ),
+                ...shot,
+            };
         });
     }
     static sharedVolley(type, aim, primary, world, state, level) {

@@ -55,16 +55,29 @@ class LaunchImpactRules {
         maxDamageRatio: 0.5,
     });
     // Integer-quantized parabola shared by collision and presentation, including the physical muzzle height.
-    static flightHeight(progress, arcHeight) {
+    static flightHeight(progress, arcHeight, arrivalHeight = 0, startHeight = this.launchHeight) {
         const t = Math.max(0, Math.min(10000, Math.round(progress * 10000))),
             remaining = 10000 - t;
         return (
             Math.round(
                 (4 * Math.round(arcHeight * 100) * t * remaining +
-                    this.launchHeight * 100 * remaining * remaining) /
+                    Math.round(startHeight * 100) * remaining * remaining +
+                    Math.round(arrivalHeight * 100) * t * 10000) /
                     100000000,
             ) / 100
         );
+    }
+    // Flat-ground contact happens when the projectile surface, not its centre,
+    // reaches the floor. Use the same quantized flightHeight as the terrain sweep.
+    static groundContactProgress(arcHeight, startHeight) {
+        let lo = 0,
+            hi = 1;
+        for (let i = 0; i < 24; i++) {
+            const mid = (lo + hi) / 2;
+            if (this.flightHeight(mid, arcHeight, 0, startHeight) > this.projectileRadius) lo = mid;
+            else hi = mid;
+        }
+        return hi;
     }
     // Horizontal travel of one impulse per unit of launch speed, using the same per-tick gravity and drag
     // as impact motion. Drag is linear, so travel is proportional to speed. The impulse tick only applies drag.

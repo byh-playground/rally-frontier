@@ -15,6 +15,7 @@
 //   고도는 지면 위 몸 높이에 더해진다(UnitMotion.heightFP). 내려앉기와 나는 동안의 죽음은 고도를 넉백 높이(impactMotion)로 바꿔 공용 중력으로
 //   떨어뜨린다. 그래서 낙하·죽은 몸 표현(DeadUnitLook)이 지상 넉백과 같다.
 import { FP } from '../../core/config.js';
+import { UnitDefinition } from '../../definitions/units.js';
 import { CampaignUpgrades } from '../campaign-upgrades.js';
 import { UnitMotion } from '../navigation.js';
 
@@ -46,6 +47,27 @@ class UnitFlight {
         if (!unit.flight) return;
         unit.flight.originFx = Math.round(x * FP);
         unit.flight.originFy = Math.round(y * FP);
+    }
+    // A carrier opened above the aim starts the same one-use flight in the air,
+    // rather than landing first and taking off again.
+    static releaseInAir(sim, unit, x, y, absoluteHeight) {
+        const spec = UnitDefinition.get(unit.type)?.flight;
+        if (!spec) return;
+        this.formation(unit, x, y);
+        const flight = unit.flight;
+        flight.phase = FLY;
+        flight.offFx = unit.fx - flight.originFx;
+        flight.offFy = unit.fy - flight.originFy;
+        flight.altitudeFP = Math.max(
+            0,
+            Math.min(
+                spec.altitude * FP,
+                Math.round(
+                    (absoluteHeight - sim.world.terrain.surfaces.heightAt(unit.x, unit.y)) * FP,
+                ),
+            ),
+        );
+        sim.syncUnitSpatial(unit);
     }
     // Its flight speed: the Definition's, times the campaign upgrade swiftFlight's `speedScale` when that is on for its
     // side (민들레씨 · 센 바람). The climb is unchanged. Every flight step reads the speed here.

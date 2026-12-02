@@ -51,7 +51,8 @@ export const Plum = defineUnit({
         count: 6,
         shellHp: 25,
         impact: 10,
-        splash: 50,
+        splash: 100,
+        acidLanding: true,
     },
     visual: {
         family: 'grain',
@@ -64,8 +65,9 @@ export const Plum = defineUnit({
         role: '산성 지원',
         feature: '매실즙 범위 타격 · 명중 시 추가 피해',
         land: '착지점에서 사방으로 튀어나옴',
-        fire: '단발',
+        fire: '산성 살포탄',
         notes: [
+            '포탄이 떨어지는 자리에도 산성 표식이 하나씩 붙어요.',
             '산성 매실즙을 뿌려 적에게 표식을 남겨요. 표식이 묻은 적은 아군의 직접 공격에 맞을 때마다 더 크게 다쳐요.',
             '즙탄이 맞을 때 표식이 하나씩 붙어요. 표식은 하나씩 따로 사라져요. 가득 차면 가장 오래된 표식이 새로 바뀌어요.',
             '한 발씩 자주 쏘는 병사와 함께 쓰면 강해요. 사거리 안에서 단단한 껍질을 가진 적을 먼저 노려요.',

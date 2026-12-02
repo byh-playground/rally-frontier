@@ -341,73 +341,33 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                 rows.push({ scenario: 'hero launch stays single next to ready supports' });
             }
             {
-                const { sim, home, aim, action } = sharedVolleyArena('acorn');
+                const { sim, action } = sharedVolleyArena('acorn');
                 const grain = LaunchRules.grain('acorn'),
-                    pattern = LaunchRules.volley('acorn', aim, home, sim.world),
                     wallet = sim.wallet[0],
                     premiumWallet = (sim.premiumWallet[0] = LaunchRules.premiumWalletCap);
-                check(sim.applyCommand('host', action), 'launch the shared acorn burst');
-                const initial = sim.events.filter((e) => e.type === 'launchFire');
+                check(sim.applyCommand('host', action), 'launch two bouncing carriers');
                 check(
-                    initial.length === 2 &&
-                        initial.every(
-                            (e) => e.shot === 0 && [home.id, 'support-a'].includes(e.cannonId),
+                    sim.events.filter((e) => e.type === 'launchFire').length === 2 &&
+                        sim.projectiles.length === 2 &&
+                        sim.projectiles.every(
+                            (p) => p.pattern?.kind === 'bounce' && p.hp === grain.shellHp,
                         ) &&
                         sim.wallet[0] === wallet - grain.cost &&
                         sim.premiumWallet[0] === premiumWallet - grain.premiumCost &&
-                        sim.projectiles.reduce((count, p) => count + p.payload.count, 0) === 3 &&
-                        sim.projectiles.every(
-                            (p) =>
-                                p.hp === grain.shellHp &&
-                                p.splashBuildingDamage === pattern[0].impact,
-                        ) &&
                         sim.launchStats.sent[0] === 7 &&
                         LaunchRules.population(sim, 0).reserved === 7,
-                    'two cannons reserve seven acorns and place the extra passenger in the first shot pair',
+                    'shared bounce reserves all seven troops in two carriers at one cost',
                 );
                 const copy = restored(sim);
-                const collect = (world) => {
-                    const result = [];
-                    step(world, world.time.ceilTicks(LaunchRules.volleyMs('acorn')), (s) => {
-                        for (const event of s.events) {
-                            if (event.type !== 'launchFire') continue;
-                            const p = s.projectiles.find(
-                                (projectile) => projectile.id === event.projectileId,
-                            );
-                            result.push({
-                                tick: s.tick,
-                                cannon: event.cannonId,
-                                slot: event.shot,
-                                count: p?.payload.count,
-                                impact: p?.splashBuildingDamage,
-                                hp: p?.hp,
-                            });
-                        }
-                    });
-                    return result;
-                };
-                const delayed = collect(sim);
                 check(
-                    JSON.stringify(delayed) === JSON.stringify(collect(copy)) &&
-                        sim.checksum() === copy.checksum() &&
-                        delayed.length === 4 &&
-                        delayed.every(
-                            (p) =>
-                                p.count === 1 &&
-                                p.hp === grain.shellHp &&
-                                p.impact === pattern[p.slot].impact,
-                        ) &&
-                        [1, 2].every((slot) => {
-                            const pair = delayed.filter((p) => p.slot === slot);
-                            return pair.length === 2 && pair[0].tick === pair[1].tick;
-                        }),
-                    'saved burst continues in sync with full-strength nonempty shells',
-                    delayed,
+                    JSON.stringify(trace(sim, 60)) === JSON.stringify(trace(copy, 60)),
+                    'shared bounce and remaining payload restore deterministically',
                 );
-                rows.push({
-                    scenario: 'two cannons restore and finish one shared acorn burst',
-                    delayed,
-                });
+                check(
+                    sim.unitResultStats[0].acorn.deployed === 7,
+                    'all passengers are delivered once',
+                );
+                rows.push({ scenario: 'two cannon bounce restores and delivers seven troops' });
             }
             {
                 const { sim } = arena();
@@ -606,6 +566,244 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     hits,
                 });
             }
+            // A carrier owns every remaining passenger until split, bounce or emergency release.
+            {
+                const launch = (type) => {
+                    const { sim } = arena({ deck: [type] });
+                    const home = sim.launchCannons(0)[0],
+                        grain = LaunchRules.grain(type);
+                    sim.creditResources(0, grain.premiumCost || 0, 'premium');
+                    check(
+                        sim.applyCommand('host', {
+                            type: 'LAUNCH',
+                            cannonId: home.id,
+                            unitType: type,
+                            holdMs: LaunchRules.chargeMs,
+                            x: home.x + 1000,
+                            y: home.y,
+                        }),
+                        'carrier launch is accepted',
+                        type,
+                    );
+                    check(
+                        sim.projectiles.length === 1 &&
+                            sim.projectiles[0].payload.count === grain.count &&
+                            sim.events.filter((e) => e.type === 'launchFire').length === 1 &&
+                            LaunchRules.population(sim, 0).reserved === grain.count,
+                        'a single carrier leaves the muzzle with the complete payload',
+                        type,
+                    );
+                    return { sim, home, grain };
+                };
+                {
+                    const { sim, grain } = launch('popcorn');
+                    const copy = restored(sim);
+                    let split = null;
+                    let initialHp = 0;
+                    let childCount = 0;
+                    let sameOrigin = false;
+                    let impacts = 0;
+                    step(sim, 60, (world) => {
+                        const event = world.events.find((e) => e.type === 'launchSplit');
+                        if (event) {
+                            check(!split, 'the carrier splits exactly once');
+                            split = event;
+                            childCount = world.projectiles.length;
+                            initialHp = world.projectiles.reduce((sum, p) => sum + p.hp, 0);
+                            sameOrigin = world.projectiles.every(
+                                (p) =>
+                                    p.launchX === event.x &&
+                                    p.launchY === event.y &&
+                                    p.flightArc.startHeight > 0 &&
+                                    p.payload.count === 2,
+                            );
+                        }
+                        impacts += world.events.filter((e) => e.type === 'launchImpact').length;
+                    });
+                    step(copy, 60);
+                    check(
+                        split &&
+                            split.impactHeightFP > 0 &&
+                            childCount === 5 &&
+                            initialHp === grain.shellHp &&
+                            sameOrigin &&
+                            impacts === 5 &&
+                            sim.unitResultStats[0].popcorn.deployed === grain.count &&
+                            copy.checksum() === sim.checksum(),
+                        'one airborne split conserves HP and passengers and restores to five impacts',
+                        { split, childCount, initialHp, sameOrigin, impacts },
+                    );
+                    rows.push({
+                        scenario: 'airborne popcorn split',
+                        childCount,
+                        initialHp,
+                        impacts,
+                    });
+                }
+                {
+                    const { sim, grain, home } = launch('acorn');
+                    const aim = { x: home.x + LaunchRules.maxReachOf('acorn'), y: home.y };
+                    const predicted = LaunchRules.volley('acorn', aim, home, sim.world);
+                    const copy = restored(sim),
+                        hits = [],
+                        speeds = [];
+                    let firstBounce = null;
+                    step(sim, 60, (world) => {
+                        for (const e of world.events) {
+                            if (e.type !== 'launchImpact' || e.unit !== 'acorn') continue;
+                            hits.push({ x: e.x, y: e.y, tick: world.tick });
+                            if (world.projectiles.length) {
+                                speeds.push(world.projectiles[0].speed);
+                                if (!firstBounce) firstBounce = restored(world);
+                            }
+                        }
+                    });
+                    step(copy, 60);
+                    check(
+                        hits.length === 3 &&
+                            hits[0].x < hits[1].x &&
+                            hits[1].x < hits[2].x &&
+                            hits[0].tick < hits[1].tick &&
+                            hits[1].tick < hits[2].tick &&
+                            speeds.length === 2 &&
+                            speeds[0] > speeds[1] &&
+                            hits.every(
+                                (hit, i) =>
+                                    Math.abs(
+                                        hit.x - hits[0].x - (predicted[i].x - predicted[0].x),
+                                    ) <= 2,
+                            ) &&
+                            sim.unitResultStats[0].acorn.deployed === grain.count &&
+                            sim.checksum() === copy.checksum(),
+                        'ground contact produces two real damped rebounds and three deployments',
+                        { hits, speeds },
+                    );
+                    check(firstBounce, 'a mid-rebound checkpoint was observed');
+                    step(firstBounce, sim.tick - firstBounce.tick);
+                    check(
+                        firstBounce.checksum() === sim.checksum(),
+                        'mid-rebound checkpoint retains the remaining payload and trajectory',
+                    );
+                    rows.push({ scenario: 'physical acorn rebound', hits, speeds });
+                }
+                {
+                    const { LaunchInterception } = await import(
+                        new URL('./src/sim/launch-interception.js', location.href)
+                    );
+                    for (const type of ['popcorn', 'acorn']) {
+                        const { sim, grain } = launch(type);
+                        step(sim, 1);
+                        const carrier = sim.projectiles[0],
+                            attacker = sim.buildings.find((b) => b.side === 1);
+                        LaunchInterception.hit(sim, attacker, carrier, carrier.hp);
+                        check(
+                            carrier.alive === false &&
+                                LaunchRules.population(sim, 0).reserved === grain.count &&
+                                sim.launchDeployments.length === 1,
+                            'interception transfers the entire remaining cargo exactly once',
+                            type,
+                        );
+                        let continuations = 0;
+                        step(sim, 60, (world) => {
+                            continuations += world.events.filter(
+                                (e) => e.type === 'launchSplit' || e.type === 'launchImpact',
+                            ).length;
+                        });
+                        check(
+                            !continuations && sim.unitResultStats[0][type].deployed === grain.count,
+                            'a destroyed carrier never splits or rebounds',
+                            type,
+                        );
+                        rows.push({ scenario: type + ' carrier interception' });
+                    }
+                }
+            }
+            // All ordinary cards still spend one order and deliver their declared cargo.
+            {
+                const cards = [];
+                for (const type of LaunchRules.deck) {
+                    const { sim } = arena({ deck: [type] });
+                    const cannon = sim.launchCannons(0)[0],
+                        grain = LaunchRules.grain(type),
+                        aim = LaunchRules.target(
+                            cannon,
+                            cannon.x,
+                            cannon.y + 1000,
+                            LaunchRules.chargeMs,
+                            sim.world,
+                            sim.flags[0],
+                            type,
+                        ),
+                        plan = LaunchRules.volley(type, aim, cannon, sim.world);
+                    const near = Math.min(
+                        ...plan.map((p) => Math.hypot(p.x - cannon.x, p.y - cannon.y)),
+                    );
+                    check(
+                        Math.abs(near - LaunchRules.maxReachOf(type)) <= 1 &&
+                            plan.reduce((sum, p) => sum + p.count, 0) === grain.count,
+                        'the card preserves its declared nearest range and cargo',
+                        { type, near, count: grain.count },
+                    );
+                    sim.creditResources(0, grain.premiumCost || 0, 'premium');
+                    const wallet = sim.wallet[0];
+                    check(
+                        sim.applyCommand('host', {
+                            type: 'LAUNCH',
+                            cannonId: cannon.id,
+                            unitType: type,
+                            holdMs: LaunchRules.chargeMs,
+                            ...aim,
+                        }) &&
+                            sim.wallet[0] === wallet - grain.cost &&
+                            LaunchRules.population(sim, 0).reserved === grain.count,
+                        'one order spends once and reserves the full cargo',
+                        type,
+                    );
+                    let flew = false,
+                        rolled = false,
+                        impacts = 0;
+                    step(sim, 70, (world) => {
+                        impacts += world.events.filter((e) => e.type === 'launchImpact').length;
+                        flew ||= world.units.some((u) => u.flight?.phase === 'fly');
+                        rolled ||= world.units.some((u) => u.rolling?.kicked);
+                    });
+                    check(
+                        sim.unitResultStats[0][type].deployed === grain.count &&
+                            (type !== 'dandelion' || flew) &&
+                            (type !== 'coconut' || rolled),
+                        'all cargo deploys with its special movement',
+                        { type, flew, rolled, impacts },
+                    );
+                    cards.push({ type, count: grain.count, near, impacts });
+                }
+                rows.push({ scenario: 'every ordinary artillery card', cards });
+            }
+            {
+                const { sim } = arena({ deck: ['plum'] }),
+                    cannon = sim.launchCannons(0)[0],
+                    aim = { x: cannon.x, y: cannon.y + 350 },
+                    enemy = defender(sim, aim.x, aim.y);
+                enemy.combat.cooldownUntil = enemy.combat.moveRecoveryUntil =
+                    Number.MAX_SAFE_INTEGER;
+                sim.creditResources(0, LaunchRules.grain('plum').premiumCost, 'premium');
+                check(
+                    sim.applyCommand('host', {
+                        type: 'LAUNCH',
+                        cannonId: cannon.id,
+                        unitType: 'plum',
+                        holdMs: LaunchRules.holdFor(350, 'plum'),
+                        ...aim,
+                    }),
+                    'launch an acid shell at a grounded target',
+                );
+                let marked = false;
+                step(sim, 25, (world) => {
+                    if (world.events.some((e) => e.type === 'launchImpact' && e.unit === 'plum'))
+                        marked ||= !!world.plumAcid?.[enemy.id]?.expires.length;
+                });
+                check(marked, 'the impact itself applies acid before troops attack');
+                rows.push({ scenario: 'acid shell marks a grounded direct hit' });
+            }
             // One ordinary launch must produce its promised pattern in the authoritative world.
             {
                 const cases = [
@@ -629,8 +827,8 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         0,
                         [
                             [0, 0, 95, 20, 4],
-                            [0, 0, 95, 20, 3],
-                            [0, 0, 95, 20, 3],
+                            [110, 0, 95, 20, 3],
+                            [220, 0, 95, 20, 3],
                         ],
                         300,
                     ],
@@ -639,34 +837,27 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         200,
                         0,
                         [
-                            [-100, 0, 45, 10, 10],
-                            [0, 0, 45, 10, 10],
+                            [0, 0, 45, 5, 5],
+                            [70, 0, 45, 5, 5],
+                            [140, 0, 45, 5, 5],
+                            [210, 0, 45, 5, 5],
                         ],
-                        0,
+                        200,
                     ],
                     [
-                        'popcorn',
-                        175,
-                        0,
-                        [
-                            [0, -80, 60, 15, 5],
-                            [0, 80, 60, 15, 5],
-                        ],
-                        0,
-                    ],
-                    [
-                        'acorn',
-                        175,
+                        'corn',
+                        100,
                         50,
                         [
-                            [0, 0, 90, 15, 2],
-                            [0, 0, 60, 25, 2],
-                            [0, 0, 40, 40, 2],
+                            [0, 0, 65, 8, 2],
+                            [90, 0, 65, 8, 2],
+                            [180, 0, 65, 9, 2],
                         ],
-                        500,
+                        400,
+                        440,
+                        191,
                     ],
-                    ['corn', 100, 50, [[0, 0, 65, 25, 6]], 0, 440, 191],
-                    ['chestnut', 125, 25, [[0, 0, 50, 10, 10]], 0, 800, 91],
+                    ['chestnut', 125, 25, [[0, 0, 50, 10, 10]], 0, 1000, 62],
                 ];
                 const flights = {};
                 for (const [type, cost, oil, expected, gapMs, speed, midHeight] of cases) {
@@ -726,6 +917,14 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         p.impact,
                         p.count,
                     ]);
+                    check(
+                        Math.abs(
+                            Math.min(...shots.map((p) => Math.hypot(350 + p.offsetX, p.offsetY))) -
+                                350,
+                        ) <= 1,
+                        'the nearest nominal shell centre is the charged range',
+                        { type, pattern },
+                    );
                     check(
                         JSON.stringify(pattern) === JSON.stringify(expected),
                         'actual ordered projectiles match the artillery profile',
@@ -2371,7 +2570,10 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                             ['board', 'wait'].includes(unit.cannonRide.phase),
                     );
                     const shots = sim.events.filter(
-                        (event) => event.type === 'launchFire' && event.cannonId === cannon.id,
+                        (event) =>
+                            event.type === 'launchFire' &&
+                            event.cannonId === cannon.id &&
+                            event.rider,
                     );
                     const returns = sim.events.filter(
                         (event) =>

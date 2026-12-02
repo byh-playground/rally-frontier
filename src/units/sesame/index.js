@@ -28,9 +28,14 @@ export const Sesame = defineUnit({
         ...SINGLE_BUNDLE_SHELL,
         cost: 20 * RESOURCE_SCALE,
         count: 30,
-        shellHp: 20,
-        impact: 10,
+        shellHp: 8,
+        impact: 3,
         splash: 45,
+        fire: Object.freeze({
+            mode: 'split',
+            offsets: Object.freeze([0, 90, 180, 90]),
+            laterals: Object.freeze([0, -90, 0, 90]),
+        }),
     },
     visual: {
         family: 'grain',
@@ -42,8 +47,8 @@ export const Sesame = defineUnit({
     card: {
         role: '건설 일꾼',
         feature: '건설 속도 2배 · 건설 중 받는 피해 75% 감소 · 싸움은 못 함',
-        land: '착지점에서 사방으로 튀어나옴',
-        fire: '단발',
+        land: '고리 모양으로 나누어 투입',
+        fire: '원형 건설 투입 4발',
         notes: [
             '작은 참깨 30명이 망치로 거점을 두 배 빠르게 지어요. 공격은 아주 약해서 싸움에는 쓰지 못해요.',
             '거점을 짓는 동안에는 받는 피해가 4분의 1로 줄어요.',

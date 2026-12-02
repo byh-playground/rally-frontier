@@ -268,6 +268,7 @@ function createPresentationView(owner, getRenderer, { hud = true, audio = true }
                     'assaultWarn',
                     'launchFire',
                     'mortarFire',
+                    'launchSplit',
                     'launchImpact',
                     'mortarImpact',
                 ].includes(event.type)

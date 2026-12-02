@@ -40,15 +40,14 @@ export const Acorn = defineUnit({
             maxUnitHitsPerPulse: 3,
             tangentRatio: 0.5,
         }),
-        // 캠페인 강화: 3연발 뒤 같은 조준점에 네 번째 발(세 번째 발과 같은 위력 40·범위 40, 0.5초 뒤)이 나가고
-        // 두 명이 더 나온다(6 → 8명).
+        // 캠페인 강화: 한 번 더 튕겨 두 명을 더 투입한다(6 → 8명).
         campaignUpgrade: {
             name: '네 번째 포탄',
-            summary: '한 발을 더 쏴서 2명이 더 나와요.',
+            summary: '한 번 더 튕겨 2명이 더 나와요.',
             extraShot: { shots: 1, soldiers: 2 },
         },
     },
-    // 도토리는 한 발당 두 병사씩 세 발을 쏜다.
+    // 한 포탄이 땅에 닿을 때 두 명씩 내리고 최대 두 번 더 튕긴다.
     payload: {
         shellHp: 35,
         cost: 35 * RESOURCE_SCALE,
@@ -60,10 +59,10 @@ export const Acorn = defineUnit({
         splash: 100,
         land: 'burst',
         fire: Object.freeze({
-            mode: 'burst',
+            mode: 'bounce',
             shots: 3,
-            gapMs: 500,
-            impacts: Object.freeze([15, 25, 40]),
+            rebound: Object.freeze({ horizontalPct: 65, verticalPct: 35 }),
+            impacts: Object.freeze([35, 25, 20]),
             splashes: Object.freeze([90, 60, 40]),
         }),
     },
@@ -77,9 +76,9 @@ export const Acorn = defineUnit({
     card: {
         role: '범위 근접',
         feature: '회전 공격 · 밀쳐내기',
-        land: '한 발당 두 명',
-        fire: '범위가 좁아지는 3연사',
-        notes: ['착탄 범위가 좁아지는 3연사 뒤 회전으로 적을 밀어요.'],
+        land: '착탄할 때 두 명씩 투입',
+        fire: '두 번 튕기는 도탄',
+        notes: ['한 발이 바닥에서 두 번 더 튕겨요. 착탄마다 병력을 내리고 적을 밀어요.'],
     },
     sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

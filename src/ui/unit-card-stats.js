@@ -204,7 +204,8 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
     const rolling = unit.rolling;
     if (rolling) {
         // The motor's speed curve: top - (top - start)·e^(-drag·t).
-        const start = rolling.topSpeed * rolling.launchSpeedRatio;
+        const start =
+            rolling.topSpeed * ((grain.rollingDeployPct ?? rolling.launchSpeedRatio * 100) / 100);
         troop.splice(1, 1, [
             '구르기',
             [
@@ -264,7 +265,15 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
         ]);
     const firing = [
         ['발사 방식', copy.fire],
-        ['포탄 수', msg('{0}발', number.format(shots.length))],
+        [
+            '포탄 수',
+            grain.fire.mode === 'airSplit'
+                ? msg('1발 → {0}발', number.format(shots.length))
+                : msg('{0}발', number.format(grain.fire.mode === 'bounce' ? 1 : shots.length)),
+        ],
+        ...(grain.fire.mode === 'bounce'
+            ? [['착탄 횟수', msg('{0}회', number.format(shots.length))]]
+            : []),
         ['최대 발사 거리', number.format(LaunchRules.maxReachOf(type, rangeLevel))],
     ];
     if (grain.fire.mode === 'burst') firing.push(['발사 간격', seconds(grain.fire.gapMs)]);
@@ -273,7 +282,16 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
         // A bowling hero's landing is its opening throw (HeroBowling).
         blast = strike?.delivery ? null : strike;
     const shellStats = [
-        ['포탄 체력 · 발당', number.format(grain.shellHp)],
+        [
+            '포탄 체력 · 발당',
+            grain.fire.mode === 'airSplit'
+                ? msg(
+                      '{0} → {1}',
+                      number.format(grain.shellHp),
+                      number.format(grain.shellHp / shots.length),
+                  )
+                : number.format(grain.shellHp),
+        ],
         ['기준 비행 속도', number.format(LaunchRules.shellSpeed(type))],
         ...(strike?.delivery ? [['착지 공격', '앞으로 개시 투구']] : []),
         ...(blast
@@ -301,16 +319,21 @@ export function unitCardStats(type, rangeLevel, copy, heroLevel = 1) {
               ]
             : strike
               ? []
-              : [
-                    ['착탄 위력 · 발당', perShell(shots, 'impact')],
-                    ...(shots.some((shot) => shot.buildingImpact != null)
-                        ? [['건물 착탄 위력 · 발당', perShell(shots, 'buildingImpact')]]
-                        : []),
-                    ...(rider?.relaunchImpact != null
-                        ? [['재발사 착탄 위력 · 발당', number.format(rider.relaunchImpact)]]
-                        : []),
-                    ['착탄 반경 · 발당', perShell(shots, 'splash')],
-                ]),
+              : grain.airReleaseHeight
+                ? [
+                      ['공중 방출 높이', number.format(grain.airReleaseHeight)],
+                      ['착탄 위력 · 발당', number.format(0)],
+                  ]
+                : [
+                      ['착탄 위력 · 발당', perShell(shots, 'impact')],
+                      ...(shots.some((shot) => shot.buildingImpact != null)
+                          ? [['건물 착탄 위력 · 발당', perShell(shots, 'buildingImpact')]]
+                          : []),
+                      ...(rider?.relaunchImpact != null
+                          ? [['재발사 착탄 위력 · 발당', number.format(rider.relaunchImpact)]]
+                          : []),
+                      ['착탄 반경 · 발당', perShell(shots, 'splash')],
+                  ]),
     ];
     const shell = [
         ['투입', deployment],
