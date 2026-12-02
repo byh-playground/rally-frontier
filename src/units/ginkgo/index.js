@@ -54,6 +54,9 @@ export const Ginkgo = defineUnit({
         shellHp: 25,
         impact: 10,
         splash: 50,
+        reach: 1.2,
+        speed: 450,
+        arcScale: 1.8,
     },
     visual: {
         family: 'grain',
@@ -66,7 +69,7 @@ export const Ginkgo = defineUnit({
         role: '장거리 곡사',
         feature: '높은 새총 곡사 · 감속과 지속 피해',
         land: '착지점에서 사방으로 튀어나옴',
-        fire: '단발',
+        fire: '장거리 고각 단발',
         notes: [
             '새총으로 은행알을 멀리 쏴요. 떨어진 자리에 남은 악취가 적의 발을 느리게 해요.',
             '악취는 범위 안의 적 지상 병력에게만 피해를 줘요. 구름이 겹쳐도 피해와 감속은 한 번씩만 적용돼요.',
