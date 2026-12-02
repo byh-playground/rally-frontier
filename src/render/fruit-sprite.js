@@ -337,7 +337,9 @@ export class FruitSpriteRenderer {
 
     drawFace(actor, matrix, depth, face) {
         const expression =
-            face === 'neutral' && ['dash', 'dashRest'].includes(actor.currentClip) ? 'attack' : face;
+            face === 'neutral' && ['dash', 'dashRest'].includes(actor.currentClip)
+                ? 'attack'
+                : face;
         this.draw(this.front[expression] || this.front.neutral, matrix, depth, actor);
     }
 
