@@ -74,8 +74,7 @@ class LaunchImpactRules {
             hi = 1;
         for (let i = 0; i < 24; i++) {
             const mid = (lo + hi) / 2;
-            if (this.flightHeight(mid, arcHeight, 0, startHeight) > this.projectileRadius)
-                lo = mid;
+            if (this.flightHeight(mid, arcHeight, 0, startHeight) > this.projectileRadius) lo = mid;
             else hi = mid;
         }
         return hi;
