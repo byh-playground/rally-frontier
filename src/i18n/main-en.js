@@ -9,6 +9,7 @@ export default {
     '적 건설 중': 'Enemy construction',
     '아군 거점': 'Allied Outpost',
     '오브젝트 잠김': 'Locked',
+    '재건 대기 {0}초': 'Rebuild in {0}s',
     '점령 가능': 'Unclaimed',
     '적 거점': 'Enemy Outpost',
     ' · 효율 {0}%': ' · {0}% efficiency',
