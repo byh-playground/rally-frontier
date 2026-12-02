@@ -263,31 +263,48 @@ class LaunchRules {
         if (strike?.delivery) return grain.deployRadius;
         return strike ? (strike.scatter?.ring ?? 0) + strike.radius : shot.splash;
     }
-    // 산탄은 부채꼴로 흩어지고, 연사는 같은 곳에 gapMs 간격으로 떨어진다.
+    // The held range is the nearest nominal shell centre, not the far edge of the pattern.
+    // Translate the whole formation so its nearest centre lies at the held range.
+    // Map boundaries can clip the pattern.
     static volley(type, aim, cannon, world) {
         const { fire } = this.grain(type),
             shots = this.volleyStats(type),
-            n = shots.length;
-        const dx = aim.x - cannon.x,
+            n = shots.length,
+            dx = aim.x - cannon.x,
             dy = aim.y - cannon.y,
-            len = Math.hypot(dx, dy) || 1;
+            len = Math.hypot(dx, dy);
+        if (n === 1 || len === 0) return shots.map((shot) => ({ x: aim.x, y: aim.y, ...shot }));
+        const ux = dx / len,
+            uy = dy / len;
+        const offsets = shots.map((_, i) => ({
+            forward: fire.offsets?.[i] ?? 0,
+            lateral:
+                fire.laterals?.[i] ??
+                (i / (n - 1) - 0.5) *
+                    (fire.mode === 'shotgun' ? fire.spread : (fire.lateralSpread ?? 0)),
+        }));
+        // Solve (along + forward)^2 + lateral^2 = len^2.
+        // The greatest root puts every shell at least len away and one exactly len away.
+        const roots = offsets
+            .filter(({ lateral }) => Math.abs(lateral) <= len)
+            .map(({ forward, lateral }) => Math.sqrt(len * len - lateral * lateral) - forward);
+        const along = roots.length ? Math.max(...roots) : len;
         return shots.map((shot, i) => {
-            let x = aim.x,
-                y = aim.y;
-            if (fire.mode === 'shotgun') {
-                // 폭(spread)은 거리와 무관하게 조준점 좌우로 일정하다.
-                const off = n > 1 ? (i / (n - 1) - 0.5) * fire.spread : 0;
-                x = Math.round(aim.x - (dy / len) * off);
-                y = Math.round(aim.y + (dx / len) * off);
-            } else if (fire.mode === 'split') {
-                const forward = fire.offsets[i];
-                const lateral = (i / (n - 1) - 0.5) * (fire.lateralSpread ?? 0);
-                x = Math.round(aim.x + (dx * forward - dy * lateral) / len);
-                y = Math.round(aim.y + (dy * forward + dx * lateral) / len);
-                x = RangeUtil.clamp(x, 40, world.width - 40);
-                y = RangeUtil.clamp(y, 40, world.height - 40);
-            }
-            return { x, y, ...shot };
+            const { forward, lateral } = offsets[i];
+            const distance = along + forward;
+            return {
+                x: RangeUtil.clamp(
+                    Math.round(cannon.x + ux * distance - uy * lateral),
+                    40,
+                    world.width - 40,
+                ),
+                y: RangeUtil.clamp(
+                    Math.round(cannon.y + uy * distance + ux * lateral),
+                    40,
+                    world.height - 40,
+                ),
+                ...shot,
+            };
         });
     }
     static sharedVolley(type, aim, primary, world, state, level) {
