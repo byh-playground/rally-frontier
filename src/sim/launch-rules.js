@@ -285,31 +285,48 @@ class LaunchRules {
     static bouncePreview(type, aim, cannon, world, shots) {
         const dx = aim.x - cannon.x,
             dy = aim.y - cannon.y,
-            length = Math.hypot(dx, dy) || 1;
-        let x = aim.x,
-            y = aim.y,
-            distance = Math.max(1, length - this.muzzleReach(cannon)),
+            length = Math.hypot(dx, dy) || 1,
+            ux = dx / length,
+            uy = dy / length,
+            muzzle = this.muzzleReach(cannon);
+        let x = cannon.x + ux * muzzle,
+            y = cannon.y + uy * muzzle,
+            target = aim,
             speed = this.shellSpeed(type),
             startHeight = LaunchImpactRules.launchHeight,
-            arcHeight = this.arcHeight(distance, type);
+            arcHeight = this.arcHeight(Math.max(1, length - muzzle), type),
+            anchorX = 0,
+            anchorY = 0,
+            last = aim,
+            stopped = false;
         return shots.map((shot, i) => {
-            if (i) {
-                const leg = this.bounceLeg(type, { distance, speed, startHeight, arcHeight });
-                if (leg) {
-                    const nextX = x + (dx / length) * leg.distance,
-                        nextY = y + (dy / length) * leg.distance,
-                        target = this.boundedPoint(nextX, nextY, world);
-                    if (Math.hypot(target.x - nextX, target.y - nextY) <= 1) {
-                        distance = Math.hypot(target.x - x, target.y - y);
-                        x = target.x;
-                        y = target.y;
-                        speed = leg.speed;
-                        startHeight = leg.startHeight;
-                        arcHeight = leg.height;
-                    } else distance = 0;
-                }
+            if (stopped) return { x: last.x, y: last.y, ...shot };
+            const legX = target.x - x,
+                legY = target.y - y,
+                distance = Math.hypot(legX, legY) || 1,
+                progress = LaunchImpactRules.groundContactProgress(arcHeight, startHeight);
+            x += legX * progress;
+            y += legY * progress;
+            // The first ring keeps the charged nominal range. The later rings
+            // show the physically predicted distances relative to that contact.
+            if (!i) {
+                anchorX = aim.x - x;
+                anchorY = aim.y - y;
             }
-            return { x, y, ...shot };
+            last = this.boundedPoint(x + anchorX, y + anchorY, world);
+            const leg = this.bounceLeg(type, { distance, speed, startHeight, arcHeight, progress });
+            if (leg) {
+                const nextX = x + (legX / distance) * leg.distance,
+                    nextY = y + (legY / distance) * leg.distance;
+                target = this.boundedPoint(nextX, nextY, world);
+                stopped =
+                    Math.hypot(target.x - nextX, target.y - nextY) > 1 ||
+                    Math.hypot(target.x - x, target.y - y) < 2;
+                speed = leg.speed;
+                startHeight = leg.startHeight;
+                arcHeight = leg.height;
+            } else stopped = true;
+            return { ...last, ...shot };
         });
     }
     // A single cannon's shell stats are independent of aim and map position. `impact` and `splash` are the shell's
