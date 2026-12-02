@@ -287,7 +287,12 @@ class LaunchImpact {
             UnitResultStats.add(sim.unitResultStats, group.side, group.type, 'deployed');
             if (group.holdPointId) u.launchHoldPointId = group.holdPointId;
             if (group.dirX != null)
-                RollingBody.aim(u, group.dirX, group.dirY, grain.rollingDeployPct);
+                RollingBody.aim(
+                    u,
+                    group.dirX,
+                    group.dirY,
+                    group.emergencyDropHeightFP == null ? grain.rollingDeployPct : undefined,
+                );
             UnitFlight.formation(u, group.x, group.y);
             const fallDamage = this.applyEmergencyDropDamage(group, u);
             // `start` applies a reference-mass impulse. Scale the input by the
