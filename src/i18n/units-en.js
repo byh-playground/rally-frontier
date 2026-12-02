@@ -613,7 +613,8 @@ export default {
     '좌우 봉쇄 2발': 'Two-shell flanking blockade',
     '전방으로 순차 투입': 'Deploys progressively forward',
     '징검다리 3연사': 'Three-shot stepping-stone barrage',
-    '세 발로 총 10명이 순차 투입되어 근접으로 싸워요.': 'Three shells deploy ten melee troops in succession.',
+    '세 발로 총 10명이 순차 투입되어 근접으로 싸워요.':
+        'Three shells deploy ten melee troops in succession.',
     '부채꼴로 두 명씩 투입': 'Deploys two troops in each fan position',
     '부채꼴 3발': 'Three-shell fan',
     '네 꼭짓점에 한 명씩 투입': 'Deploys one troop at each of four corners',
@@ -635,7 +636,8 @@ export default {
     '코코넛은 한 번에 하나만 떨어져 멈추지 않고 굴러요. 최고 속도의 90%에서 출발해 구를수록 빨라지고, 빠를수록 크게 돌아요. 가장 가까운 적을 향해 굴러가고, 벽이 가로막으면 돌아가는 길을 따라가요.':
         'One coconut lands and keeps rolling. It starts at 90% of top speed, accelerates, and turns more widely as it gets faster. It rolls toward the nearest enemy and takes paths around walls.',
     '산성 살포탄': 'Acid-marking shell',
-    '포탄이 떨어지는 자리에도 산성 표식이 하나씩 붙어요.': 'Shell impact also applies one acid mark to affected enemies.',
+    '포탄이 떨어지는 자리에도 산성 표식이 하나씩 붙어요.':
+        'Shell impact also applies one acid mark to affected enemies.',
     '조준점 위 공중에서 흩어져 비행': 'Releases flying troops above the aim point',
     '공중 방출탄': 'Air-release shell',
     '포탄이 조준점 위 공중에서 열리면 솜털로 날아 벽·절벽·건물을 곧장 넘어가요.':
