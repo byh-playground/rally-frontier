@@ -109,9 +109,7 @@ export class HeroDeployment {
                     dash.startTick > state.tick ||
                     dash.endTick <= state.tick ||
                     dash.endTick - dash.startTick !==
-                        time.ceilTicks(
-                            dash.phase === 'dash' ? HERO_DASH.durationMs : HERO_DASH.restMs,
-                        ) ||
+                        time.ceilTicks(dash.phase === 'dash' ? HERO_DASH.durationMs : HERO_DASH.restMs) ||
                     !Number.isFinite(dash.dx) ||
                     !Number.isFinite(dash.dy) ||
                     Math.abs(Math.hypot(dash.dx, dash.dy) - 1) > 1e-6
@@ -420,10 +418,7 @@ export class HeroDeployment {
             hero.unitId = null;
             return;
         }
-        if (
-            unit.heroReturnDash &&
-            (UnitMotion.fixed(unit) || !UnitMotion.isGrounded(unit))
-        )
+        if (unit.heroReturnDash && (UnitMotion.fixed(unit) || !UnitMotion.isGrounded(unit)))
             this.endReturnDash(unit);
         if (hero.mode !== 'return' || unit.heroRoll || !UnitMotion.isGrounded(unit)) return;
         const site = this.returnSites(sim, unit).find(({ arrived }) => arrived);
