@@ -39,8 +39,13 @@ export const SunflowerSeed = defineUnit({
         cost: 30 * RESOURCE_SCALE,
         premiumCost: 10 * RESOURCE_SCALE,
         count: 10,
-        impact: 10,
+        impact: 5,
         splash: 50,
+        fire: Object.freeze({
+            mode: 'split',
+            offsets: Object.freeze([0, 0]),
+            lateralSpread: 180,
+        }),
     },
     visual: {
         family: 'grain',
@@ -52,8 +57,8 @@ export const SunflowerSeed = defineUnit({
     card: {
         role: '대공 호위',
         feature: '투입탄 우선 · 씨앗 연사',
-        land: '착지점에서 사방으로 튀어나옴',
-        fire: '단발',
+        land: '좌우로 5명씩 투입',
+        fire: '좌우 대공 전개 2발',
         notes: [],
         airNote: '적 투입탄과 공중 적을 먼저 연사하고, 공중에 적이 없으면 지상을 쏴요.',
     },
