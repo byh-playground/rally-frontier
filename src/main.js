@@ -6441,7 +6441,7 @@ class GLRenderer {
                 grain.heroFacing =
                     this.viewX(entity.x + action.dx * 100) < this.viewX(entity.x) ? -1 : 1;
             const heroBasic =
-                sprite?.heroBasic && grounded && !impact.active && !work?.active && !action
+                sprite?.heroBasic && grounded && !work?.active && !action
                     ? heroBasicAttackElapsedMs(
                           entity.combat,
                           renderTick,
@@ -6724,25 +6724,32 @@ class GLRenderer {
                 m[5] = ground + (m[5] - ground) * tall - 14 * Math.sin(t * Math.PI) * unit;
             } else if (
                 motionStyle &&
-                !spinning &&
                 grounded &&
-                !impact.active &&
                 !work?.active &&
-                !action
-            )
+                ((!spinning && !impact.active && !action) ||
+                    (spinDefinition?.poise &&
+                        !roll &&
+                        !motionStyle.rigid &&
+                        entity.heroBowl?.action?.phase !== 'dash'))
+            ) {
+                // A braced body keeps its authoritative action clip. Its hit
+                // springs deform the finished pose, not the attack clock.
+                const reactionOnly = spinning || impact.active || !!action;
                 UnitMotionLook.compose(
                     m,
                     p.x,
                     p.y + r * 0.55,
                     grain.sway,
                     bodyUnit,
-                    brace,
+                    reactionOnly ? 0 : brace,
                     facingSide || 1,
-                    reach,
-                    moving && motionStyle.bob
+                    reactionOnly ? 0 : reach,
+                    !reactionOnly && moving && motionStyle.bob
                         ? UnitMotionLook.hop(grain.sway) * motionStyle.bob
                         : 0,
+                    !!spinDefinition?.poise,
                 );
+            }
             if (sprite?.action) {
                 // One dash ghost step on screen: the ground point behind along the dash.
                 actor.ghost = null;
