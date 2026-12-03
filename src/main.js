@@ -5764,9 +5764,9 @@ class GLRenderer {
             }
 
         // Keep selection and the current firing order readable over explosions.
+        if (!this.showcase || this.replayOrientationRole) this.drawSharedShellCargo();
         if (!this.showcase) {
             this.drawSelectedBuildingOverlay();
-            this.drawSharedShellCargo();
             this.drawLaunchAimOrder();
         }
     }
