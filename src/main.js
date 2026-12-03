@@ -10718,7 +10718,6 @@ class UiController {
         if (value !== 'game') {
             CampaignPresentation.clearBattle();
             BattleFtue.clear();
-            LaunchPresentation.interceptionHintSeen = false;
         }
         UiController.renderUiState();
         LaunchScreens.syncScreen(value);
@@ -13166,15 +13165,16 @@ class LaunchPresentation {
                 el.setAttribute(
                     'aria-label',
                     msg(
-                        '{0} {1}명 · {2}{3}{4}',
+                        '{0} {1}명 · {2}{3}{4}{5}',
                         translate(UnitDefinition.get(t).name),
                         payload.count,
                         ResourceDisplay.costText(payload, true),
                         ammo ? msg(' · 탄약 {0}/{1}', ammo.rounds, ammo.max) : '',
-                        (empty || warning ? ' · ' + (empty || warning) : ''),
+                        ' · ' + translate(LaunchScreens.grainInfo(t).fire),
+                        empty || warning ? ' · ' + (empty || warning) : '',
                     ),
                 );
-                el.title = empty || warning;
+                el.title = empty || warning || translate(LaunchScreens.grainInfo(t).fire);
             }
         }
         ResourceDisplay.renderWallet(UiRegistry.refs.launchResources, s, side, balance);
@@ -13259,7 +13259,6 @@ class LaunchPresentation {
             (m) => !m.clock.expired && m.clock.ageMs < LaunchRules.landingMarkMs,
         );
     }
-    static interceptionHintSeen = false;
     static presentEvents(snapshot, side) {
         for (const event of snapshot.events || []) {
             if (
@@ -13268,9 +13267,9 @@ class LaunchPresentation {
                 event.projectileId &&
                 event.destroyed &&
                 this.active(snapshot) &&
-                !this.interceptionHintSeen
+                !BattleFtue.interceptionHintSeen
             ) {
-                this.interceptionHintSeen = true;
+                BattleFtue.interceptionHintSeen = true;
                 this.feedback(translate('포탄 격추 · 병력이 비상 착지해요.'));
             }
             if (event.type === 'launchFire' && event.side === side && this.active(snapshot)) {
