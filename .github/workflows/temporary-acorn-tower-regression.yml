@@ -1,0 +1,20 @@
+name: Temporary acorn tower regression
+on:
+  push:
+    branches: [codex/qa-acorn-tower-r2]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run setup:gamekit
+      - name: Existing impact scenarios including tower approach
+        run: timeout 180s node scripts/launch-impact-e2e.cjs
