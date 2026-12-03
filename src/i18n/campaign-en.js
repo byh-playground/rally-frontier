@@ -37,8 +37,8 @@ export default {
     '팥죽 고개': 'Red Bean Pass',
     '고개 너머 해바라기씨 병사들이 멀리서 씨를 날려왔다.':
         'Beyond the pass, sunflower seed soldiers pelted them with seeds from afar.',
-    '팥은 같은 자리에 세 번 연달아 떨어지고, 병사는 적에게 뛰어올라 착지하며 충격을 준다. 해바라기씨는 사거리가 길지만 거의 움직이지 못한다. 팥을 가까이 떨어뜨려 덮치면 된다.':
-        'A Red Bean shot lands in three bursts at the same spot. The soldiers leap at enemies and deal damage when they land. Sunflower seeds have long range but barely move. Drop red beans close so they can pounce.',
+    '팥은 조준점부터 적진 깊숙이 세 번 연달아 떨어지고, 병사는 적에게 뛰어올라 착지하며 충격을 준다. 해바라기씨는 사거리가 길지만 거의 움직이지 못한다. 팥을 가까이 떨어뜨려 덮치면 된다.':
+        'Red bean shells land in three successive bursts farther into enemy territory. The soldiers leap at enemies and deal damage when they land. Sunflower seeds have long range but barely move. Drop red beans close so they can pounce.',
     '팥을 적 바로 앞에 쏘면 뛰어올라 진형을 무너뜨려요.':
         'Fire red beans right in front of the enemy: they leap and break the line.',
     '팥의 돌격으로 고개를 뚫고 바람에 실린 가루를 쫓았다.':
@@ -48,8 +48,8 @@ export default {
     '논두렁 사수': 'Hold the Paddy',
     '적 본진이 검은 감자를 쏘아 거점 앞에 검은 대포를 키웠다.':
         'The enemy base shot black potatoes and grew black cannons in front of the outpost.',
-    '조는 20명이 두 곳으로 나뉘어 떨어지며 걸음이 빠르다. 검은 대포는 부수거나 닳아 사라질 때까지 병력을 쏜다. 적의 목표는 30초마다 바뀌고 5초 전에 예고된다. 흩어진 병사는 작은 검은 안개의 속삭임에 넘어가 적이 되며, 안개는 맞으면 작아져 흩어진다. 본진과 서쪽 대포를 모두 120초간 지킨다.':
-        "Millet lands as 20 soldiers split between two spots, and it moves fast. A black cannon keeps firing troops until you break it or it wears away. The enemy's target changes every 30 seconds, with a 5-second warning. Soldiers who stray give in to the small black fog's whisper and turn against you; the fog shrinks when hit and scatters. Keep both your base and the west cannon for 120 seconds.",
+    '조는 20명이 다섯 명씩 전방으로 네 번 나뉘어 떨어지며 걸음이 빠르다. 검은 대포는 부수거나 닳아 사라질 때까지 병력을 쏜다. 적의 목표는 30초마다 바뀌고 5초 전에 예고된다. 흩어진 병사는 작은 검은 안개의 속삭임에 넘어가 적이 되며, 안개는 맞으면 작아져 흩어진다. 본진과 서쪽 대포를 모두 120초간 지킨다.':
+        "Millet deploys 20 fast soldiers in four advancing groups of five. A black cannon keeps firing troops until you break it or it wears away. The enemy's target changes every 30 seconds, with a 5-second warning. Soldiers who stray give in to the small black fog's whisper and turn against you; the fog shrinks when hit and scatters. Keep both your base and the west cannon for 120 seconds.",
     '과녁이 뜬 대포 앞에 병사를 모아 쏘고 검은 대포를 부숴요.':
         'Mass your troops in front of the marked cannon and break the black cannon.',
     '흩어진 병사가 속삭임에 넘어갔지만 뭉쳐 버텨 안개를 흩었다.':
@@ -70,8 +70,8 @@ export default {
     '빙글 숲길': 'Spinning through the Woods',
     '좁은 숲길을 따라 감염된 병사들이 무리를 지어 밀려왔다.':
         'Infected soldiers poured in crowds along the narrow forest path.',
-    '도토리는 한 발에 두 명씩, 범위가 좁아지며 3연사로 떨어진 뒤 회전해 주변 적을 밀어낸다. 좁은 길에 뭉친 적을 노린다.':
-        'Acorns land two at a time in a three-shot burst. Each shot covers a smaller area than the last. The acorns then spin and push back nearby enemies. Aim for crowds in the narrow paths.',
+    '도토리 포탄 한 발은 땅에 닿은 뒤 두 번 더 튕기며, 착탄할 때마다 두 명씩 내린다. 병사는 회전해 주변 적을 밀어낸다. 좁은 길에 뭉친 적을 노린다.':
+        'One acorn shell rebounds twice, releasing two soldiers at each impact. The soldiers spin and push nearby enemies back. Aim for crowds in the narrow paths.',
     '뭉친 적 한가운데 도토리를 쏘면 회전하며 적을 밀어내요.':
         'Fire acorns into the middle of a crowd: they spin and push the enemy back.',
     '함께 회전하며 밀고 나간 도토리들이 숲길을 뚫어냈다.':
@@ -103,8 +103,8 @@ export default {
     '굴러가는 골짜기': 'Rolling Valley',
     '가파른 골짜기 길을 따라 감염된 적들이 줄지어 내려왔다.':
         'Infected enemies came down in a long line along the steep gorge road.',
-    '코코넛은 착지하면 발사 방향으로 굴러 가속하며 닿는 적을 쳐서 날려 보낸다. 멈춰서 싸우지 않고, 가벼운 적일수록 멀리 날아간다.':
-        'Coconuts roll in the direction they were fired after landing. They pick up speed and send enemies flying on contact. They keep rolling instead of stopping to fight. Lighter enemies fly farther.',
+    '코코넛은 착지하자마자 빠르게 굴러 닿는 적을 쳐서 날려 보낸다. 멈춰서 싸우지 않고, 가벼운 적일수록 멀리 날아간다.':
+        'Coconuts start rolling quickly on landing and send enemies flying on contact. They keep rolling instead of stopping to fight. Lighter enemies fly farther.',
     '줄지은 적 방향으로 코코넛을 쏘면 굴러가며 날려 보내요.':
         'Fire coconuts down the line of enemies: they roll and send them flying.',
     '골짜기 병력을 뚫고 수박 영웅이 있는 숲 중심에 닿았다.':
@@ -123,8 +123,8 @@ export default {
     '알맹이 비': 'Kernel Rain',
     '밭 마을 낮은 분지에 검은 가루를 뒤집어쓴 무리가 진을 쳤다.':
         'A band caked in black dust has dug in at the low basin of Field Village.',
-    '옥수수 병사는 착지한 뒤 알을 던져 0.5초 뒤 폭발시킨다. 폭발은 뭉친 적을 한꺼번에 맞히며, 공중의 적에게도 닿는다.':
-        'After landing, corn soldiers throw kernels that explode after 0.5 seconds. The blast hits clustered ground enemies. Corn can also target airborne enemies directly.',
+    '옥수수는 고각 포탄 세 발로 전방에 나뉘어 떨어진다. 병사는 착지한 뒤 알을 던져 0.5초 뒤 폭발시킨다. 폭발은 뭉친 적을 한꺼번에 맞히며, 공중의 적에게도 닿는다.':
+        'Three high-arc corn shells land progressively forward. After landing, the soldiers throw kernels that explode after 0.5 seconds. The blast hits clustered ground enemies. Corn can also target airborne enemies directly.',
     '앞에서 버틸 병력을 먼저 세우고 옥수수를 함께 쏘아 올려요.':
         'Put up troops that can hold the front, then lob corn in with them.',
     '분지의 적진을 쓸어버리고 마을 안쪽 길목까지 들어섰다.':
@@ -134,8 +134,8 @@ export default {
     '팡! 하고 빈틈': 'Blast a Gap',
     '길목을 내준 적들이 촘촘하게 대열을 짜서 앞을 가로막았다.':
         'Driven from the road, the enemy packed into a tight line and barred the way.',
-    '팝콘은 한 번 터지면 사라지는 대신, 자폭 반경 안의 지상 적을 모두 같은 힘으로 날려 보내 촘촘한 전열에 구멍을 낸다.':
-        'Popcorn vanishes when it explodes, but the blast knocks every ground enemy in range back with equal force. Use it to punch a hole in a tight line.',
+    '팝콘 포탄은 공중에서 다섯 발로 분열한다. 병사는 한 번 터지면 사라지는 대신, 자폭 반경 안의 지상 적을 모두 같은 힘으로 날려 보내 촘촘한 전열에 구멍을 낸다.':
+        'A popcorn shell splits into five in the air. Its soldiers vanish when they explode, but the blast knocks every ground enemy in range back with equal force. Use it to punch a hole in a tight line.',
     '팝콘으로 촘촘한 전열에 틈을 낸 뒤 바로 후속 병력을 쏘세요.':
         'Open a gap in the packed line with popcorn, then fire follow-up troops at once.',
     '굳게 닫힌 방어선에 틈을 내며 마을 중심부로 파고들었다.':
@@ -167,7 +167,7 @@ export default {
     '세모 탄막': 'Triangle Barrage',
     '전선을 잃은 적들이 거점을 되찾으려 파상공세를 펼쳤다.':
         'Having lost the front, the enemy attacked in waves to take back the outpost.',
-    '메밀은 20명이 착지해 가까운 적에게 0.5초마다 씨앗을 던진다. 원거리 병종 중 사거리가 가장 짧고 몸이 약하다. 적 본진은 30초마다 쌀과 조를 번갈아 쏘고, 검은 대포도 병력을 계속 쏜다. 적의 목표는 30초마다 바뀐다. 대포 세 곳을 모두 150초간 지킨다.':
+    '메밀은 20명이 가로 일자 진형으로 착지해 가까운 적에게 0.5초마다 씨앗을 던진다. 원거리 병종 중 사거리가 가장 짧고 몸이 약하다. 적 본진은 30초마다 쌀과 조를 번갈아 쏘고, 검은 대포도 병력을 계속 쏜다. 적의 목표는 30초마다 바뀐다. 대포 세 곳을 모두 150초간 지킨다.':
         "Twenty buckwheat soldiers land and throw seeds at nearby enemies every 0.5 seconds. They are fragile and have the shortest range of any ranged unit. Every 30 seconds the enemy base fires rice or millet, alternating between the two, and black cannons keep firing troops too. The enemy's target changes every 30 seconds. Keep all three cannons for 150 seconds.",
     '과녁이 뜬 대포에 앞줄을 세우고 그 뒤에 메밀을 쏘아요.':
         'Put a front line at the marked cannon and fire buckwheat behind it.',
@@ -198,8 +198,8 @@ export default {
     '벽 너머 한 줌': 'Across the Cliff',
     '가파른 절벽 위에 자리 잡은 적들이 언덕 길을 막았다.':
         'Enemies perched on a steep cliff blocked the road up the hill.',
-    '민들레씨는 날아가며 벽과 절벽, 건물을 넘고 적이 사거리에 들어오면 내려앉아 싸운다. 감염 밭 위의 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 밭은 가운데 뿌리를 부숴야 없어진다. 밭 정화는 선택 목표이며, 절벽 너머 적 본진을 부수면 승리한다.':
-        'Dandelion seeds fly over walls, cliffs, and buildings, then land and fight when an enemy comes into range. On a blighted field, blighted soldiers move faster, get tougher, and heal. The field only goes away when the root at its center is broken. Cleansing the field is optional; destroy the enemy base past the cliff to win.',
+    '민들레씨는 포탄이 공중에서 열리면 날아가 벽과 절벽, 건물을 넘고 적이 사거리에 들어오면 내려앉아 싸운다. 감염 밭 위의 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 밭은 가운데 뿌리를 부숴야 없어진다. 밭 정화는 선택 목표이며, 절벽 너머 적 본진을 부수면 승리한다.':
+        'Dandelion seeds emerge in midair and fly over walls, cliffs, and buildings, then land and fight when an enemy comes into range. On a blighted field, blighted soldiers move faster, get tougher, and heal. The field only goes away when the root at its center is broken. Cleansing the field is optional; destroy the enemy base past the cliff to win.',
     '절벽을 넘는 민들레씨를 날려 뿌리와 본진을 공략해요.':
         'Send dandelion seeds over the cliff to strike the root and the base.',
     '절벽 너머 방어선을 허물고 언덕 중턱의 적 본진까지 부수었다.':
@@ -231,7 +231,7 @@ export default {
     '대포 징검다리': 'Cannon Hops',
     '능선 끝 적 본진이 너무 멀어 기존 대포로는 닿지 않는다.':
         'The enemy base at the end of the ridge is too far for the usual cannons.',
-    '검은콩은 단독 전투력은 약하지만, 적에게 떨어져 2.5초 싸운 뒤 앞쪽 아군 대포를 타고 다시 적 쪽으로 날아간다. 이때는 비용도 재장전 시간도 들지 않는다.':
+    '검은콩은 전방으로 세 발을 나누어 쏜다. 병사는 단독 전투력은 약하지만, 적에게 떨어져 2.5초 싸운 뒤 앞쪽 아군 대포를 타고 다시 적 쪽으로 날아간다. 이때는 비용도 재장전 시간도 들지 않는다.':
         "Black beans are weak soldiers. They land near the enemy and fight for 2.5 seconds, then climb into a friendly cannon farther forward and fire toward the enemy again. There's no cost or reload time.",
     '이어진 아군 대포를 타고 다시 날아가는 검은콩을 쏘아 보내요.':
         'Fire black beans, which ride your linked cannons and fly again.',
@@ -242,7 +242,7 @@ export default {
     '입 다물 대포': 'Silence the Cannons',
     '본진을 감싼 적의 대포 거점들이 쉴 새 없이 포탄을 퍼부었다.':
         'The cannon outposts around the enemy base fired without pause.',
-    '찹쌀은 적 건물로 달려가 완공된 거점의 포구에 붙으면 그 거점의 발사와 포탑을 1초 멈춘다. 붙은 병사는 5초 뒤 다시 붙을 수 있다.':
+    '찹쌀은 좌우로 나누어 투입된다. 병사는 적 건물로 달려가 완공된 거점의 포구에 붙으면 그 거점의 발사와 포탑을 1초 멈춘다. 붙은 병사는 5초 뒤 다시 붙을 수 있다.':
         'Glutinous rice rushes enemy buildings. When it clings to the muzzle of a finished outpost, it disables both the cannon and turret for 1 second. A soldier can cling again 5 seconds later.',
     '대포 입구에 찹쌀을 붙여 발사가 멈춘 틈에 병력을 투입해요.':
         'Stick glutinous rice on the muzzles and send troops while they are silent.',
