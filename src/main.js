@@ -13613,6 +13613,10 @@ class LaunchPresentation {
             return null;
         }
         if (this.showResourceWarning(s, side, LaunchRules.payload(this.card))) return null;
+        // A new valid gesture supersedes stale launch feedback.
+        clearTimeout(this.feedbackTimer);
+        this.feedbackTimer = 0;
+        DomUtil.byId('launchFeedback')?.classList.add('hidden');
         this.hold = {
             pointerId,
             cannonId: cannon.id,
@@ -13710,7 +13714,23 @@ class LaunchPresentation {
             hold && this.updateVolleyAimFeedback(hold, preview?.groups ?? [], now);
         if (!preview?.groups.length) {
             this.followAt = null;
-            if (this.labelShown) {
+            if (preview?.burnt && charge) {
+                const [px, py] = r.worldToPx(r.viewX(preview.aim.x), r.viewY(preview.aim.y));
+                const kx = r.canvas.clientWidth / Math.max(1, r.canvas.width),
+                    ky = r.canvas.clientHeight / Math.max(1, r.canvas.height);
+                this.labelShown = true;
+                LaunchScreens.renderAimLabel(
+                    { x: px * kx, y: py * ky - 8 },
+                    hold.card,
+                    LaunchRules.maxReachOf(
+                        hold.card,
+                        ActiveViewState.snap?.launchRangeLevel?.[hold.side] ?? 0,
+                    ),
+                    0,
+                    0,
+                    { charge },
+                );
+            } else if (this.labelShown) {
                 this.labelShown = false;
                 LaunchScreens.renderAimLabel(null);
             }
