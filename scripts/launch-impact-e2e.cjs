@@ -301,7 +301,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                             (p) =>
                                 p.payload.count > 0 &&
                                 p.hp > 0 &&
-                                !!p.payload.sharedVolley === (participantIds.length > 1),
+                                !!p.payload.sharedVolley === participantIds.length > 1,
                         ) &&
                         counts.join(',') === expectedCounts.join(',') &&
                         shellHp === grain.shellHp * shotCount &&
