@@ -1,0 +1,114 @@
+name: Isolated FTUE layout verification
+on:
+  pull_request:
+    branches: [codex/compact-battle-ftue]
+permissions:
+  contents: read
+jobs:
+  formatting:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 868c9381236d86fc6888131c1902f5644ee3e5a5
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Formatter patch
+        shell: bash
+        run: |
+          mapfile -d '' files < <(git diff --name-only --diff-filter=ACMR -z d56614971b68e32994c4a5a06e0ae6663b49005e 868c9381236d86fc6888131c1902f5644ee3e5a5 -- '*.js' '*.html' '*.css')
+          npx --no-install prettier --write --ignore-unknown "${files[@]}"
+          echo FORMAT_PATCH_START
+          git diff --no-color --unified=0 -- "${files[@]}"
+          echo FORMAT_PATCH_END
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [412x915, 915x412, 1280x720, 320x568]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Verify exact product under test
+        run: git diff --exit-code 868c9381236d86fc6888131c1902f5644ee3e5a5 HEAD -- src index.html
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run setup:gamekit
+      - name: Same real campaign, before and after
+        env:
+          QA_SIZE: ${{ matrix.size }}
+        shell: bash
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/.qa/ftue/before" "$GITHUB_WORKSPACE/.qa/ftue/after"
+          git worktree add --detach "$RUNNER_TEMP/ftue-before" d56614971b68e32994c4a5a06e0ae6663b49005e
+          cp scripts/.qa-ftue-layout.cjs "$RUNNER_TEMP/ftue-before/scripts/"
+          cd "$RUNNER_TEMP/ftue-before"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run setup:gamekit
+          set +e
+          QA_VARIANT=before QA_OUTPUT="$GITHUB_WORKSPACE/.qa/ftue/before" timeout 130s node scripts/.qa-ftue-layout.cjs
+          before_status=$?
+          cd "$GITHUB_WORKSPACE"
+          QA_VARIANT=after QA_OUTPUT="$GITHUB_WORKSPACE/.qa/ftue/after" timeout 130s node scripts/.qa-ftue-layout.cjs
+          after_status=$?
+          set -e
+          echo "QA_EXIT before=$before_status after=$after_status"
+          if [ "$before_status" != 0 ] || [ "$after_status" != 0 ]; then exit 1; fi
+          node <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const b=JSON.parse(fs.readFileSync('.qa/ftue/before/result.json')),a=JSON.parse(fs.readFileSync('.qa/ftue/after/result.json'));
+          const rows=[];
+          for(const [name,before] of Object.entries(b.frames)){
+            const after=a.frames[name];if(!after)continue;
+            const row={name,before:before.canvas,after:after.canvas,handBefore:before.hand,handAfter:after.hand,
+                cardBefore:before.cardRects,cardAfter:after.cardRects,insetsBefore:before.insets,insetsAfter:after.insets};
+            rows.push(row);
+            assert.ok(after.canvas.w>=before.canvas.w-1&&after.canvas.h>=before.canvas.h-1,'battlefield shrank '+JSON.stringify(row));
+            assert.ok(after.cardRects.length===before.cardRects.length,'card count changed');
+            assert.ok(after.cardRects.every((r,i)=>r.w>=before.cardRects[i].w-1&&r.h>=before.cardRects[i].h-1),'card size shrank '+JSON.stringify(row));
+            for(const k of ['left','right','top','bottom'])assert.ok(after.insets[k]<=before.insets[k]+1,'camera inset grew '+JSON.stringify(row));
+          }
+          console.log('QA_COMPARE '+JSON.stringify({width:a.width,height:a.height,rows}));
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ftue-${{ matrix.size }}
+          path: .qa/ftue/
+          include-hidden-files: true
+          retention-days: 3
+  existing-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 868c9381236d86fc6888131c1902f5644ee3e5a5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run setup:gamekit
+      - name: Existing live UI and replay regression
+        env:
+          QA_BROWSER_CHANNEL: chrome
+          QA_NETCODE_MODE: lockstep
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('scripts/netcode-ui-e2e.cjs')
+          s=p.read_text().replace("headless: process.env.QA_HEADED !== '1',", "headless: process.env.QA_HEADED !== '1',\n        args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],")
+          p.write_text(s)
+          PY
+          timeout 280s node scripts/netcode-ui-e2e.cjs
+      - name: Failure evidence
+        if: failure()
+        run: find .qa -name '*failure.json' -exec head -c 16000 {} \; || true
