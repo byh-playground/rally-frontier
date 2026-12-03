@@ -878,7 +878,8 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
         LABEL.classList.toggle('shared', SHARED);
         LABEL.dataset.chargePhase = charge?.phase ?? 'charging';
         LABEL.style.setProperty('--launch-charge', (charge?.power ?? 0) * 100 + '%');
-        const line = [TEXT, HINT, CUE].filter(Boolean).join(' · ');
+        const line =
+            charge?.phase === 'overheated' ? CUE : [TEXT, HINT, CUE].filter(Boolean).join(' · ');
         if (LABEL.textContent !== line) LABEL.textContent = line;
         LABEL.title =
             t(unitCard(type)?.card.fire || this.landingLabel(type)) +
