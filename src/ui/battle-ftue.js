@@ -1,6 +1,7 @@
 import { msg, t } from '../i18n/locale.js';
 import { LaunchRules } from '../sim/launch-rules.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
+import { UnitDefinition } from '../definitions/units.js';
 import { ConstructionRules } from '../sim/construction-rules.js';
 
 // A local presentation hint, never a command, saved game field, or network state.
@@ -54,7 +55,7 @@ export function campaignGuide(stage, s, side) {
                 label:
                     stage.id === 'paddy-first-shot' && !s.launchStats?.launches?.[side]
                         ? t('표적 쪽을 꾹 누르기')
-                        : t('연습 표적'),
+                        : msg('{0}로 표적 공격', t(UnitDefinition.get(practice.card).name)),
             };
         const id = practice.built ?? practice.clamp ?? practice.building;
         return pointGuide(s, pointOf(s, id), side, 'practice', t('연습 목표'));
@@ -141,6 +142,7 @@ export function patternMarkup(type) {
 export class BattleFtue {
     static target = null;
     static oilUntil = 0;
+    static interceptionHintSeen = false;
 
     static update(stage, s, side, card) {
         this.target =
@@ -166,6 +168,8 @@ export class BattleFtue {
     static clear() {
         this.target = null;
         this.oilUntil = 0;
+        this.interceptionHintSeen = false;
+        this.renderer = null;
         document.getElementById('gameScreen')?.removeAttribute('data-ftue-target');
         document.getElementById('launchRangeBtn')?.removeAttribute('data-ftue-pulse');
         const marker = document.getElementById('battleFtueMarker');
@@ -192,6 +196,7 @@ export class BattleFtue {
     static render(renderer, insets, hidden) {
         const marker = document.getElementById('battleFtueMarker');
         const target = this.target;
+        this.renderer = renderer;
         if (!marker) return;
         if (!target || hidden || (target.kind === 'oil' && performance.now() >= this.oilUntil)) {
             marker.hidden = true;
@@ -229,8 +234,18 @@ export class BattleFtue {
         }
         marker.style.transform = 'translate(' + Math.round(cx) + 'px,' + Math.round(cy) + 'px)';
         marker.style.setProperty('--guide-angle', Math.atan2(dy, dx) + Math.PI / 2 + 'rad');
-        marker.onclick = edge
-            ? () => renderer.focusViewWorld(renderer.viewX(target.x), renderer.viewY(target.y))
-            : null;
+        const labelHalf = Math.min(78, width / 2);
+        marker.style.setProperty(
+            '--guide-label-shift',
+            Math.round(Math.max(labelHalf, Math.min(width - labelHalf, cx)) - cx) + 'px',
+        );
+        marker.toggleAttribute('data-label-below', cy < top + 24);
+        if (!marker.onclick)
+            marker.onclick = () => {
+                const r = this.renderer,
+                    goal = this.target;
+                if (!marker.hidden && marker.hasAttribute('data-edge') && r && goal)
+                    r.focusViewWorld(r.viewX(goal.x), r.viewY(goal.y));
+            };
     }
 }
