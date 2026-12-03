@@ -37,7 +37,10 @@ function pointGuide(s, point, side, kind, label) {
         label =
             s.wallet[side] <= 0
                 ? t('식량 대기 · 건설 재개')
-                : msg('건설 {0}%', Math.floor(ConstructionRules.progress(building.construction) * 100));
+                : msg(
+                      '건설 {0}%',
+                      Math.floor(ConstructionRules.progress(building.construction) * 100),
+                  );
     return { id: point.id, x: point.x, y: point.y, kind, label };
 }
 
@@ -103,11 +106,14 @@ export function patternMarkup(type) {
     if (fire.mode === 'single' && !grain.airReleaseHeight) return '';
     let art;
     if (fire.mode === 'bounce')
-        art = '<path d="M2 18Q6 2 12 18Q16 7 21 18Q24 12 27 18"/><circle cx="12" cy="18" r="1.8"/><circle cx="21" cy="18" r="1.8"/><circle cx="27" cy="18" r="1.8"/>';
+        art =
+            '<path d="M2 18Q6 2 12 18Q16 7 21 18Q24 12 27 18"/><circle cx="12" cy="18" r="1.8"/><circle cx="21" cy="18" r="1.8"/><circle cx="27" cy="18" r="1.8"/>';
     else if (fire.mode === 'airSplit')
-        art = '<path d="M14 25V17M14 17L3 5M14 17L8 4M14 17V3M14 17L20 4M14 17L25 5"/><circle cx="14" cy="17" r="2"/>';
+        art =
+            '<path d="M14 25V17M14 17L3 5M14 17L8 4M14 17V3M14 17L20 4M14 17L25 5"/><circle cx="14" cy="17" r="2"/>';
     else if (grain.airReleaseHeight)
-        art = '<path d="M14 25V12M4 11Q14 0 24 11M4 11L14 16L24 11"/><circle cx="14" cy="19" r="2"/>';
+        art =
+            '<path d="M14 25V12M4 11Q14 0 24 11M4 11L14 16L24 11"/><circle cx="14" cy="19" r="2"/>';
     else {
         const cannon = { type: BuildingDefinition.forRole('mainBase'), x: 1500, y: 1500 };
         const shots = LaunchRules.volley(
@@ -134,9 +140,14 @@ export function patternMarkup(type) {
                 : '') +
             dots.map((p) => '<circle cx="' + p.x + '" cy="' + p.y + '" r="2.3"/>').join('');
         if (span === 1 && shots.length > 1)
-            art = '<circle cx="14" cy="12" r="6"/><circle cx="14" cy="12" r="2.5"/><path d="M14 21v4M7 23h14"/>';
+            art =
+                '<circle cx="14" cy="12" r="6"/><circle cx="14" cy="12" r="2.5"/><path d="M14 21v4M7 23h14"/>';
     }
-    return '<svg class="launch-pattern-icon" aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + art + '</svg>';
+    return (
+        '<svg class="launch-pattern-icon" aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+        art +
+        '</svg>'
+    );
 }
 
 export class BattleFtue {
