@@ -1,29 +1,10 @@
-name: Isolated FTUE layout verification
+name: Final isolated FTUE verification
 on:
   pull_request:
     branches: [codex/compact-battle-ftue]
 permissions:
   contents: read
 jobs:
-  formatting:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: 868c9381236d86fc6888131c1902f5644ee3e5a5
-          fetch-depth: 0
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Formatter patch
-        shell: bash
-        run: |
-          mapfile -d '' files < <(git diff --name-only --diff-filter=ACMR -z d56614971b68e32994c4a5a06e0ae6663b49005e 868c9381236d86fc6888131c1902f5644ee3e5a5 -- '*.js' '*.html' '*.css')
-          npx --no-install prettier --write --ignore-unknown "${files[@]}"
-          echo FORMAT_PATCH_START
-          git diff --no-color --unified=0 -- "${files[@]}"
-          echo FORMAT_PATCH_END
   layout:
     runs-on: ubuntu-latest
     timeout-minutes: 7
@@ -38,10 +19,17 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - name: Verify exact product under test
-        run: git diff --exit-code 868c9381236d86fc6888131c1902f5644ee3e5a5 HEAD -- src index.html
+      - name: Check out exact candidate with temporary QA script
+        shell: bash
+        run: |
+          cp scripts/.qa-ftue-layout.cjs "$RUNNER_TEMP/.qa-ftue-layout.cjs"
+          git checkout --detach 1497b54d614d2425552fefcd1fb5c4965ad11cbc
+          cp "$RUNNER_TEMP/.qa-ftue-layout.cjs" scripts/
+          git diff --exit-code 1497b54d614d2425552fefcd1fb5c4965ad11cbc HEAD -- src index.html
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run setup:gamekit
+      - name: Load Korean font for visual inspection
+        run: sudo apt-get install -y -qq fonts-noto-cjk || true
       - name: Same real campaign, before and after
         env:
           QA_SIZE: ${{ matrix.size }}
@@ -91,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 868c9381236d86fc6888131c1902f5644ee3e5a5
+          ref: 1497b54d614d2425552fefcd1fb5c4965ad11cbc
       - uses: actions/setup-node@v6
         with:
           node-version: 22
