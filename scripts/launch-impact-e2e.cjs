@@ -297,7 +297,12 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     sim.projectiles.length === shotCount &&
                         fires.length === shotCount &&
                         fires.every((e) => participantIds.includes(e.cannonId)) &&
-                        sim.projectiles.every((p) => p.payload.count > 0 && p.hp > 0) &&
+                        sim.projectiles.every(
+                            (p) =>
+                                p.payload.count > 0 &&
+                                p.hp > 0 &&
+                                !!p.payload.sharedVolley === (participantIds.length > 1),
+                        ) &&
                         counts.join(',') === expectedCounts.join(',') &&
                         shellHp === grain.shellHp * shotCount &&
                         impact === total(pattern, (p) => p.impact) * participantIds.length &&
@@ -341,56 +346,37 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                 rows.push({ scenario: 'hero launch stays single next to ready supports' });
             }
             {
-                const { sim, action } = sharedVolleyArena('acorn');
+                const { sim, home, action } = sharedVolleyArena('acorn');
                 const grain = LaunchRules.grain('acorn'),
                     wallet = sim.wallet[0],
                     premiumWallet = (sim.premiumWallet[0] = LaunchRules.premiumWalletCap);
-                check(sim.applyCommand('host', action), 'launch two bouncing carriers');
+                check(sim.applyCommand('host', action), 'launch the three-passenger acorn carrier');
                 check(
-                    sim.events.filter((e) => e.type === 'launchFire').length === 2 &&
-                        sim.projectiles.length === 2 &&
-                        sim.projectiles.every(
-                            (p) =>
-                                p.pattern?.kind === 'bounce' &&
-                                p.hp === grain.shellHp &&
-                                p.payload.sharedVolley === true,
-                        ) &&
+                    sim.events.filter((e) => e.type === 'launchFire').length === 1 &&
+                        sim.projectiles.length === 1 &&
+                        sim.projectiles[0].owner === home.id &&
+                        sim.projectiles[0].pattern?.kind === 'bounce' &&
+                        sim.projectiles[0].hp === grain.shellHp &&
+                        sim.projectiles[0].payload.count === 3 &&
+                        !sim.projectiles[0].payload.sharedVolley &&
                         sim.wallet[0] === wallet - grain.cost &&
                         sim.premiumWallet[0] === premiumWallet - grain.premiumCost &&
-                        sim.launchStats.sent[0] === 7 &&
-                        LaunchRules.population(sim, 0).reserved === 7,
-                    'shared bounce reserves all seven troops in two carriers at one cost',
+                        sim.launchStats.sent[0] === 3 &&
+                        LaunchRules.population(sim, 0).reserved === 3 &&
+                        sim.buildingById.get('support-a').launchReadyTick === 0,
+                    'three impacts require all three passengers in the primary carrier',
                 );
                 const copy = restored(sim);
-                const loads = sim.projectiles.map((p) => p.payload.count).sort((a, b) => a - b);
-                check(loads.join(',') === '3,4', 'shared carriers display their exact cargo');
-                const sharedTrace = [];
-                step(sim, 60, (world) => {
-                    for (const p of world.projectiles) {
-                        if (p.payload?.type !== 'acorn') continue;
-                        check(
-                            p.payload.sharedVolley === true,
-                            'rebound retains the shared cargo marker',
-                        );
-                    }
-                    sharedTrace.push(world.checksum());
-                });
-                const restoredTrace = [];
-                step(copy, 60, (world) => restoredTrace.push(world.checksum()));
                 check(
-                    JSON.stringify(sharedTrace) === JSON.stringify(restoredTrace),
-                    'shared bounce and remaining payload restore deterministically',
+                    JSON.stringify(trace(sim, 60)) === JSON.stringify(trace(copy, 60)),
+                    'remaining bounce cargo restores deterministically',
                 );
                 check(
-                    sim.unitResultStats[0].acorn.deployed === 7 &&
+                    sim.unitResultStats[0].acorn.deployed === 3 &&
                         !sim.launchDeployments.some((group) => group.type === 'acorn'),
-                    'all passengers are delivered once, even between overlapping outposts',
-                    {
-                        deployed: sim.unitResultStats[0].acorn.deployed,
-                        pending: sim.launchDeployments,
-                    },
+                    'all three passengers deploy once even next to ready support cannons',
                 );
-                rows.push({ scenario: 'two cannon bounce restores and delivers seven troops' });
+                rows.push({ scenario: 'three-passenger acorn remains solo and delivers three troops' });
             }
             {
                 const { sim } = arena();
@@ -1227,32 +1213,45 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     defender(sim, x, y - 58),
                     defender(sim, x, y + 64),
                 ];
-                for (const target of targets) target.combat.cooldownUntil = sim.tps * 2;
-                let pulse;
-                for (let i = 0; !pulse && i < sim.tps; i++) {
+                for (const target of targets) target.combat.cooldownUntil = sim.tps * 4;
+                const pulses = [];
+                let checkpoint;
+                for (let i = 0; pulses.length < 5 && i < sim.tps * 3; i++) {
                     sim.stepSimulation();
-                    pulse = sim.events.find(
+                    const pulse = sim.events.find(
                         (event) => event.type === 'spinPulse' && event.sourceId === acorn.id,
                     );
+                    if (!pulse) continue;
+                    const damage = targets.map((target) => target.maxHp - target.hp);
+                    const knockback = targets.filter(
+                        (target) =>
+                            target.impactMotion?.kind === 'knockback' &&
+                            target.impactMotion.sourceId === acorn.id,
+                    ).length;
+                    pulses.push({ tick: sim.tick, hits: pulse.hits, damage, knockback, finisher: pulse.finisher });
+                    if (pulses.length === 1) checkpoint = restored(sim);
                 }
-                const damage = targets.map((target) => target.maxHp - target.hp);
-                const knockback = targets.map(
-                    (target) => target.impactMotion?.kind === 'knockback',
-                );
                 check(
-                    pulse?.hits === 3 &&
-                        damage.join(',') === '13,13,13,0' &&
-                        knockback.join(',') === 'true,true,true,false' &&
+                    pulses.length === 5 &&
+                        pulses[0].damage.join(',') === '13,13,13,0' &&
+                        pulses.every(
+                            (pulse, i) =>
+                                pulse.hits === 3 &&
+                                pulse.finisher === (i === 4) &&
+                                pulse.knockback === (i === 4 ? 3 : 0) &&
+                                pulse.damage.reduce((sum, dealt) => sum + dealt, 0) ===
+                                    39 * (i + 1) &&
+                                pulse.tick === pulses[0].tick + (i * sim.tps) / 5,
+                        ) &&
+                        acorn.maxHp === 400 &&
+                        UnitDefinition.get('acorn').speed === 75 &&
                         sim.unitRadius('acorn') === 2 * sim.unitRadius('rice'),
-                    'acorn spin damages and pushes the three nearest targets only',
-                    { pulse, damage, knockback },
+                    'five 0.2s pulses hit at most three enemies, with knockback only on the last',
+                    pulses,
                 );
-                rows.push({
-                    scenario: 'acorn spin knocks back at most three enemies per pulse',
-                    tick: sim.tick,
-                    damage,
-                    knockback,
-                });
+                step(checkpoint, sim.tick - checkpoint.tick);
+                check(checkpoint.checksum() === sim.checksum(), 'spin finisher survives mid-spin restore');
+                rows.push({ scenario: 'acorn five-hit finisher', pulses });
             }
             function clearOfTerrain(sim, units) {
                 for (const u of units.filter((u) => u.alive))

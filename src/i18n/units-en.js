@@ -257,7 +257,7 @@ export default {
     '네 번째 포탄': 'Fourth Shell',
     '한 발을 더 쏴서 2명이 더 나와요.': 'Fires one extra shell carrying two extra troops.',
     '범위 근접': 'Area melee',
-    '회전 공격 · 밀쳐내기': 'Spinning attack · knockback',
+    '회전 연타 · 마지막 타격에 밀쳐내기': 'Spinning strikes · knockback on last hit',
     '한 발당 두 명': 'Two troops per shell',
     '범위가 좁아지는 3연사': 'Three-shot burst with a narrowing spread',
     '착탄 범위가 좁아지는 3연사 뒤 회전으로 적을 밀어요.':
@@ -647,11 +647,13 @@ export default {
     '공중 5갈래 분열탄': 'Five-way airborne split',
     '한 발이 공중에서 다섯 갈래로 갈라져 적이 모인 곳에 내려요. 병사는 닿으면 바로 터져요.':
         'One shell splits into five in the air. Troops explode on contact after landing.',
-    '한 번 더 튕겨 2명이 더 나와요.': 'One more rebound deploys two additional troops.',
-    '단독 발사 시 착탄마다 두 명': 'Solo: two troops per impact',
+    '한 번 더 튕겨 1명이 더 나와요.': 'One more rebound deploys one additional troop.',
+    '착탄마다 한 명씩 투입': 'One troop per impact',
     '두 번 튕기는 도탄': 'Two-rebound shell',
     '한 발이 바닥에서 두 번 더 튕겨요. 착탄마다 병력을 내리고 적을 밀어요.':
         'One shell rebounds twice, unloading troops and shoving enemies on each impact.',
+    '1초 동안 0.2초마다 주변 적을 최대 세 명씩 때리고, 마지막 타격에서만 밀어내요.':
+        'Hits up to three nearby enemies every 0.2 seconds for one second; only the last hit knocks them back.',
     '착탄 횟수': 'Number of impacts',
     '1발 → {0}발': '1 shell → {0} shells',
     '{0}회': '{0} times',
