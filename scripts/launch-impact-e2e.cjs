@@ -1280,6 +1280,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                             alive: true,
                         }),
                     );
+                    sim.markBuildingSpatialDirty();
                     sim.rebuildRuntimeIndexes();
                 }
                 const tower = sim.buildingById.get(type === 'base' ? 'base1' : 'spin-tower');
