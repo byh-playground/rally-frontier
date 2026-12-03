@@ -168,7 +168,7 @@ export default {
     '전선을 잃은 적들이 거점을 되찾으려 파상공세를 펼쳤다.':
         'Having lost the front, the enemy attacked in waves to take back the outpost.',
     '메밀은 20명이 가로 일자 진형으로 착지해 가까운 적에게 0.5초마다 씨앗을 던진다. 원거리 병종 중 사거리가 가장 짧고 몸이 약하다. 적 본진은 30초마다 쌀과 조를 번갈아 쏘고, 검은 대포도 병력을 계속 쏜다. 적의 목표는 30초마다 바뀐다. 대포 세 곳을 모두 150초간 지킨다.':
-        "Twenty buckwheat soldiers land and throw seeds at nearby enemies every 0.5 seconds. They are fragile and have the shortest range of any ranged unit. Every 30 seconds the enemy base fires rice or millet, alternating between the two, and black cannons keep firing troops too. The enemy's target changes every 30 seconds. Keep all three cannons for 150 seconds.",
+        "Twenty buckwheat soldiers deploy in a wide line and throw seeds at nearby enemies every 0.5 seconds. They are fragile and have the shortest range of any ranged unit. Every 30 seconds the enemy base fires rice or millet, alternating between the two, and black cannons keep firing troops too. The enemy's target changes every 30 seconds. Keep all three cannons for 150 seconds.",
     '과녁이 뜬 대포에 앞줄을 세우고 그 뒤에 메밀을 쏘아요.':
         'Put a front line at the marked cannon and fire buckwheat behind it.',
     '앞줄과 메밀이 서로 곁을 지키며 대포 세 곳을 모두 지켜냈다.':
@@ -232,7 +232,7 @@ export default {
     '능선 끝 적 본진이 너무 멀어 기존 대포로는 닿지 않는다.':
         'The enemy base at the end of the ridge is too far for the usual cannons.',
     '검은콩은 전방으로 세 발을 나누어 쏜다. 병사는 단독 전투력은 약하지만, 적에게 떨어져 2.5초 싸운 뒤 앞쪽 아군 대포를 타고 다시 적 쪽으로 날아간다. 이때는 비용도 재장전 시간도 들지 않는다.':
-        "Black beans are weak soldiers. They land near the enemy and fight for 2.5 seconds, then climb into a friendly cannon farther forward and fire toward the enemy again. There's no cost or reload time.",
+        "Black beans land in three successive forward groups. The soldiers are weak on their own. They land near the enemy and fight for 2.5 seconds, then climb into a friendly cannon farther forward and fire toward the enemy again. There's no cost or reload time.",
     '이어진 아군 대포를 타고 다시 날아가는 검은콩을 쏘아 보내요.':
         'Fire black beans, which ride your linked cannons and fly again.',
     '대포를 징검다리 삼아 이어진 공격으로 적 본진을 부수었다.':
@@ -243,7 +243,7 @@ export default {
     '본진을 감싼 적의 대포 거점들이 쉴 새 없이 포탄을 퍼부었다.':
         'The cannon outposts around the enemy base fired without pause.',
     '찹쌀은 좌우로 나누어 투입된다. 병사는 적 건물로 달려가 완공된 거점의 포구에 붙으면 그 거점의 발사와 포탑을 1초 멈춘다. 붙은 병사는 5초 뒤 다시 붙을 수 있다.':
-        'Glutinous rice rushes enemy buildings. When it clings to the muzzle of a finished outpost, it disables both the cannon and turret for 1 second. A soldier can cling again 5 seconds later.',
+        'Glutinous rice deploys on both flanks. When a soldier clings to the muzzle of a finished outpost, it disables both the cannon and turret for 1 second. A soldier can cling again 5 seconds later.',
     '대포 입구에 찹쌀을 붙여 발사가 멈춘 틈에 병력을 투입해요.':
         'Stick glutinous rice on the muzzles and send troops while they are silent.',
     '찹쌀이 대포를 묶고 아군이 함께 들이쳐 본진을 무너뜨렸다.':
