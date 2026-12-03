@@ -2415,7 +2415,7 @@ html:lang(en) .launch-hud-chip {
         calc(var(--aim-x) - var(--aim-width) / 2),
         calc(100% - var(--aim-width) - 6px)
     );
-    top: max(22px, var(--aim-y));
+    top: clamp(44px, var(--aim-y), calc(100% - 6px));
     transform: translateY(-100%);
     width: var(--aim-width);
     box-sizing: border-box;
@@ -2442,6 +2442,13 @@ html:lang(en) .launch-hud-chip {
 }
 #gameScreen .aim-label[data-charge-phase='full']::after {
     background: #ffe39a;
+}
+#gameScreen .aim-label[data-charge-phase='overheated'] {
+    color: #ffe4d9;
+    background: #692f2aeb;
+}
+#gameScreen .aim-label[data-charge-phase='overheated']::after {
+    background: #f2a99b;
 }
 .launch-pattern-icon {
     position: absolute;
