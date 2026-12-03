@@ -79,9 +79,27 @@ window.__ftueQA={MatchLifecycle,ActiveViewState,LaunchPresentation,compactHud,Ui
             return {x:c.left+p[0]*c.width/r.canvas.width,y:c.top+p[1]*c.height/r.canvas.height,
                 world:{x:u.x,y:u.y},card:q.LaunchPresentation.card};
         });
+        if(isHead)
+            await page.evaluate(()=>window.__ftueQA.LaunchPresentation.feedback('이전 자원 부족 안내'));
         await page.mouse.move(target.x,target.y);
         await page.mouse.down();
         await page.waitForFunction(()=>window.__ftueQA.LaunchPresentation.hold,null,{timeout:10000});
+        if(isHead){
+            await page.waitForFunction(()=>document.getElementById('launchFeedback').classList.contains('hidden'),null,{timeout:5000});
+            await page.evaluate(()=>{
+                const q=window.__ftueQA;
+                q.LaunchPresentation.hold.armedAt=performance.now()-q.LaunchRules.chargeMs-q.LaunchRules.overheatGraceMs-100;
+            });
+            await page.waitForFunction(()=>{
+                const a=document.getElementById('aimLabel');
+                return a.dataset.chargePhase==='overheated'&&!a.classList.contains('hidden')&&a.getBoundingClientRect().height>0;
+            },null,{timeout:5000});
+            const overheat=await sample('overheat',true);
+            assert.ok(overheat.aim.visible);
+            assert.match(overheat.aim.text,/과열/);
+            assert.equal(overheat.canvas.w,idle.canvas.w);
+            assert.equal(overheat.canvas.h,idle.canvas.h);
+        }
         // Capture at fixed local gesture age to avoid screenshot latency deciding when the real
         // command is released. Gesture starts with native pointer input; only its local clock is set.
         await page.evaluate(()=>window.__ftueQA.LaunchPresentation.hold.armedAt=performance.now()-600);
@@ -104,6 +122,7 @@ window.__ftueQA={MatchLifecycle,ActiveViewState,LaunchPresentation,compactHud,Ui
         await page.waitForFunction(()=>window.__ftueQA.ActiveViewState.snap?.launchStats?.launches?.[0]>0,null,{timeout:20000});
         await page.waitForTimeout(250);
         const fired=await sample('fired',true);
+        assert.equal(fired.aim.visible,false,'aim label disappears after release');
         assert.ok(fired.launches>=1);
         // Observe actual progression from stationary targets to the construction objective.
         for(let attempt=0;attempt<3;attempt++){
@@ -174,20 +193,7 @@ window.__ftueQA={MatchLifecycle,ActiveViewState,LaunchPresentation,compactHud,Ui
             assert.match(extras.oilFeedback,/기름/);
             report.extras=extras;
             await sample('shortage',true);
-            // Real overheat UI using the authoritative hold predicate; no game command is sent.
-            await page.evaluate(()=>{
-                const q=window.__ftueQA,s=q.ActiveViewState.snap;
-                const c=q.LaunchRules.launchCannons(s,0)[0];
-                q.LaunchPresentation.begin({x:c.x+300,y:c.y},999);
-                if(q.LaunchPresentation.hold)
-                    q.LaunchPresentation.hold.armedAt=performance.now()-q.LaunchRules.chargeMs-q.LaunchRules.overheatGraceMs-50;
-            });
-            if(await page.evaluate(()=>!!window.__ftueQA.LaunchPresentation.hold)){
-                await page.waitForTimeout(150);
-                const overheat=await sample('overheat',true);
-                assert.match(overheat.hint.text,/과열/);
-                await page.evaluate(()=>window.__ftueQA.LaunchPresentation.cancel());
-            }
+
         }
         assert.deepEqual(errors,[],'browser uncaught errors');
         report.pass=true;
