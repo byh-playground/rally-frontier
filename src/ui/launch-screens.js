@@ -866,7 +866,12 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
             STATS = this.actions.grainStats(type),
             BONUS = passengerCount - STATS.count,
             TEXT = SHARED
-                ? msg('{0}대 · {1}명{2}', cannonCount, passengerCount, BONUS > 0 ? ' (+' + BONUS + ')' : '')
+                ? msg(
+                      '{0}대 · {1}명{2}',
+                      cannonCount,
+                      passengerCount,
+                      BONUS > 0 ? ' (+' + BONUS + ')' : '',
+                  )
                 : msg('{0} ×{1}', NAME, passengerCount),
             CUE = charge?.label ?? '',
             HINT = showVolleyHint && SHARED ? t('같은 비용') : '';
@@ -875,7 +880,9 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
         LABEL.style.setProperty('--launch-charge', (charge?.power ?? 0) * 100 + '%');
         const line = [TEXT, HINT, CUE].filter(Boolean).join(' · ');
         if (LABEL.textContent !== line) LABEL.textContent = line;
-        LABEL.title = t(unitCard(type)?.card.fire || this.landingLabel(type)) + ' · ' +
+        LABEL.title =
+            t(unitCard(type)?.card.fire || this.landingLabel(type)) +
+            ' · ' +
             msg('최대 사거리 {0}', formatNumber(maxReach));
         // A single compact badge, clamped within the existing battlefield, not a HUD row.
         LABEL.style.setProperty('--aim-x', Math.round(at.x) + 'px');
