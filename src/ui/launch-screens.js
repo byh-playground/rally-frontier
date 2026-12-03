@@ -1,4 +1,5 @@
 import { ResourceDisplay } from './resource-display.js';
+import { patternMarkup } from './battle-ftue.js';
 import { locale, msg, t } from '../i18n/locale.js';
 import { CAMPAIGN_DIFFICULTIES } from '../definitions/campaign-pace.js';
 import { SUNSHINE } from '../definitions/roster.js';
@@ -609,7 +610,7 @@ export class LaunchScreens {
             AMMO = STATS.ammo
                 ? `<span class="launch-card-ammo" aria-hidden="true"><span class="launch-card-rounds">${'<i></i>'.repeat(STATS.ammo.max)}</span><span class="launch-card-charge"></span></span>`
                 : '';
-        return `<div class="launch-card-slot"><button type="button" class="launch-card" data-launch-card="${type}">${AMMO}<img class="launch-card-portrait" data-portrait="${type}" alt=""><b><span class="launch-card-name">${NAME}</span>${hero ? '' : ` <span class="launch-card-count">×${STATS.count}</span>`}</b><em>${ResourceDisplay.costMarkup(STATS)}</em></button><button type="button" class="launch-card-info" data-card-info="${type}" aria-label="${msg('{0} 상세', NAME)}">i</button></div>`;
+        return `<div class="launch-card-slot"><button type="button" class="launch-card" data-launch-card="${type}">${AMMO}${hero ? '' : patternMarkup(type)}<img class="launch-card-portrait" data-portrait="${type}" alt=""><b><span class="launch-card-name">${NAME}</span>${hero ? '' : ` <span class="launch-card-count">×${STATS.count}</span>`}</b><em>${ResourceDisplay.costMarkup(STATS)}</em></button><button type="button" class="launch-card-info" data-card-info="${type}" aria-label="${msg('{0} 상세', NAME)}">i</button></div>`;
     }
     static fillCardPortraits(host) {
         for (const IMG of host.querySelectorAll('img[data-portrait]')) {
@@ -855,51 +856,30 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
         maxReach,
         cannonCount,
         passengerCount,
-        { showVolleyHint = false } = {},
+        { showVolleyHint = false, charge = null } = {},
     ) {
         const LABEL = this.$('aimLabel');
         LABEL.classList.toggle('hidden', !at);
-        if (!at) {
-            return;
-        }
+        if (!at) return;
         const SHARED = cannonCount > 1,
             NAME = t(this.actions.grainName(type)),
             STATS = this.actions.grainStats(type),
             BONUS = passengerCount - STATS.count,
             TEXT = SHARED
-                ? msg(
-                      '{0} {1}기{2} · 대포 {3}대',
-                      NAME,
-                      passengerCount,
-                      BONUS > 0 ? ` (+${BONUS})` : '',
-                      cannonCount,
-                  )
-                : msg(
-                      '{0} ×{1} · {2} · 최대 사거리 {3}',
-                      NAME,
-                      passengerCount,
-                      t(unitCard(type)?.card.fire || this.landingLabel(type)),
-                      formatNumber(maxReach),
-                  ),
-            COST = SHARED ? ResourceDisplay.costText(STATS) : '',
-            HINT = showVolleyHint ? t('대포 사거리가 겹치면 같은 비용으로 병력이 더 나와요.') : '';
+                ? msg('{0}대 · {1}명{2}', cannonCount, passengerCount, BONUS > 0 ? ' (+' + BONUS + ')' : '')
+                : msg('{0} ×{1}', NAME, passengerCount),
+            CUE = charge?.label ?? '',
+            HINT = showVolleyHint && SHARED ? t('같은 비용') : '';
         LABEL.classList.toggle('shared', SHARED);
-        if (LABEL.textContent !== TEXT + COST + HINT) {
-            LABEL.textContent = TEXT;
-            if (COST) {
-                const detail = document.createElement('span');
-                detail.className = 'aim-label-cost';
-                detail.textContent = COST;
-                LABEL.append(detail);
-            }
-            if (HINT) {
-                const hint = document.createElement('span');
-                hint.className = 'aim-label-hint';
-                hint.textContent = HINT;
-                LABEL.append(hint);
-            }
-        }
-        LABEL.style.transform = `translate(${Math.round(at.x)}px,${Math.round(at.y)}px) translate(-50%,-100%)`;
+        LABEL.dataset.chargePhase = charge?.phase ?? 'charging';
+        LABEL.style.setProperty('--launch-charge', (charge?.power ?? 0) * 100 + '%');
+        const line = [TEXT, HINT, CUE].filter(Boolean).join(' · ');
+        if (LABEL.textContent !== line) LABEL.textContent = line;
+        LABEL.title = t(unitCard(type)?.card.fire || this.landingLabel(type)) + ' · ' +
+            msg('최대 사거리 {0}', formatNumber(maxReach));
+        // A single compact badge, clamped within the existing battlefield, not a HUD row.
+        LABEL.style.setProperty('--aim-x', Math.round(at.x) + 'px');
+        LABEL.style.setProperty('--aim-y', Math.round(at.y) + 'px');
     }
     static renderResult({ durationMs, launches, sent, kills, unitStats, deck, partial = false }) {
         const $ = this.$;
