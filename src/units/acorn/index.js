@@ -15,10 +15,10 @@ export const Acorn = defineUnit({
         requiresContactTerrain: true,
         construction: { range: 5, workPerHit: 1 },
         name: '도토리',
-        hp: 150,
+        hp: 400,
         atk: 13,
         range: ACORN_SPIN_RADIUS - ACORN_SIZE * COLLISION_RADIUS_SCALE,
-        speed: 50,
+        speed: 75,
         size: ACORN_SIZE,
         mass: 900,
         sizeClass: 'heavy',
@@ -34,25 +34,25 @@ export const Acorn = defineUnit({
             recoverMs: DEFAULT_MELEE_MOVE_RECOVERY_MS,
             cooldownMs: 1000,
         }),
-        // Damage, reach and impulse are trial values; every spin hit (UnitSpinAttack) deals atk.
+        // Every pulse deals atk; only the final scheduled pulse applies knockback (UnitSpinAttack).
         spinAttack: Object.freeze({
             radius: ACORN_SPIN_RADIUS,
             maxUnitHitsPerPulse: 3,
             tangentRatio: 0.5,
         }),
-        // 캠페인 강화: 한 번 더 튕겨 두 명을 더 투입한다(6 → 8명).
+        // 캠페인 강화: 한 번 더 튕겨 한 명을 더 투입한다(3 → 4명).
         campaignUpgrade: {
             name: '네 번째 포탄',
-            summary: '한 번 더 튕겨 2명이 더 나와요.',
-            extraShot: { shots: 1, soldiers: 2 },
+            summary: '한 번 더 튕겨 1명이 더 나와요.',
+            extraShot: { shots: 1, soldiers: 1 },
         },
     },
-    // 한 포탄이 땅에 닿을 때 두 명씩 내리고 최대 두 번 더 튕긴다.
+    // 한 포탄이 땅에 닿을 때 한 명씩 내리고 최대 두 번 더 튕긴다.
     payload: {
         shellHp: 35,
         cost: 35 * RESOURCE_SCALE,
         premiumCost: 10 * RESOURCE_SCALE,
-        count: 6,
+        count: 3,
         reach: 0.85,
         speed: 750,
         impact: 25,
@@ -81,10 +81,13 @@ export const Acorn = defineUnit({
     },
     card: {
         role: '범위 근접',
-        feature: '회전 공격 · 밀쳐내기',
-        land: '착탄할 때 두 명씩 투입',
+        feature: '회전 연타 · 마지막 타격에 밀쳐내기',
+        land: '착탄마다 한 명씩 투입',
         fire: '두 번 튕기는 도탄',
-        notes: ['한 발이 바닥에서 두 번 더 튕겨요. 착탄마다 병력을 내리고 적을 밀어요.'],
+        notes: [
+            '한 발이 바닥에서 두 번 더 튕겨요. 착탄마다 병력을 내리고 적을 밀어요.',
+            '1초 동안 0.2초마다 주변 적을 최대 세 명씩 때리고, 마지막 타격에서만 밀어내요.',
+        ],
     },
     sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

@@ -70,10 +70,10 @@ export default {
     '빙글 숲길': 'Spinning through the Woods',
     '좁은 숲길을 따라 감염된 병사들이 무리를 지어 밀려왔다.':
         'Infected soldiers poured in crowds along the narrow forest path.',
-    '도토리 포탄 한 발은 땅에 닿은 뒤 두 번 더 튕기며, 착탄할 때마다 두 명씩 내린다. 병사는 회전해 주변 적을 밀어낸다. 좁은 길에 뭉친 적을 노린다.':
-        'One acorn shell rebounds twice, releasing two soldiers at each impact. The soldiers spin and push nearby enemies back. Aim for crowds in the narrow paths.',
-    '뭉친 적 한가운데 도토리를 쏘면 회전하며 적을 밀어내요.':
-        'Fire acorns into the middle of a crowd: they spin and push the enemy back.',
+    '도토리 포탄 한 발은 땅에 닿은 뒤 두 번 더 튕기며, 착탄할 때마다 한 명씩 내린다. 병사는 회전하며 주변 적을 연속 공격하고 마지막 타격에 밀어낸다. 좁은 길에 뭉친 적을 노린다.':
+        'One acorn shell rebounds twice, releasing one soldier at each impact. They spin to strike nearby enemies repeatedly, knocking them back only on the last hit. Aim for crowds in narrow paths.',
+    '뭉친 적 한가운데 도토리를 쏘면 회전하며 연속으로 때리고 마지막에 밀어내요.':
+        'Fire acorns into a crowd: they spin for repeated hits and knock enemies back with the last hit.',
     '함께 회전하며 밀고 나간 도토리들이 숲길을 뚫어냈다.':
         'Spinning forward together, the acorns cut through the forest path.',
     '도토리를 쏴서 빽빽이 모인 깜부기 쌀 열둘을 쓸어요':

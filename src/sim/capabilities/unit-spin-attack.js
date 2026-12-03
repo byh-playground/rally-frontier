@@ -3,7 +3,8 @@
 //   sustain.durationMs 동안 sustain.tickMs마다 회전 타격, 회복(sustain.recoverMs) 뒤 sustain.cooldownMs 대기.
 //   시간·단계는 Unit.sustain이 소유하고 이 능력은 범위 판정과 타격만 맡는다. 양손 회전·이펙트는 그 단계(phases)를
 //   따른다. 도토리의 몸 크기와 회전 반경은 쌀 기준 크기에서 파생한다. 회전 타격마다 가까운 적 지상 병사를
-//   최대 세 명 밀쳐낸다. 회전(준비~회복) 중 자발 이동을 멈추되 물리 충격은 정상 적용한다.
+//   최대 세 명 공격하며 마지막 피해 틱에만 밀쳐낸다. 중단된 공격은 추가 타격이나 넉백을 만들지 않는다.
+//   회전(준비~회복) 중 자발 이동을 멈추되 외부 물리 충격은 정상 적용한다.
 //   회복은 일반 근접 병종의 이동 회복과 같은 ms·같은 틱이다.
 // - 수박은 병력에 맞힌 범위 평타를 공격당 한 번 센다. 네 번 뒤 다음 병력 공격으로 360도 휩쓸기를
 //   시작하고 평타 기본 피해를 사용한다. 휩쓸기는 지속 피해가 아니라(대상마다 한 번) 자기 시간
@@ -179,7 +180,9 @@ export class UnitSpinAttack {
         }
         if (!SustainedAttack.takeTick(sim, unit.sustain, d.sustain))
             return { active: true, winner: null };
-        return { active: true, winner: this.pulse(sim, unit, spec, damage) };
+        // takeTick advances nextTick using the shared cadence. No future damage tick means finisher.
+        const finisher = !SustainedAttack.ticking(sim, unit.sustain, d.sustain);
+        return { active: true, winner: this.pulse(sim, unit, spec, damage, finisher) };
     }
 
     static updateSweep(sim, unit, spec, damage) {
@@ -200,7 +203,7 @@ export class UnitSpinAttack {
     }
 
     // One spin hit: the nearest enemy ground soldiers (up to the cap) and every hostile building in reach.
-    static pulse(sim, unit, spec, damage) {
+    static pulse(sim, unit, spec, damage, finisher) {
         const z = this.heightFP(sim, unit);
         let hits = 0;
         sim.nearbyUnits(
@@ -228,7 +231,7 @@ export class UnitSpinAttack {
             )
                 continue;
             if (!this.inReach(sim, unit, target, spec, z)) continue;
-            if (!this.hitUnit(sim, unit, target, spec, damage)) continue;
+            if (!this.hitUnit(sim, unit, target, spec, damage, finisher)) continue;
             hits++;
             if (hits >= spec.maxUnitHitsPerPulse) break;
         }
@@ -265,6 +268,7 @@ export class UnitSpinAttack {
             x: unit.x,
             y: unit.y,
             hits,
+            finisher,
         });
         return winner;
     }
@@ -283,25 +287,26 @@ export class UnitSpinAttack {
         unit.spinAttackBasicHits = Math.min(unit.spinAttackBasicHits + 1, rhythm.basicsPerSweep);
     }
 
-    static hitUnit(sim, unit, target, spec, damage) {
+    static hitUnit(sim, unit, target, spec, damage, knockback = true) {
         const rx = target.x - unit.x,
             ry = target.y - unit.y,
             dx = rx - ry * spec.tangentRatio,
             dy = ry + rx * spec.tangentRatio;
         const capture = {};
         sim.applyDamage(unit.side, unit.type, target, false, damage, unit.id, { capture });
-        // A dodged swing throws nothing; a lethal one still throws the body.
+        // A dodged swing throws nothing; a lethal finisher still throws the body.
         if (!(capture.dealt > 0)) return false;
-        Knockback.hit(sim, target, {
-            dx,
-            dy,
-            mass: sim.mass(unit),
-            speed: KnockbackRules.swingSpeed,
-            gain: KnockbackRules.gain.basic,
-            sourceId: unit.id,
-            originX: unit.x,
-            originY: unit.y,
-        });
+        if (knockback)
+            Knockback.hit(sim, target, {
+                dx,
+                dy,
+                mass: sim.mass(unit),
+                speed: KnockbackRules.swingSpeed,
+                gain: KnockbackRules.gain.basic,
+                sourceId: unit.id,
+                originX: unit.x,
+                originY: unit.y,
+            });
         return true;
     }
 

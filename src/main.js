@@ -34,6 +34,8 @@ import { CampaignDefense } from './sim/campaign-defense.js';
 import { BlackCannon } from './sim/black-cannon.js';
 import { CannonRider } from './sim/capabilities/cannon-rider.js';
 import { CampaignUpgrades } from './sim/campaign-upgrades.js';
+import { UpgradeExtraShot } from './sim/capabilities/upgrade-extra-shot.js';
+import { UpgradeExtraSoldiers } from './sim/capabilities/upgrade-extra-soldiers.js';
 import { ConstructionRules } from './sim/construction-rules.js';
 import { LaunchImpactRules } from './definitions/launch-impact-rules.js';
 import { fruitProjectilePosition } from './definitions/fruit-hero-trajectory.js';
@@ -5762,6 +5764,7 @@ class GLRenderer {
             }
 
         // Keep selection and the current firing order readable over explosions.
+        if (!this.showcase || this.replayOrientationRole) this.drawSharedShellCargo();
         if (!this.showcase) {
             this.drawSelectedBuildingOverlay();
             this.drawLaunchAimOrder();
@@ -5784,6 +5787,40 @@ class GLRenderer {
                 return lift;
         }
         return null;
+    }
+
+    // The same interpolated shell positions used by the WebGL pass. No new world entities,
+    // draw calls or reconstructed cargo counts; only friendly shared-volley shells get a badge.
+    drawSharedShellCargo() {
+        const ctx = this.fxCtx,
+            ratio = this.fxCanvas.width / Math.max(1, this.canvas.clientWidth);
+        const fontSize = 11 * ratio,
+            offset = Math.max(12 * ratio, 32 * this.sc());
+        ctx.save();
+        ctx.font = `800 ${fontSize}px system-ui,sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3 * ratio;
+        ctx.strokeStyle = '#24352d';
+        ctx.fillStyle = '#fff5d5';
+        for (const { kind, entity, world } of this.worldSpriteFrame) {
+            if (
+                kind !== 'projectile' ||
+                !entity.payload?.sharedVolley ||
+                !this.isFriendlySide(entity.side)
+            )
+                continue;
+            const { x, y } = this.projectRenderWorldPosition(world);
+            if (x < 0 || x > this.fxCanvas.width || y < 0 || y > this.fxCanvas.height) continue;
+            const label = `×${entity.payload.count}`,
+                pad = ctx.measureText(label).width / 2 + 2 * ratio,
+                labelX = RangeUtil.clamp(x, pad, this.fxCanvas.width - pad),
+                labelY = y < offset + fontSize ? y + offset : y - offset;
+            ctx.strokeText(label, labelX, labelY);
+            ctx.fillText(label, labelX, labelY);
+        }
+        ctx.restore();
     }
 
     drawLaunchAimOrder() {
@@ -13668,6 +13705,22 @@ class LaunchPresentation {
                 primary && !burnt && LaunchRules.readyToLaunch(s, primary)
                     ? LaunchRules.sharedVolley(hold.card, aim, primary, world, s, level)
                     : [];
+        if (groups.length) {
+            UpgradeExtraShot.apply(s, side, hold.card, groups);
+            UpgradeExtraSoldiers.apply(s, side, hold.card, groups);
+            if (LaunchRules.grain(hold.card).fire.mode === 'bounce') {
+                for (const group of groups) {
+                    if (group.shots.length <= LaunchRules.grain(hold.card).fire.shots) continue;
+                    group.shots = LaunchRules.bouncePreview(
+                        hold.card,
+                        aim,
+                        group.cannon,
+                        world,
+                        group.shots.map(({ x, y, ...shot }) => shot),
+                    );
+                }
+            }
+        }
         const shots = groups.flatMap((group) => group.shots);
         return { aim, shots, groups, burnt };
     }
@@ -13792,7 +13845,13 @@ class LaunchPresentation {
             ),
             groups.length,
             LaunchRules.volleyPassengerCount(groups),
-            { showVolleyHint, charge },
+            {
+                showVolleyHint,
+                charge,
+                cannonLoads: groups.map(({ shots }) =>
+                    shots.reduce((sum, shot) => sum + shot.count, 0),
+                ),
+            },
         );
     }
     static cancel() {

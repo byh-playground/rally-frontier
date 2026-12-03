@@ -244,6 +244,8 @@ export default {
     '{0}대 · {1}명{2}': '{0} cannons · {1} troops{2}',
     '{0} ×{1}': '{0} ×{1}',
     '같은 비용': 'Same cost',
+    '비용 1회 · 나눠 싣기': 'Pay once · split cargo',
+    '대포별 {0}명': 'Per cannon: {0}',
     '최대 사거리 {0}': 'Max range {0}',
     '사거리가 겹치면 같은 비용으로 합동 포격!':
         'Overlapping range · combined fire for the same cost!',

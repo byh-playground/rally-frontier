@@ -1530,6 +1530,7 @@ class StrategySim {
                     power,
                     holdMs,
                     arcDistance,
+                    ...(volley.length > 1 && { sharedVolley: true }),
                     ...shot,
                 };
                 if (shot.delayMs > 0)
@@ -1566,6 +1567,7 @@ class StrategySim {
         rootSite,
         flightArc,
         pattern,
+        sharedVolley = false,
     }) {
         const cannon =
                 this.buildingById.get(cannonId) || this.buildings.find((b) => b.id === cannonId),
@@ -1603,7 +1605,12 @@ class StrategySim {
             sourceDamageResolved: true,
             payload:
                 passengerHp == null
-                    ? { type, count, ...(rootsAs && { rootsAs, rootSite }) }
+                    ? {
+                          type,
+                          count,
+                          ...(rootsAs && { rootsAs, rootSite }),
+                          ...(sharedVolley && { sharedVolley: true }),
+                      }
                     : { type, count, passengerHp, ride },
         });
         if (LaunchRules.isHeroType(type)) HeroDeployment.begin(this, side, type, id);
@@ -3511,6 +3518,7 @@ class StrategySim {
                 tick: this.tick,
                 tps: this.tps,
                 decks: StateValue.copy(this.decks),
+                campaignUpgrades: StateValue.copy(this.campaignUpgrades),
                 mapDescriptor: this.mapDescriptor,
                 launchDeployments: StateValue.copy(this.launchDeployments),
                 campaignMission: CampaignMission.snapshot(this.campaignMission),

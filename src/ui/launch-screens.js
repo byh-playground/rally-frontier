@@ -856,7 +856,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
         maxReach,
         cannonCount,
         passengerCount,
-        { showVolleyHint = false, charge = null } = {},
+        { showVolleyHint = false, charge = null, cannonLoads = [] } = {},
     ) {
         const LABEL = this.$('aimLabel');
         LABEL.classList.toggle('hidden', !at);
@@ -874,12 +874,15 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
                   )
                 : msg('{0} ×{1}', NAME, passengerCount),
             CUE = charge?.label ?? '',
-            HINT = showVolleyHint && SHARED ? t('같은 비용') : '';
+            HINT = showVolleyHint && SHARED ? t('비용 1회 · 나눠 싣기') : '',
+            LOADS = SHARED ? msg('대포별 {0}명', cannonLoads.join(' / ')) : '';
         LABEL.classList.toggle('shared', SHARED);
         LABEL.dataset.chargePhase = charge?.phase ?? 'charging';
         LABEL.style.setProperty('--launch-charge', (charge?.power ?? 0) * 100 + '%');
         const line =
-            charge?.phase === 'overheated' ? CUE : [TEXT, HINT, CUE].filter(Boolean).join(' · ');
+            charge?.phase === 'overheated'
+                ? CUE
+                : [TEXT, LOADS, HINT, CUE].filter(Boolean).join(' · ');
         if (LABEL.textContent !== line) LABEL.textContent = line;
         LABEL.title =
             t(unitCard(type)?.card.fire || this.landingLabel(type)) +
