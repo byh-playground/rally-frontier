@@ -376,7 +376,9 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         !sim.launchDeployments.some((group) => group.type === 'acorn'),
                     'all three passengers deploy once even next to ready support cannons',
                 );
-                rows.push({ scenario: 'three-passenger acorn remains solo and delivers three troops' });
+                rows.push({
+                    scenario: 'three-passenger acorn remains solo and delivers three troops',
+                });
             }
             {
                 const { sim } = arena();
@@ -1228,7 +1230,13 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                             target.impactMotion?.kind === 'knockback' &&
                             target.impactMotion.sourceId === acorn.id,
                     ).length;
-                    pulses.push({ tick: sim.tick, hits: pulse.hits, damage, knockback, finisher: pulse.finisher });
+                    pulses.push({
+                        tick: sim.tick,
+                        hits: pulse.hits,
+                        damage,
+                        knockback,
+                        finisher: pulse.finisher,
+                    });
                     if (pulses.length === 1) checkpoint = restored(sim);
                 }
                 check(
@@ -1250,7 +1258,10 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     pulses,
                 );
                 step(checkpoint, sim.tick - checkpoint.tick);
-                check(checkpoint.checksum() === sim.checksum(), 'spin finisher survives mid-spin restore');
+                check(
+                    checkpoint.checksum() === sim.checksum(),
+                    'spin finisher survives mid-spin restore',
+                );
                 rows.push({ scenario: 'acorn five-hit finisher', pulses });
             }
             function clearOfTerrain(sim, units) {
