@@ -2358,7 +2358,7 @@ html:lang(en) .launch-hud-chip {
     position: absolute;
     left: 50%;
     bottom: calc(100% + 3px);
-    transform: translateX(-50%);
+    transform: translateX(calc(-50% + var(--guide-label-shift, 0px)));
     width: max-content;
     max-width: 148px;
     overflow: hidden;
@@ -2384,8 +2384,9 @@ html:lang(en) .launch-hud-chip {
     clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%);
     transform: rotate(var(--guide-angle));
 }
-.battle-ftue-marker[data-edge] span {
-    display: none;
+.battle-ftue-marker[data-label-below] span {
+    bottom: auto;
+    top: calc(100% + 3px);
 }
 @media (prefers-reduced-motion: no-preference) {
     .battle-ftue-marker:not([data-edge]) {
