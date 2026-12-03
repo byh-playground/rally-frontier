@@ -5812,8 +5812,7 @@ class GLRenderer {
             )
                 continue;
             const { x, y } = this.projectRenderWorldPosition(world);
-            if (x < 0 || x > this.fxCanvas.width || y < 0 || y > this.fxCanvas.height)
-                continue;
+            if (x < 0 || x > this.fxCanvas.width || y < 0 || y > this.fxCanvas.height) continue;
             const label = `×${entity.payload.count}`,
                 pad = ctx.measureText(label).width / 2 + 2 * ratio,
                 labelX = RangeUtil.clamp(x, pad, this.fxCanvas.width - pad),
