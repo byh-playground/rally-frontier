@@ -305,7 +305,8 @@ export class CampaignPresentation {
         // told for as long as it is under warning. An alert keeps no record of its own: it never uses up a goal's cue.
         // A running practice keeps its own cue on whenever no newer cue runs.
         const shortCue = tick < this.battle.cueEnd,
-            goalCue = (shortCue && !(goal.key === 'practice' && guide && stage.id === 'paddy-first-shot')) ||
+            goalCue =
+                (shortCue && !(goal.key === 'practice' && guide && stage.id === 'paddy-first-shot')) ||
                 (goal.key === 'practice' && !guide);
         let alert = null;
         if (!goalCue)
