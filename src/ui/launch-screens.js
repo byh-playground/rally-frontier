@@ -874,7 +874,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
                   )
                 : msg('{0} ×{1}', NAME, passengerCount),
             CUE = charge?.label ?? '',
-            HINT = showVolleyHint && SHARED ? t('나눠 싣고 증원') : '',
+            HINT = showVolleyHint && SHARED ? t('비용 1회 · 나눠 싣기') : '',
             LOADS = SHARED ? msg('대포별 {0}명', cannonLoads.join(' / ')) : '';
         LABEL.classList.toggle('shared', SHARED);
         LABEL.dataset.chargePhase = charge?.phase ?? 'charging';

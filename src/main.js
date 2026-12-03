@@ -13709,6 +13709,18 @@ class LaunchPresentation {
         if (groups.length) {
             UpgradeExtraShot.apply(s, side, hold.card, groups);
             UpgradeExtraSoldiers.apply(s, side, hold.card, groups);
+            if (LaunchRules.grain(hold.card).fire.mode === 'bounce') {
+                for (const group of groups) {
+                    if (group.shots.length <= LaunchRules.grain(hold.card).fire.shots) continue;
+                    group.shots = LaunchRules.bouncePreview(
+                        hold.card,
+                        aim,
+                        group.cannon,
+                        world,
+                        group.shots.map(({ x, y, ...shot }) => shot),
+                    );
+                }
+            }
         }
         const shots = groups.flatMap((group) => group.shots);
         return { aim, shots, groups, burnt };

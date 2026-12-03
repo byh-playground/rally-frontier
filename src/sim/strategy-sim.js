@@ -3518,6 +3518,7 @@ class StrategySim {
                 tick: this.tick,
                 tps: this.tps,
                 decks: StateValue.copy(this.decks),
+                campaignUpgrades: StateValue.copy(this.campaignUpgrades),
                 mapDescriptor: this.mapDescriptor,
                 launchDeployments: StateValue.copy(this.launchDeployments),
                 campaignMission: CampaignMission.snapshot(this.campaignMission),

@@ -362,8 +362,23 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     'shared bounce reserves all seven troops in two carriers at one cost',
                 );
                 const copy = restored(sim);
+                const loads = sim.projectiles.map((p) => p.payload.count).sort((a, b) => a - b);
+                check(loads.join(',') === '3,4', 'shared carriers display their exact cargo');
+                const sharedTrace = [];
+                step(sim, 60, (world) => {
+                    for (const p of world.projectiles) {
+                        if (p.payload?.type !== 'acorn') continue;
+                        check(
+                            p.payload.sharedVolley === true,
+                            'rebound retains the shared cargo marker',
+                        );
+                    }
+                    sharedTrace.push(world.checksum());
+                });
+                const restoredTrace = [];
+                step(copy, 60, (world) => restoredTrace.push(world.checksum()));
                 check(
-                    JSON.stringify(trace(sim, 60)) === JSON.stringify(trace(copy, 60)),
+                    JSON.stringify(sharedTrace) === JSON.stringify(restoredTrace),
                     'shared bounce and remaining payload restore deterministically',
                 );
                 check(
@@ -652,6 +667,10 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     const { sim, grain, home } = launch('acorn');
                     const aim = { x: home.x + LaunchRules.maxReachOf('acorn'), y: home.y };
                     const predicted = LaunchRules.volley('acorn', aim, home, sim.world);
+                    check(
+                        sim.projectiles.every((p) => !p.payload?.sharedVolley),
+                        'solo bounce has no shared cargo marker',
+                    );
                     const copy = restored(sim),
                         hits = [],
                         speeds = [];
