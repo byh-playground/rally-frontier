@@ -103,7 +103,10 @@ window.__ftueQA={MatchLifecycle,ActiveViewState,LaunchPresentation,compactHud,Ui
         // Capture at fixed local gesture age to avoid screenshot latency deciding when the real
         // command is released. Gesture starts with native pointer input; only its local clock is set.
         await page.evaluate(()=>window.__ftueQA.LaunchPresentation.hold.armedAt=performance.now()-600);
-        await page.waitForFunction(()=>!document.getElementById('aimLabel').classList.contains('hidden'),null,{timeout:8000});
+        await page.waitForFunction(head=>{
+            const a=document.getElementById('aimLabel');
+            return !a.classList.contains('hidden') && (!head || ['charging','target','full'].includes(a.dataset.chargePhase));
+        },isHead,{timeout:8000});
         const aim=await sample('aim',true);
         if(isHead){
             assert.ok(aim.aim.visible);
