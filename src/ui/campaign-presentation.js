@@ -248,7 +248,9 @@ export class CampaignPresentation {
             else if (!this.battle.announced.has(goal.key)) {
                 this.battle.announced.add(goal.key);
                 this.showCue(
-                    after === 'first-capture' ? t('전진 거점 완공') : (goal.cue?.title ?? t('다음 목표')),
+                    after === 'first-capture'
+                        ? t('전진 거점 완공')
+                        : (goal.cue?.title ?? t('다음 목표')),
                     after === 'first-capture'
                         ? t('사거리가 겹치면 같은 비용으로 합동 포격!')
                         : (goal.cue?.text ?? goal.label),
@@ -306,7 +308,8 @@ export class CampaignPresentation {
         // A running practice keeps its own cue on whenever no newer cue runs.
         const shortCue = tick < this.battle.cueEnd,
             goalCue =
-                (shortCue && !(goal.key === 'practice' && guide && stage.id === 'paddy-first-shot')) ||
+                (shortCue &&
+                    !(goal.key === 'practice' && guide && stage.id === 'paddy-first-shot')) ||
                 (goal.key === 'practice' && !guide);
         let alert = null;
         if (!goalCue)
