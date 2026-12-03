@@ -2397,8 +2397,12 @@ html:lang(en) .launch-hud-chip {
     }
 }
 @keyframes ftue-target-ring {
-    from { box-shadow: 0 0 0 1px #fff1b980; }
-    to { box-shadow: 0 0 0 5px #fff1b940; }
+    from {
+        box-shadow: 0 0 0 1px #fff1b980;
+    }
+    to {
+        box-shadow: 0 0 0 5px #fff1b940;
+    }
 }
 #launchRangeBtn[data-ftue-pulse] {
     outline: 2px solid #ffe39a;
@@ -2406,7 +2410,11 @@ html:lang(en) .launch-hud-chip {
 }
 #gameScreen .aim-label {
     --aim-width: min(210px, calc(100% - 12px));
-    left: clamp(6px, calc(var(--aim-x) - var(--aim-width) / 2), calc(100% - var(--aim-width) - 6px));
+    left: clamp(
+        6px,
+        calc(var(--aim-x) - var(--aim-width) / 2),
+        calc(100% - var(--aim-width) - 6px)
+    );
     top: max(22px, var(--aim-y));
     transform: translateY(-100%);
     width: var(--aim-width);
