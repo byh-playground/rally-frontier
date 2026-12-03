@@ -546,3 +546,17 @@ html:lang(en) #gameScreen[data-compact-hud='landscape'] .launch-card.ammo-empty:
         display: none;
     }
 }
+
+/* Existing compact HUD bounds stay fixed; avoid two simultaneous aiming/first-shot cues. */
+#gameScreen[data-compact-hud]:has(#aimLabel:not(.hidden)) .launch-action-hint[data-state='aiming'],
+#gameScreen[data-compact-hud]:has(#aimLabel[data-charge-phase='overheated']:not(.hidden))
+    .launch-action-hint[data-state='blocked'],
+#gameScreen[data-compact-hud][data-ftue-target] .launch-action-hint[data-state='idle'] {
+    display: none;
+}
+#gameScreen[data-compact-hud] .launch-pattern-icon {
+    top: 12px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+}

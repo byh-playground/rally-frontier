@@ -111,6 +111,7 @@ import { RallyBoot, RallyBootMarks, RallyGamekit } from './core/gamekit.js';
 import { RallyUsageMetrics } from './session/usage-metrics.js';
 import { LaunchScreens } from './ui/launch-screens.js';
 import { CompactHud } from './ui/compact-hud.js';
+import { BattleFtue, chargeFeedback } from './ui/battle-ftue.js';
 import { createShowcaseHost } from './ui/showcase-host.js';
 import { DeckEditor } from './ui/deck-editor.js';
 import { CampaignDeck } from './ui/campaign-deck.js';
@@ -9945,6 +9946,15 @@ class GLRenderer {
             // All math still uses the shared camera; input and standalone passes refresh on demand.
             if (!this.showcase) LaunchPresentation.followAim(this);
             this._frameCamera = this.stableCamera();
+            if (!this.showcase)
+                BattleFtue.render(
+                    this,
+                    compactHud.insets,
+                    UiRuntimeState.value.screen !== 'game' ||
+                        !!LaunchPresentation.hold ||
+                        compactHud.walletExpanded ||
+                        compactHud.mapExpanded,
+                );
 
             // Result/lobby UI owns the screen after a match ends. Do not continue sampling
             // presentation state from an ended match (especially the delayed sample buffer).
@@ -10342,6 +10352,16 @@ class MiniMap {
             );
         }
 
+        // Local tutorial uses the same strategic positions already shown on the map.
+        if (UiRuntimeState.value.screen === 'game' && BattleFtue.target) {
+            const p = this.point(BattleFtue.target.x, BattleFtue.target.y);
+            c.strokeStyle = '#ffe39a';
+            c.lineWidth = 2;
+            c.beginPath();
+            c.arc(p[0], p[1], Math.max(6, w * 0.065), 0, Math.PI * 2);
+            c.stroke();
+        }
+
         // What is under warning pings its place: a ring that widens and fades, over the fog and the map.
         const pingPhase = (performance.now() / 700) % 1;
         for (const alert of mapAlerts(s, s.tps || ActiveSimulationTiming.tps())) {
@@ -10695,7 +10715,10 @@ class UiController {
     }
     static setUiScreen(value) {
         UiController.setUiRadio('screen', value);
-        if (value !== 'game') CampaignPresentation.clearBattle();
+        if (value !== 'game') {
+            CampaignPresentation.clearBattle();
+            BattleFtue.clear();
+        }
         UiController.renderUiState();
         LaunchScreens.syncScreen(value);
         musicPlayer.setScreen(value);
@@ -12998,13 +13021,9 @@ class LaunchPresentation {
         let text;
         if (this.hold) {
             const elapsedMs = Math.max(0, Math.round(performance.now() - this.hold.armedAt));
-            if (LaunchRules.overheated(elapsedMs)) {
-                state = 'blocked';
-                text = translate('과열 · 발사 불가');
-            } else {
-                state = 'aiming';
-                text = translate('조준 중 · 떼면 발사');
-            }
+            const charge = chargeFeedback(elapsedMs);
+            state = charge.phase === 'overheated' ? 'blocked' : 'aiming';
+            text = charge.phase === 'charging' ? translate('조준 중 · 떼면 발사') : charge.label;
         } else if (!this.card) {
             text = translate('발사할 카드를 선택하세요');
         } else if (LaunchRules.population(s, side).total >= LaunchRules.populationLimit) {
@@ -13015,7 +13034,7 @@ class LaunchPresentation {
             text = translate('탄약 충전 중 · 다른 카드를 선택하세요');
         } else if (this.resourceWarning(s, side, LaunchRules.payload(this.card))) {
             state = 'blocked';
-            text = translate('자원 부족 · 다른 카드를 선택하세요');
+            text = this.resourceWarning(s, side, LaunchRules.payload(this.card));
         } else {
             text = msg(
                 '{0} · 전장을 꾹 누른 뒤 떼면 발사',
@@ -13041,6 +13060,32 @@ class LaunchPresentation {
             ? `${shortage} · ${this.premiumResourceHint}`
             : shortage;
     }
+    static showResourceWarning(s, side, price) {
+        const balance = this.resourceBalance(s, side);
+        const warning = this.resourceWarning(s, side, price);
+        if (!warning) return false;
+        if (
+            price.premiumCost > balance.premium &&
+            LaunchRules.incomePerSecondFor(s.capturePoints, side, 'premium') === 0
+        )
+            BattleFtue.requestOil();
+        const shortfalls = ResourceDisplay.shortfalls(price, balance);
+        const rate = LaunchRules.incomePerSecondFor(
+            [...s.baseProducers, ...s.capturePoints],
+            side,
+            'basic',
+        );
+        const eta =
+            shortfalls.length === 1 &&
+            shortfalls[0].key === 'basic' &&
+            rate > 0 &&
+            price.cost <= LaunchRules.walletCap
+                ? msg(' · 현재 수입 기준 약 {0}초', Math.ceil((price.cost - balance.basic) / rate))
+                : '';
+        this.feedback(warning + eta);
+        return true;
+    }
+
     // A card's rounds left and its next round's recharge progress 0..1 (CardAmmo); null for a card without ammo.
     static ammoState(s, side, type) {
         const spec = LaunchRules.ammo(type);
@@ -13104,28 +13149,29 @@ class LaunchPresentation {
             el.classList.toggle('selected', t === this.card);
             if (LaunchRules.isHeroType(t)) this.renderHeroCard(el, s, side, t);
             else {
-                // An empty card (no round) stays pressable to say why it cannot launch; a price shortage disables it.
+                // Blocked cards stay pressable to explain the next action, not to select or launch.
                 const ammo = this.ammoState(s, side, t),
                     empty = this.ammoWarning(s, side, t),
                     warning = this.resourceWarning(s, side, payload);
                 el.classList.toggle('ammo-empty', !!empty);
                 el.classList.toggle('unaffordable', !empty && !!warning);
-                el.disabled = !this.active(s) || (!empty && !!warning);
-                el.setAttribute('aria-disabled', String(!!empty));
+                el.disabled = !this.active(s);
+                el.setAttribute('aria-disabled', String(!!empty || !!warning));
                 el.setAttribute('aria-pressed', String(t === this.card));
                 if (ammo) this.renderAmmo(el, ammo);
                 el.setAttribute(
                     'aria-label',
                     msg(
-                        '{0} {1}명 · {2}{3}{4}',
+                        '{0} {1}명 · {2}{3}{4}{5}',
                         translate(UnitDefinition.get(t).name),
                         payload.count,
                         ResourceDisplay.costText(payload, true),
                         ammo ? msg(' · 탄약 {0}/{1}', ammo.rounds, ammo.max) : '',
+                        ' · ' + translate(LaunchScreens.grainInfo(t).fire),
                         empty || warning ? ' · ' + (empty || warning) : '',
                     ),
                 );
-                el.title = empty || warning;
+                el.title = empty || warning || translate(LaunchScreens.grainInfo(t).fire);
             }
         }
         ResourceDisplay.renderWallet(UiRegistry.refs.launchResources, s, side, balance);
@@ -13212,6 +13258,17 @@ class LaunchPresentation {
     }
     static presentEvents(snapshot, side) {
         for (const event of snapshot.events || []) {
+            if (
+                event.type === 'antiAirHit' &&
+                event.targetSide === side &&
+                event.projectileId &&
+                event.destroyed &&
+                this.active(snapshot) &&
+                !BattleFtue.interceptionHintSeen
+            ) {
+                BattleFtue.interceptionHintSeen = true;
+                this.feedback(translate('포탄 격추 · 병력이 비상 착지해요.'));
+            }
             if (event.type === 'launchFire' && event.side === side && this.active(snapshot)) {
                 const hint = compactHud.confirmLaunch() ?? DomUtil.byId('launchActionHint');
                 if (
@@ -13457,12 +13514,16 @@ class LaunchPresentation {
                 ? campaignStage(MatchLifecycle.selectedCampaign)
                 : null;
         const tps = s.tps || ActiveSimulationTiming.tps();
-        CampaignPresentation.renderBattle(stage, s, tps);
+        const guide =
+            UiRuntimeState.value.screen === 'game'
+                ? BattleFtue.update(stage, s, side, this.card)
+                : null;
+        CampaignPresentation.renderBattle(stage, s, tps, guide);
         LaunchScreens.renderHud({
             myHpPct: hp(side),
             enemyHpPct: hp(1 - side),
             elapsedMs: (1000 * s.tick) / tps,
-            enemyDirection,
+            enemyDirection: guide?.kind === 'base' ? null : enemyDirection,
         });
         if (r) compactHud.measure(r.canvas);
         LaunchScreens.renderMapAlerts(this.mapEdgeAlerts(r, s, tps));
@@ -13490,10 +13551,9 @@ class LaunchPresentation {
             this.feedback(empty);
             return;
         }
+        if (this.showResourceWarning(s, side, LaunchRules.payload(type))) return;
         this.card = type;
         this.render(s, side);
-        const warning = this.resourceWarning(s, side, LaunchRules.payload(type));
-        if (warning) this.feedback(warning);
     }
     static upgradeRange() {
         if (!this.active()) return;
@@ -13502,14 +13562,13 @@ class LaunchPresentation {
             level = s.launchRangeLevel?.[side] ?? 0,
             cost = LaunchRules.upgradeCost(level);
         if (cost == null) return;
-        const warning = this.resourceWarning(s, side, {
-            cost,
-            premiumCost: LaunchRules.upgradePremiumCost(level),
-        });
-        if (warning) {
-            this.feedback(warning);
+        if (
+            this.showResourceWarning(s, side, {
+                cost,
+                premiumCost: LaunchRules.upgradePremiumCost(level),
+            })
+        )
             return;
-        }
         if (!MatchLifecycle.activeSession()?.command({ type: 'UPGRADE_LAUNCH_RANGE' }))
             LogUtil.log('⚠ 사거리 강화 명령을 접수할 수 없습니다.');
     }
@@ -13548,13 +13607,16 @@ class LaunchPresentation {
             this.feedback(this.jammedMessage);
             return null;
         }
-        const warning =
-            this.ammoWarning(s, side, this.card) ||
-            this.resourceWarning(s, side, LaunchRules.payload(this.card));
-        if (warning) {
-            this.feedback(warning);
+        const empty = this.ammoWarning(s, side, this.card);
+        if (empty) {
+            this.feedback(empty);
             return null;
         }
+        if (this.showResourceWarning(s, side, LaunchRules.payload(this.card))) return null;
+        // A new valid gesture supersedes stale launch feedback.
+        clearTimeout(this.feedbackTimer);
+        this.feedbackTimer = 0;
+        DomUtil.byId('launchFeedback')?.classList.add('hidden');
         this.hold = {
             pointerId,
             cannonId: cannon.id,
@@ -13640,11 +13702,35 @@ class LaunchPresentation {
         const preview =
             hold && r.world ? { hold, held, ...this.aimPreview(hold, held, r.world) } : null;
         r.launchPreview = preview;
+        const charge = hold
+            ? chargeFeedback(held, BattleFtue.aimedAtTarget(preview?.shots ?? [], hold.card))
+            : null;
+        if (hold && hold.chargePhase !== charge.phase) {
+            hold.chargePhase = charge.phase;
+            this.renderActionHint();
+            if (charge.phase === 'full' && navigator.vibrate) navigator.vibrate(12);
+        }
         const showVolleyHint =
             hold && this.updateVolleyAimFeedback(hold, preview?.groups ?? [], now);
         if (!preview?.groups.length) {
             this.followAt = null;
-            if (this.labelShown) {
+            if (preview?.burnt && charge) {
+                const [px, py] = r.worldToPx(r.viewX(preview.aim.x), r.viewY(preview.aim.y));
+                const kx = r.canvas.clientWidth / Math.max(1, r.canvas.width),
+                    ky = r.canvas.clientHeight / Math.max(1, r.canvas.height);
+                this.labelShown = true;
+                LaunchScreens.renderAimLabel(
+                    { x: px * kx, y: py * ky - 8 },
+                    hold.card,
+                    LaunchRules.maxReachOf(
+                        hold.card,
+                        ActiveViewState.snap?.launchRangeLevel?.[hold.side] ?? 0,
+                    ),
+                    0,
+                    0,
+                    { charge },
+                );
+            } else if (this.labelShown) {
                 this.labelShown = false;
                 LaunchScreens.renderAimLabel(null);
             }
@@ -13706,7 +13792,7 @@ class LaunchPresentation {
             ),
             groups.length,
             LaunchRules.volleyPassengerCount(groups),
-            { showVolleyHint },
+            { showVolleyHint, charge },
         );
     }
     static cancel() {
@@ -13726,13 +13812,19 @@ class LaunchPresentation {
         const holdMs = Math.round(performance.now() - hold.armedAt),
             sess = MatchLifecycle.activeSession();
         if (!sess?.sim || !ActiveViewState.snap) return;
-        const warning =
-            this.ammoWarning(ActiveViewState.snap, hold.side, hold.card) ||
-            this.resourceWarning(ActiveViewState.snap, hold.side, LaunchRules.payload(hold.card));
-        if (warning) {
-            this.feedback(warning);
+        const empty = this.ammoWarning(ActiveViewState.snap, hold.side, hold.card);
+        if (empty) {
+            this.feedback(empty);
             return;
         }
+        if (
+            this.showResourceWarning(
+                ActiveViewState.snap,
+                hold.side,
+                LaunchRules.payload(hold.card),
+            )
+        )
+            return;
         const accepted = sess.command({
             type: 'LAUNCH',
             cannonId: hold.cannonId,
@@ -14021,6 +14113,11 @@ class BattlePresentation {
             snapTargets: rendererRoleChanged,
         });
         MatchLifecycle.activeSession()?.flushPresentationEvents(s);
+        if (enteringGame) {
+            const stage = campaignStage(MatchLifecycle.activeSession()?.matchConfig?.campaignStage);
+            if (stage?.practice && s.campaignPractice?.doneTick === null)
+                LaunchPresentation.card = stage.practice.card;
+        }
         LaunchPresentation.render(s, side);
         if (enteringGame) {
             const renderer = ActiveViewState.renderer;

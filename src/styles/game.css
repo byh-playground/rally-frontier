@@ -2333,3 +2333,134 @@ html:lang(en) .launch-hud-chip {
         overflow-y: auto;
     }
 }
+
+/* FTUE is presentation-only: never a new grid/flex track or camera inset. */
+.battle-ftue-marker {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 7;
+    width: 36px;
+    height: 36px;
+    margin: -18px 0 0 -18px;
+    padding: 0;
+    border: 2px solid #fff1b9;
+    border-radius: 50%;
+    background: transparent;
+    color: #fff;
+    box-shadow: 0 0 0 1px #51452a80;
+    pointer-events: none;
+}
+.battle-ftue-marker[hidden] {
+    display: none;
+}
+.battle-ftue-marker span {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 3px);
+    transform: translateX(calc(-50% + var(--guide-label-shift, 0px)));
+    width: max-content;
+    max-width: 148px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--ui-dark);
+    font-size: 11px;
+    line-height: 15px;
+    font-weight: 700;
+}
+.battle-ftue-marker[data-edge] {
+    pointer-events: auto;
+    background: var(--ui-dark);
+}
+.battle-ftue-marker[data-edge] i {
+    display: block;
+    width: 16px;
+    height: 19px;
+    margin: auto;
+    background: #fff1b9;
+    clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%);
+    transform: rotate(var(--guide-angle));
+}
+.battle-ftue-marker[data-label-below] span {
+    bottom: auto;
+    top: calc(100% + 3px);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .battle-ftue-marker:not([data-edge]) {
+        animation: ftue-target-ring 1.2s ease-in-out infinite alternate;
+    }
+    #launchRangeBtn[data-ftue-pulse] {
+        animation: ftue-target-ring 1.2s ease-in-out infinite alternate;
+    }
+}
+@keyframes ftue-target-ring {
+    from {
+        box-shadow: 0 0 0 1px #fff1b980;
+    }
+    to {
+        box-shadow: 0 0 0 5px #fff1b940;
+    }
+}
+#launchRangeBtn[data-ftue-pulse] {
+    outline: 2px solid #ffe39a;
+    outline-offset: 1px;
+}
+#gameScreen .aim-label {
+    --aim-width: min(210px, calc(100% - 12px));
+    left: clamp(
+        6px,
+        calc(var(--aim-x) - var(--aim-width) / 2),
+        calc(100% - var(--aim-width) - 6px)
+    );
+    top: clamp(44px, var(--aim-y), calc(100% - 6px));
+    transform: translateY(-100%);
+    width: var(--aim-width);
+    box-sizing: border-box;
+    padding: 3px 5px 6px;
+    font-size: 11px;
+    line-height: 14px;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    background: #24352deb;
+}
+#gameScreen .aim-label::after {
+    content: '';
+    position: absolute;
+    left: 5px;
+    right: 5px;
+    bottom: 2px;
+    height: 2px;
+    background: linear-gradient(to right, #e8dfb3 var(--launch-charge, 0%), #ffffff30 0);
+}
+#gameScreen .aim-label[data-charge-phase='target'],
+#gameScreen .aim-label[data-charge-phase='full'] {
+    color: #ffe39a;
+}
+#gameScreen .aim-label[data-charge-phase='full']::after {
+    background: #ffe39a;
+}
+#gameScreen .aim-label[data-charge-phase='overheated'] {
+    color: #ffe4d9;
+    background: #692f2aeb;
+}
+#gameScreen .aim-label[data-charge-phase='overheated']::after {
+    background: #f2a99b;
+}
+.launch-pattern-icon {
+    position: absolute;
+    z-index: 1;
+    top: 17px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    color: #445746;
+    pointer-events: none;
+}
+#launchHand[data-inspecting] .launch-pattern-icon,
+.launch-card:is(.unaffordable, .ammo-empty) .launch-pattern-icon {
+    display: none;
+}

@@ -218,7 +218,7 @@ export class CampaignPresentation {
         this.$ = find;
     }
 
-    static renderBattle(stage, snapshot, tps) {
+    static renderBattle(stage, snapshot, tps, guide = null) {
         if (!stage) {
             this.clearBattle();
             return;
@@ -248,8 +248,12 @@ export class CampaignPresentation {
             else if (!this.battle.announced.has(goal.key)) {
                 this.battle.announced.add(goal.key);
                 this.showCue(
-                    goal.cue?.title ?? t('다음 목표'),
-                    goal.cue?.text ?? goal.label,
+                    after === 'first-capture'
+                        ? t('전진 거점 완공')
+                        : (goal.cue?.title ?? t('다음 목표')),
+                    after === 'first-capture'
+                        ? t('사거리가 겹치면 같은 비용으로 합동 포격!')
+                        : (goal.cue?.text ?? goal.label),
                     tick,
                     tps,
                 );
@@ -303,7 +307,10 @@ export class CampaignPresentation {
         // told for as long as it is under warning. An alert keeps no record of its own: it never uses up a goal's cue.
         // A running practice keeps its own cue on whenever no newer cue runs.
         const shortCue = tick < this.battle.cueEnd,
-            goalCue = shortCue || goal.key === 'practice';
+            goalCue =
+                (shortCue &&
+                    !(goal.key === 'practice' && guide && stage.id === 'paddy-first-shot')) ||
+                (goal.key === 'practice' && !guide);
         let alert = null;
         if (!goalCue)
             for (const candidate of mapAlerts(snapshot, tps))
