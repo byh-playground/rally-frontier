@@ -228,6 +228,11 @@ class InteractionGeometry {
                 UNIT_RUNTIME_GEOMETRY[type]?.radius || Math.max(1, 10 * COLLISION_RADIUS_SCALE);
         return typeof unitOrType === 'string' ? radius : radius * HeroGrowth.bodyScale(unitOrType);
     }
+    // The unscaled footprint used by area hits and physical building contacts.
+    static buildingBodyRadius(target) {
+        const type = typeof target === 'string' ? target : target?.type;
+        return BuildingDefinition.get(type)?.size || 30;
+    }
     static buildingClearance(source, target) {
         const tt = typeof target === 'string' ? target : target?.type;
         return (
@@ -266,6 +271,16 @@ class InteractionGeometry {
         if (kind === 'construction')
             return this.buildingClearance(source, target) + Math.max(0, Number(extra) || 0);
         if (kind === 'attack') {
+            const type = typeof source === 'string' ? source : source?.type,
+                spin = UnitDefinition.get(type)?.spinAttack;
+            // A pulsing spin measures from its centre to the actual target surface.
+            // Do not use the scaled basic-melee building contact to stop its approach.
+            if (spin && !spin.arcSweep) {
+                const radius = BuildingDefinition.get(target?.type)
+                    ? this.buildingBodyRadius(target)
+                    : this.unitRadius(target);
+                return spin.radius + radius;
+            }
             const nominal = this.contact(source, target) + Math.max(0, Number(extra) || 0);
             return BuildingDefinition.get(target?.type)
                 ? Math.max(nominal, this.buildingClearance(source, target))

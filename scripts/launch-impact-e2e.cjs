@@ -1264,6 +1264,67 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                 );
                 rows.push({ scenario: 'acorn five-hit finisher', pulses });
             }
+            // Approach from outside the former false in-range band while the tower returns fire.
+            for (const type of ['base', 'outpost']) {
+                const { sim, x, y } = arena();
+                if (type === 'outpost') {
+                    sim.buildings.push(
+                        new Building({
+                            id: 'spin-tower',
+                            type,
+                            side: 1,
+                            x: x + 240,
+                            y,
+                            hp: 500,
+                            maxHp: 500,
+                            alive: true,
+                        }),
+                    );
+                    sim.rebuildRuntimeIndexes();
+                }
+                const tower = sim.buildingById.get(type === 'base' ? 'base1' : 'spin-tower');
+                tower.cooldownUntil = 0;
+                const acorn = sim.spawnUnit(0, 'acorn', tower.x - 180, tower.y),
+                    initialHp = tower.hp,
+                    pulses = [];
+                let firstDistance = null;
+                for (let i = 0; pulses.length < 5 && i < sim.tps * 5; i++) {
+                    sim.stepSimulation();
+                    const pulse = sim.events.find(
+                        (event) => event.type === 'spinPulse' && event.sourceId === acorn.id,
+                    );
+                    if (!pulse) continue;
+                    firstDistance ??= Math.hypot(acorn.x - tower.x, acorn.y - tower.y);
+                    pulses.push({ tick: sim.tick, hits: pulse.hits });
+                }
+                const result = {
+                    type,
+                    firstDistance,
+                    distance: Math.hypot(acorn.x - tower.x, acorn.y - tower.y),
+                    damage: initialHp - tower.hp,
+                    hp: acorn.hp,
+                    pulses,
+                };
+                console.log('ACORN_TOWER ' + JSON.stringify(result));
+                check(
+                    pulses.length === 5 &&
+                        pulses.every((pulse) => pulse.hits === 1) &&
+                        result.damage === 65 &&
+                        acorn.hp < acorn.maxHp &&
+                        acorn.alive &&
+                        firstDistance <=
+                            UnitDefinition.get('acorn').spinAttack.radius +
+                                BuildingDefinition.get(type).size &&
+                        result.distance >=
+                            sim.unitRadius(acorn) +
+                                BuildingDefinition.get(type).size +
+                                NAV_BUILDING_MARGIN -
+                                0.1,
+                    'acorn approaches and damages a firing tower without penetrating it',
+                    result,
+                );
+                rows.push({ scenario: 'acorn attacks ' + type, ...result });
+            }
             function clearOfTerrain(sim, units) {
                 for (const u of units.filter((u) => u.alive))
                     check(

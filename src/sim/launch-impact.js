@@ -1,7 +1,7 @@
 import { CannonRider } from './capabilities/cannon-rider.js';
 import { HeroDeployment } from './hero-deployment.js';
 import { HeroLandingStrike } from './capabilities/hero-landing-strike.js';
-import { UnitMotion } from './navigation.js';
+import { InteractionGeometry, UnitMotion } from './navigation.js';
 import { FP } from '../core/config.js';
 import { LaunchRules } from './launch-rules.js';
 import { LaunchImpactRules } from '../definitions/launch-impact-rules.js';
@@ -66,9 +66,7 @@ class LaunchImpact {
         for (const u of sim.units) sim.navigation.motion.integrateImpulse(u);
     }
     static bodyRadius(sim, entity, isBuilding) {
-        return isBuilding
-            ? BuildingDefinition.get(entity.type)?.size || 30
-            : sim.unitRadius(entity);
+        return isBuilding ? InteractionGeometry.buildingBodyRadius(entity) : sim.unitRadius(entity);
     }
     // How far `impactHeightFP` lies above or below the body's height span.
     static verticalGap(sim, entity, radius, impactHeightFP, isBuilding) {
