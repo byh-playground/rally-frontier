@@ -245,5 +245,6 @@ export default {
     '{0} ×{1}': '{0} ×{1}',
     '같은 비용': 'Same cost',
     '최대 사거리 {0}': 'Max range {0}',
-    '사거리가 겹치면 같은 비용으로 합동 포격!': 'Overlapping range · combined fire for the same cost!',
+    '사거리가 겹치면 같은 비용으로 합동 포격!':
+        'Overlapping range · combined fire for the same cost!',
 };
