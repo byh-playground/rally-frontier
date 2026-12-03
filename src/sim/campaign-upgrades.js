@@ -64,7 +64,9 @@ export class CampaignUpgrades {
 
     // Is the card's upgrade on for this side in this match? Allocation-free, safe in the tick path.
     static has(sim, side, type) {
-        return sim.campaignUpgradeSets[side].has(type);
+        return sim.campaignUpgradeSets
+            ? sim.campaignUpgradeSets[side].has(type)
+            : (sim.campaignUpgrades?.[side]?.includes(type) ?? false);
     }
 
     // The card's declared `effect` spec whether or not any match has it on (card copy, drawing), or null.
@@ -74,7 +76,7 @@ export class CampaignUpgrades {
 
     // The `effect` spec of the card's upgrade when it is on for this side in this match, else null.
     static effect(sim, side, type, effect) {
-        return sim.campaignUpgradeSets[side].has(type) ? (DECLARED[type]?.[effect] ?? null) : null;
+        return this.has(sim, side, type) ? (DECLARED[type]?.[effect] ?? null) : null;
     }
 
     // The per-soldier state of a soldier created now, or null (off, or an effect that keeps nothing per soldier).

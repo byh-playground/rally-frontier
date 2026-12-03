@@ -648,7 +648,7 @@ export default {
     '한 발이 공중에서 다섯 갈래로 갈라져 적이 모인 곳에 내려요. 병사는 닿으면 바로 터져요.':
         'One shell splits into five in the air. Troops explode on contact after landing.',
     '한 번 더 튕겨 2명이 더 나와요.': 'One more rebound deploys two additional troops.',
-    '착탄할 때 두 명씩 투입': 'Two troops per impact',
+    '단독 발사 시 착탄마다 두 명': 'Two troops per impact',
     '두 번 튕기는 도탄': 'Two-rebound shell',
     '한 발이 바닥에서 두 번 더 튕겨요. 착탄마다 병력을 내리고 적을 밀어요.':
         'One shell rebounds twice, unloading troops and shoving enemies on each impact.',

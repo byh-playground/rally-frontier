@@ -350,7 +350,10 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     sim.events.filter((e) => e.type === 'launchFire').length === 2 &&
                         sim.projectiles.length === 2 &&
                         sim.projectiles.every(
-                            (p) => p.pattern?.kind === 'bounce' && p.hp === grain.shellHp,
+                            (p) =>
+                                p.pattern?.kind === 'bounce' &&
+                                p.hp === grain.shellHp &&
+                                p.payload.sharedVolley === true,
                         ) &&
                         sim.wallet[0] === wallet - grain.cost &&
                         sim.premiumWallet[0] === premiumWallet - grain.premiumCost &&

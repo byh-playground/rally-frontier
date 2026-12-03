@@ -319,6 +319,8 @@ class RallySimulationAdapter {
                         const shellHp = LaunchRules.grain(entity.payload.type)?.shellHp;
                         if (
                             entity.payload.type !== entity.type ||
+                            (entity.payload.sharedVolley !== undefined &&
+                                entity.payload.sharedVolley !== true) ||
                             !Number.isSafeInteger(shellHp) ||
                             !Number.isSafeInteger(entity.hp) ||
                             entity.hp < (entity.alive ? 1 : 0) ||

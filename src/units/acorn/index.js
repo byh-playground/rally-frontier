@@ -82,7 +82,7 @@ export const Acorn = defineUnit({
     card: {
         role: '범위 근접',
         feature: '회전 공격 · 밀쳐내기',
-        land: '착탄할 때 두 명씩 투입',
+        land: '단독 발사 시 착탄마다 두 명',
         fire: '두 번 튕기는 도탄',
         notes: ['한 발이 바닥에서 두 번 더 튕겨요. 착탄마다 병력을 내리고 적을 밀어요.'],
     },

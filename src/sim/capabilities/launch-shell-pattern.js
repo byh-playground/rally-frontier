@@ -85,7 +85,11 @@ export class LaunchShellPattern {
             damageClass: 'normal',
             sourceDamageResolved: true,
             hp,
-            payload: { type: parent.type, count: shot.count },
+            payload: {
+                type: parent.type,
+                count: shot.count,
+                ...(parent.payload.sharedVolley && { sharedVolley: true }),
+            },
         });
         return id;
     }
