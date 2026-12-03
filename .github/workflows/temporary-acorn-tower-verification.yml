@@ -1,0 +1,85 @@
+name: Temporary acorn tower verification
+on:
+  push:
+    branches: [codex/qa-acorn-tower-reach]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Formatting
+        run: |
+          npx prettier --write src/sim/navigation.js src/sim/launch-impact.js src/sim/capabilities/unit-spin-attack.js src/core/product-version.js scripts/launch-impact-e2e.cjs
+          git diff -- .
+      - run: npx playwright install --with-deps chromium
+      - run: npm run setup:gamekit
+      - name: Reproduce baseline and verify fixed combat
+        run: |
+          mkdir -p .qa/tower
+          cp src/sim/navigation.js /tmp/acorn-navigation.js
+          cp src/sim/launch-impact.js /tmp/acorn-launch-impact.js
+          cp src/sim/capabilities/unit-spin-attack.js /tmp/acorn-spin.js
+          git show 61db65264b0408db48cd45e4ce99281f9091dac9:src/sim/navigation.js > src/sim/navigation.js
+          git show 61db65264b0408db48cd45e4ce99281f9091dac9:src/sim/launch-impact.js > src/sim/launch-impact.js
+          git show 61db65264b0408db48cd45e4ce99281f9091dac9:src/sim/capabilities/unit-spin-attack.js > src/sim/capabilities/unit-spin-attack.js
+          set +e
+          timeout 180s node scripts/launch-impact-e2e.cjs > /tmp/acorn-before.log 2>&1
+          status=$?
+          set -e
+          echo "BASELINE_EXIT=$status"
+          grep -E 'ACORN_TOWER|acorn approaches|Error:' /tmp/acorn-before.log | tail -10
+          cp /tmp/acorn-navigation.js src/sim/navigation.js
+          cp /tmp/acorn-launch-impact.js src/sim/launch-impact.js
+          cp /tmp/acorn-spin.js src/sim/capabilities/unit-spin-attack.js
+          timeout 180s node scripts/launch-impact-e2e.cjs
+      - name: Compare actual debug scenes
+        if: always()
+        run: |
+          timeout 180s node <<'NODE'
+          const { chromium } = require('playwright');
+          const { serveSource, routePinnedSDK } = require('./scripts/netcode-qa-module.cjs');
+          const fs=require('fs');
+          const {execFileSync}=require('child_process');
+          const files=['src/sim/navigation.js','src/sim/launch-impact.js','src/sim/capabilities/unit-spin-attack.js'];
+          const fixed=files.map(p=>fs.readFileSync(p));
+          (async()=>{
+            const server=await serveSource(require('path').resolve('index.html'));
+            const browser=await chromium.launch({channel:'chromium',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            try{
+              for(const phase of ['before','after']){
+                files.forEach((p,i)=>fs.writeFileSync(p,phase==='before'?execFileSync('git',['show','61db65264b0408db48cd45e4ce99281f9091dac9:'+p]):fixed[i]));
+                const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1});
+                await routePinnedSDK(page);
+                const errors=[];
+                page.on('pageerror',e=>errors.push(e.message));
+                for(const [name,query] of [
+                  ['base','scene=unit&map=small-field&seed=1&unit=acorn&count=1&x=2320&y=450&zoom=2'],
+                  ['outpost','scene=unit&map=small-field&seed=1&unit=acorn&count=1&x=2100&y=1130&outposts=1&zoom=2']
+                ]){
+                  await page.goto(server.url+'?debug=1&'+query+'&tick=60',{waitUntil:'domcontentloaded'});
+                  await page.waitForFunction(()=>window.__bloomDebug?.ready===true||window.__bloomDebug?.state?.().simTick>=0,null,{timeout:30000});
+                  const state=await page.evaluate(async()=>await window.__bloomDebug.state());
+                  console.log('TOWER_OBSERVATION '+JSON.stringify({phase,name,tick:state.simTick,checksum:state.checksum,buildingDamage:state.upgrade?.buildingDamage,units:state.units,health:state.fight?.now,errors}));
+                  await page.screenshot({path:'.qa/tower/'+phase+'-'+name+'.png'});
+                }
+                await page.close();
+                if(errors.length)throw Error(errors.join('\n'));
+              }
+            }finally{files.forEach((p,i)=>fs.writeFileSync(p,fixed[i]));await browser.close();await server.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acorn-tower-observations
+          path: .qa/tower
+          retention-days: 1
