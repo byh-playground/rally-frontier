@@ -13023,10 +13023,7 @@ class LaunchPresentation {
             const elapsedMs = Math.max(0, Math.round(performance.now() - this.hold.armedAt));
             const charge = chargeFeedback(elapsedMs);
             state = charge.phase === 'overheated' ? 'blocked' : 'aiming';
-            text =
-                charge.phase === 'charging'
-                    ? translate('조준 중 · 떼면 발사')
-                    : charge.label;
+            text = charge.phase === 'charging' ? translate('조준 중 · 떼면 발사') : charge.label;
         } else if (!this.card) {
             text = translate('발사할 카드를 선택하세요');
         } else if (LaunchRules.population(s, side).total >= LaunchRules.populationLimit) {
@@ -13517,9 +13514,10 @@ class LaunchPresentation {
                 ? campaignStage(MatchLifecycle.selectedCampaign)
                 : null;
         const tps = s.tps || ActiveSimulationTiming.tps();
-        const guide = UiRuntimeState.value.screen === 'game'
-            ? BattleFtue.update(stage, s, side, this.card)
-            : null;
+        const guide =
+            UiRuntimeState.value.screen === 'game'
+                ? BattleFtue.update(stage, s, side, this.card)
+                : null;
         CampaignPresentation.renderBattle(stage, s, tps, guide);
         LaunchScreens.renderHud({
             myHpPct: hp(side),
@@ -13799,7 +13797,13 @@ class LaunchPresentation {
             this.feedback(empty);
             return;
         }
-        if (this.showResourceWarning(ActiveViewState.snap, hold.side, LaunchRules.payload(hold.card)))
+        if (
+            this.showResourceWarning(
+                ActiveViewState.snap,
+                hold.side,
+                LaunchRules.payload(hold.card),
+            )
+        )
             return;
         const accepted = sess.command({
             type: 'LAUNCH',
