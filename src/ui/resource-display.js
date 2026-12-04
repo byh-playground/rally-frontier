@@ -1,4 +1,6 @@
 import { locale, msg, t } from '../i18n/locale.js';
+import { SIM_TPS } from '../core/game-rules.js';
+import { SimulationTiming } from '../core/simulation-timing.js';
 import { LaunchRules } from '../sim/launch-rules.js';
 
 // Shared display rules for both currencies. Amounts are owned by the simulation.
@@ -6,6 +8,9 @@ export const RESOURCES = Object.freeze([
     { key: 'basic', name: '식량', symbol: '◆', color: '#9bd7ff', costKey: 'cost' },
     { key: 'premium', name: '기름', symbol: '✦', color: '#f6ca76', costKey: 'premiumCost' },
 ]);
+
+const INCOME_WINDOW_MS = 5000;
+const incomeByHost = new WeakMap();
 
 function translatePointLabel(label) {
     const numbered = /^(.+) (\d+)$/.exec(label);
@@ -28,8 +33,54 @@ export class ResourceDisplay {
             : msg('{0} {1} 거점', display, t(kind.name));
     }
 
-    static rateText(rate) {
-        return String(Number(rate.toFixed(4)));
+    static resetIncome(host) {
+        incomeByHost.delete(host);
+    }
+
+    // Read credited totals directly. Comparing the wallet balance would count buying cards
+    // against the actual income, while counting active carriers would count undelivered cargo.
+    static observeIncome(host, s, side, session) {
+        const tps = s.tps || SIM_TPS;
+        const tick = s.tick;
+        const sample = {
+            tick,
+            basic: s.baseProducers[side].extractedResources + s.harvestIncome.basic[side],
+            premium: s.harvestIncome.premium[side],
+        };
+        let window = incomeByHost.get(host);
+        const last = window?.samples.at(-1);
+        if (
+            !last ||
+            window.session !== session ||
+            window.side !== side ||
+            window.tps !== tps ||
+            tick < last.tick ||
+            sample.basic < last.basic ||
+            sample.premium < last.premium
+        ) {
+            window = { session, side, tps, samples: [] };
+            incomeByHost.set(host, window);
+        }
+        const { samples } = window;
+        if (samples.at(-1)?.tick === tick) samples[samples.length - 1] = sample;
+        else samples.push(sample);
+
+        const cutoff = tick - SimulationTiming.time(tps).ceilTicks(INCOME_WINDOW_MS);
+        while (samples.length > 1 && samples[1].tick <= cutoff) samples.shift();
+        const first = samples[0];
+        if (first.tick > cutoff || samples.length < 2) return null;
+
+        // Publications can skip a tick. Interpolate between the observed totals around the
+        // boundary so a burst of extra snapshot traffic does not change the averaging window.
+        const second = samples[1];
+        const fraction = (cutoff - first.tick) / (second.tick - first.tick);
+        const rate = (key) =>
+            Math.max(
+                0,
+                ((sample[key] - first[key] - fraction * (second[key] - first[key])) * tps) /
+                    (tick - cutoff),
+            );
+        return { basic: rate('basic'), premium: rate('premium') };
     }
 
     static harvestWorkersByPoint(snapshot, side) {
@@ -43,7 +94,7 @@ export class ResourceDisplay {
         return counts;
     }
 
-    static renderWallet(host, s, side, balance) {
+    static renderWallet(host, s, side, balance, session) {
         if (!host.childElementCount) {
             host.innerHTML = RESOURCES.map(
                 ({ key, symbol, name }) =>
@@ -51,39 +102,33 @@ export class ResourceDisplay {
             ).join('');
         }
         const workers = this.harvestWorkersByPoint(s, side);
+        const rate = this.observeIncome(host, s, side, session);
         const base = s.baseProducers[side];
         host.querySelector('.launch-base-income').textContent = msg(
-            '본진 효율 {0}% · +{1}/초',
+            '본진 효율 {0}%',
             LaunchRules.productionEfficiency(base),
-            this.rateText(LaunchRules.productionRate(base, 'basic')),
         );
         for (const [index, { key }] of RESOURCES.entries()) {
             const panel = host.children[index];
             const cap = key === 'premium' ? LaunchRules.premiumWalletCap : LaunchRules.walletCap;
             const amount = balance[key];
-            const homeRate = LaunchRules.incomePerSecondFor(s.baseProducers, side, key);
             const outposts = s.capturePoints.filter(
-                (point) => point.owner === side && LaunchRules.productionRate(point, key) > 0,
+                (point) => point.owner === side && point.resourceType === key,
             );
-            const active = outposts.filter((point) => workers.has(point.id));
-            const rate = homeRate + LaunchRules.incomePerSecondFor(active, side, key);
-            const earning = rate > 0;
             const full = amount >= cap;
             panel.querySelector('.launch-resource-balance').textContent = `${amount}/${cap}`;
             panel.style.setProperty(
                 '--balance',
                 `${Math.min(100, Math.round((100 * amount) / cap))}%`,
             );
-            panel.querySelector('.launch-resource-state').textContent = earning
-                ? msg(active.length ? '최대 +{0}/초' : '+{0}/초', this.rateText(rate)) +
-                  (full ? t(' · 한도 대기') : '')
-                : full
-                  ? t('한도 대기')
-                  : outposts.length
-                    ? t('운반 병력 필요')
-                    : key === 'premium'
-                      ? t('기름 거점 필요')
-                      : t('수입 없음');
+            let status;
+            if (full) status = t('한도 대기');
+            else if (rate?.[key] > 0) status = msg('최근 5초 +{0}/초', +rate[key].toFixed(1));
+            else if (key === 'premium' && !outposts.length) status = t('기름 거점 필요');
+            else if (key === 'premium' && !outposts.some((point) => workers.has(point.id)))
+                status = t('운반 병력 필요');
+            else status = rate ? msg('최근 5초 +{0}/초', 0) : t('수입 집계 중');
+            panel.querySelector('.launch-resource-state').textContent = status;
         }
     }
 

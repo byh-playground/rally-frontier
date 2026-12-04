@@ -301,10 +301,12 @@ export default {
         'Up to five friendly troops automatically carry resources at each outpost. Units with a lower cost per troop get assigned first. When cheaper troops arrive, anyone already carrying a load delivers it before switching out.',
     '운반 병력 필요': 'Send troops to collect',
     '한도 대기': 'At capacity',
-    '최대 +{0}/초': 'Up to +{0}/s',
-    '운반 {0}/{1}': 'Carriers {0}/{1}',
-    '식량 500으로 시작하며 자원은 각각 최대 500까지 모을 수 있어요. 보유량이 가득 찬 자원은 쓰고 나면 다시 생산해요. 옥수수처럼 기름이 드는 병종과 사거리 4·5단계 강화에는 식량과 기름이 모두 필요해요.':
-        'You start with 500 food. Each resource caps at 500 and starts accumulating again once you spend some. Units such as Corn and range upgrades 4 and 5 cost both food and oil.',
+    '최근 5초 +{0}/초': 'Last 5s · +{0}/s',
+    '수입 집계 중': 'Measuring income',
+    '본진 효율 {0}%': 'Base efficiency {0}%',
+    '운반 {0}/{1} · 반납 {2} {3}': 'Carriers {0}/{1} · Delivered {2} {3}',
+    '식량 500으로 시작하며 자원은 각각 최대 500까지 모을 수 있어요. 보유량이 가득 차면 병력이 자원을 들고 기다렸다가, 자원을 쓰면 반납해요. 옥수수처럼 기름이 드는 병종과 사거리 4·5단계 강화에는 식량과 기름이 모두 필요해요.':
+        'You start with 500 food, and each resource caps at 500. Troops hold on to their loads while your stockpile is full, then deliver them once you spend some. Units such as Corn and range upgrades 4 and 5 cost both food and oil.',
     '대포가 거점까지 닿지 않아도 가까이 쏘면 병력이 걸어가 건설해요. 사거리 강화는 모든 대포에 적용돼요.':
         "If your cannon can't reach the outpost, you can launch nearby and let your soldiers walk the rest of the way to build it. Range upgrades apply to all your cannons.",
     '대포 착탄 피해': 'Cannon Impact Damage',

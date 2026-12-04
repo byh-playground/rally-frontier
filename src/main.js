@@ -4354,10 +4354,6 @@ class GLRenderer {
                         : msg('{0}명 작업 중', workers.length);
             const cost = BuildingDefinition.get(BuildingDefinition.forRole('outpost')).construction
                 .cost;
-            const production = RESOURCES.flatMap(({ key, symbol }) => {
-                const rate = LaunchRules.productionRate(cp, key);
-                return rate > 0 ? [msg('{0} +{1}/초', symbol, ResourceDisplay.rateText(rate))] : [];
-            });
             const guide = visibleConstruction
                 ? msg(
                       '건설 {0}% · ◆ {1}/{2}',
@@ -4365,42 +4361,41 @@ class GLRenderer {
                       construction.invested,
                       construction.cost,
                   )
-                : cp.owner != null
-                  ? [
-                        cp.owner === side
-                            ? msg(
-                                  '운반 {0}/{1}',
-                                  harvestWorkers.get(cp.id) ?? 0,
-                                  LaunchRules.outpostCarrierLimit,
-                              )
-                            : '',
-                        ...production,
-                    ]
-                        .filter(Boolean)
-                        .join(' · ')
-                  : locked
-                    ? translate('연결된 전술 오브젝트 처치 필요')
-                    : msg('병력으로 건설 · ◆ {0}', cost);
+                : cp.owner === side
+                  ? msg(
+                        '운반 {0}/{1} · 반납 {2} {3}',
+                        harvestWorkers.get(cp.id) ?? 0,
+                        LaunchRules.outpostCarrierLimit,
+                        kind.symbol,
+                        cp.harvest?.deliveredAmount ?? 0,
+                    )
+                  : cp.owner != null
+                    ? ''
+                    : locked
+                      ? translate('연결된 전술 오브젝트 처치 필요')
+                      : msg('병력으로 건설 · ◆ {0}', cost);
             const label = labelPosition(
                 px,
                 py,
                 py -
                     Math.max(visibleConstruction ? 110 : 50, (visibleConstruction ? 180 : 64) * sc),
                 [text, guide],
-                lineGap + (visibleConstruction ? 45 : 8),
+                (guide ? lineGap : 0) + (visibleConstruction ? 45 : 8),
             );
             if (!label) continue;
             const { x, y: labelY, width } = label;
             ctx.strokeText(text, x, labelY, width);
             ctx.fillStyle = '#fff';
             ctx.fillText(text, x, labelY, width);
-            ctx.font = `800 ${Math.max(10, 9 * sc)}px system-ui,sans-serif`;
-            ctx.strokeText(guide, x, labelY + lineGap, width);
-            ctx.fillStyle =
-                cp.owner === side || (visibleConstruction && outpost.side === side)
-                    ? '#cfe6ff'
-                    : '#fff3b0';
-            ctx.fillText(guide, x, labelY + lineGap, width);
+            if (guide) {
+                ctx.font = `800 ${Math.max(10, 9 * sc)}px system-ui,sans-serif`;
+                ctx.strokeText(guide, x, labelY + lineGap, width);
+                ctx.fillStyle =
+                    cp.owner === side || (visibleConstruction && outpost.side === side)
+                        ? '#cfe6ff'
+                        : '#fff3b0';
+                ctx.fillText(guide, x, labelY + lineGap, width);
+            }
             if (visibleConstruction) {
                 const ratio = ConstructionRules.progress(construction),
                     w = Math.min(width, Math.max(80, 96 * sc)),
@@ -11886,6 +11881,7 @@ class ReplayPresentation {
     }
     static renderReplaySnapshot(s, { snapTargets = false } = {}) {
         if (!ReplayPresentation.replayPlayer) return;
+        if (snapTargets) ResourceDisplay.resetIncome(UiRegistry.refs.launchResources);
         UiController.setUiScreen('replay');
         ActiveViewState.snap = s;
         if (!ActiveViewState.renderer) {
@@ -13292,6 +13288,7 @@ class LaunchPresentation {
         this.lastPower = null;
         this.marks = [];
         this.hold = null;
+        ResourceDisplay.resetIncome(UiRegistry.refs.launchResources);
         clearTimeout(this.feedbackTimer);
         this.feedbackTimer = 0;
         DomUtil.byId('launchFeedback')?.classList.add('hidden');
@@ -13362,13 +13359,18 @@ class LaunchPresentation {
         )
             BattleFtue.requestOil();
         const shortfalls = ResourceDisplay.shortfalls(price, balance);
-        const rate = LaunchRules.incomePerSecondFor(s.baseProducers, side, 'basic');
+        const rate = ResourceDisplay.observeIncome(
+            UiRegistry.refs.launchResources,
+            s,
+            side,
+            MatchLifecycle.activeSession(),
+        )?.basic;
         const eta =
             shortfalls.length === 1 &&
             shortfalls[0].key === 'basic' &&
             rate > 0 &&
             price.cost <= LaunchRules.walletCap
-                ? msg(' · 본진 수입 기준 약 {0}초', Math.ceil((price.cost - balance.basic) / rate))
+                ? msg(' · 최근 수입 기준 약 {0}초', Math.ceil((price.cost - balance.basic) / rate))
                 : '';
         this.feedback(warning + eta);
         return true;
@@ -13462,7 +13464,13 @@ class LaunchPresentation {
                 el.title = empty || warning || translate(LaunchScreens.grainInfo(t).fire);
             }
         }
-        ResourceDisplay.renderWallet(UiRegistry.refs.launchResources, s, side, balance);
+        ResourceDisplay.renderWallet(
+            UiRegistry.refs.launchResources,
+            s,
+            side,
+            balance,
+            MatchLifecycle.activeSession(),
+        );
         const limit = LaunchRules.populationLimit,
             atLimit = population.total >= limit,
             populationText = UiRegistry.refs.launchPopulationText,

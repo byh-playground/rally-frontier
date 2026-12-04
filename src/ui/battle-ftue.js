@@ -74,7 +74,11 @@ export function campaignGuide(stage, s, side) {
         );
     if (stage.id === 'paddy-first-shot' && s.campaignMission?.firstCaptureComplete) {
         const point = pointOf(s, stage.mission.firstCapture);
-        if (point?.owner === side && (point.harvest?.deliveredAmount ?? 0) === 0) {
+        if (
+            point?.owner === side &&
+            (point.harvest?.deliveredAmount ?? 0) === 0 &&
+            s.wallet[side] < LaunchRules.walletCap
+        ) {
             const gathering = s.units?.some(
                 (unit) =>
                     unit.side === side &&

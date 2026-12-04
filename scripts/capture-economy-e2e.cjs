@@ -1415,6 +1415,70 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     });
                 }
             }
+            // A full purse cannot acknowledge or erase a load that reached the cannon.
+            {
+                const sim = arena(),
+                    [tower] = start(sim),
+                    [field] = sim.capturePoints;
+                sim.completeConstruction(tower);
+                sim.wallet[0] = LaunchRules.walletCap;
+                const worker = sim.units[0];
+                let deposits = 0;
+                const observe = () => {
+                    deposits += sim.events.filter(
+                        (event) => event.type === 'harvestDelivered' && event.pointId === field.id,
+                    ).length;
+                };
+                check(
+                    until(
+                        sim,
+                        12,
+                        () =>
+                            worker.harvestJob?.phase === 'returning' &&
+                            Math.hypot(worker.x - tower.x, worker.y - tower.y) -
+                                sim.buildingClearanceDistance(worker, tower) <=
+                                2 / FP + 1e-9,
+                        observe,
+                    ) &&
+                        worker.harvestJob.amount === 4 &&
+                        deposits === 0 &&
+                        field.harvest.deliveredAmount === 0 &&
+                        sim.wallet[0] === LaunchRules.walletCap,
+                    'full wallet keeps the load even at the cannon contact and emits no delivery',
+                );
+                sim.wallet[0] -= 2;
+                check(
+                    until(sim, 3, () => sim.harvestIncome.basic[0] === 2, observe) &&
+                        worker.harvestJob.phase === 'returning' &&
+                        worker.harvestJob.amount === 2 &&
+                        field.harvest.deliveredAmount === 2 &&
+                        sim.wallet[0] === LaunchRules.walletCap &&
+                        deposits === 1,
+                    'new space pays only the partial load and retains the unpaid part',
+                );
+                sim.wallet[0] -= 2;
+                const checkpoint = restore(sim);
+                check(
+                    until(sim, 3, () => sim.harvestIncome.basic[0] === 4, observe) &&
+                        field.harvest.deliveredAmount === 4 &&
+                        sim.harvestIncome.premium[0] === 0 &&
+                        sim.wallet[0] === LaunchRules.walletCap &&
+                        deposits === 2,
+                    'the remaining cargo adds exactly two after spending again',
+                );
+                step(checkpoint, sim.tick - checkpoint.tick);
+                check(
+                    sim.checksum() === checkpoint.checksum(),
+                    'restoring a held partial load credits the exact same balance',
+                );
+                rows.push({
+                    scenario: 'full wallet holds cargo, partial and final credits are exact',
+                    credits: sim.harvestIncome.basic[0],
+                    deposits,
+                    wallet: sim.wallet[0],
+                    checksum: sim.checksum(),
+                });
+            }
             // Global range, capture income and loss remain part of the worker scenario.
             {
                 const sim = arena(),
@@ -1799,6 +1863,14 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
             null,
             { timeout: 5000 },
         );
+        await page.waitForFunction(
+            () =>
+                document
+                    .querySelector('[data-resource=basic] .launch-resource-state')
+                    ?.textContent.includes('최근 5초 +15/초'),
+            null,
+            { timeout: 10000 },
+        );
         const ui = await page.evaluate(() => {
             const q = window.__economyE2E,
                 sessions = Object.values(q.MatchLifecycle.singleMatch.sessions);
@@ -1825,9 +1897,9 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
         assert(
             ui.wallet.includes('◆') &&
                 ui.wallet.includes('✦') &&
-                ui.income.includes('+15/초') &&
+                ui.income.includes('최근 5초 +15/초') &&
                 ui.button.includes('375'),
-            'native HUD displays both currencies and the active home base income',
+            'native HUD displays both currencies and the home income actually received over five seconds',
         );
         assert(
             ui.modes.every((value) => value === mode),
