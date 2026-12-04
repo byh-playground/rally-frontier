@@ -1,11 +1,11 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "sourceCommit": "9dd41e95f8064dc6c96f057d66f35ca9e9d690b4",
-    "distCommit": "10b27d8ea7f816586e41973d37d4bd2a01cc8755",
+    "sourceCommit": "ee9b747d5a403536dcdb35f6470ec3c29da112a1",
+    "distCommit": "c864b689c0e9ee89470e842fff14b8660694ab21",
     "modules": {
         "rollback": {
             "file": "rollback.js",
-            "sha256": "fce3064b6b322d0d46a18d5659827e769e5c1a9bb918d3c4515656743cefffa6"
+            "sha256": "de9aa5e0a52b32d41f89c95293a885b95540d474040ab6d75f51439e78a829e2"
         },
         "deterministic": {
             "file": "deterministic.js",
@@ -21,7 +21,7 @@
         },
         "interpolation": {
             "file": "interpolation.js",
-            "sha256": "d56cfc3209898c9eb453ab29b563f39ee7f001c3993fe72b6572963d4d8b6c76"
+            "sha256": "7f4f871f2a560f98c1c2bc23238db2d4faf310136611aed7080f23976d8b9322"
         },
         "input": {
             "file": "input.js",
@@ -29,7 +29,7 @@
         },
         "rendering": {
             "file": "rendering.js",
-            "sha256": "3eb2893b8f149fad89a68b5b9c5df9daa594eaff0b6968b16c5a6e7936662350"
+            "sha256": "0a8800a552a5488a97d17bdf21b3002e73c79d1cbb32efa084bab920ac8cb94f"
         },
         "vectorAssets": {
             "file": "vector-assets.js",
@@ -104,5 +104,5 @@
             "sha256": "540b2af25e91bd6b5683c3ae8f80484a951baea9dc90452233dd72c26a4696ed"
         }
     },
-    "distManifestSha256": "698ea9a57ac5433361914c4946007892ab6817db02095a174b58d48d6f1fd32c"
+    "distManifestSha256": "689cfdb84474a99b8c1023b666541031f9df1448951657c72e00d621c81c2763"
 }

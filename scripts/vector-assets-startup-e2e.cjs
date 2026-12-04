@@ -4,13 +4,16 @@ const { chromium } = require('playwright');
 const { readProductVersion } = require('./product-version.cjs');
 
 async function deploymentState(page) {
+    await page.locator('#bootGate').waitFor({ state: 'hidden', timeout: 90_000 });
+    await page.locator('#titleSettingsBtn').click();
+    await page.locator('#titleUpdateStamp').waitFor({ state: 'visible' });
     await page.waitForFunction(
         () =>
             window.__RALLY_BUILD_METADATA__ && window.__RALLY_BUILD_METADATA__.status !== 'pending',
         undefined,
         { timeout: 10_000 },
     );
-    // The title stamp is redrawn after the metadata settles; read it once it leaves the pending text.
+    // The version stamp in Settings is redrawn after the metadata settles.
     await page.waitForFunction(
         () =>
             document.getElementById('titleUpdateStamp')?.textContent.includes('확인 중') === false,
@@ -64,7 +67,6 @@ async function verifyOptionalMetadata(browser, server, routePinnedSDK, record) {
         });
         try {
             await page.goto(server.url, { waitUntil: 'domcontentloaded' });
-            await page.locator('#titleUpdateStamp').waitFor({ state: 'visible' });
             const state = await deploymentState(page);
             if (state.metadata.status !== 'unavailable' || state.metadata.commit !== null)
                 throw new Error(`Invalid ${scenario} deployment status`);
