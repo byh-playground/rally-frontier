@@ -356,14 +356,14 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 const hostOilCaptureSeconds = sim.tick / sim.tps;
                 const { basic: supply, premium: oil } = premium.production;
                 check(
-                    supply.incomePerSecond === 2.5 && oil.incomePerSecond === 2.5,
-                    'oil outpost divides the production rate equally',
+                    supply.incomePerSecond === 2 && oil.incomePerSecond === 3,
+                    'oil outpost produces two supply and three oil per second',
                 );
                 const oilAtCapture = sim.premiumWallet[0];
                 step(sim, 2 * sim.tps);
                 check(
-                    sim.premiumWallet[0] - oilAtCapture === 5,
-                    'completed oil outpost produces five oil in two seconds',
+                    sim.premiumWallet[0] - oilAtCapture === 6,
+                    'completed oil outpost produces six oil in two seconds',
                 );
                 const corn = LaunchRules.payload('corn');
                 for (
@@ -401,8 +401,8 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 check(
                     sim.wallet[0] === LaunchRules.walletCap &&
                         supply.miningCarry === supplyCarry &&
-                        premium.extractedResources === extractedBefore + 5 &&
-                        sim.premiumWallet[0] - oilBefore === 5,
+                        premium.extractedResources === extractedBefore + 6 &&
+                        sim.premiumWallet[0] - oilBefore === 6,
                     'oil production continues while supply is at capacity',
                 );
                 sim.wallet[0] = 0;
@@ -453,17 +453,17 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 check(
                     reclaimed.owner === 1 &&
                         LaunchRules.productionEfficiency(reclaimed) === 50 &&
-                        LaunchRules.productionRate(reclaimed, 'basic') === 1.25 &&
-                        LaunchRules.productionRate(reclaimed, 'premium') === 1.25,
+                        LaunchRules.productionRate(reclaimed, 'basic') === 1 &&
+                        LaunchRules.productionRate(reclaimed, 'premium') === 1.5,
                     'recapturing the site keeps its efficiency and exact fractional rates',
                 );
                 sim.wallet[1] = LaunchRules.walletCap;
                 sim.premiumWallet[1] = 0;
-                for (const expected of [1, 2, 3, 5]) {
+                for (const expected of [1, 3, 4, 6]) {
                     step(sim, sim.tps);
                     check(
                         sim.premiumWallet[1] === expected,
-                        '1.25 oil per second carries the fractional share into later payouts',
+                        '1.5 oil per second carries the fractional share into later payouts',
                     );
                 }
                 rows.push({
@@ -471,7 +471,7 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     hostOilCaptureSeconds,
                     guestOilCaptureSeconds,
                     independentCaps: true,
-                    recapturedOilPerSecond: 1.25,
+                    recapturedOilPerSecond: 1.5,
                     cornDeployed: sim.unitResultStats[0].corn.deployed,
                     distances: [
                         distance(base, natural),
@@ -565,9 +565,9 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     base.production.basic.incomePerSecond === 15 &&
                         sim.capturePoints.every((point) =>
                             point.resourceType === 'premium'
-                                ? point.production.basic.incomePerSecond === 2.5 &&
-                                  point.production.premium.incomePerSecond === 2.5
-                                : point.production.basic.incomePerSecond === 5 &&
+                                ? point.production.basic.incomePerSecond === 2 &&
+                                  point.production.premium.incomePerSecond === 3
+                                : point.production.basic.incomePerSecond === 4 &&
                                   !point.production.premium,
                         ),
                     'main bases, supply outposts and oil outposts use the specified rates',
@@ -1418,7 +1418,7 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 for (const b of towers) finish(income, b);
                 income.wallet[0] = 0;
                 step(income, income.tps);
-                check(income.wallet[0] === 15, 'three completed worker projects give15 income');
+                check(income.wallet[0] === 12, 'three completed worker projects give 12 income');
                 const clear = income.exportState();
                 clear.units = [];
                 income.importState(clear);
@@ -1428,7 +1428,7 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 );
                 income.wallet[0] = 0;
                 step(income, income.tps);
-                check(income.wallet[0] === 10, 'destroyed capture stops its income');
+                check(income.wallet[0] === 8, 'destroyed capture stops its income');
                 const loss = arena(),
                     [partial] = start(loss);
                 step(loss, 5 * loss.tps);

@@ -7,7 +7,7 @@ export const Chestnut = defineUnit({
         requiresContactTerrain: false,
         construction: { range: 5, workPerHit: 1 },
         name: '밤톨',
-        hp: 75,
+        hp: 50,
         atk: 13,
         range: 200,
         minRange: 40,

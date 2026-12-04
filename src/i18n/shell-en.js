@@ -293,8 +293,8 @@ export default {
     '본진과 확보한 거점에서 식량과 기름을 계속 생산해요. 자원은 병력 투입과 사거리 강화에 써요.':
         'Your base and captured outposts produce food and oil. Spend resources on troops and cannon range upgrades.',
     '식량·기름 거점과 사거리 강화': 'Food and Oil Outposts, Range Upgrades',
-    '기본 대전에서는 본진이 초당 식량 15, 파란 ◆ 식량 거점이 초당 식량 5를 생산해요. 금색 ✦ 기름 거점은 식량과 기름을 초당 2.5씩 생산해요.':
-        'In a standard versus match, your base makes 15 food per second and blue ◆ food outposts make 5. Gold ✦ oil outposts make 2.5 food and 2.5 oil per second.',
+    '기본 대전에서는 본진이 초당 식량 15, 파란 ◆ 식량 거점이 초당 식량 4를 생산해요. 금색 ✦ 기름 거점은 초당 식량 2와 기름 3을 생산해요.':
+        'In a standard versus match, your base makes 15 food per second and blue ◆ food outposts make 4. Gold ✦ oil outposts make 2 food and 3 oil per second.',
     '기름을 먼저 쓰고 싶다면 사거리를 한 번 강화하고 본진에서 미니맵의 가까운 금색 ✦를 향해 쌀을 쏘세요. 맵 가운데나 길목의 ✦는 양쪽이 다투는 기름 거점이라, 차지하면 기름을 더 빨리 모아요. 중앙으로 진격할 때는 식량 거점을 확보해 다음 병력을 준비하세요.':
         'To get oil early, buy a range upgrade and launch Rice from your base toward the nearest gold ✦ on the minimap. Both sides compete for gold ✦ outposts in the center and at chokepoints. Capture one to earn oil faster. Secure food outposts as you advance to fund your next troops.',
     '거점이 실제 생산한 자원이 기본 생산량의 2분치를 넘으면 효율이 내려가요. 5분치를 생산한 뒤에도 절반을 계속 생산하고, 점령자가 바뀌어도 같은 효율을 이어받아요. 초당 생산량의 소수점 아래 수치는 모아서 정수 단위로 지급해요.':

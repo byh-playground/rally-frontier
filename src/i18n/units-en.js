@@ -333,8 +333,8 @@ export default {
     '발사 사거리의 2배 안에 있는 대포만 골라요. 앞쪽 대포가 우선이고, 없을 때만 뒤쪽으로 가요. 찹쌀이 붙은 대포는 건너뛰며, 탈 대포가 없으면 일반 병사처럼 싸우며 나아가요.':
         'Only seeks cannons within twice its launch range. Prefers cannons ahead, checks behind if needed, and skips any jammed by Glutinous Rice. If none are available, advances and fights like other troops.',
     '검은콩의 재발사': 'Black Bean relaunches',
-    '검은콩은 한 번에 10명이 떨어져 근접으로 싸워요. 적에게 떨어지면 2.5초 동안 싸우고, 그 뒤에는 싸우던 중이어도 자기보다 앞쪽에 있는 가장 가까운 아군 대포로 두 배 빠르게 달려가요. 앞에 대포가 없으면 가까운 뒤쪽 대포로 돌아가요.':
-        'Ten Black Beans land per shot and fight in melee. If they land near enemies, they fight for 2.5 seconds, then run at double speed to the nearest allied cannon ahead, even in combat. If none is ahead, they return to a nearby cannon behind.',
+    '검은콩은 세 발로 총 10명이 순차 투입되어 근접으로 싸워요. 적에게 떨어지면 2.5초 동안 싸우고, 그 뒤에는 싸우던 중이어도 자기보다 앞쪽에 있는 가장 가까운 아군 대포로 두 배 빠르게 달려가요. 앞에 대포가 없으면 가까운 뒤쪽 대포로 돌아가요.':
+        'Three shells deploy ten Black Beans in total for melee combat. If they land near enemies, they fight for 2.5 seconds, then run at double speed to the nearest allied cannon ahead, even in combat. If none is ahead, they return to a nearby cannon behind.',
     '포구에는 검은콩이 한 명씩 올라타요. 올라탄 검은콩은 비용·재장전 없이 혼자 날아가고, 다른 검은콩은 대포 곁에서 기다려요. 대포 사거리 안의 가장 가까운 적 병사, 없으면 적 건물을 노리고, 둘 다 없으면 적 본진에 더 가까운 아군 대포 곁에 내려 곧바로 다시 타요. 이렇게 앞쪽 대포를 연달아 타고 가다가 가장 앞 대포에서는 적 본진 쪽으로 날아가요. 적을 노릴 때는 같은 대포에서 앞서 날아간 검은콩이 땅에 닿은 뒤에 표적을 다시 골라 날아가서, 밀려난 적을 놓치지 않아요. 앞뒤 어디에도 탈 대포가 없으면 다른 병사처럼 싸우며 나아가요. 찹쌀에 막힌 대포에는 타지 않아요.':
         "Black Beans board one at a time. Relaunches cost nothing and ignore reload time. Others wait near the cannon. The rider targets the nearest enemy troop in range, then buildings, then an allied cannon farther forward. It hops from cannon to cannon until the frontmost one launches it toward the enemy base. When aiming at an enemy, each rider waits for the previous one to land, then aims at the enemy's new position. Without an available cannon, Black Beans advance and fight normally. They won't use a cannon jammed by Glutinous Rice.",
     코코넛: 'Coconut',
@@ -425,15 +425,15 @@ export default {
     '피해가 쌓일 때마다 껍질 파편이 튀어 주변 적에게 피해를 줘요.':
         'Accumulated damage sends shell shards flying into nearby enemies.',
     탱커: 'Tank',
-    '단단한 껍질 · 받는 피해 절반': 'Hard shell · takes half damage',
+    '단단한 껍질 · 받는 피해 25% 감소': 'Hard shell · takes 25% less damage',
     '착지점에 한 알': 'One lands at the impact point',
-    '단단한 껍질 덕분에 받는 피해가 절반으로 줄어요. 느리지만 오래 버티며 앞줄을 지켜요.':
-        'Its hard shell halves incoming damage. Moves slowly but holds the front line for a long time.',
+    '단단한 껍질 덕분에 받는 피해가 25% 줄어요. 느리지만 오래 버티며 앞줄을 지켜요.':
+        'Its hard shell reduces incoming damage by 25%. It moves slowly and holds the front line.',
     '0.5초마다 가까이 붙은 적을 치고, 맞은 적 주변의 작은 범위에도 같은 피해를 줘요.':
         'Hits a close enemy every 0.5 seconds and deals the same damage to other enemies in a small area around it.',
     '호두 탱커': 'Walnut tank',
-    '호두는 한 명만 나오지만 체력이 많고 받는 피해가 절반이라 오래 버텨요(소수는 버리고 최소 1). 걸음은 느려요.':
-        'Each deployment sends one Walnut. High HP and half damage, rounded down to a minimum of 1, make it durable. It walks slowly.',
+    '호두는 한 명만 나오지만 체력이 많고 받는 피해가 25% 줄어요(소수는 버리고 최소 1). 걸음은 느려요.':
+        'Each deployment sends one Walnut. It has high HP and takes 25% less damage, rounded down to a minimum of 1. It walks slowly.',
     '0.5초마다 가까운 적을 치고, 맞은 적 주변의 작은 범위에 있는 적 병사도 같은 피해를 받아요.':
         'Hits a nearby enemy every 0.5 seconds, and enemy troops in a small area around the target take the same damage.',
     '{0}초': '{0} s',
@@ -656,5 +656,4 @@ export default {
         'Hits up to three nearby enemies every 0.2 seconds for one second; only the last hit knocks them back.',
     '착탄 횟수': 'Number of impacts',
     '1발 → {0}발': '1 shell → {0} shells',
-    '{0}회': '{0} times',
 };

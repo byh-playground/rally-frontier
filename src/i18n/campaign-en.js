@@ -92,8 +92,8 @@ export default {
     '마지막 껍질': 'The Last Shell',
     '숲 안쪽 밭까지 검은 가루에 물들어 아군의 발목을 잡았다.':
         'Even the inner forest fields turned black with dust and dragged at your troops.',
-    '호두는 받는 피해가 절반이라 앞줄에서 오래 버티며 주변 적도 때린다. 감염 밭 위의 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 가운데 뿌리를 부수면 밭이 사라진다. 감염 밭 정화는 선택 목표이며, 적 본진을 부수면 승리한다.':
-        'Walnut takes half damage, so it holds the front for a long time and also hits enemies around its target. On a blighted field, blighted soldiers move faster, get tougher, and heal. Break the root at its center and the field disappears. Cleansing the field is optional; destroy the enemy base to win.',
+    '호두는 받는 피해가 25% 줄어 앞줄에서 오래 버티며 주변 적도 때린다. 감염 밭 위의 감염 병사는 빨라지고 단단해지며 체력을 회복한다. 가운데 뿌리를 부수면 밭이 사라진다. 감염 밭 정화는 선택 목표이며, 적 본진을 부수면 승리한다.':
+        'Walnut takes 25% less damage, holds the front, and hits enemies around its target. On a blighted field, blighted soldiers move faster, get tougher, and heal. Break the root to clear the field. Cleansing the field is optional. Destroy the enemy base to win.',
     '튼튼한 호두를 앞세우고 뿌리를 부숴 감염 밭을 없애요.':
         'Lead with sturdy walnuts and break the root to clear the blighted field.',
     '호두가 버티고 아군이 곁을 채워 숲 깊은 본진을 부수었다.':
