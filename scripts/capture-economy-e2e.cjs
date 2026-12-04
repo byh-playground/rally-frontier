@@ -365,6 +365,7 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 );
                 const oilAtCapture = sim.premiumWallet[0];
                 let sawCargo = false;
+                let sawCannonContact = false;
                 check(
                     until(
                         sim,
@@ -377,9 +378,27 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                                     unit.harvestJob.phase === 'returning' &&
                                     unit.harvestJob.resource === 'premium',
                             );
+                            for (const event of sim.events) {
+                                if (
+                                    event.type !== 'harvestDelivered' ||
+                                    event.pointId !== premium.id
+                                )
+                                    continue;
+                                const carrier = sim.unitById.get(event.unitId);
+                                const gap =
+                                    Math.hypot(carrier.x - oilCannon.x, carrier.y - oilCannon.y) -
+                                    sim.buildingClearanceDistance(carrier, oilCannon);
+                                check(
+                                    gap <= 2 / FP + 1e-9,
+                                    'the carrying body meets the shared cannon collider before oil is paid',
+                                    { gap, event },
+                                );
+                                sawCannonContact = true;
+                            }
                         },
                     ) &&
                         sawCargo &&
+                        sawCannonContact &&
                         premium.harvest.deliveredAmount === sim.premiumWallet[0] - oilAtCapture,
                     'rice launched by the player carries oil back before the wallet is paid',
                 );

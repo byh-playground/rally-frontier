@@ -22,6 +22,7 @@ export class RenderStateStore {
             thorn: [],
             flag: [],
             bundle: [],
+            harvestPickup: [],
             plumUnits: [],
         };
         this.reset();
@@ -248,6 +249,9 @@ export class RenderStateStore {
             }
         for (const group of source.launchDeployments || [])
             if (group.index < group.count) add('bundle', group.projectileId, group);
+        for (const point of source.capturePoints || [])
+            for (const pickup of point.harvest?.pickups || [])
+                add('harvestPickup', point.outpostId + ':' + pickup.id, pickup);
         for (let side = 0; side < (source.flags || []).length; side++)
             if (source.flags[side]) add('flag', side, source.flags[side]);
         for (const [key, record] of this.records) if (!seen.has(key)) record.live = false;

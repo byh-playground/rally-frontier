@@ -66,6 +66,7 @@ class EffectObjectFactory {
     static sourceMotionFallbackMs = 220;
     static shellFlinch = Object.freeze({ lifeMs: 160, tilt: 0.6, squash: 0.28 });
     static combatLifetimes = Object.freeze({
+        harvestHandoff: 320,
         thornImpact: 250,
         basicSplashImpact: 180,
         heroKillJuice: 500,

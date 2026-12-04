@@ -25,7 +25,6 @@ import { MapGeneration } from './map-generation.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { UnitDefinition } from '../definitions/units.js';
 import { MapGeometry } from './map-geometry.js';
-import { NAV_BUILDING_MARGIN } from '../definitions/combat-rules.js';
 import { TERRAIN_ATTACK_REVEAL_RADIUS } from '../definitions/world-rules.js';
 import { WorldContext } from './world-context.js';
 import { TerrainSurfaceAtlas } from './terrain.js';
@@ -413,7 +412,7 @@ class NavigationTopology {
                 count++;
                 const old = this.byId.get(b.id),
                     d = BuildingDefinition.get(b.type),
-                    r = (d?.size || 35) + NAV_BUILDING_MARGIN;
+                    r = BuildingDefinition.collisionRadius(b.type);
                 if (
                     !old ||
                     old.type !== b.type ||
@@ -432,7 +431,7 @@ class NavigationTopology {
         for (const b of buildings)
             if (b.alive !== false && b.hp > 0) {
                 const d = BuildingDefinition.get(b.type),
-                    r = (d?.size || 35) + NAV_BUILDING_MARGIN;
+                    r = BuildingDefinition.collisionRadius(b.type);
                 const next = {
                         buildingId: b.id,
                         type: b.type,

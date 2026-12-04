@@ -524,11 +524,22 @@ export function buildMapLook(geometry, theme, seedText) {
 
     // A paddy's artwork has the same footprint as its harvest loop. Keep the map's
     // authored clearance when scattering the scenery around it.
-    const yards = geometry.capturePoints.map(({ x, y, stage, resourceType }) => {
+    const yards = geometry.capturePoints.map(({ x, y, stage, resourceType, laneKey }) => {
         const rule = theme.yards[resourceType];
         const radius = 156;
         const authoredRadius = (stage === 0 ? rule.contested?.radius : null) ?? rule.radius;
-        return { x, y, radius, resourceType, decorRadius: Math.max(radius, authoredRadius) };
+        const path = lanes.find(({ key }) => key === laneKey)?.points;
+        let entry = -Math.PI / 2,
+            closest = Infinity;
+        for (let i = 1; i < (path?.length ?? 0); i++) {
+            const start = path[i - 1],
+                end = path[i],
+                distance = segmentDistance(x, y, ...start, ...end);
+            if (distance >= closest) continue;
+            closest = distance;
+            entry = Math.atan2(end[1] - start[1], end[0] - start[0]);
+        }
+        return { x, y, radius, resourceType, entry, decorRadius: Math.max(radius, authoredRadius) };
     });
 
     // Where decoration must not go: on or beside a road, a base, a yard, a cliff or a ramp.

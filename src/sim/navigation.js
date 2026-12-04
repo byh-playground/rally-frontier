@@ -3,7 +3,6 @@ import { RangeUtil } from '../core/game-rules.js';
 import { EntityKey, NavigationTopology, TerrainQuery } from './entities.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { UNIT_RUNTIME_GEOMETRY, UnitDefinition } from '../definitions/units.js';
-import { NAV_BUILDING_MARGIN } from '../definitions/combat-rules.js';
 import { COLLISION_RADIUS_SCALE, RIVER_MOVEMENT_MULTIPLIER } from '../definitions/world-rules.js';
 import { GoalFields } from './navigation-field.js';
 import { DirectPath, FieldPath, RoutePath } from './navigation-paths.js';
@@ -13,6 +12,7 @@ const {
     ACTIVE,
     ContactEvent,
     ContactHit,
+    ContactList,
     ContactSolver,
     DYNAMIC,
     MotionResult,
@@ -235,9 +235,7 @@ class InteractionGeometry {
     }
     static buildingClearance(source, target) {
         const tt = typeof target === 'string' ? target : target?.type;
-        return (
-            this.unitRadius(source) + (BuildingDefinition.get(tt)?.size || 35) + NAV_BUILDING_MARGIN
-        );
+        return this.unitRadius(source) + BuildingDefinition.collisionRadius(tt);
     }
     static contact(source, target) {
         const st = typeof source === 'string' ? source : source?.type,
@@ -302,19 +300,21 @@ class InteractionGeometry {
             ? NavigationGoal.range(target.x, target.y, outer, inner, terrainLine, fixed)
             : new NavigationGoal(target.x, target.y, outer, inner, terrainLine, fixed);
     }
+    static buildingContactGoal(source, target) {
+        return NavigationGoal.range(
+            target.x,
+            target.y,
+            this.buildingClearance(source, target) + NavigationGoal.ARRIVAL_INSET,
+            0,
+            true,
+            true,
+        );
+    }
     static goal(source, target, kind, extra = 0, minRange = null) {
         // Workers approach the physical building envelope. Their body-charge reach
         // is a contact allowance, not the stopping boundary: crowd separation can
         // otherwise keep every worker just outside the work region forever.
-        if (kind === 'construction')
-            return NavigationGoal.range(
-                target.x,
-                target.y,
-                this.buildingClearance(source, target) + NavigationGoal.ARRIVAL_INSET,
-                0,
-                true,
-                true,
-            );
+        if (kind === 'construction') return this.buildingContactGoal(source, target);
         return this.region(source, target, kind, extra, minRange, true);
     }
 }
@@ -396,6 +396,24 @@ class UnitMotion {
         });
         this.contacts.setRelations(3, LaunchImpactRules.contactRelations);
         this.contactEvent = new ContactEvent();
+        this.restingContacts = new ContactList();
+    }
+    // Read after the shared solver has committed positions. The SDK supplies the same obstacle and
+    // fixed-point tolerance as its surface solver, including contacts without an inward velocity.
+    contactWithBuilding(unit, building) {
+        this.navigation.sync();
+        const contacts = this.surface.contacts(
+            unit.x,
+            unit.y,
+            this.navigation.sim.unitRadius(unit),
+            null,
+            this.restingContacts,
+        );
+        for (let i = 0; i < contacts.count; i++) {
+            const contact = contacts.items[i];
+            if (contact.obstacle?.buildingId === building.id) return contact;
+        }
+        return null;
     }
     commit(u, p) {
         u.fx = Math.round(p.x * FP);

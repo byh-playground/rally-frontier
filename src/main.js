@@ -3195,7 +3195,36 @@ class GLRenderer {
                 continue;
             }
 
-            if (e.type === 'hit') {
+            if (e.type === 'harvestDelivered') {
+                if (Number.isFinite(e.contactX) && Number.isFinite(e.contactY)) {
+                    this.addClientFx(
+                        'harvestHandoff',
+                        {
+                            ...e,
+                            x: e.contactX,
+                            y: e.contactY,
+                            x2: e.x,
+                            y2: e.y,
+                            sourceId: e.unitId,
+                        },
+                        snapshot,
+                        index,
+                        { resource: e.resource },
+                    );
+                    this.combatFxLook.puffs({
+                        at: { x: e.contactX, y: e.contactY, side: e.side },
+                        size: 1,
+                        color: e.resource === 'premium' ? SIEGE_DUST : SIEGE_SAND,
+                        count: 3,
+                        spread: 7,
+                        rise: 9,
+                        reach: 5,
+                        life: 240,
+                        clock: snapshot.presentationClock,
+                        seed: HashUtil.hash(`${snapshot.tick}|harvest|${e.unitId}`),
+                    });
+                }
+            } else if (e.type === 'hit') {
                 if (UnitDefinition.get(e.sourceType)?.rapidHitscan) {
                     // Light infantry fire owns a short cue, shared with the hit's presentation clock.
                     if (!e.suppressImpactFx && !e.ambient) {
@@ -4528,11 +4557,11 @@ class GLRenderer {
                 this.combatFxPool.release(fx);
                 continue;
             }
-            if (fx.kind === 'thornImpact') {
-                this.combatFx[write++] = fx;
-                continue;
-            }
-            if (fx.kind === 'unitBurstShot') {
+            if (
+                fx.kind === 'thornImpact' ||
+                fx.kind === 'unitBurstShot' ||
+                fx.kind === 'harvestHandoff'
+            ) {
                 this.combatFx[write++] = fx;
                 continue;
             }
@@ -5928,70 +5957,212 @@ class GLRenderer {
         }
         this.setRenderDepth(previous);
     }
-    // Harvest pickups and carried bundles use the existing world triangle stream.
-    drawHarvestResource(x, y, radius, resource) {
-        const oil = resource === 'premium';
+    // Tied sheaves and corked oil jars share the world triangle stream with the units.
+    drawHarvestResource(x, y, radius, resource, alpha = 1) {
+        const outline = [0.31, 0.22, 0.13, 1],
+            oil = resource === 'premium',
+            width = radius * (oil ? 0.86 : 1.16);
+        const shape = (points, color) =>
+            this.poly(
+                points.map(([px, py]) => [x + px * width, y + py * radius]),
+                alpha === 1 ? color : [color[0], color[1], color[2], color[3] * alpha],
+            );
         if (oil) {
-            const drop = (r, color) =>
-                this.poly(
-                    [
-                        [x, y - r * 1.18],
-                        [x + r * 0.72, y - r * 0.08],
-                        [x + r * 0.61, y + r * 0.54],
-                        [x, y + r * 0.74],
-                        [x - r * 0.61, y + r * 0.54],
-                        [x - r * 0.72, y - r * 0.08],
-                    ],
-                    color,
-                );
-            drop(radius + 0.6, [0.28, 0.21, 0.09, 0.94]);
-            drop(radius, [1, 0.72, 0.23, 1]);
-        } else {
-            const grain = (r, color) =>
-                this.quad(
-                    x - r,
-                    y + r * 0.48,
-                    x - r * 0.34,
-                    y - r * 0.83,
-                    x + r,
-                    y - r * 0.48,
-                    x + r * 0.34,
-                    y + r * 0.83,
-                    color,
-                );
-            grain(radius + 0.6, [0.28, 0.21, 0.09, 0.94]);
-            grain(radius, [1, 0.95, 0.72, 1]);
+            // Low round shoulders, narrow neck and a clay stopper.
+            shape(
+                [
+                    [-0.98, 0.25],
+                    [-0.7, -0.44],
+                    [-0.4, -0.69],
+                    [-0.51, -1.19],
+                    [0.51, -1.19],
+                    [0.42, -0.69],
+                    [0.77, -0.42],
+                    [0.98, 0.22],
+                    [0.68, 0.76],
+                    [-0.66, 0.76],
+                ],
+                outline,
+            );
+            shape(
+                [
+                    [-0.75, 0.23],
+                    [-0.57, -0.4],
+                    [-0.31, -0.55],
+                    [0.31, -0.55],
+                    [0.59, -0.36],
+                    [0.79, 0.22],
+                    [0.53, 0.58],
+                    [-0.53, 0.58],
+                ],
+                [0.78, 0.43, 0.15, 1],
+            );
+            shape(
+                [
+                    [-0.65, 0.17],
+                    [-0.5, -0.24],
+                    [-0.24, -0.37],
+                    [0.03, -0.37],
+                    [-0.13, 0.26],
+                    [-0.44, 0.42],
+                ],
+                [0.99, 0.79, 0.45, 1],
+            );
+            shape(
+                [
+                    [-0.36, -1.06],
+                    [0.36, -1.06],
+                    [0.36, -0.78],
+                    [-0.36, -0.78],
+                ],
+                SIEGE_SAND,
+            );
+            return;
         }
+        shape(
+            [
+                [-1.03, -0.43],
+                [-0.61, -0.83],
+                [-0.11, -0.88],
+                [0.77, -0.54],
+                [1, -0.08],
+                [0.68, 0.53],
+                [-0.23, 0.82],
+                [-0.82, 0.67],
+            ],
+            outline,
+        );
+        shape(
+            [
+                [-0.86, -0.4],
+                [-0.59, -0.64],
+                [-0.13, -0.7],
+                [0.63, -0.4],
+                [0.82, -0.06],
+                [0.58, 0.36],
+                [-0.22, 0.63],
+                [-0.67, 0.47],
+            ],
+            [0.95, 0.81, 0.52, 1],
+        );
+        shape(
+            [
+                [-0.83, -0.38],
+                [-0.58, -0.62],
+                [0.43, -0.29],
+                [0.72, -0.13],
+                [-0.02, -0.21],
+            ],
+            [1, 0.94, 0.73, 1],
+        );
+        shape(
+            [
+                [-0.7, 0.17],
+                [0.73, 0.06],
+                [0.57, 0.25],
+                [-0.64, 0.36],
+            ],
+            [0.98, 0.86, 0.61, 1],
+        );
+        shape(
+            [
+                [0.19, -0.56],
+                [0.4, -0.48],
+                [0.13, 0.51],
+                [-0.08, 0.58],
+            ],
+            [0.44, 0.4, 0.22, 1],
+        );
+    }
+
+    harvestLoadRadius(unit) {
+        const body = unit ? this.unitRenderRadius(unit) : 12 * this.sc();
+        return Math.max(3.3, Math.min(13 * this.sc(), body * 0.82));
     }
 
     drawHarvestPickups() {
-        const radius = Math.max(2.5, 11 * this.sc());
-        for (const point of this.snapshot.capturePoints || []) {
-            for (const pickup of point.harvest?.pickups || []) {
-                const { x, y, resource } = pickup;
-                if (!this.onScreenAuth(x, y, 25) || !this.visibleRaw(x, y)) continue;
-                const height = this.world.terrain.surfaces.heightAt(x, y);
-                const world = { x, y: height, z: y, groundY: height };
-                const screen = this.projectRenderWorldPosition(world);
-                this.withWorldSpriteDepth(world, () =>
-                    this.drawHarvestResource(screen.x, screen.y - radius * 0.5, radius, resource),
+        const radius = Math.max(2.8, 11 * this.sc());
+        for (const { x, y, resource } of this.renderState.displayed(
+            'harvestPickup',
+            this.presentationNow(),
+        )) {
+            if (!this.onScreenAuth(x, y, 25) || !this.visibleRaw(x, y)) continue;
+            const height = this.world.terrain.surfaces.heightAt(x, y);
+            const world = { x, y: height, z: y, groundY: height };
+            const screen = this.projectRenderWorldPosition(world);
+            this.withWorldSpriteDepth(world, () => {
+                const { x: px, y: py } = screen;
+                this.quad(
+                    px - radius,
+                    py,
+                    px,
+                    py - radius * 0.3,
+                    px + radius,
+                    py,
+                    px,
+                    py + radius * 0.3,
+                    [0.27, 0.23, 0.12, 0.25],
                 );
-            }
+                this.drawHarvestResource(px, py - radius * 0.58, radius, resource);
+            });
         }
     }
 
     drawHarvestLoads(entries) {
-        const radius = Math.max(2, 9 * this.sc());
+        const now = this.presentationNow();
         for (const { kind, entity, world } of entries) {
-            if (kind !== 'unit' || entity.harvestJob?.phase !== 'returning') continue;
+            if (kind !== 'unit' || !entity.alive) continue;
+            const job = this.renderState.model('unit', entity.id, now)?.entity.harvestJob;
+            if (job?.phase !== 'returning') continue;
+            const point = this.snapshot.capturePoints?.find(({ id }) => id === job.pointId);
+            if (!point) continue;
             const screen = this.projectRenderWorldPosition(world);
             const body = this.unitRenderRadius(entity);
+            const radius = this.harvestLoadRadius(entity);
+            const direction = Math.sign(this.viewX(point.x) - this.viewX(world.x)) || 1;
+            const grain = this.grainActors.get(entity.id);
+            const depth =
+                grain?.frame === this.grainActorFrame
+                    ? grain.depth - GRAIN_DEPTH_RANK_STEP / 2
+                    : this.spriteDepthForWorld(world);
+            this.withRenderDepth(depth, () => {
+                this.drawHarvestResource(
+                    screen.x + body * direction * 0.6,
+                    screen.y - body * 0.27,
+                    radius,
+                    job.resource,
+                );
+            });
+        }
+    }
+
+    drawHarvestDeliveries() {
+        for (const fx of this.combatFx) {
+            if (fx.kind !== 'harvestHandoff' || fx.clock.expired) continue;
+            const life = EffectObjectFactory.combatLife(fx),
+                age = fx.clock.ageMs;
+            if (age < 0 || age >= life) continue;
+            // The contact is the throw's origin. Settle on the front lip of the stone plinth.
+            const progress = age / life,
+                travel = Math.min(1, progress / 0.56),
+                inset = (1 - (1 - travel) ** 2) * 0.26,
+                x = fx.x + (fx.x2 - fx.x) * inset,
+                z = fx.y + (fx.y2 - fx.y) * inset;
+            if (!this.onScreenAuth(x, z, 25) || !this.visibleRaw(x, z)) continue;
+            const height = this.world.terrain.surfaces.heightAt(x, z),
+                world = { x, y: height, z, groundY: height },
+                screen = this.projectRenderWorldPosition(world),
+                unit = this.renderState.entity('unit', fx.sourceId),
+                radius = this.harvestLoadRadius(unit) * (1 - progress * 0.23),
+                lift = (0.55 * (1 - travel) + 0.54 * Math.sin(travel * Math.PI)) * radius,
+                alpha = 1 - Math.max(0, (progress - 0.66) / 0.34);
             this.withWorldSpriteDepth(world, () =>
                 this.drawHarvestResource(
-                    screen.x + Math.max(radius, body * 0.66),
-                    screen.y - body * 0.5,
+                    screen.x,
+                    screen.y - radius * 0.63 - lift,
                     radius,
-                    entity.harvestJob.resource,
+                    fx.resource,
+                    alpha,
                 ),
             );
         }
@@ -9160,6 +9331,7 @@ class GLRenderer {
         this.drawWhisperDots(visibleUnits);
         this.flushVectorMesh('world-pass-end');
         this.drawHarvestLoads(entries);
+        this.drawHarvestDeliveries();
         this.pruneGrainActors();
         const C = this.vectorContext;
         C.depth = 0;

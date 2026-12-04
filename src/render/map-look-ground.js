@@ -13,6 +13,7 @@
 // holds for both players, so the mesh is still built once.
 import { PROP_SHADOWS } from './map-look-props.js';
 import { clamp, lerp, pointInPolygon, randomSource } from './map-look-layout.js';
+import { BuildingDefinition } from '../definitions/buildings.js';
 
 const TAU = Math.PI * 2;
 export const GROUND_VERTEX_FLOATS = 8;
@@ -1118,25 +1119,25 @@ export function buildGroundMesh(look, theme, projection, seedText) {
     // Split the concentric crops with two dirt paths to the cannon. The curves are
     // in the battlefield plane, and the terrain mesh applies the same projection
     // and elevation to them as the road and the cannon yard.
-    function paintPaddy({ x, y, radius, resourceType }) {
+    function paintPaddy({ x, y, radius, resourceType, entry }) {
         const centre = [x, y],
             pointAt = (r, angle) => [x + r * Math.cos(angle), y + r * Math.sin(angle)],
             circle = (r) => arcPoints(x, y, r, r, 0, TAU, 0, TAU / 64).slice(0, -1),
             oil = resourceType === 'premium',
             soil = oil
                 ? {
-                      outer: '#998257',
-                      inner: '#b29a68',
-                      row: '#9c8755',
-                      stem: '#9e8c43',
-                      leaf: '#dbc26e',
+                      outer: '#a28b58',
+                      inner: '#baa36f',
+                      row: '#9d8957',
+                      stem: '#8b7b3c',
+                      leaf: '#e1c575',
                   }
                 : {
-                      outer: '#677e55',
-                      inner: '#8b9765',
-                      row: '#8e9d6b',
-                      stem: '#758d49',
-                      leaf: '#b7c483',
+                      outer: '#78926c',
+                      inner: '#9fb398',
+                      row: '#7c8e61',
+                      stem: '#627d43',
+                      leaf: '#b7c885',
                   },
             stem = rgba(soil.stem),
             leaf = rgba(soil.leaf, 0.92),
@@ -1158,16 +1159,33 @@ export function buildGroundMesh(look, theme, projection, seedText) {
                 );
             }
         }
-        mesh.soft(circle(radius), rgba('#786947', 0.43), 14, centre);
-        mesh.fill(circle(radius + 1), rgba('#8a784d'), centre, rgba('#ad9869'));
-        mesh.fill(circle(radius - 5), rgba('#aa9867'), centre, rgba('#b3a078'));
-        for (const angle of [-Math.PI / 2, Math.PI / 2]) {
-            const from = angle + 0.1,
-                to = angle + Math.PI - 0.1;
+        mesh.soft(circle(radius + 1), rgba(pal.base.rim, 0.44), 18, centre);
+        mesh.fill(circle(radius), rgba(pal.base.rim, 0.78), centre, rgba(pal.base.fill));
+        mesh.fill(circle(radius - 6), rgba(pal.base.fill, 0.92), centre, rgba(pal.base.light));
+        paintBand(
+            radius - 6,
+            radius - 2,
+            -Math.PI * 0.94,
+            -Math.PI * 0.28,
+            rgba(pal.base.light, 0.48),
+        );
+        for (const angle of [entry, entry + Math.PI]) {
+            const from = angle + 0.15,
+                to = angle + Math.PI - 0.15;
             paintBand(72, radius - 8, from, to, rgba(soil.outer), rgba(soil.inner));
-            for (const r of [85, 106, 128]) {
-                paintBand(r - 2, r + 3, from + 0.026, to - 0.026, rgba(soil.row));
-                for (let a = from + 0.1; a <= to - 0.08; a += 23 / r) {
+            for (const [row, r] of [86, 107, 129].entries()) {
+                const start = from + 0.03 * (row + 1),
+                    finish = to - 0.02 * (3 - row);
+                paintBand(r - 2, r + 3, start, finish, rgba(soil.row, 0.65));
+                if (!oil)
+                    paintBand(
+                        r + 4,
+                        r + 5.5,
+                        start + 0.22,
+                        Math.min(start + 0.95, finish),
+                        rgba('#c8d1ae', 0.48),
+                    );
+                for (let a = start + 0.07 + row * 0.05; a <= finish - 0.08; a += 24 / r) {
                     const [px, py] = pointAt(r, a);
                     mesh.upright(px, py, () => {
                         mesh.fill(
@@ -1214,8 +1232,17 @@ export function buildGroundMesh(look, theme, projection, seedText) {
                 }
             }
         }
-        mesh.stroke(circle(70), 3, rgba('#84744f', 0.65), { closed: true, feather: 3 });
-        mesh.fill(circle(65), rgba('#aba079'), centre, rgba('#c0aa7f'));
+        mesh.stroke(circle(70), 2.5, rgba(pal.base.rut, 0.35), { closed: true, feather: 3 });
+        mesh.fill(circle(65), rgba(pal.base.fill, 0.88), centre, rgba(pal.base.light, 0.8));
+        // A low stone plinth stops exactly at the outpost's physical delivery surface.
+        const plinth = BuildingDefinition.collisionRadius(BuildingDefinition.forRole('outpost'));
+        mesh.fill(circle(plinth), rgba(pal.rock.warm[0], 0.86), centre, rgba(pal.rock.warm[1]));
+        mesh.fill(circle(plinth - 3), rgba(pal.rock.warm[1], 0.74), centre, rgba(pal.base.light));
+        mesh.stroke(
+            arcPoints(x, y, plinth - 4, plinth - 4, -Math.PI, -Math.PI / 4),
+            2,
+            rgba(pal.base.light, 0.66),
+        );
     }
 
     // ---- blockers: a bed of bare earth, and the stone pile's shadow towards the lower right of the screen ----
