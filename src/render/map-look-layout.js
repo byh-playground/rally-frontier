@@ -522,93 +522,13 @@ export function buildMapLook(geometry, theme, seedText) {
         };
     });
 
-    // ---- capture point yards ----
-    // Yards of one kind cycle through its variants in hash order, so neighbours rarely match and every variant shows.
-    const variantOf = new Map();
-    for (const [resource, rule] of Object.entries(theme.yards)) {
-        if (!rule.variants) continue;
-        geometry.capturePoints
-            .filter((point) => point.resourceType === resource)
-            .map((point) => ({ id: point.id, order: hashText(`${seedText}:variant:${point.id}`) }))
-            .sort((a, b) => a.order - b.order)
-            .forEach(({ id }, index) => variantOf.set(id, index % rule.variants));
-    }
-    const yards = geometry.capturePoints.map((point) => {
-        const resourceRule = theme.yards[point.resourceType],
-            // A point no side starts with (stage 0) is the contested one: its own size, outline and even kind.
-            contested = point.stage === 0 ? resourceRule.contested : null,
-            rule = contested ? { ...resourceRule, ...contested } : resourceRule,
-            R = random('yard:' + point.id),
-            { x, y } = point;
-        if (rule.kind === 'rings') {
-            // A slice of a great trunk: a nearly round outline, cracks running out from the heart, and (a stump)
-            // roots flaring from the bark, each [angle, half width as an angle, length].
-            const radius = rule.radius,
-                turn = R() * TAU;
-            return {
-                kind: 'rings',
-                x,
-                y,
-                radius,
-                bark: rule.bark,
-                mark: rule.mark,
-                fill: blobPoints(x, y, radius, radius * 0.97, turn, R, 0.16, 28),
-                heart: [(R() - 0.5) * radius * 0.16, (R() - 0.5) * radius * 0.16],
-                cracks: Array.from({ length: 3 + Math.floor(R() * 2) }, (_, i) => ({
-                    angle: turn + (i + R() * 0.6) * (TAU / 4),
-                    from: 0.12 + R() * 0.2,
-                    to: 0.72 + R() * 0.26,
-                })),
-                roots: Array.from({ length: rule.roots }, (_, i) => [
-                    turn + ((i + 0.2 + R() * 0.6) / rule.roots) * TAU,
-                    0.1 + R() * 0.05,
-                    46 + R() * 34,
-                ]),
-            };
-        }
-        if (rule.kind === 'furrows') {
-            // A tilled plot: a roughly round bed, its rows running along `turn`, a crop by variant.
-            const radius = rule.radius;
-            return {
-                kind: 'furrows',
-                x,
-                y,
-                radius,
-                variant: variantOf.get(point.id),
-                turn: R() * Math.PI,
-                rim: blobPoints(x, y, radius + 16, radius + 14, R() * 3, R, 0.3),
-                fill: blobPoints(x, y, radius, radius * 0.96, R() * 3, R, 0.3),
-            };
-        }
-        if (rule.kind === 'straw') {
-            const radius = rule.radius;
-            return {
-                kind: 'straw',
-                x,
-                y,
-                radius,
-                variant: variantOf.get(point.id),
-                rim: blobPoints(x, y, radius + 18, radius + 16, R() * 3, R, 0.45),
-                fill: blobPoints(x, y, radius, radius * 0.96, R() * 3, R, 0.35),
-            };
-        }
-        const radius = rule.radius,
-            rings = (
-                contested
-                    ? [
-                          [0.31, 0.63, 10],
-                          [0.65, 0.97, 18],
-                      ]
-                    : [
-                          [0.34, 0.66, 9],
-                          [0.68, 0.97, 15],
-                      ]
-            ).map(([inner, outer, count]) => ({
-                inner: inner * radius,
-                outer: outer * radius,
-                stones: Array.from({ length: count }, () => Math.floor(R() * 3)),
-            }));
-        return { kind: 'paving', x, y, radius, sides: rule.sides ?? 0, rings };
+    // A paddy's artwork has the same footprint as its harvest loop. Keep the map's
+    // authored clearance when scattering the scenery around it.
+    const yards = geometry.capturePoints.map(({ x, y, stage, resourceType }) => {
+        const rule = theme.yards[resourceType];
+        const radius = 156;
+        const authoredRadius = (stage === 0 ? rule.contested?.radius : null) ?? rule.radius;
+        return { x, y, radius, resourceType, decorRadius: Math.max(radius, authoredRadius) };
     });
 
     // Where decoration must not go: on or beside a road, a base, a yard, a cliff or a ramp.
@@ -617,7 +537,7 @@ export function buildMapLook(geometry, theme, seedText) {
         laneDistance(x, y) < 40 + pad ||
         terrainEdgeDistance(x, y) < terrainClearance + pad ||
         bases.some((b) => Math.hypot(x - b.x, y - b.y) < b.radius + 70 + pad) ||
-        yards.some((yard) => Math.hypot(x - yard.x, y - yard.y) < yard.radius + 75 + pad);
+        yards.some((yard) => Math.hypot(x - yard.x, y - yard.y) < yard.decorRadius + 75 + pad);
 
     // ---- blockers: a bed of bare earth and a pile of stones that stays inside the polygon ----
     const rockRandom = random('rocks');
@@ -821,7 +741,8 @@ export function buildMapLook(geometry, theme, seedText) {
         if (
             bases.some((b) => Math.hypot(x - b.x, y - b.y) < b.radius + dirtRule.baseClearance) ||
             yards.some(
-                (yard) => Math.hypot(x - yard.x, y - yard.y) < yard.radius + dirtRule.yardClearance,
+                (yard) =>
+                    Math.hypot(x - yard.x, y - yard.y) < yard.decorRadius + dirtRule.yardClearance,
             )
         )
             continue;

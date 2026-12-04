@@ -16,10 +16,14 @@ export default {
     '첫 발사': 'First Shot',
     '변방 밭에 검은 가루가 묻은 쌀 병사들이 서 있다.':
         'Rice soldiers dusted in black powder stand in the border field.',
-    '쌀 포탄을 적 무리에 떨어뜨리면 주변에 피해를 주고, 쌀 병사들이 그 자리에서 싸운다. 전진 거점을 완공해 대포를 한 대 더 확보한 뒤 적 본진을 부순다.':
-        'Land a rice shell in a cluster of enemies to damage those nearby. The rice soldiers fight where they land. Finish building the forward outpost to gain another cannon, then destroy the enemy base.',
-    '쌀을 쏘고 전진 거점을 지어 대포를 늘린 뒤 본진을 부숴요.':
-        'Fire rice, build a forward outpost for one more cannon, then smash their base.',
+    '쌀을 적 무리에 쏘고, 앞마당 논에 병력을 보내 전진 거점을 세운다. 완공하면 병사 일부가 논의 식량을 대포로 옮긴다. 전진 대포로 적 본진을 공격한다.':
+        'Fire rice into the enemy ranks, then send troops to the front-yard paddy to build an outpost. Once it is ready, some troops bring food from the paddy to its cannon. Use that cannon to attack the enemy base.',
+    '앞마당 논에 쌀을 보내 거점을 세워요.':
+        'Send rice to the front-yard paddy to build an outpost.',
+    '병력이 논의 식량을 주워 대포로 옮겨요.':
+        'Troops gather food from the paddy and bring it to the cannon.',
+    '식량 운반 중': 'Gathering food',
+    '식량 준비 중': 'Preparing food',
     '전진 거점을 세운 끝에 변방의 적 본진을 무너뜨렸다.':
         'With the forward outpost built, the troops brought down the border base.',
     '쌀을 쏴서 깜부기 쌀 셋을 쓰러뜨려요': 'Fire rice to take down three blighted rice soldiers.',

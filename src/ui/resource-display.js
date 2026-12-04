@@ -32,6 +32,17 @@ export class ResourceDisplay {
         return String(Number(rate.toFixed(4)));
     }
 
+    static harvestWorkersByPoint(snapshot, side) {
+        const counts = new Map();
+        for (const unit of snapshot.units || []) {
+            if (unit.alive !== false && unit.side === side && unit.harvestJob) {
+                const pointId = unit.harvestJob.pointId;
+                counts.set(pointId, (counts.get(pointId) ?? 0) + 1);
+            }
+        }
+        return counts;
+    }
+
     static renderWallet(host, s, side, balance) {
         if (!host.childElementCount) {
             host.innerHTML = RESOURCES.map(
@@ -39,7 +50,7 @@ export class ResourceDisplay {
                     `<div class="launch-resource" data-resource="${key}"><span class="launch-resource-name"><span class="ui-resource-symbol">${symbol}</span> ${t(name)}</span><b class="launch-resource-balance"></b><span class="launch-resource-meter" aria-hidden="true"><span></span></span><span class="launch-resource-state"></span>${key === 'basic' ? '<span class="launch-resource-state launch-base-income"></span>' : ''}</div>`,
             ).join('');
         }
-        const producers = [...s.baseProducers, ...s.capturePoints];
+        const workers = this.harvestWorkersByPoint(s, side);
         const base = s.baseProducers[side];
         host.querySelector('.launch-base-income').textContent = msg(
             '본진 효율 {0}% · +{1}/초',
@@ -50,15 +61,26 @@ export class ResourceDisplay {
             const panel = host.children[index];
             const cap = key === 'premium' ? LaunchRules.premiumWalletCap : LaunchRules.walletCap;
             const amount = balance[key];
-            const rate = LaunchRules.incomePerSecondFor(producers, side, key);
+            const homeRate = LaunchRules.incomePerSecondFor(s.baseProducers, side, key);
+            const outposts = s.capturePoints.filter(
+                (point) => point.owner === side && LaunchRules.productionRate(point, key) > 0,
+            );
+            const active = outposts.filter((point) => workers.has(point.id));
+            const rate = homeRate + LaunchRules.incomePerSecondFor(active, side, key);
+            const earning = rate > 0;
+            const full = amount >= cap;
             panel.querySelector('.launch-resource-balance').textContent = `${amount}/${cap}`;
             panel.style.setProperty(
                 '--balance',
                 `${Math.min(100, Math.round((100 * amount) / cap))}%`,
             );
-            panel.querySelector('.launch-resource-state').textContent =
-                rate > 0
-                    ? msg('+{0}/초', this.rateText(rate)) + (amount >= cap ? t(' · 한도 대기') : '')
+            panel.querySelector('.launch-resource-state').textContent = earning
+                ? msg(active.length ? '최대 +{0}/초' : '+{0}/초', this.rateText(rate)) +
+                  (full ? t(' · 한도 대기') : '')
+                : full
+                  ? t('한도 대기')
+                  : outposts.length
+                    ? t('운반 병력 필요')
                     : key === 'premium'
                       ? t('기름 거점 필요')
                       : t('수입 없음');
