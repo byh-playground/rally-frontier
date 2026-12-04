@@ -284,6 +284,7 @@ class StrategySim {
         this.scheduled = new Map();
         this.wallet = [0, 1].map(() => LaunchRules.startingWallet);
         this.premiumWallet = [0, 0];
+        this.harvestIncome = { basic: [0, 0], premium: [0, 0] };
         this.baseProducers = [0, 1].map((side) => ({
             owner: side,
             extractedResources: 0,
@@ -3570,6 +3571,7 @@ class StrategySim {
                 wallet: this.wallet.slice(),
                 premiumWallet: this.premiumWallet.slice(),
                 baseProducers: StateValue.copy(this.baseProducers),
+                harvestIncome: StateValue.copy(this.harvestIncome),
                 launchRangeLevel: this.launchRangeLevel.slice(),
                 launchStats: StateValue.copy(this.launchStats),
                 unitResultStats: StateValue.copy(this.unitResultStats),

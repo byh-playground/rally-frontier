@@ -265,10 +265,15 @@ export class OutpostHarvest {
             const before = wallet[unit.side];
             sim.creditResources(unit.side, job.amount, job.resource);
             const credited = wallet[unit.side] - before;
+            // Storage is shared by all outposts. A full wallet leaves the load
+            // on its carrier so it can be offered at contact again after spending.
+            if (credited === 0) continue;
             point.extractedResources += credited;
-            harvest.deliveredAmount += job.amount;
+            harvest.deliveredAmount += credited;
             harvest.lastDeliveredBy = unit.id;
-            unit.harvestJob = { pointId: point.id, phase: 'waiting' };
+            sim.harvestIncome[job.resource][unit.side] += credited;
+            if (credited === job.amount) unit.harvestJob = { pointId: point.id, phase: 'waiting' };
+            else job.amount -= credited;
             sim.events.push({
                 type: 'harvestDelivered',
                 side: unit.side,
@@ -279,7 +284,7 @@ export class OutpostHarvest {
                 contactX: outpost.x + contact.nx * contact.obstacle.r,
                 contactY: outpost.y + contact.ny * contact.obstacle.r,
                 resource: job.resource,
-                amount: job.amount,
+                amount: credited,
                 credited,
             });
         }
@@ -289,6 +294,13 @@ export class OutpostHarvest {
         const invalid = () => {
             throw new Error('게임 snapshot의 거점 수확 상태가 잘못되었습니다.');
         };
+        const income = state.harvestIncome;
+        if (!income || Object.keys(income).length !== 2) invalid();
+        for (const resource of ['basic', 'premium']) {
+            const paid = income[resource];
+            if (!Array.isArray(paid) || paid.length !== 2 || !whole(paid[0]) || !whole(paid[1]))
+                invalid();
+        }
         const sites = new Map();
         const buildings = new Map(state.buildings.map((building) => [building.id, building]));
         for (const point of state.capturePoints) {
@@ -305,6 +317,7 @@ export class OutpostHarvest {
             }
             if (
                 !operating ||
+                (point.resourceType !== 'basic' && point.resourceType !== 'premium') ||
                 !whole(harvest.clock) ||
                 !whole(harvest.generatedAmount) ||
                 !whole(harvest.deliveredAmount) ||
