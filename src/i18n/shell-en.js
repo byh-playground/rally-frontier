@@ -290,15 +290,19 @@ export default {
     '발사하면 ON 상태로 진격해요. 카드를 짧게 탭하면 OFF 상태로 바뀌어 도달할 수 있는 가장 가까운 아군 본진이나 완공된 전진 거점으로 돌아가요. 도착 전에 다시 누르면 진격을 재개해요. 살아서 회수하면 체력이 서서히 차오르고, 현재 체력 그대로 다시 무료 발사할 수 있어요.':
         'Launching a hero switches the card ON and sends the hero forward. Tap the card to switch it OFF and recall the hero to the nearest reachable friendly base or completed outpost. Tap again before the hero arrives to resume the advance. Recalled heroes recover HP over time and can launch again for free with their current HP.',
     '자원과 강화': 'Resources and Upgrades',
-    '본진과 확보한 거점에서 식량과 기름을 계속 생산해요. 자원은 병력 투입과 사거리 강화에 써요.':
-        'Your base and captured outposts produce food and oil. Spend resources on troops and cannon range upgrades.',
+    '본진은 식량을 생산해요. 거점에선 아군이 논의 자원을 주워 대포에 가져오면 식량이나 기름이 들어와요. 두 자원은 병력 투입과 사거리 강화에 써요.':
+        'Your base produces food. At outposts, your troops pick up food or oil from the field and bring it back to the cannon. Spend both resources on troops and cannon range upgrades.',
     '식량·기름 거점과 사거리 강화': 'Food and Oil Outposts, Range Upgrades',
-    '기본 대전에서는 본진이 초당 식량 15, 파란 ◆ 식량 거점이 초당 식량 4를 생산해요. 금색 ✦ 기름 거점은 초당 식량 2와 기름 3을 생산해요.':
-        'In a standard versus match, your base makes 15 food per second and blue ◆ food outposts make 4. Gold ✦ oil outposts make 2 food and 3 oil per second.',
+    '기본 대전에서 본진은 초당 식량 15를 생산해요. 파란 ◆ 식량 거점의 논에서는 초당 식량 4, 금색 ✦ 기름 거점의 논에서는 초당 기름 5가 생겨요.':
+        'In a standard versus match, your base produces 15 food per second. Blue ◆ food outpost fields grow 4 food per second. Gold ✦ oil outpost fields produce 5 oil per second.',
     '기름을 먼저 쓰고 싶다면 사거리를 한 번 강화하고 본진에서 미니맵의 가까운 금색 ✦를 향해 쌀을 쏘세요. 맵 가운데나 길목의 ✦는 양쪽이 다투는 기름 거점이라, 차지하면 기름을 더 빨리 모아요. 중앙으로 진격할 때는 식량 거점을 확보해 다음 병력을 준비하세요.':
         'To get oil early, buy a range upgrade and launch Rice from your base toward the nearest gold ✦ on the minimap. Both sides compete for gold ✦ outposts in the center and at chokepoints. Capture one to earn oil faster. Secure food outposts as you advance to fund your next troops.',
-    '거점이 실제 생산한 자원이 기본 생산량의 2분치를 넘으면 효율이 내려가요. 5분치를 생산한 뒤에도 절반을 계속 생산하고, 점령자가 바뀌어도 같은 효율을 이어받아요. 초당 생산량의 소수점 아래 수치는 모아서 정수 단위로 지급해요.':
-        "An outpost's efficiency declines once it has paid out two minutes' worth of resources. After paying out five minutes' worth, it keeps producing at half rate. Efficiency carries over when ownership changes. Fractional income accumulates until it can pay out whole resources.",
+    '거점마다 아군 다섯 마리까지 논의 자원을 자동으로 날라요. 한 마리당 비용이 싼 병력부터 일을 맡아요. 더 싼 병력이 도착하면 자원을 들고 있던 병력은 반납을 마친 뒤 교대해요.':
+        'Up to five friendly troops automatically carry resources at each outpost. Units with a lower cost per troop get assigned first. When cheaper troops arrive, anyone already carrying a load delivers it before switching out.',
+    '운반 병력 필요': 'Send troops to collect',
+    '한도 대기': 'At capacity',
+    '최대 +{0}/초': 'Up to +{0}/s',
+    '운반 {0}/{1}': 'Carriers {0}/{1}',
     '식량 500으로 시작하며 자원은 각각 최대 500까지 모을 수 있어요. 보유량이 가득 찬 자원은 쓰고 나면 다시 생산해요. 옥수수처럼 기름이 드는 병종과 사거리 4·5단계 강화에는 식량과 기름이 모두 필요해요.':
         'You start with 500 food. Each resource caps at 500 and starts accumulating again once you spend some. Units such as Corn and range upgrades 4 and 5 cost both food and oil.',
     '대포가 거점까지 닿지 않아도 가까이 쏘면 병력이 걸어가 건설해요. 사거리 강화는 모든 대포에 적용돼요.':

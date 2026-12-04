@@ -4249,6 +4249,8 @@ class GLRenderer {
             }
             return null;
         };
+        const harvestWorkers = ResourceDisplay.harvestWorkersByPoint(this.snapshot, side);
+        const harvestGuide = BattleFtue.target?.kind === 'harvest';
         for (const cp of this.snapshot.capturePoints || []) {
             const [px, py] = this.worldToPx(this.viewX(cp.x), this.viewY(cp.y));
             if (px < 0 || px > this.fxCanvas.width || py < 0 || py > this.fxCanvas.height) continue;
@@ -4279,6 +4281,7 @@ class GLRenderer {
                 ownerColor,
                 locked,
             );
+            if (harvestGuide) continue;
             const owner = visibleConstruction
                 ? outpost.side === side
                     ? translate('아군 건설 중')
@@ -4297,10 +4300,7 @@ class GLRenderer {
             ctx.strokeStyle = 'rgba(0,0,0,.60)';
             const kind = cp.resourceType === 'premium' ? RESOURCES[1] : RESOURCES[0];
             const siteName = ResourceDisplay.depositName(cp, kind);
-            const efficiency = LaunchRules.productionEfficiency(cp);
-            const previousUse =
-                cp.owner == null && efficiency < 100 ? msg(' · 효율 {0}%', efficiency) : '';
-            const text = `${kind.symbol} ${siteName} · ${owner}${previousUse}`,
+            const text = `${kind.symbol} ${siteName} · ${owner}`,
                 lineGap = Math.max(14, 15 * sc);
             const workers = visibleConstruction
                 ? (this.snapshot.units || []).filter(
@@ -4337,7 +4337,18 @@ class GLRenderer {
                       construction.cost,
                   )
                 : cp.owner != null
-                  ? [msg('효율 {0}%', efficiency), ...production].join(' · ')
+                  ? [
+                        cp.owner === side
+                            ? msg(
+                                  '운반 {0}/{1}',
+                                  harvestWorkers.get(cp.id) ?? 0,
+                                  LaunchRules.outpostCarrierLimit,
+                              )
+                            : '',
+                        ...production,
+                    ]
+                        .filter(Boolean)
+                        .join(' · ')
                   : locked
                     ? translate('연결된 전술 오브젝트 처치 필요')
                     : msg('병력으로 건설 · ◆ {0}', cost);
@@ -5876,11 +5887,15 @@ class GLRenderer {
         );
     }
 
-    // Who holds each capture point, as discs on the ground.
+    // The cannon shows ownership once built. Bare ground marks guide capture and construction.
     drawCapturePointMarks() {
         if (!this.snapshot) return;
         const previous = this._renderDepth;
         for (const cp of this.snapshot.capturePoints || []) {
+            const outpost = (this.snapshot.buildings || []).find(
+                (b) => b.id === cp.outpostId && b.alive !== false,
+            );
+            if (cp.owner != null && outpost && !outpost.construction) continue;
             this.setRenderDepth(this.groundMarkDepth(cp.y, CAPTURE_RADIUS));
             const base =
                 cp.owner != null
@@ -5900,9 +5915,6 @@ class GLRenderer {
                 segments: 16,
             });
 
-            const outpost = (this.snapshot.buildings || []).find(
-                (b) => b.id === cp.outpostId && b.alive !== false,
-            );
             if (
                 outpost?.construction &&
                 (this.isFriendlySide(outpost.side) || this.visibleRaw(outpost.x, outpost.y))
@@ -5916,6 +5928,75 @@ class GLRenderer {
         }
         this.setRenderDepth(previous);
     }
+    // Harvest pickups and carried bundles use the existing world triangle stream.
+    drawHarvestResource(x, y, radius, resource) {
+        const oil = resource === 'premium';
+        if (oil) {
+            const drop = (r, color) =>
+                this.poly(
+                    [
+                        [x, y - r * 1.18],
+                        [x + r * 0.72, y - r * 0.08],
+                        [x + r * 0.61, y + r * 0.54],
+                        [x, y + r * 0.74],
+                        [x - r * 0.61, y + r * 0.54],
+                        [x - r * 0.72, y - r * 0.08],
+                    ],
+                    color,
+                );
+            drop(radius + 0.6, [0.28, 0.21, 0.09, 0.94]);
+            drop(radius, [1, 0.72, 0.23, 1]);
+        } else {
+            const grain = (r, color) =>
+                this.quad(
+                    x - r,
+                    y + r * 0.48,
+                    x - r * 0.34,
+                    y - r * 0.83,
+                    x + r,
+                    y - r * 0.48,
+                    x + r * 0.34,
+                    y + r * 0.83,
+                    color,
+                );
+            grain(radius + 0.6, [0.28, 0.21, 0.09, 0.94]);
+            grain(radius, [1, 0.95, 0.72, 1]);
+        }
+    }
+
+    drawHarvestPickups() {
+        const radius = Math.max(2.5, 11 * this.sc());
+        for (const point of this.snapshot.capturePoints || []) {
+            for (const pickup of point.harvest?.pickups || []) {
+                const { x, y, resource } = pickup;
+                if (!this.onScreenAuth(x, y, 25) || !this.visibleRaw(x, y)) continue;
+                const height = this.world.terrain.surfaces.heightAt(x, y);
+                const world = { x, y: height, z: y, groundY: height };
+                const screen = this.projectRenderWorldPosition(world);
+                this.withWorldSpriteDepth(world, () =>
+                    this.drawHarvestResource(screen.x, screen.y - radius * 0.5, radius, resource),
+                );
+            }
+        }
+    }
+
+    drawHarvestLoads(entries) {
+        const radius = Math.max(2, 9 * this.sc());
+        for (const { kind, entity, world } of entries) {
+            if (kind !== 'unit' || entity.harvestJob?.phase !== 'returning') continue;
+            const screen = this.projectRenderWorldPosition(world);
+            const body = this.unitRenderRadius(entity);
+            this.withWorldSpriteDepth(world, () =>
+                this.drawHarvestResource(
+                    screen.x + Math.max(radius, body * 0.66),
+                    screen.y - body * 0.5,
+                    radius,
+                    entity.harvestJob.resource,
+                ),
+            );
+        }
+    }
+
     // The depth for a flat mark of `radius` on the ground around world row `z`: its edge nearest the viewer, a
     // little in front, so the mark passes the depth raised ground has written under it (depth follows the ground
     // row alone, never the height).
@@ -8715,6 +8796,7 @@ class GLRenderer {
         // Death stains lie on the ground under every ring and body.
         this.combatFxLook.drawGround(this);
         this.vectorContext.flush('combat-stains');
+        this.drawHarvestPickups();
         this.drawCreepGlows(visibleUnits);
         // Team rings (one mesh batch) first, plain triangle-stream shadows after: interleaving them would close the
         // ring batch and the shadow stream at every switch (DEV-034: draws follow corpses between living grains).
@@ -9077,6 +9159,7 @@ class GLRenderer {
         this.collectCreepHeals(entries);
         this.drawWhisperDots(visibleUnits);
         this.flushVectorMesh('world-pass-end');
+        this.drawHarvestLoads(entries);
         this.pruneGrainActors();
         const C = this.vectorContext;
         C.depth = 0;
@@ -13107,17 +13190,13 @@ class LaunchPresentation {
         )
             BattleFtue.requestOil();
         const shortfalls = ResourceDisplay.shortfalls(price, balance);
-        const rate = LaunchRules.incomePerSecondFor(
-            [...s.baseProducers, ...s.capturePoints],
-            side,
-            'basic',
-        );
+        const rate = LaunchRules.incomePerSecondFor(s.baseProducers, side, 'basic');
         const eta =
             shortfalls.length === 1 &&
             shortfalls[0].key === 'basic' &&
             rate > 0 &&
             price.cost <= LaunchRules.walletCap
-                ? msg(' · 현재 수입 기준 약 {0}초', Math.ceil((price.cost - balance.basic) / rate))
+                ? msg(' · 본진 수입 기준 약 {0}초', Math.ceil((price.cost - balance.basic) / rate))
                 : '';
         this.feedback(warning + eta);
         return true;

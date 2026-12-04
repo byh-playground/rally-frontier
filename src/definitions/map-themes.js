@@ -7,11 +7,11 @@
 // Lengths are world units, `per1000Edge` counts are per 1000 units of map boundary, `perMillion` per 1,000,000 units²
 // of map area, and shares/chances are 0..1.
 // A theme picks its motifs by `kind` (and by which rules it has), never by its own name: the patches beside the
-// roads (`dirt.kind`), the marks along a road (`lanes.marks`), a yard (`yards.*.kind`), a base's border
+// roads (`dirt.kind`), the marks along a road (`lanes.marks`), a base's border
 // (`base.border`), the scenery beyond the map (`outside.paddy` fields, `outside.canopy` treetops), and every
 // decoration, prop and landmark by its kind name.
 
-// 논두렁: a grass field with dirt roads and straw yards, banked off from flooded rice paddies.
+// 논두렁: a grass field with dirt roads and round paddies, banked off from flooded rice paddies.
 const paddy = {
     palette: {
         // Far scenery fades into this colour; the screen beyond the baked ground is cleared with it.
@@ -90,29 +90,6 @@ const paddy = {
             foot: '#555f37',
         },
         base: { rim: '#968a5c', fill: '#c4b385', light: '#d6ca9e', rut: '#806a42' },
-        straw: {
-            rim: '#968c5a',
-            fill: '#c9bb80',
-            bandLight: '#d6c992',
-            bandDark: '#b2a068',
-            weave: '#a08c56',
-            rope: '#96804e',
-            ropeLight: '#d6c48c',
-            light: '#e8deb0',
-            mark: '#a8925a',
-        },
-        paving: {
-            shadow: '#50482a',
-            rim: '#ad9567',
-            fill: '#c6b085',
-            stones: ['#cdb88c', '#c7b184', '#d4c097'],
-            stoneLight: '#e2d0a8',
-            light: '#ecdcb0',
-            shade: '#5a4224',
-            mark: '#4a3824',
-            markLight: '#d2ba82',
-            markBed: '#826842',
-        },
         rock: {
             bed: '#96875c',
             shadow: '#3a3e24',
@@ -251,10 +228,10 @@ const paddy = {
         band: { inset: 16, width: 20, exitGap: 0.34 },
         flags: { count: 3, spread: 0.75, inset: 14 },
     },
-    // The yard under a capture point, by its resource; a contested point (no owner side) is set apart.
+    // Scenery clearance around resource pads, with extra room at contested oil points.
     yards: {
-        basic: { kind: 'straw', radius: 215, variants: 3 },
-        premium: { kind: 'paving', radius: 195, contested: { radius: 215, sides: 8 } },
+        basic: { radius: 215 },
+        premium: { radius: 195, contested: { radius: 215 } },
     },
     boundary: {
         bank: { offset: 34, width: 70, height: 22 },
@@ -311,8 +288,8 @@ const paddy = {
     camera: { margin: 0.2 },
 };
 
-// 견과 숲: a cool, mossy forest floor with pale trodden paths, fallen leaves beside them, log-section yards and
-// flat stone paving, ringed by tall trees whose crowns stay beyond the map.
+// 견과 숲: a cool, mossy forest floor with pale trodden paths, fallen leaves beside them,
+// and tall trees whose crowns stay beyond the map.
 // The floor is a cool green and the paths a pale grey sand: the nut soldiers are red-browns, so nothing they
 // fight on is brown.
 const nutForest = {
@@ -401,35 +378,6 @@ const nutForest = {
             logEnd: '#e2cc9c',
             logLine: '#5c4028',
         },
-        // A yard cut from a great trunk: bark round it, weathered grey wood with growth rings, a few cracks from the
-        // heart. Grey, not fresh tan: walnuts and peanuts fight on it.
-        rings: {
-            shadow: '#284030',
-            bark: '#7c5c3c',
-            barkLight: '#a47e54',
-            fill: '#c4c0a2',
-            ringLight: '#d2cfb2',
-            ringDark: '#b0ac92',
-            line: '#90927c',
-            crack: '#7c7e68',
-            light: '#ecead6',
-            mark: '#8a6c40',
-            markLight: '#e2ca92',
-            markBed: '#9c7e4e',
-        },
-        // Flat grey stones with moss in the joints.
-        paving: {
-            shadow: '#284030',
-            rim: '#6a8478',
-            fill: '#7e9a92',
-            stones: ['#aebcb8', '#a2b2b0', '#bac8c4'],
-            stoneLight: '#dfe4d4',
-            light: '#eaeedf',
-            shade: '#3c4a3a',
-            mark: '#3a3c32',
-            markLight: '#cdd1be',
-            markBed: '#6c786a',
-        },
         rock: {
             bed: '#5c826a',
             shadow: '#22382c',
@@ -500,16 +448,6 @@ const nutForest = {
     bridges: { ...paddy.bridges, plank: 30 },
     // Packed earth inside a border of logs laid end to end (each this long and thick), open where the roads leave.
     base: { ...paddy.base, border: { log: 64, width: 16 } },
-    yards: {
-        // Bark this wide round the wood, and a mark for the resource in the middle.
-        basic: { kind: 'rings', radius: 215, bark: 9, roots: 0, mark: 'grain' },
-        // The contested point is a great stump: thicker bark and roots flaring out of it.
-        premium: {
-            kind: 'paving',
-            radius: 195,
-            contested: { kind: 'rings', radius: 215, bark: 20, roots: 7, mark: 'oil' },
-        },
-    },
     // Share of a blocker's stones with moss on top; no tool leans on them.
     blockers: { ...paddy.blockers, tools: [], moss: 0.7 },
     decor: {
@@ -535,7 +473,7 @@ const nutForest = {
     landmarks: { kinds: ['hollowTree', 'cabin'], offset: 260, inset: 400 },
 };
 
-// 밭 마을: sunny farmland round a village. A warm olive meadow with clay roads, tilled plots for yards, hedged
+// 밭 마을: sunny farmland round a village. A warm olive meadow with clay roads and hedged
 // crop fields beyond the boundary (green crops, golden wheat, turned earth) with cottages and a silo behind the
 // bases. The roads are a pale clay, not brown: grain soldiers are tan and gold.
 const fieldTown = {
@@ -559,31 +497,6 @@ const fieldTown = {
             rut: '#a98e66',
         },
         base: { rim: '#a8946a', fill: '#d2bd92', light: '#e0cfa6', rut: '#a38a62' },
-        // A tilled plot: soil, dark furrows, pale ridges, and three crops.
-        furrows: {
-            rim: '#9a8456',
-            soil: '#b99468',
-            furrow: '#8a6a46',
-            ridge: '#cba879',
-            sprout: '#6f9a46',
-            sproutLight: '#a9cc6e',
-            grain: '#d2b24c',
-            grainLight: '#ecd27a',
-            cabbage: '#86b06a',
-            cabbageLight: '#b8d890',
-            border: '#8c8570',
-            borderLight: '#cfc8b0',
-            light: '#f0e6c0',
-            mark: '#8a6a40',
-        },
-        paving: {
-            ...paddy.palette.paving,
-            rim: '#9a9482',
-            fill: '#b4ad98',
-            stones: ['#cfc8b4', '#c4bda8', '#d8d2c0'],
-            stoneLight: '#ece6d4',
-            light: '#f4efde',
-        },
         outside: {
             grass: '#a8b878',
             ring: '#a0b270',
@@ -620,10 +533,6 @@ const fieldTown = {
         },
     },
     dirt: { ...paddy.dirt, patchesPerMillion: 1.1 },
-    yards: {
-        basic: { kind: 'furrows', radius: 215, variants: 3 },
-        premium: { kind: 'paving', radius: 195, contested: { radius: 215, sides: 8 } },
-    },
     outside: {
         ...paddy.outside,
         paddy: { ...paddy.outside.paddy, water: 0.34, fallow: 0.3 },
@@ -637,7 +546,7 @@ const fieldTown = {
     landmarks: { kinds: ['cottage', 'silo'], offset: 260, inset: 400 },
 };
 
-// 바람 언덕: an airy highland. Bright minty grass, pale stone roads and yards, heather and bare rock in the
+// 바람 언덕: an airy highland. Bright minty grass, pale stone roads, heather and bare rock in the
 // pasture beyond the boundary, windmills and a hilltop beacon behind the bases.
 const windHill = {
     ...paddy,
@@ -661,21 +570,6 @@ const windHill = {
             rut: '#b6b29a',
         },
         base: { rim: '#b4b098', fill: '#ddd8c4', light: '#ebe7d6', rut: '#b0ac94' },
-        straw: {
-            ...paddy.palette.straw,
-            fill: '#dccf94',
-            bandLight: '#e8dca6',
-            bandDark: '#cbbd82',
-        },
-        paving: {
-            ...paddy.palette.paving,
-            rim: '#a8a894',
-            fill: '#bcbcaa',
-            stones: ['#d4d4c6', '#c8c8b8', '#dedecf'],
-            stoneLight: '#eeeee2',
-            light: '#f6f6ea',
-            shade: '#4a4e44',
-        },
         outside: {
             grass: '#a4c490',
             ring: '#9cbc88',
@@ -721,8 +615,7 @@ const windHill = {
     landmarks: { kinds: ['windmill', 'beacon'], offset: 260, inset: 400 },
 };
 
-// 검은 곳간: ground the blight has taken. Cold ash-violet earth, dead crops, spore ponds and black barns; the
-// plots still glow a sickly green-violet. The ground stays mid-dark and cool so bright soldiers stand out.
+// 검은 곳간: ground the blight has taken. Cold ash-violet earth, dead crops, spore ponds and black barns. The ground stays mid-dark and cool so bright soldiers stand out.
 const blackGranary = {
     ...paddy,
     palette: {
@@ -783,31 +676,6 @@ const blackGranary = {
             rut: '#6e6a7e',
         },
         base: { rim: '#6a6678', fill: '#9a96a8', light: '#aaa6b8', rut: '#78748a' },
-        furrows: {
-            rim: '#403c4e',
-            soil: '#4a465a',
-            furrow: '#34303f',
-            ridge: '#5a566c',
-            sprout: '#7a9a52',
-            sproutLight: '#c6a4f0',
-            grain: '#8a7a56',
-            grainLight: '#b6a478',
-            cabbage: '#6e6a8a',
-            cabbageLight: '#a49ec4',
-            border: '#5a566a',
-            borderLight: '#8a869c',
-            light: '#7e7a94',
-            mark: '#a48cd0',
-        },
-        paving: {
-            ...paddy.palette.paving,
-            rim: '#5e5a6e',
-            fill: '#6e6a80',
-            stones: ['#8c889c', '#807c92', '#9894a8'],
-            stoneLight: '#b4b0c6',
-            light: '#c4c0d6',
-            shade: '#2c2a38',
-        },
         water: {
             shore: '#5a5468',
             deep: '#5e4a7e',
@@ -857,10 +725,6 @@ const blackGranary = {
             strawLight: '#807694',
             strawLine: '#403a50',
         },
-    },
-    yards: {
-        basic: { kind: 'furrows', radius: 215, variants: 3 },
-        premium: { kind: 'paving', radius: 195, contested: { radius: 215, sides: 8 } },
     },
     dirt: { ...paddy.dirt, patchesPerMillion: 1.2 },
     outside: {

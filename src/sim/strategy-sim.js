@@ -59,6 +59,7 @@ import { UnitResultStats } from './unit-result-stats.js';
 import { RallyStateCodec } from '../core/rally-state-codec.js';
 import { LaunchRules } from './launch-rules.js';
 import { ConstructionRules } from './construction-rules.js';
+import { OutpostHarvest } from './outpost-harvest.js';
 import { LaunchImpact } from './launch-impact.js';
 import { LaunchShellPattern } from './capabilities/launch-shell-pattern.js';
 import { LaunchInterception } from './launch-interception.js';
@@ -306,12 +307,13 @@ class StrategySim {
             outpostId: null,
             resourceType: p.resourceType ?? 'basic',
             extractedResources: 0,
+            harvest: null,
             production: LaunchRules.productionChannels(
                 miningPerSecond ??
                     (p.resourceType === 'premium'
                         ? LaunchRules.oilOutpostIncomePerSecond
                         : LaunchRules.outpostIncomePerSecond),
-                p.resourceType === 'premium',
+                p.resourceType ?? 'basic',
             ),
         }));
 
@@ -671,6 +673,7 @@ class StrategySim {
     releaseCaptureForOutpost(outpostId) {
         const cp = this.capturePoints.find((p) => p.outpostId === outpostId);
         if (!cp) return;
+        OutpostHarvest.release(this, cp);
         cp.owner = null;
         cp.outpostId = null;
         cp.enabled = false;
@@ -741,6 +744,7 @@ class StrategySim {
         const cp = this.capturePoints.find((p) => p.outpostId === building.id);
         if (!cp) return;
         cp.owner = building.side;
+        cp.harvest = OutpostHarvest.create();
         this.events.push({
             type: 'captureComplete',
             side: building.side,
@@ -1182,6 +1186,7 @@ class StrategySim {
         if (d.leapAttack) u.leapAttack = { phase: 'ready', cooldownUntil: 0 };
         // What it was doing for its old side: a construction job, a muzzle it held, a cannon it rode, its post.
         u.constructionWork = null;
+        delete u.harvestJob;
         if (d.stickyCling) u.stickyCling = StickyCling.initialState();
         if (d.cannonRider) CannonRider.land(this, u, d.cannonRider);
         delete u.holdPost;
@@ -1703,12 +1708,8 @@ class StrategySim {
         wallet[side] = Math.min(cap, wallet[side] + amount);
     }
     updateLaunchEconomy() {
-        for (const point of [...this.baseProducers, ...this.capturePoints]) {
-            if (point.owner !== 0 && point.owner !== 1) continue;
-            if (
-                this.baseProducers.includes(point) &&
-                !this.buildings.some((b) => b.id === `base${point.owner}` && b.alive !== false)
-            )
+        for (const point of this.baseProducers) {
+            if (!this.buildings.some((b) => b.id === `base${point.owner}` && b.alive !== false))
                 continue;
             const efficiency = LaunchRules.productionEfficiency(point);
             for (const resource in point.production) {
@@ -2104,6 +2105,7 @@ class StrategySim {
         target.hp = 0;
         target.alive = false;
         target.constructionWork = null;
+        delete target.harvestJob;
         UnitFlight.onDeath(this, target);
         HeroDeployment.unitDied(this, target);
         if ((sourceSide === 0 || sourceSide === 1) && target.side === 1 - sourceSide)
@@ -2785,6 +2787,7 @@ class StrategySim {
             if (d.breathAttack && UnitBreathAttack.burning(this, u))
                 return UnitBreathAttack.burn(this, u, d);
             if (this.updateConstructionWork(u, d, moveSpeed)) return null;
+            if (OutpostHarvest.work(this, u, moveSpeed)) return null;
             const f = this.unitRallyPoint(u);
             if (d.breathAttack) UnitBreathAttack.idle(this, u, d.breathAttack, f.x, f.y);
             this.moveToward(u, f.x, f.y, moveSpeed * UpgradeChainCharge.approachScale(this, u));
@@ -2806,6 +2809,7 @@ class StrategySim {
             u.target = null;
             if (d.breathAttack && UnitBreathAttack.burning(this, u))
                 return UnitBreathAttack.burn(this, u, d);
+            if (!activeSite && OutpostHarvest.work(this, u, moveSpeed)) return null;
             const f = this.unitRallyPoint(u);
             if (d.breathAttack) UnitBreathAttack.idle(this, u, d.breathAttack, f.x, f.y);
             this.moveToward(u, f.x, f.y, moveSpeed);
@@ -3258,6 +3262,7 @@ class StrategySim {
         CardAmmo.update(this);
         ForwardCannon.decay(this);
         this.updateCapturePoints();
+        OutpostHarvest.update(this);
         BlightField.update(this);
         this.updateLaunchSalvos();
         let winner = null;
@@ -3444,6 +3449,7 @@ class StrategySim {
         PlumAcid.validate(s);
         CampaignMission.validate(s, s.rules?.campaign?.mission);
         BowlingBall.validate(s);
+        OutpostHarvest.validate(s);
         const retained = {
             mapDescriptor: this.mapDescriptor,
             rules: this.rules,

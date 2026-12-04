@@ -1061,13 +1061,7 @@ export function buildGroundMesh(look, theme, projection, seedText) {
     };
 
     // ---- capture point yards: under the base yards, so a yard that reaches into a base's yard is cut by it ----
-    const yardPainters = {
-        straw: strawYard,
-        furrows: furrowsYard,
-        paving: pavingYard,
-        rings: ringsYard,
-    };
-    for (const yard of look.yards) yardPainters[yard.kind](yard);
+    for (const yard of look.yards) paintPaddy(yard);
     // ---- base yards: packed earth with the cannon's wheel ruts ----
     for (const base of look.bases) {
         const c = pal.base,
@@ -1121,384 +1115,107 @@ export function buildGroundMesh(look, theme, projection, seedText) {
             }
         }
     }
-    // The marks under a yard's building: a head of grain, a drop of oil.
-    function grainMark(x, y, color) {
-        mesh.upright(x, y, () => {
-            for (let k = 0; k < 5; k++) {
-                const a = (k / 5) * TAU - Math.PI / 2;
-                mesh.fill(
-                    arcPoints(
-                        Math.cos(a) * 30 * GS,
-                        Math.sin(a) * 30 * GS,
-                        22 * GS,
-                        10 * GS,
-                        0,
-                        TAU,
-                        a,
-                        TAU / 12,
-                    ).slice(0, -1),
-                    color,
+    // Split the concentric crops with two dirt paths to the cannon. The curves are
+    // in the battlefield plane, and the terrain mesh applies the same projection
+    // and elevation to them as the road and the cannon yard.
+    function paintPaddy({ x, y, radius, resourceType }) {
+        const centre = [x, y],
+            pointAt = (r, angle) => [x + r * Math.cos(angle), y + r * Math.sin(angle)],
+            circle = (r) => arcPoints(x, y, r, r, 0, TAU, 0, TAU / 64).slice(0, -1),
+            oil = resourceType === 'premium',
+            soil = oil
+                ? {
+                      outer: '#998257',
+                      inner: '#b29a68',
+                      row: '#9c8755',
+                      stem: '#9e8c43',
+                      leaf: '#dbc26e',
+                  }
+                : {
+                      outer: '#677e55',
+                      inner: '#8b9765',
+                      row: '#8e9d6b',
+                      stem: '#758d49',
+                      leaf: '#b7c483',
+                  },
+            stem = rgba(soil.stem),
+            leaf = rgba(soil.leaf, 0.92),
+            flower = rgba(soil.leaf);
+        function paintBand(inner, outer, from, to, edge, middle = edge) {
+            const steps = Math.ceil((to - from) / 0.105);
+            for (let i = 0; i < steps; i++) {
+                const a = lerp(from, to, i / steps),
+                    b = lerp(from, to, (i + 1) / steps);
+                mesh.quad(
+                    pointAt(inner, a),
+                    pointAt(outer, a),
+                    pointAt(outer, b),
+                    pointAt(inner, b),
+                    middle,
+                    edge,
+                    edge,
+                    middle,
                 );
             }
-        });
-    }
-    function oilMark(x, y, radius, c) {
-        mesh.fill(
-            arcPoints(x, y, radius * 0.3, radius * 0.3, 0, TAU, 0, TAU / 24).slice(0, -1),
-            rgba(c.markBed, 0.22),
-        );
-        const drop = (cx, cy, s, color) => {
-            mesh.fill(
-                [
-                    [cx, cy - s * 1.25],
-                    [cx + s * 0.3, cy - s * 0.7],
-                    ...arcPoints(cx, cy + s * 0.3, s * 0.85, s * 0.85, 0, Math.PI, 0, 0.4),
-                    [cx - s * 0.3, cy - s * 0.7],
-                ],
-                color,
-                [cx, cy + s * 0.2],
-            );
-        };
-        mesh.upright(x, y, () => {
-            drop(0, 4, radius * 0.125, rgba(c.mark, 0.5));
-            drop(-5, -2, radius * 0.042, rgba(c.markLight, 0.45));
-        });
-    }
-    // A slice of a great trunk (a stump when it has roots): roots flaring from the bark, the bark, pale wood in
-    // growth rings about the heart, cracks running out from it, and the resource's mark.
-    function ringsYard(yard) {
-        const c = pal.rings,
-            { x, y, radius, bark } = yard,
-            centre = [x, y],
-            outline = smooth(yard.fill, 2),
-            heart = [x + yard.heart[0], y + yard.heart[1]],
-            polar = (angle, r) => [x + Math.cos(angle) * r, y + Math.sin(angle) * r],
-            BANDS = 7;
-        mesh.offset(12, 12 * GS, () =>
-            mesh.soft(
-                scaled(outline, x, y, 1 + (bark + 6) / radius),
-                rgba(c.shadow, 0.24),
-                10,
-                centre,
-            ),
-        );
-        for (const [angle, half, length] of yard.roots) {
-            mesh.fill(
-                [
-                    polar(angle - half, radius),
-                    polar(angle - half * 0.35, radius + length * 0.7),
-                    polar(angle, radius + length),
-                    polar(angle + half * 0.35, radius + length * 0.7),
-                    polar(angle + half, radius),
-                ],
-                rgba(c.bark),
-                polar(angle, radius + length * 0.3),
-            );
-            mesh.stroke(
-                [polar(angle, radius), polar(angle, radius + length * 0.75)],
-                4,
-                rgba(c.barkLight, 0.6),
-            );
         }
-        mesh.fill(scaled(outline, x, y, 1 + bark / radius), rgba(c.bark), centre);
-        mesh.stroke(
-            scaled(outline, x, y, 1 + (bark * 0.55) / radius),
-            bark * 0.3,
-            rgba(c.barkLight, 0.6),
-            { closed: true },
-        );
-        mesh.fill(outline, rgba(c.fill), centre);
-        for (let k = BANDS; k >= 1; k--) {
-            const s = k / (BANDS + 1),
-                band = outline.map(([px, py]) => [
-                    heart[0] + (px - heart[0]) * s,
-                    heart[1] + (py - heart[1]) * s,
-                ]);
-            mesh.fill(band, mix(c.fill, k % 2 ? c.ringDark : c.ringLight, 0.55), heart);
-            mesh.stroke(band, 2.5, rgba(c.line, 0.4), { closed: true });
-        }
-        for (const crack of yard.cracks)
-            mesh.stroke(
-                [crack.from, crack.to].map((k) => [
-                    heart[0] + Math.cos(crack.angle) * radius * k,
-                    heart[1] + Math.sin(crack.angle) * radius * k,
-                ]),
-                3.5,
-                rgba(c.crack, 0.4),
-            );
-        highlight(outline, centre, rgba(c.light, 0.4), -70, -80 * GS);
-        if (yard.mark === 'oil') oilMark(x, y, radius, c);
-        else grainMark(x, y, rgba(c.mark, 0.5));
-    }
-
-    function strawYard(yard) {
-        const c = pal.straw,
-            { x, y, radius } = yard,
-            centre = [x, y],
-            outline = smooth(yard.fill),
-            span = radius + 60,
-            light = rgba(c.bandLight, 0.35),
-            dark = rgba(c.bandDark, 0.18),
-            weave = rgba(c.weave, 0.32),
-            inside = (px, py) => pointInPolygon(px, py, outline);
-        // A strip of the yard between two parallel lines `across` a direction, and a stitch kept inside it.
-        const strip = (nx, ny, from, to, color) => {
-            const part = clipHalfPlane(clipHalfPlane(outline, nx, ny, to), -nx, -ny, -from);
-            if (part.length >= 3) mesh.fill(part, color);
-        };
-        const stitch = (ax, ay, bx, by) => {
-            if (inside(ax, ay) && inside(bx, by))
-                mesh.stroke(
-                    [
-                        [ax, ay],
-                        [bx, by],
-                    ],
-                    4,
-                    weave,
-                );
-        };
-        mesh.soft(smooth(yard.rim), rgba(c.rim, 0.5), 12, centre);
-        mesh.fill(outline, rgba(c.fill), centre);
-        if (yard.variant === 1) {
-            // Coiled mat: rings of straw rope, the stitches leaning the other way on every other ring.
-            const edge = (angle) => {
-                // The yard's radius along `angle`, by bisection on its outline.
-                let low = 0,
-                    high = span;
-                for (let i = 0; i < 12; i++) {
-                    const mid = (low + high) / 2;
-                    if (inside(x + Math.cos(angle) * mid, y + Math.sin(angle) * mid)) low = mid;
-                    else high = mid;
-                }
-                return low;
-            };
-            const spokes = Array.from({ length: 48 }, (_, i) => {
-                const angle = (i / 48) * TAU;
-                return [Math.cos(angle), Math.sin(angle), edge(angle)];
-            });
-            for (let ring = 0, inner = 36; inner < span; ring++, inner += 44) {
-                for (let i = 0; i < spokes.length; i++) {
-                    const [ac, as, ar] = spokes[i],
-                        [bc, bs, br] = spokes[(i + 1) % spokes.length],
-                        a0 = Math.min(inner, ar),
-                        a1 = Math.min(inner + 44, ar),
-                        b0 = Math.min(inner, br),
-                        b1 = Math.min(inner + 44, br);
-                    if (a1 > a0 || b1 > b0)
-                        mesh.quad(
-                            [x + ac * a0, y + as * a0],
-                            [x + bc * b0, y + bs * b0],
-                            [x + bc * b1, y + bs * b1],
-                            [x + ac * a1, y + as * a1],
-                            ring % 2 ? light : dark,
+        mesh.soft(circle(radius), rgba('#786947', 0.43), 14, centre);
+        mesh.fill(circle(radius + 1), rgba('#8a784d'), centre, rgba('#ad9869'));
+        mesh.fill(circle(radius - 5), rgba('#aa9867'), centre, rgba('#b3a078'));
+        for (const angle of [-Math.PI / 2, Math.PI / 2]) {
+            const from = angle + 0.1,
+                to = angle + Math.PI - 0.1;
+            paintBand(72, radius - 8, from, to, rgba(soil.outer), rgba(soil.inner));
+            for (const r of [85, 106, 128]) {
+                paintBand(r - 2, r + 3, from + 0.026, to - 0.026, rgba(soil.row));
+                for (let a = from + 0.1; a <= to - 0.08; a += 23 / r) {
+                    const [px, py] = pointAt(r, a);
+                    mesh.upright(px, py, () => {
+                        mesh.fill(
+                            [
+                                [-5, -1],
+                                [-5, -4],
+                                [-2, -4],
+                                [0, 0],
+                            ],
+                            stem,
                         );
-                }
-                const count = Math.round((TAU * (inner + 22)) / 30),
-                    lean = ((ring % 2 ? 1 : -1) * 16) / (inner + 22);
-                for (let k = 0; k < count; k++) {
-                    const a = (k / count) * TAU;
-                    stitch(
-                        x + Math.cos(a) * (inner + 7),
-                        y + Math.sin(a) * (inner + 7),
-                        x + Math.cos(a + lean) * (inner + 37),
-                        y + Math.sin(a + lean) * (inner + 37),
-                    );
-                }
-            }
-        } else if (yard.variant === 2) {
-            // Plaited mat: diagonal strips one way, thin seams the other.
-            const cos = Math.cos(-0.62),
-                sin = Math.sin(-0.62),
-                base = -sin * x + cos * y,
-                cross = sin * x + cos * y;
-            for (let k = -7; k <= 7; k++) {
-                strip(-sin, cos, base + k * 44 - 22, base + k * 44 + 22, k % 2 ? light : dark);
-                strip(sin, cos, cross + k * 44 - 2, cross + k * 44 + 2, weave);
-            }
-        } else {
-            // Laid straw: wide bands, the stalks slanting the other way on every other band.
-            for (let band = -6; band <= 6; band++) {
-                const by = y + band * 44,
-                    lean = band % 2 ? 1 : -1;
-                strip(0, 1, by - 22, by + 22, band % 2 ? light : dark);
-                for (let dx = -span; dx < span; dx += 26)
-                    stitch(x + dx, by - 16, x + dx + lean * 18, by + 16);
-            }
-        }
-        highlight(outline, centre, rgba(c.light, 0.5), -70, -80 * GS);
-        // The border: one plaited straw rope, its strands as dashes.
-        mesh.stroke(outline, 9, rgba(c.rope, 0.6), { closed: true });
-        const strand = rgba(c.ropeLight, 0.6);
-        let run = 0;
-        for (let i = 0; i < outline.length; i++) {
-            const a = outline[i],
-                b = outline[(i + 1) % outline.length],
-                length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-            // 16 on, 12 off, measured along the outline.
-            for (let d = (28 - (run % 28)) % 28; d < length; d += 28) {
-                const t0 = d / length,
-                    t1 = Math.min(1, (d + 16) / length);
-                mesh.stroke(
-                    [
-                        [a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0],
-                        [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1],
-                    ],
-                    4,
-                    strand,
-                );
-            }
-            run += length;
-        }
-        // A grain mark in the middle, under the building.
-        grainMark(x, y, rgba(c.mark, 0.45));
-    }
-
-    // A tilled plot of the village: dark rows of turned soil with a crop standing in them (by variant: green
-    // sprouts, golden grain, round cabbages), a low hedge of stones round it.
-    function furrowsYard(yard) {
-        const c = pal.furrows,
-            { x, y, radius } = yard,
-            centre = [x, y],
-            outline = smooth(yard.fill),
-            cos = Math.cos(yard.turn),
-            sin = Math.sin(yard.turn),
-            span = radius + 40,
-            pitch = 34,
-            inside = (px, py) => pointInPolygon(px, py, outline);
-        mesh.soft(smooth(yard.rim), rgba(c.rim, 0.5), 12, centre);
-        mesh.fill(outline, rgba(c.soil), centre);
-        // Rows: a ridge band and a furrow line, then the crop along the ridge.
-        for (let row = -7; row <= 7; row++) {
-            const offset = row * pitch,
-                nx = -sin,
-                ny = cos,
-                ox = x + nx * offset,
-                oy = y + ny * offset,
-                band = clipHalfPlane(
-                    clipHalfPlane(outline, nx, ny, nx * ox + ny * oy + 7),
-                    -nx,
-                    -ny,
-                    -(nx * ox + ny * oy - 7),
-                );
-            if (band.length >= 3) mesh.fill(band, rgba(c.furrow, 0.55));
-            const ridge = clipHalfPlane(
-                clipHalfPlane(outline, nx, ny, nx * ox + ny * oy + 20),
-                -nx,
-                -ny,
-                -(nx * ox + ny * oy + 9),
-            );
-            if (ridge.length >= 3) mesh.fill(ridge, rgba(c.ridge, 0.4));
-            for (let along = -span; along < span; along += 30) {
-                const px = ox + cos * along + nx * 14,
-                    py = oy + sin * along + ny * 14;
-                if (!inside(px, py)) continue;
-                mesh.upright(px, py, () => {
-                    if (yard.variant === 1) {
-                        // Grain: three thin stalks with a head.
-                        for (const dx of [-4, 0, 4]) {
+                        mesh.fill(
+                            [
+                                [0, 0],
+                                [-1, -6],
+                                [0, -9],
+                                [1, -6],
+                                [2, 0],
+                            ],
+                            stem,
+                        );
+                        mesh.fill(
+                            [
+                                [1, 0],
+                                [3, -5],
+                                [6, -5],
+                                [6, -2],
+                            ],
+                            leaf,
+                        );
+                        if (oil)
                             mesh.fill(
                                 [
-                                    [dx - 1.3, 0],
-                                    [dx + 1.3, 0],
-                                    [dx + 0.6, -16 * GS],
-                                    [dx - 0.6, -16 * GS],
+                                    [-2, -6],
+                                    [-3, -8],
+                                    [-1, -10],
+                                    [2, -9],
+                                    [2, -7],
+                                    [0, -6],
                                 ],
-                                rgba(c.grain),
+                                flower,
                             );
-                            mesh.fill(
-                                arcPoints(dx, -18 * GS, 2.4, 5 * GS, 0, TAU, 0, TAU / 8).slice(
-                                    0,
-                                    -1,
-                                ),
-                                rgba(c.grainLight),
-                            );
-                        }
-                    } else if (yard.variant === 2) {
-                        // Cabbage: a round head with a lit patch.
-                        mesh.fill(
-                            arcPoints(0, -6 * GS, 9, 8 * GS, 0, TAU, 0, TAU / 12).slice(0, -1),
-                            rgba(c.cabbage),
-                        );
-                        mesh.fill(
-                            arcPoints(-2, -8 * GS, 5, 4 * GS, 0, TAU, 0, TAU / 10).slice(0, -1),
-                            rgba(c.cabbageLight),
-                        );
-                    } else {
-                        // Sprouts: two small leaves.
-                        for (const dx of [-3.5, 3.5]) {
-                            mesh.fill(
-                                [
-                                    [0, 0],
-                                    [dx * 1.6, -3 * GS],
-                                    [dx, -11 * GS],
-                                    [dx * 0.2, -4 * GS],
-                                ],
-                                rgba(c.sprout),
-                            );
-                        }
-                        mesh.fill(
-                            arcPoints(0, -9 * GS, 2, 2 * GS, 0, TAU, 0, TAU / 6).slice(0, -1),
-                            rgba(c.sproutLight),
-                        );
-                    }
-                });
+                    });
+                }
             }
         }
-        highlight(outline, centre, rgba(c.light, 0.35), -70, -80 * GS);
-        // A low fieldstone border.
-        mesh.stroke(outline, 8, rgba(c.border, 0.75), { closed: true });
-        mesh.stroke(outline, 3, rgba(c.borderLight, 0.5), { closed: true });
-        grainMark(x, y, rgba(c.mark, 0.4));
-    }
-
-    function pavingYard(yard) {
-        const c = pal.paving,
-            { x, y, radius, sides: corners } = yard,
-            centre = [x, y];
-        const outline = (r) =>
-            corners
-                ? Array.from({ length: corners }, (_, k) => {
-                      const a = (k / corners) * TAU + Math.PI / corners;
-                      return [x + Math.cos(a) * r, y + Math.sin(a) * r];
-                  })
-                : arcPoints(x, y, r, r, 0, TAU, 0, TAU / 40).slice(0, -1);
-        // A low paved step: its shadow, its rim, then the stones.
-        mesh.offset(12, 12 * GS, () =>
-            mesh.soft(outline(radius + 9), rgba(c.shadow, 0.24), 10, centre),
-        );
-        mesh.fill(outline(radius + 9), rgba(c.rim), centre);
-        mesh.fill(outline(radius), rgba(c.fill), centre);
-        for (const ring of yard.rings) {
-            const count = ring.stones.length,
-                gap = 5 / ring.outer,
-                phase = ring.inner / 40;
-            ring.stones.forEach((tone, k) => {
-                const start = (k / count) * TAU + phase,
-                    end = ((k + 1) / count) * TAU + phase;
-                mesh.band(
-                    x,
-                    y,
-                    ring.inner + 3,
-                    ring.outer - 3,
-                    start + gap,
-                    end - gap,
-                    rgba(c.stones[tone]),
-                );
-                mesh.band(
-                    x,
-                    y,
-                    ring.outer - 7.5,
-                    ring.outer - 4.5,
-                    start + gap * 2,
-                    end - gap * 2,
-                    rgba(c.stoneLight, 0.4),
-                );
-            });
-        }
-        highlight(outline(radius), centre, rgba(c.light, 0.22), -radius * 0.5, -radius * 0.5 * GS);
-        mesh.stroke(outline(radius - 4), 5, rgba(c.light, 0.45), { closed: true });
-        // An oil-drop mark in the middle, under the building.
-        oilMark(x, y, radius, c);
+        mesh.stroke(circle(70), 3, rgba('#84744f', 0.65), { closed: true, feather: 3 });
+        mesh.fill(circle(65), rgba('#aba079'), centre, rgba('#c0aa7f'));
     }
 
     // ---- blockers: a bed of bare earth, and the stone pile's shadow towards the lower right of the screen ----

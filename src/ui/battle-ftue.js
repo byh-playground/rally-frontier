@@ -1,6 +1,7 @@
 import { msg, t } from '../i18n/locale.js';
 import { LaunchRules } from '../sim/launch-rules.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
+import { CAPTURE_RADIUS } from '../definitions/combat-rules.js';
 import { UnitDefinition } from '../definitions/units.js';
 import { ConstructionRules } from '../sim/construction-rules.js';
 
@@ -69,9 +70,28 @@ export function campaignGuide(stage, s, side) {
             pointOf(s, stage.mission.firstCapture),
             side,
             'capture',
-            t('여기에 병력을 보내기'),
+            t('병력 보내기'),
         );
     if (stage.id === 'paddy-first-shot' && s.campaignMission?.firstCaptureComplete) {
+        const point = pointOf(s, stage.mission.firstCapture);
+        if (point?.owner === side && (point.harvest?.deliveredAmount ?? 0) === 0) {
+            const gathering = s.units?.some(
+                (unit) =>
+                    unit.side === side &&
+                    unit.alive !== false &&
+                    unit.harvestJob?.pointId === point.id,
+            );
+            if (gathering) return pointGuide(s, point, side, 'harvest', t('식량 운반 중'));
+            const troopsNearby = s.units?.some(
+                (unit) =>
+                    unit.side === side &&
+                    unit.alive !== false &&
+                    (unit.x - point.x) ** 2 + (unit.y - point.y) ** 2 <= CAPTURE_RADIUS ** 2,
+            );
+            return troopsNearby
+                ? pointGuide(s, point, side, 'harvest', t('식량 준비 중'))
+                : pointGuide(s, point, side, 'capture', t('병력 보내기'));
+        }
         const enemy = s.buildings?.find(
             (b) => b.side !== side && b.alive !== false && BuildingDefinition.isMainBase(b.type),
         );

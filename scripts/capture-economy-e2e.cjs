@@ -105,6 +105,10 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     visit(sim);
                 }
             }
+            function until(sim, seconds, predicate, observe = () => {}) {
+                for (let i = 0; !predicate() && i < seconds * sim.tps; i++) step(sim, 1, observe);
+                return predicate();
+            }
             function start(sim, { workers = 1, contact = true, side = 0 } = {}) {
                 const groups = [];
                 for (const cp of sim.capturePoints) {
@@ -354,16 +358,30 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 const guestOilCaptureSeconds = guest.tick / guest.tps;
                 const oilCannon = checkOilOpening(sim, 'host', 0, premium);
                 const hostOilCaptureSeconds = sim.tick / sim.tps;
-                const { basic: supply, premium: oil } = premium.production;
                 check(
-                    supply.incomePerSecond === 2 && oil.incomePerSecond === 3,
-                    'oil outpost produces two supply and three oil per second',
+                    LaunchRules.productionRate(premium, 'basic') === 0 &&
+                        LaunchRules.productionRate(premium, 'premium') === 5,
+                    'an oil field produces only oil at five per second',
                 );
                 const oilAtCapture = sim.premiumWallet[0];
-                step(sim, 2 * sim.tps);
+                let sawCargo = false;
                 check(
-                    sim.premiumWallet[0] - oilAtCapture === 6,
-                    'completed oil outpost produces six oil in two seconds',
+                    until(
+                        sim,
+                        20,
+                        () => sim.premiumWallet[0] > oilAtCapture,
+                        () => {
+                            sawCargo ||= sim.units.some(
+                                (unit) =>
+                                    unit.harvestJob?.pointId === premium.id &&
+                                    unit.harvestJob.phase === 'returning' &&
+                                    unit.harvestJob.resource === 'premium',
+                            );
+                        },
+                    ) &&
+                        sawCargo &&
+                        premium.harvest.deliveredAmount === sim.premiumWallet[0] - oilAtCapture,
+                    'rice launched by the player carries oil back before the wallet is paid',
                 );
                 const corn = LaunchRules.payload('corn');
                 for (
@@ -394,37 +412,28 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 );
                 // Each wallet pauses independently at its own cap.
                 sim.wallet[0] = LaunchRules.walletCap;
-                const supplyCarry = supply.miningCarry;
-                const extractedBefore = premium.extractedResources;
-                const oilBefore = sim.premiumWallet[0];
-                step(sim, 2 * sim.tps);
+                const oilBefore = sim.premiumWallet[0],
+                    deliveredBefore = premium.harvest.deliveredAmount;
                 check(
-                    sim.wallet[0] === LaunchRules.walletCap &&
-                        supply.miningCarry === supplyCarry &&
-                        premium.extractedResources === extractedBefore + 6 &&
-                        sim.premiumWallet[0] - oilBefore === 6,
-                    'oil production continues while supply is at capacity',
+                    until(sim, 12, () => sim.premiumWallet[0] > oilBefore) &&
+                        sim.wallet[0] === LaunchRules.walletCap &&
+                        premium.harvest.deliveredAmount - deliveredBefore ===
+                            sim.premiumWallet[0] - oilBefore,
+                    'oil arrives independently while food is at capacity',
                 );
                 sim.wallet[0] = 0;
                 sim.premiumWallet[0] = LaunchRules.premiumWalletCap;
-                const oilCarry = oil.miningCarry;
-                const supplyRate = LaunchRules.incomePerSecondFor(
-                    [...sim.baseProducers, ...sim.capturePoints],
-                    0,
-                );
+                const supplyRate = LaunchRules.incomePerSecondFor(sim.baseProducers, 0);
                 const copy = restore(sim);
                 step(sim, 2 * sim.tps);
                 step(copy, 2 * copy.tps);
                 check(
-                    sim.wallet[0] === 2 * supplyRate &&
+                    sim.wallet[0] >= Math.floor(2 * supplyRate) &&
                         sim.premiumWallet[0] === LaunchRules.premiumWalletCap &&
-                        oil.miningCarry === oilCarry &&
                         sim.checksum() === copy.checksum(),
                     'supply production continues with a capped oil wallet after restore',
                 );
                 // Rebuild a previously worked site for the other side.
-                premium.extractedResources = 1500;
-                supply.miningCarry = oil.miningCarry = 0;
                 destroy(sim, oilCannon);
                 check(
                     premium.owner === null && !premium.enabled,
@@ -452,26 +461,26 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 sim.completeConstruction(rebuilt);
                 check(
                     reclaimed.owner === 1 &&
-                        LaunchRules.productionEfficiency(reclaimed) === 50 &&
-                        LaunchRules.productionRate(reclaimed, 'basic') === 1 &&
-                        LaunchRules.productionRate(reclaimed, 'premium') === 1.5,
-                    'recapturing the site keeps its efficiency and exact fractional rates',
+                        LaunchRules.productionRate(reclaimed, 'basic') === 0 &&
+                        LaunchRules.productionRate(reclaimed, 'premium') === 5,
+                    'a rebuilt oil field supplies its new owner with only oil',
                 );
                 sim.wallet[1] = LaunchRules.walletCap;
                 sim.premiumWallet[1] = 0;
-                for (const expected of [1, 3, 4, 6]) {
-                    step(sim, sim.tps);
-                    check(
-                        sim.premiumWallet[1] === expected,
-                        '1.5 oil per second carries the fractional share into later payouts',
-                    );
-                }
+                step(sim, 4 * sim.tps);
+                check(
+                    sim.premiumWallet[1] === 0 &&
+                        reclaimed.harvest.deliveredAmount === 0 &&
+                        reclaimed.harvest.pickups.length > 0 &&
+                        reclaimed.harvest.pickups.every((pickup) => pickup.resource === 'premium'),
+                    'an unstaffed rebuilt field spawns fresh oil only without paying the owner',
+                );
                 rows.push({
                     scenario: 'both sides can choose oil from home or advance on supply',
                     hostOilCaptureSeconds,
                     guestOilCaptureSeconds,
                     independentCaps: true,
-                    recapturedOilPerSecond: 1.5,
+                    recapturedOilPerSecond: 5,
                     cornDeployed: sim.unitResultStats[0].corn.deployed,
                     distances: [
                         distance(base, natural),
@@ -565,8 +574,8 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     base.production.basic.incomePerSecond === 15 &&
                         sim.capturePoints.every((point) =>
                             point.resourceType === 'premium'
-                                ? point.production.basic.incomePerSecond === 2 &&
-                                  point.production.premium.incomePerSecond === 3
+                                ? LaunchRules.productionRate(point, 'basic') === 0 &&
+                                  LaunchRules.productionRate(point, 'premium') === 5
                                 : point.production.basic.incomePerSecond === 4 &&
                                   !point.production.premium,
                         ),
@@ -1389,6 +1398,73 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
             }
             // Global range, capture income and loss remain part of the worker scenario.
             {
+                const sim = arena(),
+                    [tower] = start(sim, { workers: 0 }),
+                    [field] = sim.capturePoints;
+                sim.completeConstruction(tower);
+                sim.wallet[0] = 0;
+                const stationed = (type, count, radius) =>
+                    Array.from({ length: count }, (_, index) => {
+                        const angle = (index * Math.PI * 2) / count;
+                        return sim.spawnUnit(
+                            0,
+                            type,
+                            field.x + Math.cos(angle) * radius,
+                            field.y + Math.sin(angle) * radius,
+                        );
+                    });
+                const expensive = stationed('walnut', 5, 120);
+                const carriers = (game) =>
+                    game.units.filter(
+                        (unit) => unit.alive && unit.harvestJob?.pointId === field.id,
+                    );
+                let maxCarriers = 0;
+                const watch = () => {
+                    maxCarriers = Math.max(maxCarriers, carriers(sim).length);
+                    check(
+                        maxCarriers <= 5 &&
+                            field.harvest.deliveredAmount <= field.harvest.generatedAmount,
+                        'no more than five dispatches and no double-paid crop',
+                    );
+                };
+                check(
+                    until(
+                        sim,
+                        12,
+                        () => expensive.some((unit) => unit.harvestJob?.phase === 'returning'),
+                        watch,
+                    ) && sim.wallet[0] === 0,
+                    'expensive troops can collect a pile before the wallet receives it',
+                );
+                stationed('rice', 7, 150);
+                const checkpoint = restore(sim);
+                check(
+                    until(
+                        sim,
+                        15,
+                        () =>
+                            carriers(sim).length === 5 &&
+                            carriers(sim).every((unit) => unit.type === 'rice') &&
+                            sim.wallet[0] > 0,
+                        watch,
+                    ),
+                    'cheap rice automatically takes all five jobs after current loads are finished',
+                );
+                step(checkpoint, sim.tick - checkpoint.tick);
+                check(
+                    sim.checksum() === checkpoint.checksum() &&
+                        sim.wallet[0] === field.harvest.deliveredAmount,
+                    'a mid-haul restore reproduces reassignment and every paid delivery',
+                );
+                rows.push({
+                    scenario: 'automatic carriers replace expensive troops after delivery',
+                    maxCarriers,
+                    afterReplacement: carriers(sim).map((unit) => unit.type),
+                    earnedFood: sim.wallet[0],
+                    checksum: sim.checksum(),
+                });
+            }
+            {
                 const sim = arena();
                 check(
                     sim.applyCommand('host', { type: 'UPGRADE_LAUNCH_RANGE' }),
@@ -1417,18 +1493,37 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     towers = smallProjects(income, start(income));
                 for (const b of towers) finish(income, b);
                 income.wallet[0] = 0;
-                step(income, income.tps);
-                check(income.wallet[0] === 12, 'three completed worker projects give 12 income');
-                const clear = income.exportState();
-                clear.units = [];
-                income.importState(clear);
+                check(
+                    until(income, 15, () =>
+                        income.capturePoints.every((point) => point.harvest.deliveredAmount > 0),
+                    ) &&
+                        income.wallet[0] ===
+                            income.capturePoints.reduce(
+                                (sum, point) => sum + point.harvest.deliveredAmount,
+                                0,
+                            ),
+                    'three completed worker projects pay only delivered food',
+                );
                 destroy(
                     income,
                     income.buildings.find((b) => b.id === towers[0].id),
                 );
                 income.wallet[0] = 0;
-                step(income, income.tps);
-                check(income.wallet[0] === 8, 'destroyed capture stops its income');
+                const before = income.capturePoints.reduce(
+                    (sum, point) => sum + (point.harvest?.deliveredAmount ?? 0),
+                    0,
+                );
+                check(
+                    until(income, 4, () => income.wallet[0] > 0) &&
+                        income.capturePoints[0].owner === null &&
+                        income.wallet[0] ===
+                            income.capturePoints.reduce(
+                                (sum, point) => sum + (point.harvest?.deliveredAmount ?? 0),
+                                0,
+                            ) -
+                                before,
+                    'destroyed field cannot credit cargo and the other fields keep delivering',
+                );
                 const loss = arena(),
                     [partial] = start(loss);
                 step(loss, 5 * loss.tps);

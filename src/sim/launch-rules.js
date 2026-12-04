@@ -17,6 +17,7 @@ class LaunchRules {
     static baseIncomePerSecond = 15;
     static outpostIncomePerSecond = 4;
     static oilOutpostIncomePerSecond = 5;
+    static outpostCarrierLimit = 5;
     static productionDecline = Object.freeze({
         fullYieldSeconds: 120,
         floorYieldSeconds: 300,
@@ -50,19 +51,13 @@ class LaunchRules {
     static upgradePremiumCost(level) {
         return this.rangeUpgradePremiumCosts[level] ?? null;
     }
-    static productionChannels(incomePerSecond, mixed = false) {
-        const oilRate = mixed ? (incomePerSecond * 3) / 5 : 0;
-        const production = {
-            basic: { incomePerSecond: incomePerSecond - oilRate, miningCarry: 0 },
-        };
-        if (mixed) {
-            production.premium = { incomePerSecond: oilRate, miningCarry: 0 };
-        }
-        return production;
+    static productionChannels(incomePerSecond, resource = 'basic') {
+        return { [resource]: { incomePerSecond, miningCarry: 0 } };
     }
     static productionEfficiency(point) {
-        const { basic, premium } = point.production;
-        const total = basic.incomePerSecond + (premium?.incomePerSecond ?? 0);
+        // An outpost's bottleneck is delivery. The base still works its own land directly.
+        if (point.resourceType !== undefined) return 100;
+        const total = point.production.basic.incomePerSecond;
         const { fullYieldSeconds, floorYieldSeconds, minimumPercent } = this.productionDecline;
         const start = fullYieldSeconds * total;
         const end = floorYieldSeconds * total;

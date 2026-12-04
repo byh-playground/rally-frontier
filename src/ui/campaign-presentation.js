@@ -252,7 +252,7 @@ export class CampaignPresentation {
                         ? t('전진 거점 완공')
                         : (goal.cue?.title ?? t('다음 목표')),
                     after === 'first-capture'
-                        ? t('사거리가 겹치면 같은 비용으로 합동 포격!')
+                        ? t('병력이 논의 식량을 주워 대포로 옮겨요.')
                         : (goal.cue?.text ?? goal.label),
                     tick,
                     tps,
