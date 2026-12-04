@@ -1,4 +1,5 @@
 import { LaunchImpactRules } from './launch-impact-rules.js';
+import { NAV_BUILDING_MARGIN } from './combat-rules.js';
 
 const TOWER_ATTACK = Object.freeze({
     canAttackGround: true,
@@ -120,6 +121,9 @@ class BuildingDefinition {
     };
     static get(type) {
         return this.all[type] || null;
+    }
+    static collisionRadius(type) {
+        return (Number(this.get(type)?.size) || 35) + NAV_BUILDING_MARGIN;
     }
     static isMainBase(type) {
         return !!this.get(type)?.isMainBase;

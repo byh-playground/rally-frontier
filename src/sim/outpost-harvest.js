@@ -9,7 +9,6 @@ import { SporeSac } from './spore-sac.js';
 
 const GROWTH_MS = 1000;
 const PICKUP_REACH = 12;
-const DELIVERY_REACH = 18;
 const SUPPLY_CANDIDATES = new IndexList();
 // The centres of the paddy's inner and outer rows, in world coordinates. The fallback
 // angles let the same field produce on maps where one side meets an obstacle.
@@ -199,18 +198,19 @@ export class OutpostHarvest {
     }
 
     // Combat and construction call this only when they have no action to take.
-    static work(sim, unit, speed) {
+    static deliveryBuilding(sim, unit, point) {
+        if (!point?.harvest || point.owner !== unit.side) return null;
+        const outpost = sim.buildingById.get(point.outpostId);
+        return outpost && outpost.alive !== false && !outpost.construction ? outpost : null;
+    }
+
+    static work(sim, unit, speed, deliveries) {
         const job = unit.harvestJob;
         if (!job) return false;
         const point = sim.capturePoints.find((candidate) => candidate.id === job.pointId);
         const harvest = point?.harvest;
-        const outpost = harvest && sim.buildingById.get(point.outpostId);
-        if (
-            !outpost ||
-            outpost.alive === false ||
-            outpost.construction ||
-            point.owner !== unit.side
-        ) {
+        const outpost = this.deliveryBuilding(sim, unit, point);
+        if (!outpost) {
             delete unit.harvestJob;
             return false;
         }
@@ -243,11 +243,24 @@ export class OutpostHarvest {
             }
             return true;
         }
-        const reach = InteractionGeometry.buildingClearance(unit, outpost) + DELIVERY_REACH;
-        if (
-            distanceSquared(unit, outpost) <= reach ** 2 &&
-            field.polygonSegmentClear(unit.x, unit.y, outpost.x, outpost.y, 0)
-        ) {
+        sim.moveToGoal(unit, InteractionGeometry.buildingContactGoal(unit, outpost), speed);
+        deliveries.push(unit);
+        return true;
+    }
+
+    static resolveDeliveries(sim, deliveries) {
+        const terrain = sim.world.terrain.field;
+        for (const unit of deliveries) {
+            const job = unit.harvestJob;
+            if (!unit.alive || job?.phase !== 'returning' || !UnitMotion.canCommit(unit, sim.tick))
+                continue;
+            const point = sim.capturePoints.find((candidate) => candidate.id === job.pointId);
+            const outpost = this.deliveryBuilding(sim, unit, point);
+            if (!outpost || !terrain.polygonSegmentClear(unit.x, unit.y, outpost.x, outpost.y, 0))
+                continue;
+            const contact = sim.navigation.motion.contactWithBuilding(unit, outpost);
+            if (!contact) continue;
+            const { harvest } = point;
             const wallet = job.resource === 'premium' ? sim.premiumWallet : sim.wallet;
             const before = wallet[unit.side];
             sim.creditResources(unit.side, job.amount, job.resource);
@@ -263,18 +276,13 @@ export class OutpostHarvest {
                 unitId: unit.id,
                 x: outpost.x,
                 y: outpost.y,
+                contactX: outpost.x + contact.nx * contact.obstacle.r,
+                contactY: outpost.y + contact.ny * contact.obstacle.r,
                 resource: job.resource,
                 amount: job.amount,
                 credited,
             });
-        } else {
-            sim.moveToGoal(
-                unit,
-                NavigationGoal.range(outpost.x, outpost.y, reach, 0, true, true),
-                speed,
-            );
         }
-        return true;
     }
 
     static validate(state) {

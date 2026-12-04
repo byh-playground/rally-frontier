@@ -32,6 +32,8 @@ class UnitRenderObject extends RenderField {
         'entity.sustain.nextTick': RenderField.STEP,
         'entity.sustain.readyTick': RenderField.STEP,
         'entity.fruitAttack': RenderField.STEP,
+        // A bundle stays in the worker's hands until the interpolated body reaches the delivery frame.
+        'entity.harvestJob': RenderField.STEP,
         // A bowling hero's gauge, delivery and dash (HeroBowling).
         'entity.heroBowl': RenderField.STEP,
         'entity.heroReturnDash': RenderField.STEP,
@@ -176,6 +178,13 @@ class FlagRenderObject extends RenderField {
         'entity.forced': RenderField.STEP,
     };
 }
+class HarvestPickupRenderObject extends RenderField {
+    static renderSchema = {
+        tick: RenderField.LINEAR,
+        'entity.x': RenderField.STEP,
+        'entity.y': RenderField.STEP,
+    };
+}
 class BundleRenderObject extends RenderField {
     static renderSchema = {
         tick: RenderField.LINEAR,
@@ -197,6 +206,7 @@ const RENDER_TRACKS = Object.freeze({
     unitLob: { type: UnitLobRenderObject, snapDistance: 180 },
     thorn: { type: ThornRenderObject, snapDistance: 180 },
     flag: { type: FlagRenderObject, snapDistance: 80 },
+    harvestPickup: { type: HarvestPickupRenderObject, snapDistance: 0 },
 });
 
 export { RENDER_TRACKS };

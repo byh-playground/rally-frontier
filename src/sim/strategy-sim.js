@@ -83,7 +83,6 @@ import {
     DEFAULT_ATTACK_WINDUP_MS,
     DEFAULT_MELEE_MOVE_RECOVERY_MS,
     DEFAULT_RANGED_MOVE_RECOVERY_MS,
-    NAV_BUILDING_MARGIN,
     SPAWN_UNIT_GAP,
 } from '../definitions/combat-rules.js';
 import { createLocalPerfStats, createLocalBalanceStats } from '../diagnostics/simulation-stats.js';
@@ -148,9 +147,11 @@ class SimulationRuntimeState {
             outside: 'clamp',
         });
         sim.buildingSpatialDirty = true;
-        sim.maxBuildingRadius =
-            Math.max(...Object.values(BuildingDefinition.all).map((d) => Number(d?.size) || 35)) +
-            NAV_BUILDING_MARGIN;
+        sim.maxBuildingRadius = Math.max(
+            ...Object.keys(BuildingDefinition.all).map((type) =>
+                BuildingDefinition.collisionRadius(type),
+            ),
+        );
         sim.unitById = new Map();
         sim.buildingById = new Map();
         sim.unitIndexById = new Map();
@@ -2604,7 +2605,7 @@ class StrategySim {
         });
     }
     // Grains are melee bruisers: march to the rally point, chase the chosen target, wind up, hit.
-    updateCombat(u, vision, pendingContactAttacks = null) {
+    updateCombat(u, vision, pendingContactAttacks, pendingHarvestDeliveries) {
         const d = UnitDefinition.get(u.type);
         if (d.growsCannon) {
             ForwardCannon.root(this, u, d.growsCannon);
@@ -2787,7 +2788,7 @@ class StrategySim {
             if (d.breathAttack && UnitBreathAttack.burning(this, u))
                 return UnitBreathAttack.burn(this, u, d);
             if (this.updateConstructionWork(u, d, moveSpeed)) return null;
-            if (OutpostHarvest.work(this, u, moveSpeed)) return null;
+            if (OutpostHarvest.work(this, u, moveSpeed, pendingHarvestDeliveries)) return null;
             const f = this.unitRallyPoint(u);
             if (d.breathAttack) UnitBreathAttack.idle(this, u, d.breathAttack, f.x, f.y);
             this.moveToward(u, f.x, f.y, moveSpeed * UpgradeChainCharge.approachScale(this, u));
@@ -2809,7 +2810,8 @@ class StrategySim {
             u.target = null;
             if (d.breathAttack && UnitBreathAttack.burning(this, u))
                 return UnitBreathAttack.burn(this, u, d);
-            if (!activeSite && OutpostHarvest.work(this, u, moveSpeed)) return null;
+            if (!activeSite && OutpostHarvest.work(this, u, moveSpeed, pendingHarvestDeliveries))
+                return null;
             const f = this.unitRallyPoint(u);
             if (d.breathAttack) UnitBreathAttack.idle(this, u, d.breathAttack, f.x, f.y);
             this.moveToward(u, f.x, f.y, moveSpeed);
@@ -3281,6 +3283,7 @@ class StrategySim {
         mark = profile ? now() : 0;
         this.updateBuildingCombat(vision);
         const pendingContactAttacks = [];
+        const pendingHarvestDeliveries = [];
         for (const u of this.units) {
             // A spore sac's captive takes no turn: it stands where it is bound (SporeSac). Nor does a subdued boss
             // (BlightBoss) or a practice target (CampaignPractice).
@@ -3291,7 +3294,9 @@ class StrategySim {
                 CampaignPractice.target(u)
             )
                 continue;
-            winner = this.updateCombat(u, vision, pendingContactAttacks) || winner;
+            winner =
+                this.updateCombat(u, vision, pendingContactAttacks, pendingHarvestDeliveries) ||
+                winner;
         }
         const combatMs = profile ? now() - mark : 0;
 
@@ -3338,6 +3343,7 @@ class StrategySim {
         BlightBoss.update(this);
         // Soldiers left alone beside a whisperer change side (UnitWhisper).
         UnitWhisper.update(this);
+        OutpostHarvest.resolveDeliveries(this, pendingHarvestDeliveries);
         // The tick the last practice target is down starts the mission's clock (CampaignPractice) and the boss comes.
         if (CampaignPractice.update(this)) BlightBoss.start(this);
         const projectileMs = profile ? now() - mark : 0;
