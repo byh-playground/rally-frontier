@@ -15,7 +15,8 @@ class LaunchRules {
     static startingWallet = this.walletCap;
     static premiumWalletCap = this.walletCap;
     static baseIncomePerSecond = 15;
-    static outpostIncomePerSecond = 5;
+    static outpostIncomePerSecond = 4;
+    static oilOutpostIncomePerSecond = 5;
     static productionDecline = Object.freeze({
         fullYieldSeconds: 120,
         floorYieldSeconds: 300,
@@ -50,7 +51,7 @@ class LaunchRules {
         return this.rangeUpgradePremiumCosts[level] ?? null;
     }
     static productionChannels(incomePerSecond, mixed = false) {
-        const oilRate = mixed ? incomePerSecond / 2 : 0;
+        const oilRate = mixed ? (incomePerSecond * 3) / 5 : 0;
         const production = {
             basic: { incomePerSecond: incomePerSecond - oilRate, miningCarry: 0 },
         };

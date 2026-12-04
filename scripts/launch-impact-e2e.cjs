@@ -1251,7 +1251,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                                     39 * (i + 1) &&
                                 pulse.tick === pulses[0].tick + (i * sim.tps) / 5,
                         ) &&
-                        acorn.maxHp === 400 &&
+                        acorn.maxHp === 300 &&
                         UnitDefinition.get('acorn').speed === 75 &&
                         sim.unitRadius('acorn') === 2 * sim.unitRadius('rice'),
                     'five 0.2s pulses hit at most three enemies, with knockback only on the last',

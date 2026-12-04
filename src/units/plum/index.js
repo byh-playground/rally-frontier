@@ -5,7 +5,7 @@ const acid = Object.freeze({
     radius: 50,
     durationMs: 2500,
     maxStacks: 5,
-    bonusPerStack: 2,
+    bonusPerStack: 1,
 });
 
 export const Plum = defineUnit({

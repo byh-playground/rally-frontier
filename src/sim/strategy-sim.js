@@ -307,7 +307,10 @@ class StrategySim {
             resourceType: p.resourceType ?? 'basic',
             extractedResources: 0,
             production: LaunchRules.productionChannels(
-                miningPerSecond ?? LaunchRules.outpostIncomePerSecond,
+                miningPerSecond ??
+                    (p.resourceType === 'premium'
+                        ? LaunchRules.oilOutpostIncomePerSecond
+                        : LaunchRules.outpostIncomePerSecond),
                 p.resourceType === 'premium',
             ),
         }));
