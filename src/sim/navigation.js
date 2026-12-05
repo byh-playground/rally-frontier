@@ -930,8 +930,7 @@ class TerrainNavigation {
             (!goal.terrainLine || this.geometry.field.polygonSegmentClear(x, y, goal.x, goal.y, 0))
         );
     }
-    directGoal(x, y, goal, radius) {
-        const p = goal.closest(x, y);
+    directGoal(x, y, goal, radius, p = goal.closest(x, y)) {
         if (!p || !this.acceptsGoalPoint(goal, p.x, p.y)) return null;
         return this.field.segmentClear(x, y, p.x, p.y, radius, null, true, 0) ? p : null;
     }
@@ -941,7 +940,7 @@ class TerrainNavigation {
         const near = goal.closest(u.x, u.y);
         if (!near || Math.hypot(near.x - u.x, near.y - u.y) > GoalFields.RAY_RANGE) return null;
         if (this.crossesSlowerGround(u.x, u.y, near.x, near.y)) return null;
-        const direct = this.directGoal(u.x, u.y, goal, radius);
+        const direct = this.directGoal(u.x, u.y, goal, radius, near);
         if (direct) this.metrics.rayHits++;
         return direct;
     }
