@@ -1201,19 +1201,27 @@ class GLRenderer {
             },
         });
         this.fogBuf = this.device.createVertexBuffer({ capacityBytes: 5 * 8192 * 4 });
-        // A map's ground (render/map-look.js): one static mesh of world ground points, each with a
-        // screen-space offset, drawn with the camera as uniforms. The buffer is the renderer's and is refilled
-        // when a map loads.
+        // The solid ground and its paddy atlas quads keep their authored paint order. A negative alpha
+        // selects the atlas and uses the first two color lanes for UV, with no increase in vertex stride.
         this.groundMeshPipeline = this.device.createPipeline({
-            vertex: `attribute vec2 a;attribute vec2 off;attribute vec4 ac;uniform vec2 r;uniform vec2 o;uniform vec2 ex;uniform vec2 ey;uniform float sc;uniform float depth;varying lowp vec4 vc;void main(){vec2 s=o+a.x*ex+a.y*ey+off*sc;vec2 p=s/r*2.0-1.0;gl_Position=vec4(p.x,-p.y,depth,1.0);vc=ac;}`,
-            fragment: fs,
+            vertex: `attribute vec2 a;attribute vec2 off;attribute vec4 ac;uniform vec2 r;uniform vec2 o;uniform vec2 ex;uniform vec2 ey;uniform float sc;uniform float depth;varying lowp vec4 vc;varying highp vec2 vuv;void main(){vec2 s=o+a.x*ex+a.y*ey+off*sc;vec2 p=s/r*2.0-1.0;gl_Position=vec4(p.x,-p.y,depth,1.0);vc=ac;vuv=ac.xy;}`,
+            // GameKit uploads premultiplied canvas pixels. Convert to straight alpha for drawBatch.
+            fragment: `precision mediump float;varying lowp vec4 vc;varying highp vec2 vuv;uniform sampler2D paddyAtlas;void main(){if(vc.a<0.0){vec4 texel=texture2D(paddyAtlas,vuv);if(texel.a==0.0)discard;gl_FragColor=vec4(texel.rgb/texel.a,texel.a);}else{gl_FragColor=vc;}}`,
             stride: 32,
             attributes: [
                 { name: 'a', size: 2, offset: 0 },
                 { name: 'off', size: 2, offset: 8 },
                 { name: 'ac', size: 4, offset: 16 },
             ],
-            uniforms: { r: '2f', o: '2f', ex: '2f', ey: '2f', sc: '1f', depth: '1f' },
+            uniforms: {
+                r: '2f',
+                o: '2f',
+                ex: '2f',
+                ey: '2f',
+                sc: '1f',
+                depth: '1f',
+                paddyAtlas: '1i',
+            },
         });
         this.groundMeshBuffer = this.device.createVertexBuffer({ capacityBytes: 4 });
         this.fogFrame = new ReusableFloat32Buffer(5 * 8192);
@@ -5935,7 +5943,7 @@ class GLRenderer {
         if (!this.snapshot) return;
         const previous = this._renderDepth;
         for (const cp of this.snapshot.capturePoints || []) {
-            if (cp.fixed) continue;
+            if (cp.fixed || !this.onScreenAuth(cp.x, cp.y, CAPTURE_RADIUS)) continue;
             const outpost = (this.snapshot.buildings || []).find(
                 (b) => b.id === cp.outpostId && b.alive !== false,
             );
