@@ -11,7 +11,7 @@ import { TerrainSurfaceAtlas } from '../sim/terrain.js';
 const { polylineToRibbonPolygon, triangulatePolygon } = RallyGamekit;
 
 const TAU = Math.PI * 2;
-const PADDY_RADIUS = 156;
+export const PADDY_RADIUS = 156;
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 

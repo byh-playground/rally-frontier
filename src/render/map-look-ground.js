@@ -13,7 +13,7 @@
 // holds for both players, so the mesh is still built once.
 import { PROP_SHADOWS } from './map-look-props.js';
 import { clamp, lerp, pointInPolygon, randomSource } from './map-look-layout.js';
-import { BuildingDefinition } from '../definitions/buildings.js';
+import { PADDY_ATLAS_HALF_SIZE } from './paddy-atlas.js';
 
 const TAU = Math.PI * 2;
 export const GROUND_VERTEX_FLOATS = 8;
@@ -523,7 +523,7 @@ const emptyTier = (height) => ({
 
 // The ground mesh of a map: Float32Array of GROUND_VERTEX_FLOATS per vertex, three vertices a triangle,
 // in paint order.
-export function buildGroundMesh(look, theme, projection, seedText) {
+export function buildGroundMesh(look, theme, projection, seedText, paddyRegions) {
     const GS = projection.groundScale,
         HS = projection.heightScale,
         pal = theme.palette,
@@ -532,6 +532,23 @@ export function buildGroundMesh(look, theme, projection, seedText) {
         { width: W, height: H } = look,
         { side, far } = look.margin,
         map = [0, 0, W, H];
+    const exterior = { first: 0, end: 0, bounds: [] };
+    const includeExterior = (from, x, y) => {
+        const sides = [-x, x - W, -y, y - H];
+        const side = sides.indexOf(Math.max(...sides));
+        const bounds = (exterior.bounds[side] ??= [Infinity, Infinity, -Infinity, -Infinity]);
+        const vertices = mesh.data.array;
+        for (let i = from; i < mesh.data.length; i += GROUND_VERTEX_FLOATS) {
+            // Screen-facing offsets stay upright in both camera orientations. Include either sign
+            // of those offsets in the world bounds so the same box works when the map turns.
+            const dx = Math.abs(vertices[i + 2]),
+                dy = Math.abs(vertices[i + 3]) / GS;
+            bounds[0] = Math.min(bounds[0], vertices[i] - dx);
+            bounds[1] = Math.min(bounds[1], vertices[i + 1] - dy);
+            bounds[2] = Math.max(bounds[2], vertices[i] + dx);
+            bounds[3] = Math.max(bounds[3], vertices[i + 1] + dy);
+        }
+    };
     // Aerial perspective beyond the boundary: the further out, the closer to the haze colour.
     const hazeAt = (x, y) =>
         clamp(Math.hypot(Math.max(0, -x, x - W), Math.max(0, -y, y - H)) / 3000, 0, 0.72);
@@ -580,7 +597,9 @@ export function buildGroundMesh(look, theme, projection, seedText) {
         ringColor,
         ringColor,
     );
+    exterior.first = mesh.data.length / GROUND_VERTEX_FLOATS;
     for (const paddy of look.paddies) {
+        const from = mesh.data.length;
         const { x0, x1, y0, y1, kind, inner } = paddy,
             mx = (x0 + x1) / 2,
             my = (y0 + y1) / 2,
@@ -651,10 +670,12 @@ export function buildGroundMesh(look, theme, projection, seedText) {
             6,
             hazed(o.bundShade, mx, my, 0.35),
         );
+        includeExterior(from, mx, my);
     }
     // Treetops beyond the map, seen from above (upright on the screen for both players): a shade towards the lower
     // right, the crown, a lit patch towards the upper left.
     for (const top of look.canopy) {
+        const from = mesh.data.length;
         const o = pal.outside,
             { x, y, r } = top,
             ring = (k, dx, dy) =>
@@ -686,7 +707,9 @@ export function buildGroundMesh(look, theme, projection, seedText) {
             }
             mesh.fill(ring(0.4, -r * 0.2, -r * 0.2), hazed(o.canopyLight, x, y, 0.8));
         });
+        includeExterior(from, x, y);
     }
+    exterior.end = mesh.data.length / GROUND_VERTEX_FLOATS;
     frame(around(side * 0.45, far * 0.3), around(side, far), clear(haze), haze);
     frame(around(side, far), around(reach, reach), haze, haze);
 
@@ -1085,7 +1108,7 @@ export function buildGroundMesh(look, theme, projection, seedText) {
                 6,
                 rgba(c.rut, rut.ring === 2 ? 0.18 : 0.3),
             );
-        paintPaddy(base.paddy, 'mainBase');
+        paintPaddy(base.paddy, 'home');
         if (theme.base.border) logBorder(base, theme.base.border);
     }
     // A border of logs laid end to end round a base yard, along the stretches its band runs (open at the exits):
@@ -1117,132 +1140,24 @@ export function buildGroundMesh(look, theme, projection, seedText) {
             }
         }
     }
-    // Split the concentric crops with two dirt paths to the cannon. The curves are
-    // in the battlefield plane, and the terrain mesh applies the same projection
-    // and elevation to them as the road and the cannon yard.
-    function paintPaddy({ x, y, radius, resourceType, entry }, buildingRole = 'outpost') {
-        const centre = [x, y],
-            pointAt = (r, angle) => [x + r * Math.cos(angle), y + r * Math.sin(angle)],
-            circle = (r) => arcPoints(x, y, r, r, 0, TAU, 0, TAU / 64).slice(0, -1),
-            oil = resourceType === 'premium',
-            soil = oil
-                ? {
-                      outer: '#a28b58',
-                      inner: '#baa36f',
-                      row: '#9d8957',
-                      stem: '#8b7b3c',
-                      leaf: '#e1c575',
-                  }
-                : {
-                      outer: '#78926c',
-                      inner: '#9fb398',
-                      row: '#7c8e61',
-                      stem: '#627d43',
-                      leaf: '#b7c885',
-                  },
-            stem = rgba(soil.stem),
-            leaf = rgba(soil.leaf, 0.92),
-            flower = rgba(soil.leaf);
-        function paintBand(inner, outer, from, to, edge, middle = edge) {
-            const steps = Math.ceil((to - from) / 0.105);
-            for (let i = 0; i < steps; i++) {
-                const a = lerp(from, to, i / steps),
-                    b = lerp(from, to, (i + 1) / steps);
-                mesh.quad(
-                    pointAt(inner, a),
-                    pointAt(outer, a),
-                    pointAt(outer, b),
-                    pointAt(inner, b),
-                    middle,
-                    edge,
-                    edge,
-                    middle,
-                );
-            }
-        }
-        mesh.soft(circle(radius + 1), rgba(pal.base.rim, 0.44), 18, centre);
-        mesh.fill(circle(radius), rgba(pal.base.rim, 0.78), centre, rgba(pal.base.fill));
-        mesh.fill(circle(radius - 6), rgba(pal.base.fill, 0.92), centre, rgba(pal.base.light));
-        paintBand(
-            radius - 6,
-            radius - 2,
-            -Math.PI * 0.94,
-            -Math.PI * 0.28,
-            rgba(pal.base.light, 0.48),
-        );
-        for (const angle of [entry, entry + Math.PI]) {
-            const from = angle + 0.15,
-                to = angle + Math.PI - 0.15;
-            paintBand(72, radius - 8, from, to, rgba(soil.outer), rgba(soil.inner));
-            for (const [row, r] of [95, 107, 129].entries()) {
-                const start = from + 0.03 * (row + 1),
-                    finish = to - 0.02 * (3 - row);
-                paintBand(r - 2, r + 3, start, finish, rgba(soil.row, 0.65));
-                if (!oil)
-                    paintBand(
-                        r + 4,
-                        r + 5.5,
-                        start + 0.22,
-                        Math.min(start + 0.95, finish),
-                        rgba('#c8d1ae', 0.48),
-                    );
-                for (let a = start + 0.07 + row * 0.05; a <= finish - 0.08; a += 24 / r) {
-                    const [px, py] = pointAt(r, a);
-                    mesh.upright(px, py, () => {
-                        mesh.fill(
-                            [
-                                [-5, -1],
-                                [-5, -4],
-                                [-2, -4],
-                                [0, 0],
-                            ],
-                            stem,
-                        );
-                        mesh.fill(
-                            [
-                                [0, 0],
-                                [-1, -6],
-                                [0, -9],
-                                [1, -6],
-                                [2, 0],
-                            ],
-                            stem,
-                        );
-                        mesh.fill(
-                            [
-                                [1, 0],
-                                [3, -5],
-                                [6, -5],
-                                [6, -2],
-                            ],
-                            leaf,
-                        );
-                        if (oil)
-                            mesh.fill(
-                                [
-                                    [-2, -6],
-                                    [-3, -8],
-                                    [-1, -10],
-                                    [2, -9],
-                                    [2, -7],
-                                    [0, -6],
-                                ],
-                                flower,
-                            );
-                    });
-                }
-            }
-        }
-        mesh.stroke(circle(70), 2.5, rgba(pal.base.rut, 0.35), { closed: true, feather: 3 });
-        mesh.fill(circle(65), rgba(pal.base.fill, 0.88), centre, rgba(pal.base.light, 0.8));
-        // A low stone plinth follows the cannon's physical delivery surface.
-        const plinth = BuildingDefinition.collisionRadius(BuildingDefinition.forRole(buildingRole));
-        mesh.fill(circle(plinth), rgba(pal.rock.warm[0], 0.86), centre, rgba(pal.rock.warm[1]));
-        mesh.fill(circle(plinth - 3), rgba(pal.rock.warm[1], 0.74), centre, rgba(pal.base.light));
-        mesh.stroke(
-            arcPoints(x, y, plinth - 4, plinth - 4, -Math.PI, -Math.PI / 4),
-            2,
-            rgba(pal.base.light, 0.66),
+    // The atlas keeps paths and plants in the top-down art. Its quad follows the same surface
+    // clipping and paint order as the surrounding ground, including a yard crossing a ramp.
+    function paintPaddy({ x, y, entry, resourceType }, region = resourceType) {
+        const half = PADDY_ATLAS_HALF_SIZE,
+            sin = Math.sin(entry),
+            cos = Math.cos(entry),
+            [u0, v0, u1, v1] = paddyRegions[region],
+            point = (dx, dy) => [x + dx * cos - dy * sin, y + dx * sin + dy * cos];
+        // Textured ground vertices use the color lanes for UV and a negative alpha tag.
+        mesh.quad(
+            point(-half, -half),
+            point(half, -half),
+            point(half, half),
+            point(-half, half),
+            [u0, v0, 0, -1],
+            [u1, v0, 0, -1],
+            [u1, v1, 0, -1],
+            [u0, v1, 0, -1],
         );
     }
 
@@ -1370,7 +1285,10 @@ export function buildGroundMesh(look, theme, projection, seedText) {
     }
     field[1][1] = mesh.data.length;
     if (!terrain.triangles.length)
-        return new Float32Array(mesh.data.array.subarray(0, mesh.data.length));
+        return {
+            vertices: new Float32Array(mesh.data.array.subarray(0, mesh.data.length)),
+            exterior,
+        };
 
     // ---- terrain: the field laid onto its surfaces, between their walls, cap stones and shadows ----
     // Everything from here on is final and is written straight into the mesh's own floats, in paint order.
@@ -1581,5 +1499,6 @@ export function buildGroundMesh(look, theme, projection, seedText) {
             );
         }
     });
-    return out.array.slice(0, out.length);
+    // Terrain clipping copies the exterior prefix verbatim before lifting the on-map ranges.
+    return { vertices: out.array.slice(0, out.length), exterior };
 }

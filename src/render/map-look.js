@@ -9,6 +9,7 @@ import { BattlefieldProjection } from '../sim/terrain.js';
 import { buildMapLook, mapGeometry } from './map-look-layout.js';
 import { GROUND_VERTEX_FLOATS, buildGroundMesh } from './map-look-ground.js';
 import { buildMapProps } from './map-look-props.js';
+import { buildPaddyAtlas } from './paddy-atlas.js';
 
 // The fog beyond the map reaches farther than any camera shows, at a depth between the baked ground (0.97) and
 // everything standing on it.
@@ -46,7 +47,18 @@ class MapLook {
         this.height = look.height;
         this.props = buildMapProps(look, theme, BattlefieldProjection, seed);
         // The ground mesh stays in memory: the GPU copy is lost with the context and uploaded again from here.
-        this.ground = buildGroundMesh(look, theme, BattlefieldProjection, seed);
+        const { canvas, regions } = buildPaddyAtlas(theme);
+        const { vertices, exterior } = buildGroundMesh(
+            look,
+            theme,
+            BattlefieldProjection,
+            seed,
+            regions,
+        );
+        this.ground = vertices;
+        this.exterior = exterior;
+        this.paddyTexture = r.device.createTexture(canvas);
+        this.groundTextures = [this.paddyTexture];
         this.uploaded = false;
         this.onContextRestored = () => (this.uploaded = false);
         r.canvas.addEventListener('webglcontextrestored', this.onContextRestored);
@@ -58,6 +70,10 @@ class MapLook {
             theme: descriptor.theme,
             groundVertices: this.ground.length / GROUND_VERTEX_FLOATS,
             groundBytes: this.ground.byteLength,
+            exteriorDetailVertices: exterior.end - exterior.first,
+            submittedGroundVertices: 0,
+            paddyAtlasBytes: canvas.width * canvas.height * 4,
+            paddyQuads: look.yards.length + look.bases.length,
             props: this.props.length,
             layout: look.counts,
         };
@@ -74,8 +90,8 @@ class MapLook {
         world.z = y;
         return r.projectRenderWorldPosition(world, this.point);
     }
-    // The whole ground is one draw: the mesh is already on the GPU, and the camera (and which way up the viewer
-    // sees the map) arrives as the screen positions of the world origin and of one unit along each axis.
+    // The camera arrives as the screen positions of the origin and one unit along each world axis.
+    // Exterior ornaments are one contiguous span in paint order. Skip it only when every side is offscreen.
     drawGround(r) {
         if (!this.uploaded) this.upload(r);
         let p = this.project(r, 0, 0);
@@ -84,22 +100,45 @@ class MapLook {
         p = this.project(r, 1, 0);
         const ex = [p.x - ox, p.y - oy];
         p = this.project(r, 0, 1);
+        const ey = [p.x - ox, p.y - oy],
+            width = r.canvas.width,
+            height = r.canvas.height,
+            uniforms = {
+                r: [width, height],
+                o: [ox, oy],
+                ex,
+                ey,
+                sc: r.sc(),
+                depth: r._renderDepth,
+                paddyAtlas: 0,
+            },
+            count = this.stats.groundVertices,
+            { first, end, bounds } = this.exterior;
+        const exteriorVisible = bounds.some(([x0, y0, x1, y1]) => {
+            const left = ox + Math.min(x0 * ex[0], x1 * ex[0]) + Math.min(y0 * ey[0], y1 * ey[0]);
+            const right = ox + Math.max(x0 * ex[0], x1 * ex[0]) + Math.max(y0 * ey[0], y1 * ey[0]);
+            const top = oy + Math.min(x0 * ex[1], x1 * ex[1]) + Math.min(y0 * ey[1], y1 * ey[1]);
+            const bottom = oy + Math.max(x0 * ex[1], x1 * ex[1]) + Math.max(y0 * ey[1], y1 * ey[1]);
+            return left <= width + 1 && right >= -1 && top <= height + 1 && bottom >= -1;
+        });
+        this.stats.submittedGroundVertices = count;
+        if (first < end && !exteriorVisible) {
+            this.submitGround(r, uniforms, 0, first);
+            this.submitGround(r, uniforms, end, count - end);
+            this.stats.submittedGroundVertices -= end - first;
+        } else this.submitGround(r, uniforms, 0, count);
+        r.drawTerrainDepth();
+    }
+    submitGround(r, uniforms, first, count) {
         r.drawBatch(
             r.groundMeshPipeline,
             r.groundMeshBuffer,
-            0,
-            this.ground.length / GROUND_VERTEX_FLOATS,
-            {
-                r: [r.canvas.width, r.canvas.height],
-                o: [ox, oy],
-                ex,
-                ey: [p.x - ox, p.y - oy],
-                sc: r.sc(),
-                depth: r._renderDepth,
-            },
+            first,
+            count,
+            uniforms,
+            this.groundTextures,
         );
         r.perfStats.drawCalls++;
-        r.drawTerrainDepth();
     }
     // Ground marks guide capture and construction. Completed cannons show their faction.
     drawGroundMarks(r) {
@@ -207,5 +246,6 @@ class MapLook {
     }
     dispose(r) {
         r.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
+        r.device.deleteTexture(this.paddyTexture);
     }
 }
