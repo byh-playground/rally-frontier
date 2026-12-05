@@ -6,24 +6,28 @@ import { UnitDefinition } from '../definitions/units.js';
 import { ConstructionRules } from '../sim/construction-rules.js';
 
 // A local presentation hint, never a command, saved game field, or network state.
-export function chargeFeedback(heldMs, onTarget = false) {
+export function chargeFeedback(heldMs, target = null) {
     const held = Math.max(0, Math.round(heldMs));
     const power = LaunchRules.power(held);
     const phase = LaunchRules.overheated(held)
         ? 'overheated'
         : power >= 1
           ? 'full'
-          : onTarget
+          : target === 'practice' || target === 'capture'
             ? 'target'
             : 'charging';
     const label =
         phase === 'overheated'
             ? t('과열 · 발사 불가')
-            : phase === 'full'
-              ? t('최대 · 지금 떼기')
-              : phase === 'target'
-                ? t('표적 조준 · 떼기')
-                : msg('충전 {0}%', Math.floor(power * 100));
+            : target === 'capture'
+              ? t('거점으로 집결 · 떼기')
+              : phase === 'full'
+                ? target === 'capture-miss'
+                    ? t('거점 범위 밖')
+                    : t('최대 · 지금 떼기')
+                : phase === 'target'
+                  ? t('표적 조준 · 떼기')
+                  : msg('충전 {0}%', Math.floor(power * 100));
     return { power, phase, label };
 }
 
@@ -64,14 +68,21 @@ export function campaignGuide(stage, s, side) {
         const id = practice.built ?? practice.clamp ?? practice.building;
         return pointGuide(s, pointOf(s, id), side, 'practice', t('연습 목표'));
     }
-    if (stage.mission?.firstCapture && !s.campaignMission?.firstCaptureComplete)
-        return pointGuide(
-            s,
-            pointOf(s, stage.mission.firstCapture),
-            side,
-            'capture',
-            t('병력 보내기'),
-        );
+    if (stage.mission?.firstCapture && !s.campaignMission?.firstCaptureComplete) {
+        const point = pointOf(s, stage.mission.firstCapture);
+        if (!point) return null;
+        const captureAim = point.owner == null && point.enabled;
+        const label =
+            point.owner != null && point.owner !== side
+                ? t('적 거점 공격')
+                : captureAim
+                  ? t('거점 쪽을 꾹 누르기')
+                  : t('병력 보내기');
+        return {
+            ...pointGuide(s, point, side, 'capture', label),
+            captureAim,
+        };
+    }
     if (stage.id === 'paddy-first-shot' && s.campaignMission?.firstCaptureComplete) {
         const point = pointOf(s, stage.mission.firstCapture);
         if (
@@ -188,7 +199,7 @@ export class BattleFtue {
         const target = this.target;
         const outOfRange =
             target &&
-            (target.kind === 'capture' || target.kind === 'oil') &&
+            (target.captureAim || target.kind === 'oil') &&
             card &&
             LaunchRules.launchCannons(s, side).every(
                 (b) =>
@@ -215,17 +226,24 @@ export class BattleFtue {
         this.oilUntil = performance.now() + 4500;
     }
 
-    static aimedAtTarget(shots, type) {
+    static chargeTarget(shots, type, snapshot) {
         const target = this.target;
-        return !!(
-            target &&
-            target.kind === 'practice' &&
+        if (!target || !shots.length) return null;
+        if (target.captureAim)
+            return shots.some(
+                ({ x, y }) =>
+                    LaunchRules.captureHoldPoint(snapshot.capturePoints, type, x, y) === target.id,
+            )
+                ? 'capture'
+                : 'capture-miss';
+        return target.kind === 'practice' &&
             shots.some(
                 (shot) =>
                     Math.hypot(shot.x - target.x, shot.y - target.y) <=
                     LaunchRules.landingArea(type, shot),
             )
-        );
+            ? 'practice'
+            : null;
     }
 
     static render(renderer, insets, hidden) {
@@ -274,7 +292,10 @@ export class BattleFtue {
             '--guide-label-shift',
             Math.round(Math.max(labelHalf, Math.min(width - labelHalf, cx)) - cx) + 'px',
         );
-        marker.toggleAttribute('data-label-below', cy < top + 24);
+        marker.toggleAttribute(
+            'data-label-below',
+            cy < top + 24 || (target.kind === 'capture' && !edge && cy <= bottom - 42),
+        );
         if (!marker.onclick)
             marker.onclick = () => {
                 const r = this.renderer,

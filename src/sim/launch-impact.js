@@ -172,18 +172,7 @@ class LaunchImpact {
         { emergencyDrop = false, airRelease = false } = {},
     ) {
         const { type, count, passengerHp, ride, rootsAs, rootSite } = p.payload;
-        let holdPointId = null,
-            best = LaunchRules.captureHoldRadius;
-        if (!UnitDefinition.onlyAttacksBuildings(type)) {
-            for (const cp of sim.capturePoints) {
-                if (cp.owner != null || !cp.enabled) continue;
-                const d = Math.hypot(cp.x - x, cp.y - y);
-                if (d < best) {
-                    best = d;
-                    holdPointId = cp.id;
-                }
-            }
-        }
+        const holdPointId = LaunchRules.captureHoldPoint(sim.capturePoints, type, x, y);
         const origin = this.deploymentOrigin(sim, p, x, y);
         const groundFP = Math.round(sim.world.terrain.surfaces.heightAt(origin.x, origin.y) * FP);
         const heightFP = Math.max(0, (impactHeightFP ?? groundFP) - groundFP);

@@ -13313,7 +13313,7 @@ class LaunchPresentation {
         let text;
         if (this.hold) {
             const elapsedMs = Math.max(0, Math.round(performance.now() - this.hold.armedAt));
-            const charge = chargeFeedback(elapsedMs);
+            const charge = chargeFeedback(elapsedMs, this.hold.chargeTarget);
             state = charge.phase === 'overheated' ? 'blocked' : 'aiming';
             text = charge.phase === 'charging' ? translate('조준 중 · 떼면 발사') : charge.label;
         } else if (!this.card) {
@@ -14003,13 +14003,15 @@ class LaunchPresentation {
         const preview =
             hold && r.world ? { hold, held, ...this.aimPreview(hold, held, r.world) } : null;
         r.launchPreview = preview;
-        const charge = hold
-            ? chargeFeedback(held, BattleFtue.aimedAtTarget(preview?.shots ?? [], hold.card))
-            : null;
-        if (hold && hold.chargePhase !== charge.phase) {
+        const chargeTarget =
+            hold && BattleFtue.chargeTarget(preview?.shots ?? [], hold.card, ActiveViewState.snap);
+        const charge = hold ? chargeFeedback(held, chargeTarget) : null;
+        if (hold && (hold.chargePhase !== charge.phase || hold.chargeTarget !== chargeTarget)) {
+            const reachedFull = charge.phase === 'full' && hold.chargePhase !== 'full';
             hold.chargePhase = charge.phase;
+            hold.chargeTarget = chargeTarget;
             this.renderActionHint();
-            if (charge.phase === 'full' && navigator.vibrate) navigator.vibrate(12);
+            if (reachedFull && navigator.vibrate) navigator.vibrate(12);
         }
         const showVolleyHint =
             hold && this.updateVolleyAimFeedback(hold, preview?.groups ?? [], now);
