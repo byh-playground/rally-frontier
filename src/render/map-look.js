@@ -10,7 +10,6 @@ import { buildMapLook, mapGeometry } from './map-look-layout.js';
 import { GROUND_VERTEX_FLOATS, buildGroundMesh } from './map-look-ground.js';
 import { buildMapProps } from './map-look-props.js';
 
-const BAND_STEP = 0.09;
 // The fog beyond the map reaches farther than any camera shows, at a depth between the baked ground (0.97) and
 // everything standing on it.
 const OUTSIDE_FOG_REACH = 100000;
@@ -39,7 +38,6 @@ class MapLook {
         // Decoration follows the map and the theme only, never the match seed.
         const seed = `${descriptor.topology}:${descriptor.theme}`,
             look = buildMapLook(mapGeometry(descriptor), theme, seed);
-        this.bases = look.bases;
         this.cameraMargin = theme.camera.margin;
         // Sight circles go on this far beyond the map's edge: the reach of the scenery to its sides.
         this.fogReach = theme.outside.margin.side;
@@ -103,44 +101,8 @@ class MapLook {
         r.perfStats.drawCalls++;
         r.drawTerrainDepth();
     }
-    // Ground marks that change during a match: each base's band in the viewer's colour for that side, and the
-    // capture points' ownership.
+    // Ground marks guide capture and construction. Completed cannons show their faction.
     drawGroundMarks(r) {
-        const previous = r._renderDepth;
-        for (const base of this.bases) {
-            const color = r.factionColor(base.side, { alpha: 0.55 });
-            // Raised ground has written its depth: the band lies on it, just in front of the surface under it.
-            r.setRenderDepth(r.groundMarkDepth(base.y, base.radius));
-            for (const band of base.band) {
-                const steps = Math.max(2, Math.ceil((band.end - band.start) / BAND_STEP));
-                let innerX = 0,
-                    innerY = 0,
-                    outerX = 0,
-                    outerY = 0;
-                for (let i = 0; i <= steps; i++) {
-                    const angle = band.start + ((band.end - band.start) * i) / steps,
-                        cos = Math.cos(angle),
-                        sin = Math.sin(angle),
-                        inner = band.radius - band.width / 2,
-                        outer = band.radius + band.width / 2;
-                    let p = this.project(
-                        r,
-                        base.x + cos * inner,
-                        base.y + sin * inner,
-                        base.height,
-                    );
-                    const ix = p.x,
-                        iy = p.y;
-                    p = this.project(r, base.x + cos * outer, base.y + sin * outer, base.height);
-                    if (i) r.quad(innerX, innerY, outerX, outerY, p.x, p.y, ix, iy, color);
-                    innerX = ix;
-                    innerY = iy;
-                    outerX = p.x;
-                    outerY = p.y;
-                }
-            }
-        }
-        r.setRenderDepth(previous);
         r.drawCapturePointMarks();
     }
     // Standing props, far to near, each at the depth of its foot: units behind one are hidden, units in front

@@ -15,14 +15,10 @@ class LaunchRules {
     static startingWallet = this.walletCap;
     static premiumWalletCap = this.walletCap;
     static baseIncomePerSecond = 15;
+    static startingBaseRiceCount = 5;
     static outpostIncomePerSecond = 4;
     static oilOutpostIncomePerSecond = 5;
     static outpostCarrierLimit = 5;
-    static productionDecline = Object.freeze({
-        fullYieldSeconds: 120,
-        floorYieldSeconds: 300,
-        minimumPercent: 50,
-    });
     static minReach = 250;
     static maxReach = 500;
     static chargeMs = 1500;
@@ -54,29 +50,8 @@ class LaunchRules {
     static productionChannels(incomePerSecond, resource = 'basic') {
         return { [resource]: { incomePerSecond, miningCarry: 0 } };
     }
-    static productionEfficiency(point) {
-        // An outpost's bottleneck is delivery. The base still works its own land directly.
-        if (point.resourceType !== undefined) return 100;
-        const total = point.production.basic.incomePerSecond;
-        const { fullYieldSeconds, floorYieldSeconds, minimumPercent } = this.productionDecline;
-        const start = fullYieldSeconds * total;
-        const end = floorYieldSeconds * total;
-        if (point.extractedResources <= start) return 100;
-        const decline = Math.floor(
-            ((point.extractedResources - start) * (100 - minimumPercent)) / (end - start),
-        );
-        return Math.max(minimumPercent, 100 - decline);
-    }
-    static productionRateHundredths(channel, efficiency) {
-        return (channel?.incomePerSecond ?? 0) * efficiency;
-    }
     static productionRate(point, resource) {
-        return (
-            this.productionRateHundredths(
-                point.production[resource],
-                this.productionEfficiency(point),
-            ) / 100
-        );
+        return point.production[resource]?.incomePerSecond ?? 0;
     }
     static incomePerSecondFor(producers, side, resource = 'basic') {
         return producers.reduce(

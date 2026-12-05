@@ -119,6 +119,26 @@ const CONSTRUCTION_QUERY = new IndexList(),
 import { SimulationTiming } from '../core/simulation-timing.js';
 import { IndexList } from './index-list.js';
 
+function createCapturePoint({ miningPerSecond, ...point }, building = null) {
+    const resourceType = point.resourceType ?? 'basic';
+    return {
+        ...point,
+        owner: building?.side ?? (point.owner === 0 || point.owner === 1 ? point.owner : null),
+        enabled: point.enabled !== false,
+        outpostId: building?.id ?? null,
+        resourceType,
+        extractedResources: 0,
+        harvest: building ? OutpostHarvest.create() : null,
+        production: LaunchRules.productionChannels(
+            miningPerSecond ??
+                (resourceType === 'premium'
+                    ? LaunchRules.oilOutpostIncomePerSecond
+                    : LaunchRules.outpostIncomePerSecond),
+            resourceType,
+        ),
+    };
+}
+
 class SimulationRuntimeState {
     static collision(sim) {
         // Where each unit stood when this tick's contact motion began (index = sim.units order, FP), and the
@@ -239,14 +259,14 @@ class StrategySim {
         decks,
         campaignUpgrades,
     } = {}) {
-        return new StrategySim(seed, rules, decks, campaignUpgrades);
+        return new StrategySim(seed, rules, decks, campaignUpgrades, { startingBaseRice: true });
     }
     constructor(
         seed,
         rules = GameRuleDefinition.current,
         decks = [LaunchRules.starterDeck, LaunchRules.starterDeck],
         campaignUpgrades = CampaignUpgrades.none(),
-        { mapDescriptor, prepareNavigation = true } = {},
+        { mapDescriptor, prepareNavigation = true, startingBaseRice = false } = {},
     ) {
         this.seed = seed >>> 0;
         this.decks = StateValue.freeze(LaunchRules.normalizeDeckPair(decks));
@@ -285,11 +305,6 @@ class StrategySim {
         this.wallet = [0, 1].map(() => LaunchRules.startingWallet);
         this.premiumWallet = [0, 0];
         this.harvestIncome = { basic: [0, 0], premium: [0, 0] };
-        this.baseProducers = [0, 1].map((side) => ({
-            owner: side,
-            extractedResources: 0,
-            production: LaunchRules.productionChannels(LaunchRules.baseIncomePerSecond),
-        }));
         const campaign = this.rules.campaign;
         this.launchRangeLevel = [campaign?.startingLaunchRangeLevel ?? 0, 0];
         // The campaign enemy's starting wallet and income follow the match's pace (definitions/campaign-pace.js).
@@ -302,28 +317,14 @@ class StrategySim {
         // Per-side match totals for the result screen: shots fired, grains sent, enemy units killed.
         this.launchStats = { launches: [0, 0], sent: [0, 0], kills: [0, 0] };
         this.unitResultStats = UnitResultStats.create();
-        this.capturePoints = this.mapDescriptor.capturePoints.map(({ miningPerSecond, ...p }) => ({
-            ...p,
-            owner: p.owner === 0 || p.owner === 1 ? p.owner : null,
-            enabled: p.enabled !== false,
-            outpostId: null,
-            resourceType: p.resourceType ?? 'basic',
-            extractedResources: 0,
-            harvest: null,
-            production: LaunchRules.productionChannels(
-                miningPerSecond ??
-                    (p.resourceType === 'premium'
-                        ? LaunchRules.oilOutpostIncomePerSecond
-                        : LaunchRules.outpostIncomePerSecond),
-                p.resourceType ?? 'basic',
-            ),
-        }));
+        this.capturePoints = this.mapDescriptor.capturePoints.map((point) =>
+            createCapturePoint(point),
+        );
 
         SimulationRuntimeState.initialize(this, { newMatch: true });
 
         this.flags = CloneUtil.clone(this.mapDescriptor.flags);
-        this.createBase(0);
-        this.createBase(1);
+        const baseSites = [this.createBase(0), this.createBase(1)];
         // Campaign positions use ordinary outpost ownership and construction completion.
         if (campaign) {
             for (const [side, ids] of [
@@ -360,6 +361,7 @@ class StrategySim {
         CampaignPractice.initialize(this);
         // The stage's side goal (SideGoal), after every device it reads: only in a stage that declares one.
         SideGoal.initialize(this);
+        if (startingBaseRice) for (const site of baseSites) OutpostHarvest.seedBaseRice(this, site);
         // Loading: every radius bucket's chunk and portal structure, before the first tick asks for a field.
         if (prepareNavigation) this.navigation.prepare();
     }
@@ -664,6 +666,7 @@ class StrategySim {
                 !Number.isSafeInteger(cp.rebuildUntilTick) ||
                 cp.rebuildUntilTick <= state.tick ||
                 cp.rebuildUntilTick > state.tick + duration ||
+                cp.fixed ||
                 cp.enabled !== false ||
                 cp.owner !== null ||
                 cp.outpostId !== null
@@ -672,13 +675,14 @@ class StrategySim {
         }
     }
 
-    releaseCaptureForOutpost(outpostId) {
-        const cp = this.capturePoints.find((p) => p.outpostId === outpostId);
+    releaseCaptureForBuilding(buildingId) {
+        const cp = this.capturePoints.find((p) => p.outpostId === buildingId);
         if (!cp) return;
         OutpostHarvest.release(this, cp);
         cp.owner = null;
         cp.outpostId = null;
         cp.enabled = false;
+        if (cp.fixed) return;
         const definition = BuildingDefinition.get(BuildingDefinition.forRole('outpost'));
         cp.rebuildUntilTick = this.tick + this.time.ceilTicks(definition.rebuildCooldownMs);
         this.events.push({ type: 'captureLost', captureId: cp.id, x: cp.x, y: cp.y });
@@ -693,7 +697,7 @@ class StrategySim {
 
     spawnOutpost(cp, side) {
         // Even direct construction callers must respect a destroyed site's lock.
-        if (cp.rebuildUntilTick !== undefined) return null;
+        if (cp.fixed || cp.rebuildUntilTick !== undefined) return null;
         const d = BuildingDefinition.get(BuildingDefinition.forRole('outpost'));
         const id = 'outpost-' + cp.id + '-' + ++this.seq;
         const construction = ConstructionRules.create(d.construction, this.tick);
@@ -1085,6 +1089,7 @@ class StrategySim {
     }
     updateCapturePoints() {
         for (const cp of this.capturePoints) {
+            if (cp.fixed) continue;
             if (cp.rebuildUntilTick !== undefined) {
                 if (this.tick < cp.rebuildUntilTick) continue;
                 delete cp.rebuildUntilTick;
@@ -1104,10 +1109,25 @@ class StrategySim {
                 : this.mapDescriptor?.spawns?.guest || this.world.bases[1];
         const type = BuildingDefinition.forRole('mainBase'),
             hp = BuildingDefinition.get(type).hp;
-        this.buildings.push(
+        const building = this.addBuilding(
             new Building({ id: 'base' + side, type, side, x: bp.x, y: bp.y, hp, maxHp: hp }),
         );
-        this.markBuildingSpatialDirty();
+        const rateScale = side === 1 ? (this.rules.campaign?.pace?.incomeScale ?? 1) : 1;
+        const site = createCapturePoint(
+            {
+                id: 'base-' + side,
+                x: bp.x,
+                y: bp.y,
+                fixed: true,
+                cropHalfTurn: side === 1,
+                label: '본진',
+                miningPerSecond:
+                    Math.round(LaunchRules.baseIncomePerSecond * rateScale * 100) / 100,
+            },
+            building,
+        );
+        this.capturePoints.push(site);
+        return site;
     }
 
     spawnUnit(side, type, x, y) {
@@ -1709,36 +1729,6 @@ class StrategySim {
             resourceType === 'premium' ? LaunchRules.premiumWalletCap : LaunchRules.walletCap;
         wallet[side] = Math.min(cap, wallet[side] + amount);
     }
-    updateLaunchEconomy() {
-        for (const point of this.baseProducers) {
-            if (!this.buildings.some((b) => b.id === `base${point.owner}` && b.alive !== false))
-                continue;
-            const efficiency = LaunchRules.productionEfficiency(point);
-            for (const resource in point.production) {
-                const channel = point.production[resource];
-                const wallet = resource === 'premium' ? this.premiumWallet : this.wallet;
-                const cap =
-                    resource === 'premium' ? LaunchRules.premiumWalletCap : LaunchRules.walletCap;
-                if (wallet[point.owner] >= cap) continue;
-                // Carry fractional production in hundredths so wallet credits stay whole.
-                const wholeUnit = this.tps * 100;
-                let rate = LaunchRules.productionRateHundredths(channel, efficiency);
-                // The campaign enemy's income rate is the stage's difficulty (campaign-pace.js), in whole thousandths.
-                if (point.owner === 1 && this.rules.campaign?.pace)
-                    rate = Math.round(
-                        (rate * Math.round(this.rules.campaign.pace.incomeScale * 1000)) / 1000,
-                    );
-                channel.miningCarry += rate;
-                const gained = Math.min(
-                    Math.floor(channel.miningCarry / wholeUnit),
-                    cap - wallet[point.owner],
-                );
-                channel.miningCarry %= wholeUnit;
-                wallet[point.owner] += gained;
-                point.extractedResources += gained;
-            }
-        }
-    }
     upgradeLaunchRange(side) {
         const level = this.launchRangeLevel[side],
             cost = LaunchRules.upgradeCost(level),
@@ -1831,6 +1821,15 @@ class StrategySim {
             !BlightBoss.subdued(target)
         );
     }
+    canSoldierTarget(attacker, target) {
+        // Practice targets wait for a shot. Soldiers with a harvest job stay on their route
+        // until a real enemy approaches.
+        return (
+            this.canTargetUnit(attacker.side, target) &&
+            (!CampaignPractice.target(target) ||
+                (!attacker.harvestJob && this.launchStats.launches[attacker.side] > 0))
+        );
+    }
     targetLevel(target) {
         const memo = this.targetLevelMemo.get(target);
         if (memo && memo.tick === this.tick && memo.x === target.x && memo.y === target.y)
@@ -1894,7 +1893,7 @@ class StrategySim {
         } else if (
             !this.isHostileCombatUnit(u.side, entity) ||
             !this.canAttackEntity(u.type, entity, false) ||
-            !this.canTargetUnit(u.side, entity, visibleSources) ||
+            !this.canSoldierTarget(u, entity) ||
             !this.canSeeCombatTarget(u.side, entity, visibleSources)
         )
             return null;
@@ -2036,10 +2035,7 @@ class StrategySim {
                 const e = this.units[TARGET_QUERY.items[k]];
                 const d2 = (e.x - u.x) ** 2 + (e.y - u.y) ** 2;
                 if (d2 <= minD2 || d2 > maxD2) continue;
-                if (
-                    !this.canAttackEntity(u.type, e, false) ||
-                    !this.canTargetUnit(u.side, e, visibleSources)
-                )
+                if (!this.canAttackEntity(u.type, e, false) || !this.canSoldierTarget(u, e))
                     continue;
                 if (!this.canSeeCombatTarget(u.side, e, visibleSources)) {
                     if (this._perfCollect) this._perfCollect.targetVisibilityRejects++;
@@ -2163,8 +2159,12 @@ class StrategySim {
             return null;
         }
         if (!target || target.alive === false || target.hp <= 0) return null;
-        // A spore sac's captive takes no damage of any kind while it is bound (SporeSac).
-        if (!isBuilding && SporeSac.bound(target)) {
+        // Bound captives are immune; cannon fire cannot clear the player's practice by splash.
+        if (
+            !isBuilding &&
+            (SporeSac.bound(target) ||
+                (CampaignPractice.target(target) && BuildingDefinition.get(sourceType)))
+        ) {
             setCapture(0, true, options?.damageClass || UnitDefinition.damageClass(sourceType));
             return null;
         }
@@ -2332,8 +2332,11 @@ class StrategySim {
             killerSide,
             sourceType,
         });
-        if (BuildingDefinition.get(target.type)?.isOutpost)
-            this.releaseCaptureForOutpost(target.id);
+        if (
+            BuildingDefinition.get(target.type)?.isOutpost ||
+            BuildingDefinition.isMainBase(target.type)
+        )
+            this.releaseCaptureForBuilding(target.id);
         // A spore sac frees its captives the moment it bursts (SporeSac).
         if (BuildingDefinition.get(target.type)?.sporeSac) SporeSac.burst(this, target);
         // A blight root's field (and a black cannon's own) dries up once it is broken (BlightField).
@@ -2803,7 +2806,7 @@ class StrategySim {
         if (
             !found.isBuilding &&
             (!this.canAttackEntity(u.type, t, false) ||
-                !this.canTargetUnit(u.side, t) ||
+                !this.canSoldierTarget(u, t) ||
                 !this.canSeeCombatTarget(u.side, t, vision[u.side]))
         ) {
             u.combat.cancelWindup();
@@ -3261,7 +3264,6 @@ class StrategySim {
         const indexMs = profile ? now() - mark : 0;
 
         mark = profile ? now() : 0;
-        this.updateLaunchEconomy();
         CardAmmo.update(this);
         ForwardCannon.decay(this);
         this.updateCapturePoints();
@@ -3570,7 +3572,6 @@ class StrategySim {
                 ),
                 wallet: this.wallet.slice(),
                 premiumWallet: this.premiumWallet.slice(),
-                baseProducers: StateValue.copy(this.baseProducers),
                 harvestIncome: StateValue.copy(this.harvestIncome),
                 launchRangeLevel: this.launchRangeLevel.slice(),
                 launchStats: StateValue.copy(this.launchStats),

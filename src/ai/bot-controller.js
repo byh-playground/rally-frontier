@@ -488,6 +488,12 @@ class BotController {
         const cannons = buildings.filter(
             (b) => LaunchRules.readyToLaunch(state, b) && !busy.has(b.id),
         );
+        const harvestSites = new Set(
+            state.units
+                .filter((unit) => unit.alive && unit.side === side && unit.harvestJob)
+                .map((unit) => unit.harvestJob.pointId),
+        );
+        const activeIncome = state.capturePoints.filter((point) => harvestSites.has(point.id));
         const base = buildings.find((b) => b.type === main),
             // A spore sac's captive (`unit.sporeSac`) is no threat and no target while it is bound.
             enemies = state.units.filter(
@@ -495,11 +501,7 @@ class BotController {
             ),
             hostile = state.buildings.filter((b) => b.alive !== false && b.side === 1 - side),
             enemyBase = hostile.find((b) => b.type === main),
-            hasIncome =
-                LaunchRules.incomePerSecondFor(
-                    [...state.baseProducers, ...state.capturePoints],
-                    side,
-                ) > 0;
+            hasIncome = LaunchRules.incomePerSecondFor(activeIncome, side) > 0;
         if (
             this.useHeroes &&
             BotHero.run(this, {
@@ -647,7 +649,7 @@ class BotController {
         if (
             premiumShot &&
             !BotController.hasOil(capture?.target) &&
-            LaunchRules.incomePerSecondFor(state.capturePoints, side, 'premium') === 0
+            LaunchRules.incomePerSecondFor(activeIncome, side, 'premium') === 0
         ) {
             const unit = this.chooseCombatUnit(premiumShot, state, budget, hasIncome, enemies);
             if (unit) this.fire(premiumShot, unit, level, state.tick);

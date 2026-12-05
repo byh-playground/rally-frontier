@@ -124,12 +124,12 @@ class ReplayPlayer {
         targetTick = RangeUtil.clamp(Math.round(Number(targetTick) || 0), 0, this.endTick || 0);
         const resume = this.playing;
         this.validate();
-        const candidate = new StrategySim(
-            Number(this.data.seed) >>> 0,
-            this.data.rules || GameRuleDefinition.current,
-            this.data.decks,
-            this.data.campaignUpgrades,
-        );
+        const candidate = StrategySim.createForMatch({
+            seed: Number(this.data.seed) >>> 0,
+            rules: this.data.rules || GameRuleDefinition.current,
+            decks: this.data.decks,
+            campaignUpgrades: this.data.campaignUpgrades,
+        });
         try {
             this.resetAtCheckpoint(candidate, targetTick);
             while (candidate.tick < targetTick) {

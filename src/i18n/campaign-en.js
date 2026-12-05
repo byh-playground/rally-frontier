@@ -16,8 +16,8 @@ export default {
     '첫 발사': 'First Shot',
     '변방 밭에 검은 가루가 묻은 쌀 병사들이 서 있다.':
         'Rice soldiers dusted in black powder stand in the border field.',
-    '쌀을 적 무리에 쏘고, 앞마당 논에 병력을 보내 전진 거점을 세운다. 완공하면 병사 일부가 논의 식량을 대포로 옮긴다. 전진 대포로 적 본진을 공격한다.':
-        'Fire rice into the enemy ranks, then send troops to the front-yard paddy to build an outpost. Once it is ready, some troops bring food from the paddy to its cannon. Use that cannon to attack the enemy base.',
+    '본진의 쌀 다섯 마리가 논에서 식량을 나른다. 앞마당에 쌀을 보내 전진 거점을 세우면 그곳에서도 식량을 모을 수 있다. 전진 대포로 적 본진을 공격한다.':
+        'Five Rice soldiers carry food from your home paddy. Send Rice to the front yard to build an outpost and gather food there too. Use the new cannon to attack the enemy base.',
     '앞마당 논에 쌀을 보내 거점을 세워요.':
         'Send rice to the front-yard paddy to build an outpost.',
     '병력이 논의 식량을 주워 대포로 옮겨요.':

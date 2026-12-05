@@ -262,6 +262,7 @@ export class BlightField {
         if (own >= maxRoots) return false;
         for (let i = 0; i < sim.capturePoints.length; i++) {
             const point = sim.capturePoints[i];
+            if (point.fixed) continue;
             if (Math.hypot(unit.x - point.x, unit.y - point.y) < captureSpacing) return false;
         }
         for (let i = 0; i < sim.buildings.length; i++) {

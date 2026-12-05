@@ -11,6 +11,7 @@ import { TerrainSurfaceAtlas } from '../sim/terrain.js';
 const { polylineToRibbonPolygon, triangulatePolygon } = RallyGamekit;
 
 const TAU = Math.PI * 2;
+const PADDY_RADIUS = 156;
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
@@ -490,11 +491,9 @@ export function buildMapLook(geometry, theme, seedText) {
                   ) + Math.PI
                 : Math.atan2(spawn.y - H / 2, spawn.x - W / 2);
         return {
-            role: spawn.role,
             side: index,
             x: spawn.x,
             y: spawn.y,
-            height: heightAt(spawn.x, spawn.y),
             radius,
             rim: blobPoints(spawn.x, spawn.y, radius + 22, radius + 22, 0, R, 0.35),
             fill: blobPoints(spawn.x, spawn.y, radius, radius, 0, R, 0.25),
@@ -506,12 +505,17 @@ export function buildMapLook(geometry, theme, seedText) {
                     end: end - 0.1,
                 })),
             ),
-            band: arcsClearOf(exits, band.exitGap).map(([start, end]) => ({
-                radius: radius - band.inset,
-                width: band.width,
+            borderArcs: arcsClearOf(exits, band.exitGap).map(([start, end]) => ({
                 start: start + 0.05,
                 end: end - 0.05,
             })),
+            paddy: {
+                x: spawn.x,
+                y: spawn.y,
+                radius: PADDY_RADIUS,
+                resourceType: 'basic',
+                entry: back + Math.PI,
+            },
             flags: Array.from({ length: flags.count }, (_, i) => {
                 const offset = flags.count > 1 ? (i / (flags.count - 1)) * 2 - 1 : 0,
                     angle = back + offset * flags.spread;
@@ -526,7 +530,7 @@ export function buildMapLook(geometry, theme, seedText) {
     // authored clearance when scattering the scenery around it.
     const yards = geometry.capturePoints.map(({ x, y, stage, resourceType, laneKey }) => {
         const rule = theme.yards[resourceType];
-        const radius = 156;
+        const radius = PADDY_RADIUS;
         const authoredRadius = (stage === 0 ? rule.contested?.radius : null) ?? rule.radius;
         const path = lanes.find(({ key }) => key === laneKey)?.points;
         let entry = -Math.PI / 2,

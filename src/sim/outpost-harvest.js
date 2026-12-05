@@ -29,6 +29,11 @@ const CROP_OFFSETS = [
 const whole = (number) => Number.isSafeInteger(number) && number >= 0;
 const distanceSquared = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 
+function cropPosition(point, dx, dy) {
+    const facing = point.cropHalfTurn ? -1 : 1;
+    return { x: point.x + dx * facing, y: point.y + dy * facing };
+}
+
 function price(unit) {
     const payload = LaunchRules.grain(unit.type);
     const cost = (payload?.cost ?? 0) + (payload?.premiumCost ?? 0);
@@ -51,6 +56,36 @@ export class OutpostHarvest {
         point.harvest = null;
         for (const unit of sim.units)
             if (unit.harvestJob?.pointId === point.id) delete unit.harvestJob;
+    }
+
+    // Starting soldiers occupy the same field as later recruits. Search its crop rows first, then
+    // the rest of the ground within assignment radius. Turning candidate order keeps mirrored maps fair.
+    static seedBaseRice(sim, point) {
+        const type = 'rice';
+        const radius = sim.unitRadius(type);
+        const tower = sim.buildingById.get(point.outpostId);
+        const workers = [];
+        const terrain = sim.world.terrain.field;
+        const canReach = (x, y) => terrain.polygonSegmentClear(x, y, point.x, point.y, 0);
+        const count = LaunchRules.startingBaseRiceCount;
+        for (const [dx, dy] of CROP_OFFSETS) {
+            if (workers.length === count) break;
+            const { x, y } = cropPosition(point, dx, dy);
+            if (sim.pointClearForUnit(type, x, y) && canReach(x, y))
+                workers.push(sim.spawnUnit(point.owner, type, x, y));
+        }
+        while (workers.length < count) {
+            const spot = sim.findOpenSpawnAround(tower, type, {
+                baseRadius: InteractionGeometry.buildingClearance(type, tower) + radius,
+                maxRadius: CAPTURE_RADIUS - radius,
+                angleSlots: 32,
+                seedKey: point.id,
+                canReach,
+            });
+            if (!spot) throw new Error(`본진 시작 병력을 놓을 공간이 부족합니다: ${point.id}`);
+            workers.push(sim.spawnUnit(point.owner, type, spot.x, spot.y));
+        }
+        this.assign(point, workers, new Set());
     }
 
     static available(sim, unit) {
@@ -96,8 +131,7 @@ export class OutpostHarvest {
         const index = (harvest.nextPickupId - 1) % CROP_OFFSETS.length;
         for (let i = 0; i < CROP_OFFSETS.length; i++) {
             const [dx, dy] = CROP_OFFSETS[(index + i) % CROP_OFFSETS.length];
-            const x = point.x + dx;
-            const y = point.y + dy;
+            const { x, y } = cropPosition(point, dx, dy);
             if (
                 x < PICKUP_REACH ||
                 y < PICKUP_REACH ||
@@ -335,9 +369,10 @@ export class OutpostHarvest {
                     item.id === 0 ||
                     item.id >= harvest.nextPickupId ||
                     pickups.has(item.id) ||
-                    !CROP_OFFSETS.some(
-                        ([x, y]) => item.x === point.x + x && item.y === point.y + y,
-                    ) ||
+                    !CROP_OFFSETS.some(([dx, dy]) => {
+                        const { x, y } = cropPosition(point, dx, dy);
+                        return item.x === x && item.y === y;
+                    }) ||
                     item.resource !== point.resourceType ||
                     !whole(item.amount) ||
                     item.amount === 0

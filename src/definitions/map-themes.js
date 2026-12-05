@@ -225,7 +225,7 @@ const paddy = {
     base: {
         radius: 245,
         ruts: [112, 128, 150],
-        band: { inset: 16, width: 20, exitGap: 0.34 },
+        band: { exitGap: 0.34 },
         flags: { count: 3, spread: 0.75, inset: 14 },
     },
     // Scenery clearance around resource pads, with extra room at contested oil points.

@@ -4281,6 +4281,7 @@ class GLRenderer {
         const harvestWorkers = ResourceDisplay.harvestWorkersByPoint(this.snapshot, side);
         const harvestGuide = BattleFtue.target?.kind === 'harvest';
         for (const cp of this.snapshot.capturePoints || []) {
+            if (cp.fixed) continue;
             const [px, py] = this.worldToPx(this.viewX(cp.x), this.viewY(cp.y));
             if (px < 0 || px > this.fxCanvas.width || py < 0 || py > this.fxCanvas.height) continue;
             const outpost = (this.snapshot.buildings || []).find(
@@ -5916,6 +5917,7 @@ class GLRenderer {
         if (!this.snapshot) return;
         const previous = this._renderDepth;
         for (const cp of this.snapshot.capturePoints || []) {
+            if (cp.fixed) continue;
             const outpost = (this.snapshot.buildings || []).find(
                 (b) => b.id === cp.outpostId && b.alive !== false,
             );
@@ -10624,6 +10626,7 @@ class MiniMap {
 
         // TOP / MID / BOT 점령지는 항상 전략 정보로 표시.
         for (const cp of s.capturePoints || []) {
+            if (cp.fixed) continue;
             const p = this.point(cp.x, cp.y);
             const relation = r.factionRelation(cp.owner);
             const col =
@@ -13358,21 +13361,7 @@ class LaunchPresentation {
             LaunchRules.incomePerSecondFor(s.capturePoints, side, 'premium') === 0
         )
             BattleFtue.requestOil();
-        const shortfalls = ResourceDisplay.shortfalls(price, balance);
-        const rate = ResourceDisplay.observeIncome(
-            UiRegistry.refs.launchResources,
-            s,
-            side,
-            MatchLifecycle.activeSession(),
-        )?.basic;
-        const eta =
-            shortfalls.length === 1 &&
-            shortfalls[0].key === 'basic' &&
-            rate > 0 &&
-            price.cost <= LaunchRules.walletCap
-                ? msg(' · 최근 수입 기준 약 {0}초', Math.ceil((price.cost - balance.basic) / rate))
-                : '';
-        this.feedback(warning + eta);
+        this.feedback(warning);
         return true;
     }
 

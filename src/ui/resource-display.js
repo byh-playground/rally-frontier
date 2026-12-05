@@ -44,7 +44,7 @@ export class ResourceDisplay {
         const tick = s.tick;
         const sample = {
             tick,
-            basic: s.baseProducers[side].extractedResources + s.harvestIncome.basic[side],
+            basic: s.harvestIncome.basic[side],
             premium: s.harvestIncome.premium[side],
         };
         let window = incomeByHost.get(host);
@@ -98,21 +98,16 @@ export class ResourceDisplay {
         if (!host.childElementCount) {
             host.innerHTML = RESOURCES.map(
                 ({ key, symbol, name }) =>
-                    `<div class="launch-resource" data-resource="${key}"><span class="launch-resource-name"><span class="ui-resource-symbol">${symbol}</span> ${t(name)}</span><b class="launch-resource-balance"></b><span class="launch-resource-meter" aria-hidden="true"><span></span></span><span class="launch-resource-state"></span>${key === 'basic' ? '<span class="launch-resource-state launch-base-income"></span>' : ''}</div>`,
+                    `<div class="launch-resource" data-resource="${key}"><span class="launch-resource-name"><span class="ui-resource-symbol">${symbol}</span> ${t(name)}</span><b class="launch-resource-balance"></b><span class="launch-resource-meter" aria-hidden="true"><span></span></span><span class="launch-resource-state"></span></div>`,
             ).join('');
         }
         const workers = this.harvestWorkersByPoint(s, side);
         const rate = this.observeIncome(host, s, side, session);
-        const base = s.baseProducers[side];
-        host.querySelector('.launch-base-income').textContent = msg(
-            '본진 효율 {0}%',
-            LaunchRules.productionEfficiency(base),
-        );
         for (const [index, { key }] of RESOURCES.entries()) {
             const panel = host.children[index];
             const cap = key === 'premium' ? LaunchRules.premiumWalletCap : LaunchRules.walletCap;
             const amount = balance[key];
-            const outposts = s.capturePoints.filter(
+            const sites = s.capturePoints.filter(
                 (point) => point.owner === side && point.resourceType === key,
             );
             const full = amount >= cap;
@@ -124,8 +119,8 @@ export class ResourceDisplay {
             let status;
             if (full) status = t('한도 대기');
             else if (rate?.[key] > 0) status = msg('최근 5초 +{0}/초', +rate[key].toFixed(1));
-            else if (key === 'premium' && !outposts.length) status = t('기름 거점 필요');
-            else if (key === 'premium' && !outposts.some((point) => workers.has(point.id)))
+            else if (key === 'premium' && !sites.length) status = t('기름 거점 필요');
+            else if (sites.length && !sites.some((point) => workers.has(point.id)))
                 status = t('운반 병력 필요');
             else status = rate ? msg('최근 5초 +{0}/초', 0) : t('수입 집계 중');
             panel.querySelector('.launch-resource-state').textContent = status;
