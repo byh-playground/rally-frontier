@@ -2,6 +2,7 @@
 import { RangeUtil } from '../core/game-rules.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { LaunchImpactRules } from '../definitions/launch-impact-rules.js';
+import { UnitDefinition } from '../definitions/units.js';
 import { StickyCling } from './capabilities/sticky-cling.js';
 import { FOOD_CARD_AMMO, OIL_CARD_AMMO, RESOURCE_SCALE } from '../units/baseline.js';
 import { UNITS } from '../units/index.js';
@@ -31,6 +32,20 @@ class LaunchRules {
     static shellFlight = Object.freeze({ speedScale: 0.8, arcScale: 1.25, sightRadius: 200 });
     static landingMarkMs = 1500;
     static captureHoldRadius = 400;
+    static captureHoldPoint(points, type, x, y) {
+        if (UnitDefinition.onlyAttacksBuildings(type)) return null;
+        let closest = null;
+        let distance = this.captureHoldRadius;
+        for (const point of points) {
+            if (point.owner != null || !point.enabled) continue;
+            const candidate = Math.hypot(point.x - x, point.y - y);
+            if (candidate < distance) {
+                closest = point.id;
+                distance = candidate;
+            }
+        }
+        return closest;
+    }
     static rangeMultipliers = Object.freeze([1, 2, 3, 4, 5]);
     static rangeUpgradeCosts = Object.freeze(
         [50, 75, 75, 100].map((cost) => cost * this.resourceScale),
