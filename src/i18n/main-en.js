@@ -235,7 +235,6 @@ export default {
     '병력 보내기': 'Send troops',
     '기름 거점': 'Oil outpost',
     '{0} · 이동': '{0} · Go',
-    ' · 최근 수입 기준 약 {0}초': ' · ~{0}s at recent income',
     '포탄 격추 · 병력이 비상 착지해요.': 'Shell intercepted · emergency landing.',
     '{0} {1}명 · {2}{3}{4}{5}': '{0} ×{1} · {2}{3}{4}{5}',
     '{0}대 · {1}명{2}': '{0} cannons · {1} troops{2}',

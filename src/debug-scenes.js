@@ -912,10 +912,11 @@ function createUpgradeProbe(sim) {
     };
 }
 
-// Every capture point gets a completed outpost of the side whose main base is nearer.
+// Every neutral site gets a completed outpost of the side whose main base is nearer.
 function completeOutposts(sim) {
     const { host, guest } = baseAxis(sim);
     for (const point of sim.capturePoints) {
+        if (point.fixed) continue;
         const side =
             Math.hypot(point.x - host.x, point.y - host.y) <=
             Math.hypot(point.x - guest.x, point.y - guest.y)
@@ -1006,7 +1007,8 @@ function prepareAiMatchFixture(sim, name, fixture) {
     }
     const target = sim.capturePoints.find((point) => point.id === fixture.target);
     if (target && name !== 'empty-outpost') buildOutpost(sim, target, 0);
-    for (const point of sim.capturePoints) if (point !== target) point.enabled = false;
+    for (const point of sim.capturePoints)
+        if (!point.fixed && point !== target) point.enabled = false;
     sim.premiumWallet[1] = LaunchRules.premiumWalletCap;
     if (fixture.guard) {
         const [guardX, guardY, count] = fixture.guard;
@@ -4251,29 +4253,13 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 throw new Error('ai-match fixture의 지도는 ' + fixture.map + '입니다.');
             if (params.host !== undefined && params.host !== 'idle')
                 throw new Error('ai-match host에는 idle을 쓰거나 생략하세요.');
-            const sim = profile
-                ? new StrategySim(
-                      integer('ai-match', 'seed', params.seed),
-                      GameRuleRuntime.resolveMatchRules({ presetId: map }),
-                      [
-                          params.deck === undefined
-                              ? LaunchRules.starterDeck
-                              : params.deck.split(','),
-                          profile.deck,
-                      ],
-                  )
-                : params.guestDeck === undefined
-                  ? createMatchSim('ai-match', map, params.seed, params.deck)
-                  : new StrategySim(
-                        integer('ai-match', 'seed', params.seed),
-                        GameRuleRuntime.resolveMatchRules({ presetId: map }),
-                        [
-                            params.deck === undefined
-                                ? LaunchRules.starterDeck
-                                : params.deck.split(','),
-                            params.guestDeck.split(','),
-                        ],
-                    );
+            const deck =
+                params.deck === undefined ? LaunchRules.starterDeck : params.deck.split(',');
+            const sim = StrategySim.createForMatch({
+                seed: integer('ai-match', 'seed', params.seed),
+                rules: GameRuleRuntime.resolveMatchRules({ presetId: map }),
+                decks: [deck, profile?.deck ?? (params.guestDeck?.split(',') || deck)],
+            });
             const setup = fixture ? prepareAiMatchFixture(sim, params.fixture, fixture) : null;
             const roles = params.host === 'idle' ? ['guest'] : ['host', 'guest'];
             const evidence = profile || setup ? createAiMatchEvidence(sim) : null;
@@ -4418,12 +4404,12 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 pace,
             );
             const upgrades = params.upgrades === undefined ? [] : params.upgrades.split(',');
-            const sim = new StrategySim(
-                stage.seed,
+            const sim = StrategySim.createForMatch({
+                seed: stage.seed,
                 rules,
-                [stage.deck, stage.enemyDeck],
-                [upgrades, []],
-            );
+                decks: [stage.deck, stage.enemyDeck],
+                campaignUpgrades: [upgrades, []],
+            });
             const startWallet = sim.wallet.slice();
             // player=practice: the player's AI plays the stage's practice only and then does nothing.
             const bots = attachBots(

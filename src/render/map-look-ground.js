@@ -1063,7 +1063,7 @@ export function buildGroundMesh(look, theme, projection, seedText) {
 
     // ---- capture point yards: under the base yards, so a yard that reaches into a base's yard is cut by it ----
     for (const yard of look.yards) paintPaddy(yard);
-    // ---- base yards: packed earth with the cannon's wheel ruts ----
+    // ---- base yards: a food paddy on the packed earth inside the base ----
     for (const base of look.bases) {
         const c = pal.base,
             centre = [base.x, base.y],
@@ -1085,6 +1085,7 @@ export function buildGroundMesh(look, theme, projection, seedText) {
                 6,
                 rgba(c.rut, rut.ring === 2 ? 0.18 : 0.3),
             );
+        paintPaddy(base.paddy, 'mainBase');
         if (theme.base.border) logBorder(base, theme.base.border);
     }
     // A border of logs laid end to end round a base yard, along the stretches its band runs (open at the exits):
@@ -1092,7 +1093,7 @@ export function buildGroundMesh(look, theme, projection, seedText) {
     function logBorder(base, { log, width }) {
         const c = pal.base,
             radius = base.radius + width * 0.4;
-        for (const arc of base.band) {
+        for (const arc of base.borderArcs) {
             const count = Math.max(1, Math.round(((arc.end - arc.start) * radius) / log)),
                 gap = 5 / radius;
             for (let i = 0; i < count; i++) {
@@ -1119,7 +1120,7 @@ export function buildGroundMesh(look, theme, projection, seedText) {
     // Split the concentric crops with two dirt paths to the cannon. The curves are
     // in the battlefield plane, and the terrain mesh applies the same projection
     // and elevation to them as the road and the cannon yard.
-    function paintPaddy({ x, y, radius, resourceType, entry }) {
+    function paintPaddy({ x, y, radius, resourceType, entry }, buildingRole = 'outpost') {
         const centre = [x, y],
             pointAt = (r, angle) => [x + r * Math.cos(angle), y + r * Math.sin(angle)],
             circle = (r) => arcPoints(x, y, r, r, 0, TAU, 0, TAU / 64).slice(0, -1),
@@ -1234,8 +1235,8 @@ export function buildGroundMesh(look, theme, projection, seedText) {
         }
         mesh.stroke(circle(70), 2.5, rgba(pal.base.rut, 0.35), { closed: true, feather: 3 });
         mesh.fill(circle(65), rgba(pal.base.fill, 0.88), centre, rgba(pal.base.light, 0.8));
-        // A low stone plinth stops exactly at the outpost's physical delivery surface.
-        const plinth = BuildingDefinition.collisionRadius(BuildingDefinition.forRole('outpost'));
+        // A low stone plinth follows the cannon's physical delivery surface.
+        const plinth = BuildingDefinition.collisionRadius(BuildingDefinition.forRole(buildingRole));
         mesh.fill(circle(plinth), rgba(pal.rock.warm[0], 0.86), centre, rgba(pal.rock.warm[1]));
         mesh.fill(circle(plinth - 3), rgba(pal.rock.warm[1], 0.74), centre, rgba(pal.base.light));
         mesh.stroke(

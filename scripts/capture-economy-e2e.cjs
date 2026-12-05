@@ -76,7 +76,6 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     bridges: [],
                 };
                 state.mapDescriptor = map;
-                for (const base of state.baseProducers) base.production.basic.incomePerSecond = 0;
                 state.units = [];
                 state.projectiles = [];
                 state.launchDeployments = [];
@@ -303,14 +302,14 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     sim.launchRangeLevel[side] === 1 &&
                         sim.capturePoints
                             .filter((point) => point.owner === side)
-                            .every((point) => point.id === target.id),
+                            .every((point) => point.fixed || point.id === target.id),
                     'the first upgrade earns the oil cannon without a forward expansion',
                 );
                 return cannon;
             }
             // The opening earns a forward cannon and keeps high resources contestable.
             {
-                const sim = new StrategySim(seed),
+                const sim = StrategySim.createForMatch({ seed }),
                     base = sim.launchCannons(0)[0],
                     point = (id) => sim.capturePoints.find((cp) => cp.id === id),
                     natural = point('natural-1'),
@@ -323,15 +322,15 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 enemyBase.hp = enemyBase.maxHp = 100000;
                 check(
                     sim.mapDescriptor.generation.accepted &&
-                        sim.capturePoints.length === 11 &&
+                        sim.capturePoints.filter((point) => !point.fixed).length === 11 &&
                         sim.capturePoints.filter((cp) => cp.resourceType === 'premium').length ===
                             3 &&
                         center.resourceType === 'premium' &&
-                        sim.capturePoints.every((cp) => cp.owner === null),
+                        sim.capturePoints.every((cp) => cp.fixed || cp.owner === null),
                     'standard terrain has eleven neutral sites, two side oil sites and a contested center oil',
                     sim.mapDescriptor.generation,
                 );
-                const supplyOpening = new StrategySim(seed);
+                const supplyOpening = StrategySim.createForMatch({ seed });
                 const supplyHome = supplyOpening.launchCannons(0)[0];
                 const supplyNatural = supplyOpening.capturePoints.find((p) => p.id === 'natural-1');
                 secureWithRice(supplyOpening, 'host', supplyHome, supplyNatural);
@@ -346,7 +345,7 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                         centralDistance <= LaunchRules.maxReachOf('rice', 2),
                     'both sides retain direct third-tier support to the center',
                 );
-                const guest = new StrategySim(seed);
+                const guest = StrategySim.createForMatch({ seed });
                 const guestOil = guest.capturePoints.find((cp) => cp.id === 'oil-near-2');
                 check(
                     guestOil.x + premium.x === sim.world.width &&
@@ -442,12 +441,15 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 );
                 sim.wallet[0] = 0;
                 sim.premiumWallet[0] = LaunchRules.premiumWalletCap;
-                const supplyRate = LaunchRules.incomePerSecondFor(sim.baseProducers, 0);
+                const supplyBefore = sim.harvestIncome.basic[0];
                 const copy = restore(sim);
-                step(sim, 2 * sim.tps);
-                step(copy, 2 * copy.tps);
                 check(
-                    sim.wallet[0] >= Math.floor(2 * supplyRate) &&
+                    until(sim, 8, () => sim.wallet[0] > 0),
+                    'home rice delivers after spending',
+                );
+                step(copy, sim.tick - copy.tick);
+                check(
+                    sim.wallet[0] === sim.harvestIncome.basic[0] - supplyBefore &&
                         sim.premiumWallet[0] === LaunchRules.premiumWalletCap &&
                         sim.checksum() === copy.checksum(),
                     'supply production continues with a capped oil wallet after restore',
@@ -571,10 +573,11 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     reach: 1275,
                 });
             }
-            // Home bases keep producing once spending frees space in the wallet.
+            // The first five rice run the prebuilt paddy through the ordinary harvest cycle.
             {
-                const sim = new StrategySim(seed, GameRuleDefinition.resolve()),
-                    base = sim.baseProducers[0];
+                const sim = StrategySim.createForMatch({ seed }),
+                    home = sim.capturePoints.find((site) => site.fixed && site.owner === 0),
+                    guestHome = sim.capturePoints.find((site) => site.fixed && site.owner === 1);
                 check(
                     sim.wallet[0] === 500 &&
                         sim.premiumWallet[0] === 0 &&
@@ -587,68 +590,71 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                         BuildingDefinition.get(BuildingDefinition.forRole('outpost')).construction
                             .cost ===
                         LaunchRules.startingWallet + 25,
-                    'the opening upgrade, rice launch and oil construction need 25 additional supply',
+                    'the opening upgrade, rice launch and oil construction need 25 additional food',
                 );
                 check(
-                    base.production.basic.incomePerSecond === 15 &&
-                        sim.capturePoints.every((point) =>
-                            point.resourceType === 'premium'
-                                ? LaunchRules.productionRate(point, 'basic') === 0 &&
-                                  LaunchRules.productionRate(point, 'premium') === 5
-                                : point.production.basic.incomePerSecond === 4 &&
-                                  !point.production.premium,
+                    LaunchRules.productionRate(home, 'basic') === 15 &&
+                        LaunchRules.productionRate(guestHome, 'basic') === 15 &&
+                        sim.capturePoints.every(
+                            (point) =>
+                                point.fixed ||
+                                (point.resourceType === 'premium'
+                                    ? LaunchRules.productionRate(point, 'basic') === 0 &&
+                                      LaunchRules.productionRate(point, 'premium') === 5
+                                    : point.production.basic.incomePerSecond === 4 &&
+                                      !point.production.premium),
                         ),
-                    'main bases, supply outposts and oil outposts use the specified rates',
+                    'prebuilt and claimable harvest sites use their configured rates',
                 );
-                step(sim, sim.tps);
-                check(
-                    sim.wallet[0] === 500 && base.extractedResources === 0,
-                    'full wallet pauses production',
-                );
-                sim.wallet[0] = 495;
-                step(sim, sim.tps);
-                check(sim.wallet[0] === 500, 'production resumes and caps again');
-
-                check(base.extractedResources === 5, 'only the five credited supplies count');
-                base.extractedResources = 0;
-                for (let interval = 0; interval < 6; interval++) {
-                    sim.wallet[0] = 0;
-                    step(sim, 20 * sim.tps);
+                for (const site of [home, guestHome]) {
+                    const rice = sim.units.filter((unit) => unit.side === site.owner);
                     check(
-                        sim.wallet[0] === 300,
-                        'main base produces 15 per second for its first 2 minutes of yield',
+                        rice.length === 5 && rice.every((unit) => unit.type === 'rice'),
+                        'each base starts with exactly five ordinary rice soldiers',
                     );
                 }
                 check(
-                    base.extractedResources === 1800 &&
-                        LaunchRules.productionEfficiency(base) === 100,
-                    'base has full efficiency through the 2-minute yield',
+                    until(sim, 8, () =>
+                        sim.units.some(
+                            (unit) =>
+                                unit.harvestJob?.pointId === home.id &&
+                                unit.harvestJob.phase === 'returning',
+                        ),
+                    ) &&
+                        home.harvest.deliveredAmount === 0 &&
+                        sim.wallet[0] === 500,
+                    'home crops are picked up while the full wallet waits without a payout',
                 );
-                let intermediate;
-                while (base.extractedResources < 4500 && sim.tick < 450 * sim.tps) {
-                    sim.wallet[0] = 0;
-                    step(sim, 20 * sim.tps);
-                    const efficiency = LaunchRules.productionEfficiency(base);
-                    if (efficiency > 50 && efficiency < 100) intermediate = efficiency;
-                }
+                sim.wallet[0] = 495;
+                const copy = restore(sim);
                 check(
-                    intermediate &&
-                        base.extractedResources >= 4500 &&
-                        LaunchRules.productionEfficiency(base) === 50 &&
-                        LaunchRules.productionRate(base, 'basic') === 7.5,
-                    'efficiency falls in steps and reaches 50% at the 5-minute yield',
+                    until(sim, 8, () => sim.wallet[0] === 500) &&
+                        home.harvest.deliveredAmount === 5 &&
+                        sim.harvestIncome.basic[0] === 5,
+                    'home income precisely matches the delivered crop and wallet room',
                 );
+                step(copy, sim.tick - copy.tick);
+                check(sim.checksum() === copy.checksum(), 'home crop transport restores exactly');
+                for (const unit of sim.units.filter((worker) => worker.side === 0))
+                    sim.applyDamage(1, 'rice', unit, false, 100000, null, {
+                        sourceDamageResolved: true,
+                    });
                 sim.wallet[0] = 0;
-                step(sim, 2 * sim.tps);
-                check(sim.wallet[0] === 15, 'the base still produces 7.5 per second at the floor');
+                step(sim, 6 * sim.tps);
+                check(
+                    sim.wallet[0] === 0 &&
+                        sim.harvestIncome.basic[0] === 5 &&
+                        home.harvest.pickups.length > 0,
+                    'home produces crops without crediting the wallet when all carriers are gone',
+                );
                 rows.push({
-                    scenario:
-                        'full 2-minute yield, declining efficiency and continuing production at 50%',
-                    produced: base.extractedResources,
-                    intermediate,
-                    rate: 7.5,
+                    scenario: 'five starting rice run the ordinary prebuilt home paddy',
+                    delivered: home.harvest.deliveredAmount,
+                    foodAfterLoss: sim.wallet[0],
+                    checksum: sim.checksum(),
                 });
             }
+
             // Start at capture-presence distance. No fixture moves workers into contact:
             // a symmetric crowd formerly stalled forever just outside the work radius.
             {
@@ -1867,7 +1873,7 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
             () =>
                 document
                     .querySelector('[data-resource=basic] .launch-resource-state')
-                    ?.textContent.includes('최근 5초 +15/초'),
+                    ?.textContent.match(/최근 5초 \+([\d.]+)\/초/)?.[1] > 0,
             null,
             { timeout: 10000 },
         );
@@ -1897,9 +1903,9 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
         assert(
             ui.wallet.includes('◆') &&
                 ui.wallet.includes('✦') &&
-                ui.income.includes('최근 5초 +15/초') &&
+                Number(ui.income.match(/최근 5초 \+([\d.]+)\/초/)?.[1]) > 0 &&
                 ui.button.includes('375'),
-            'native HUD displays both currencies and the home income actually received over five seconds',
+            'native HUD displays both currencies and actual harvested home income',
         );
         assert(
             ui.modes.every((value) => value === mode),
