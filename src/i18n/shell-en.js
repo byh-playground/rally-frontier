@@ -297,8 +297,8 @@ export default {
         'Each delivery adds 5 food or oil. In a standard versus match, your base grows three food pickups per second. Forward outposts produce one pickup per second. Blue ◆ outposts grow food, and gold ✦ outposts produce oil.',
     '기름을 먼저 쓰고 싶다면 사거리를 한 번 강화하고 본진에서 미니맵의 가까운 금색 ✦를 향해 쌀을 쏘세요. 맵 가운데나 길목의 ✦는 양쪽이 다투는 기름 거점이라, 차지하면 기름을 더 빨리 모아요. 중앙으로 진격할 때는 식량 거점을 확보해 다음 병력을 준비하세요.':
         'To get oil early, buy a range upgrade and launch Rice from your base toward the nearest gold ✦ on the minimap. Both sides compete for gold ✦ outposts in the center and at chokepoints. Capture one to earn oil faster. Secure food outposts as you advance to fund your next troops.',
-    '거점마다 아군 다섯 마리까지 논의 자원을 자동으로 날라요. 한 마리당 비용이 싼 병력부터 일을 맡아요. 더 싼 병력이 도착하면 자원을 들고 있던 병력은 반납을 마친 뒤 교대해요.':
-        'Up to five friendly troops automatically carry resources at each outpost. Units with a lower cost per troop get assigned first. When cheaper troops arrive, anyone already carrying a load delivers it before switching out.',
+    '거점마다 아군 다섯 마리까지 논의 자원을 자동으로 날라요. 한 마리당 비용이 싼 병력부터 일을 맡아요. 더 싼 병력이 도착하면 자원을 들고 있던 병력은 반납을 마친 뒤 교대해요. 새 수확물은 차례를 더 오래 놓친 운반병이 먼저 맡고, 횟수가 같으면 가까운 병력이 맡아요.':
+        'Up to five friendly troops automatically carry resources at each outpost. The lowest-cost troops get the job first, and anyone holding a load delivers it before switching out. The carrier who has missed the most turns gets the next pickup. The closest carrier wins ties.',
     '운반병은 적이 보여도 일을 계속해요. 직접 맞은 병력만 거점 근처에서 반격하고, 공격자가 물러나면 이어서 자원을 날라요.':
         'Carriers keep working when they see enemies. Only troops who take damage fight back near the outpost. They resume carrying once the attacker retreats.',
     '운반 병력 필요': 'Send troops to collect',

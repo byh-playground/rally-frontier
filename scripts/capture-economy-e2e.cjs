@@ -1485,6 +1485,50 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     checksum: sim.checksum(),
                 });
             }
+            // When the outpost grows one crop at a time, five idle troops each get a turn.
+            {
+                const sim = arena(),
+                    [tower] = start(sim, { workers: 5 }),
+                    [site] = sim.capturePoints;
+                sim.completeConstruction(tower);
+                sim.wallet[0] = 0;
+                const crew = sim.units.filter((unit) => unit.side === 0);
+                step(sim, sim.tps - 1);
+                const positions = crew.map(({ x, y }) => ({ x, y }));
+                step(sim, 1);
+                const [crop] = site.harvest.pickups;
+                check(crop, 'the first crop is still visible while the first worker approaches');
+                const distances = positions.map(({ x, y }) => Math.hypot(x - crop.x, y - crop.y));
+                const closest = crew[distances.indexOf(Math.min(...distances))];
+                const waiting = crew.filter((unit) => unit !== closest);
+                check(
+                    closest.harvestJob.phase !== 'waiting' &&
+                        !Object.hasOwn(closest.harvestJob, 'missedTurns') &&
+                        waiting.every((unit) => unit.harvestJob.missedTurns === 1),
+                    'distance breaks the first tie and reservation consumes the winner’s wait',
+                );
+                const claims = [closest.id];
+                const checkpoint = restore(sim);
+                step(sim, sim.tps - 1);
+                check(
+                    waiting.every((unit) => unit.harvestJob.missedTurns === 1),
+                    'waiting without a new assignment does not add any missed turns',
+                );
+                while (claims.length < crew.length && sim.tick < sim.tps * 8) {
+                    const idle = crew.filter((unit) => unit.harvestJob.phase === 'waiting');
+                    step(sim, 1);
+                    for (const unit of idle)
+                        if (unit.harvestJob.phase !== 'waiting') claims.push(unit.id);
+                }
+                check(
+                    claims.length === 5 && new Set(claims).size === 5,
+                    'waiting workers all get a pickup before a returning carrier gets a second turn',
+                    claims,
+                );
+                step(checkpoint, sim.tick - checkpoint.tick);
+                check(sim.checksum() === checkpoint.checksum(), 'pickup priority survives restore');
+                rows.push({ scenario: 'five workers share five successive crops', claims });
+            }
             // A distant visible raider cannot idle either kind of harvest site.
             for (const home of [true, false]) {
                 const sim = home
