@@ -240,6 +240,10 @@ export class OutpostHarvest {
         unit.harvestJob = next;
     }
 
+    static waitForPickup(unit, point) {
+        this.setJob(unit, { pointId: point.id, phase: 'waiting', missedTurns: 0 });
+    }
+
     static assign(point, workers, assigned) {
         const { pickups } = point.harvest;
         const taken = new Set();
@@ -254,27 +258,38 @@ export class OutpostHarvest {
                 pickups.some((crop) => crop.id === job.pickupId)
             ) {
                 taken.add(job.pickupId);
-            } else ready.add(unit);
+                continue;
+            }
+            if (job?.pointId !== point.id || job.phase !== 'waiting')
+                this.waitForPickup(unit, point);
+            ready.add(unit);
         }
-        // Price selects the crew. Within that crew, send the closest idle worker to each crop.
+        // Price selects the crew. Waited turns rank the crew, and distance breaks a tie.
+        let turns = 0;
         for (const crop of pickups) {
             if (!ready.size) break;
             if (taken.has(crop.id)) continue;
-            let nearest = null;
-            let best = Infinity;
+            let next = null;
+            let mostMissed = -1;
+            let bestDistance = Infinity;
             for (const unit of ready) {
+                const { missedTurns } = unit.harvestJob;
                 const distance = distanceSquared(unit, crop);
-                if (distance >= best) continue;
-                best = distance;
-                nearest = unit;
+                if (
+                    missedTurns < mostMissed ||
+                    (missedTurns === mostMissed && distance >= bestDistance)
+                )
+                    continue;
+                mostMissed = missedTurns;
+                bestDistance = distance;
+                next = unit;
             }
-            ready.delete(nearest);
-            this.setJob(nearest, { pointId: point.id, phase: 'toPickup', pickupId: crop.id });
+            ready.delete(next);
+            this.setJob(next, { pointId: point.id, phase: 'toPickup', pickupId: crop.id });
+            turns++;
         }
-        for (const unit of ready) {
-            if (unit.harvestJob?.pointId !== point.id || unit.harvestJob.phase !== 'waiting')
-                this.setJob(unit, { pointId: point.id, phase: 'waiting' });
-        }
+        // Every worker still waiting saw the same turns pass, even when several crops appeared.
+        for (const unit of ready) unit.harvestJob.missedTurns += turns;
     }
 
     // Cargo phase describes the load or reservation. A retaliation pauses that job but
@@ -340,7 +355,7 @@ export class OutpostHarvest {
         if (job.phase === 'toPickup') {
             const index = harvest.pickups.findIndex((item) => item.id === job.pickupId);
             if (index < 0) {
-                this.setJob(unit, { pointId: point.id, phase: 'waiting' });
+                this.waitForPickup(unit, point);
                 return true;
             }
             const pickup = harvest.pickups[index];
@@ -390,7 +405,7 @@ export class OutpostHarvest {
             harvest.deliveredAmount += cropValue;
             harvest.lastDeliveredBy = unit.id;
             sim.harvestIncome[resource][unit.side] += cropValue;
-            this.setJob(unit, { pointId: point.id, phase: 'waiting' });
+            this.waitForPickup(unit, point);
             sim.events.push({
                 type: 'harvestDelivered',
                 side: unit.side,
@@ -477,7 +492,12 @@ export class OutpostHarvest {
             const fields = Object.keys(job).length - Number(retaliating);
             switch (job.phase) {
                 case 'waiting':
-                    if (fields !== 2) invalid();
+                    if (
+                        fields !== 3 ||
+                        !whole(job.missedTurns) ||
+                        job.missedTurns >= LaunchRules.outpostCarrierLimit
+                    )
+                        invalid();
                     break;
                 case 'toPickup':
                     if (
