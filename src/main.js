@@ -1097,6 +1097,7 @@ class GLRenderer {
         this.outsideFogVision = null;
         this.fogVisibilityGrids = new Map();
         this.visibleUnitFrame = [];
+        this.unitWorldPositions = new Map();
         // Dead units the simulation still moves (DeadUnitLook): ids drawn as corpses this frame (flying, sliding,
         // or stopped and fading), and per id the time it stopped (renderer-owned, cleared on a seek or new map).
         this.corpseIds = new Set();
@@ -2002,8 +2003,8 @@ class GLRenderer {
             if (!liveProjectileIds.has(id)) this.projectileTrails.delete(id);
     }
 
-    presentationNow(now = performance.now()) {
-        return this._framePresentationAt ?? now;
+    presentationNow(now) {
+        return this._framePresentationAt ?? (now === undefined ? performance.now() : now);
     }
     presentationEventTick(event, snapshot) {
         return Number.isFinite(Number(event.presentationTick))
@@ -2055,17 +2056,21 @@ class GLRenderer {
 
     resolveRenderWorldPosition(entity, kind = 'unit', options = null) {
         const useEntityPlanar = !!options?.useEntityPlanar;
-        const planar = useEntityPlanar
-            ? { x: Number(entity.x) || 0, y: Number(entity.y) || 0 }
-            : this.renderTrackedPosition(entity, kind);
+        const cache =
+            kind === 'unit' && !useEntityPlanar && this._framePresentationAt != null
+                ? this.unitWorldPositions
+                : null;
+        const cached = cache?.get(entity);
+        if (cached) return cached;
+        const model = useEntityPlanar
+            ? null
+            : this.renderState.model(kind, entity.id, this.presentationNow());
+        const planar = model?.entity || { x: Number(entity.x) || 0, y: Number(entity.y) || 0 };
         const atlas = this.world.terrain.surfaces;
         let groundY = atlas.heightAt(planar.x, planar.y),
             height = 0,
             motion = 'ground',
             progress = 0;
-        const model = useEntityPlanar
-            ? null
-            : this.renderState.model(kind, entity.id, this.presentationNow());
         const motionState = model?.entity || entity;
         if (kind === 'unit') {
             const heightFP = UnitMotion.heightFP(motionState);
@@ -2143,9 +2148,22 @@ class GLRenderer {
             motion,
             progress,
         };
+        cache?.set(entity, position);
         return position;
     }
     resolveGroundShadowPosition(entity, kind = 'unit') {
+        const body =
+            kind === 'unit' && this._framePresentationAt != null
+                ? this.unitWorldPositions.get(entity)
+                : null;
+        if (body)
+            return {
+                x: body.x,
+                y: body.groundY + 0.001,
+                z: body.z,
+                groundY: body.groundY,
+                motion: 'ground',
+            };
         const p = this.renderTrackedPosition(entity, kind);
         const groundY = this.world.terrain.surfaces.heightAt(p.x, p.y);
         return { x: p.x, y: groundY + 0.001, z: p.y, groundY, motion: 'ground' };
@@ -10230,6 +10248,8 @@ class GLRenderer {
             if (!this.showcase && BACKGROUND_TICK_SESSIONS.size)
                 AppLifecycle.pulseBackgroundSessions(frameStarted, { frame: true });
             this._framePresentationAt = frameStarted;
+            // Culling, bodies, shadows and VFX read the same interpolated pose in this frame.
+            this.unitWorldPositions.clear();
             this.resize();
             // DOM viewport synchronization is once per frame, not once per terrain/Fog vertex.
             // All math still uses the shared camera; input and standalone passes refresh on demand.
