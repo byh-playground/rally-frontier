@@ -51,6 +51,9 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
             const { ConstructionRules } = await import(
                 new URL('./src/sim/construction-rules.js', location.href)
             );
+            const { CAPTURE_RADIUS: CaptureRange } = await import(
+                new URL('./src/definitions/combat-rules.js', location.href)
+            );
             const { FP } = await import(new URL('./src/core/config.js', location.href));
             const check = (value, message, detail) => {
                 if (!value) throw Error(message + (detail ? ': ' + JSON.stringify(detail) : ''));
@@ -1482,6 +1485,159 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     credits: sim.harvestIncome.basic[0],
                     deposits,
                     wallet: sim.wallet[0],
+                    checksum: sim.checksum(),
+                });
+            }
+            // A distant visible raider cannot idle either kind of harvest site.
+            for (const home of [true, false]) {
+                const sim = home
+                    ? StrategySim.createForMatch({
+                          seed,
+                          rules: GameRuleDefinition.resolve({ presetId: 'small-field' }),
+                      })
+                    : arena();
+                if (!home) {
+                    const [tower] = start(sim, { workers: 5 });
+                    sim.completeConstruction(tower);
+                }
+                const site = sim.capturePoints.find((point) => point.owner === 0);
+                const visitor = sim.spawnUnit(1, 'walnut', site.x + 210, site.y);
+                visitor.holdPost = { x: visitor.x, y: visitor.y };
+                visitor.combat.cooldownUntil = Number.MAX_SAFE_INTEGER;
+                visitor.hp = visitor.maxHp = 100000;
+                sim.wallet[0] = 0;
+                check(
+                    sim.units.some(
+                        (unit) =>
+                            unit.side === 0 &&
+                            Math.hypot(unit.x - visitor.x, unit.y - visitor.y) <
+                                UnitDefinition.get(unit.type).sight,
+                    ),
+                    'a hostile soldier starts within worker vision',
+                );
+                const deliveries = [];
+                const watch = () => {
+                    check(
+                        sim.units
+                            .filter(
+                                (unit) => unit.side === 0 && unit.harvestJob?.pointId === site.id,
+                            )
+                            .every((unit) => unit.target !== visitor.id),
+                        'carriers do not attack an enemy who never hits them',
+                    );
+                    deliveries.push(
+                        ...sim.events.filter(
+                            (event) =>
+                                event.type === 'harvestDelivered' && event.pointId === site.id,
+                        ),
+                    );
+                };
+                check(
+                    until(sim, 10, () => deliveries.length >= 2, watch) &&
+                        sim.harvestIncome.basic[0] ===
+                            deliveries.reduce((total, event) => total + event.credited, 0),
+                    'carrying and actual wallet income continue around the visible raider',
+                );
+                rows.push({
+                    scenario: 'a nearby enemy cannot stop workers without attacking',
+                    home,
+                    credits: sim.harvestIncome.basic[0],
+                    deliveries: deliveries.length,
+                });
+            }
+            // One direct hit changes one worker's target. Its cargo resumes after the attacker leaves.
+            {
+                const sim = arena(),
+                    [tower] = start(sim, { workers: 5 }),
+                    [site] = sim.capturePoints;
+                sim.completeConstruction(tower);
+                sim.wallet[0] = 0;
+                const carrying = () =>
+                    sim.units.find(
+                        (unit) => unit.side === 0 && unit.harvestJob?.phase === 'returning',
+                    );
+                check(until(sim, 8, carrying), 'a worker holds a real crop before the attack');
+                const carrier = carrying();
+                const originalLoad = carrier.harvestJob.amount;
+                const dx = carrier.x - site.x;
+                const dy = carrier.y - site.y;
+                const length = Math.hypot(dx, dy);
+                const reach = Math.min(length + 38, CaptureRange - 10);
+                const raider = sim.spawnUnit(
+                    1,
+                    'walnut',
+                    site.x + (dx * reach) / length,
+                    site.y + (dy * reach) / length,
+                );
+                raider.holdPost = { x: raider.x, y: raider.y };
+                raider.combat.cooldownUntil = Number.MAX_SAFE_INTEGER;
+                raider.hp = raider.maxHp = 100000;
+                sim.applyDamage(1, raider.type, carrier, false, 3, raider.id, {
+                    sourceDamageResolved: true,
+                });
+                check(
+                    carrier.harvestJob?.retaliateId === raider.id,
+                    'the actual attacker is remembered by the worker who was hit',
+                );
+                let fought = false;
+                const defend = () => {
+                    fought ||= sim.events.some(
+                        (event) =>
+                            event.type === 'hit' &&
+                            event.sourceId === carrier.id &&
+                            event.targetId === raider.id,
+                    );
+                    check(
+                        sim.units
+                            .filter((unit) => unit.side === 0 && unit.id !== carrier.id)
+                            .every((unit) => unit.target !== raider.id),
+                        'only the worker who took direct damage retaliates',
+                    );
+                };
+                check(
+                    until(sim, 5, () => fought, defend) &&
+                        carrier.harvestJob?.amount === originalLoad,
+                    'the struck worker retaliates with its cargo held',
+                );
+                const checkpoint = restore(sim);
+                const withdraw = (match) => {
+                    const enemy = match.unitById.get(raider.id);
+                    enemy.x = site.x + CaptureRange + 50;
+                    enemy.y = site.y;
+                    enemy.fx = Math.round(enemy.x * FP);
+                    enemy.fy = Math.round(enemy.y * FP);
+                    enemy.holdPost = { x: enemy.x, y: enemy.y };
+                };
+                withdraw(sim);
+                withdraw(checkpoint);
+                const started = sim.tick;
+                let resumed = null;
+                check(
+                    until(
+                        sim,
+                        10,
+                        () => resumed,
+                        () => {
+                            resumed = sim.events.find(
+                                (event) =>
+                                    event.type === 'harvestDelivered' &&
+                                    event.unitId === carrier.id,
+                            );
+                        },
+                    ) &&
+                        resumed.credited === originalLoad &&
+                        carrier.harvestJob?.retaliateId == null &&
+                        carrier.target !== raider.id,
+                    'the carrier resumes and pays its same crop when the attacker leaves the site',
+                );
+                step(checkpoint, sim.tick - started);
+                check(
+                    sim.checksum() === checkpoint.checksum(),
+                    'mid-defense save restores the same delivery',
+                );
+                rows.push({
+                    scenario: 'directly hit carrier defends alone and resumes its original load',
+                    credited: resumed.credited,
                     checksum: sim.checksum(),
                 });
             }

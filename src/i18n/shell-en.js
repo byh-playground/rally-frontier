@@ -299,6 +299,8 @@ export default {
         'To get oil early, buy a range upgrade and launch Rice from your base toward the nearest gold ✦ on the minimap. Both sides compete for gold ✦ outposts in the center and at chokepoints. Capture one to earn oil faster. Secure food outposts as you advance to fund your next troops.',
     '거점마다 아군 다섯 마리까지 논의 자원을 자동으로 날라요. 한 마리당 비용이 싼 병력부터 일을 맡아요. 더 싼 병력이 도착하면 자원을 들고 있던 병력은 반납을 마친 뒤 교대해요.':
         'Up to five friendly troops automatically carry resources at each outpost. Units with a lower cost per troop get assigned first. When cheaper troops arrive, anyone already carrying a load delivers it before switching out.',
+    '운반병은 적이 보여도 일을 계속해요. 직접 맞은 병력만 거점 근처에서 반격하고, 공격자가 물러나면 이어서 자원을 날라요.':
+        'Carriers keep working when they see enemies. Only troops who take damage fight back near the outpost. They resume carrying once the attacker retreats.',
     '운반 병력 필요': 'Send troops to collect',
     '한도 대기': 'At capacity',
     '최근 5초 +{0}/초': 'Last 5s · +{0}/s',

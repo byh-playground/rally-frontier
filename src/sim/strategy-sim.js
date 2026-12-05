@@ -1822,8 +1822,7 @@ class StrategySim {
         );
     }
     canSoldierTarget(attacker, target) {
-        // Practice targets wait for a shot. Soldiers with a harvest job stay on their route
-        // until a real enemy approaches.
+        // Practice targets wait for a shot and never distract soldiers assigned to harvest.
         return (
             this.canTargetUnit(attacker.side, target) &&
             (!CampaignPractice.target(target) ||
@@ -1876,11 +1875,11 @@ class StrategySim {
         const interval = this.time.ceilTicks(COMBAT_TARGET_REFRESH_MS);
         return this.tick % interval === (HashUtil.hash(String(u.id)) >>> 0) % interval;
     }
-    retainedCombatTarget(u, visibleSources) {
-        if (u.target == null) return null;
+    retainedCombatTarget(u, visibleSources, targetId = u.target) {
+        if (targetId == null) return null;
         // Runtime indexes include this tick's spawns; do not linearly scan dead IDs.
-        const unit = this.unitById.get(u.target),
-            entity = unit || this.buildingById.get(u.target);
+        const unit = this.unitById.get(targetId),
+            entity = unit || this.buildingById.get(targetId);
         if (!entity) return null;
         const isBuilding = !unit;
         if (isBuilding) {
@@ -2274,6 +2273,8 @@ class StrategySim {
         if (!isBuilding) {
             target.hitFlash = 4;
             target.combat.recordImpact(this, 4);
+            if (dealt > 0 && target.hp > 0 && !options?.ambient && target.harvestJob)
+                OutpostHarvest.onDamaged(this, target, sourceSide, sourceEntityId);
             const work = target.constructionWork;
             if (
                 dealt > 0 &&
@@ -2620,12 +2621,21 @@ class StrategySim {
             return null;
         }
         this.tickAttackTimers(u);
-        if (d.flight && UnitFlight.step(this, u, d.flight, vision[u.side])) return null;
+        if (
+            d.flight &&
+            (!u.harvestJob || UnitFlight.airborne(u)) &&
+            UnitFlight.step(this, u, d.flight, vision[u.side])
+        )
+            return null;
         if (d.stickyCling && StickyCling.heldBuilding(this, u)) return null;
         if (u.heroRoll) return null;
         // A bowling hero mid-delivery or dashing (HeroBowling) does nothing else.
         if (u.heroBowl?.action) return null;
-        if (d.cannonRider && CannonRider.update(this, u, d.cannonRider, vision[u.side]))
+        if (
+            d.cannonRider &&
+            !u.harvestJob &&
+            CannonRider.update(this, u, d.cannonRider, vision[u.side])
+        )
             return null;
         // A soldier that retreats to a blight root (FieldRetreat) does not fight meanwhile.
         if (d.retreat && FieldRetreat.move(this, u, d)) return null;
@@ -2686,14 +2696,18 @@ class StrategySim {
         }
 
         const attackRange = this.basicAttackRange(u);
+        const harvesting = !!u.harvestJob;
         let found = activeSite
             ? this.constructionDefenseTarget(u, activeSite, vision[u.side])
-            : null;
+            : harvesting
+              ? OutpostHarvest.defenseTarget(this, u, vision[u.side])
+              : null;
         const targetKind = u.combat.attackWindupTargetKind;
         // A burst unit prefers air until its first shot commits the target.
         // Other units finish their ground windup before acquiring an air target.
         const shell =
             d.canAttackAir &&
+            !harvesting &&
             (!activeSite || found) &&
             (d.burstAttack || targetKind === 'projectile' || !u.combat.windupPending()) &&
             !this.attackCoolingDown(u, d) &&
@@ -2724,7 +2738,7 @@ class StrategySim {
             u.target = null;
         }
 
-        if (activeSite) {
+        if (activeSite || harvesting) {
             if (
                 found &&
                 u.combat.windupPending() &&
@@ -2746,7 +2760,7 @@ class StrategySim {
                 u.combat.cancelWindup();
             }
         }
-        if (!activeSite && !found) {
+        if (!activeSite && !harvesting && !found) {
             const refreshDue = this.combatTargetRefreshDue(u);
             if (!refreshDue) found = this.retainedCombatTarget(u, vision[u.side]);
             // A ready marksman can replace a target killed earlier in this tick, or acquire
@@ -2767,7 +2781,12 @@ class StrategySim {
         }
 
         // A chain reaches flying enemies too: with no ground target in reach it takes the nearest one in reach.
-        if (d.chainAttack && !activeSite && !(found && this.combatTargetInAttackRange(u, found))) {
+        if (
+            d.chainAttack &&
+            !activeSite &&
+            !harvesting &&
+            !(found && this.combatTargetInAttackRange(u, found))
+        ) {
             const air = UnitChainAttack.airTarget(this, u, d, vision[u.side]);
             if (air) {
                 u.constructionWork = null;

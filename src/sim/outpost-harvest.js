@@ -1,6 +1,7 @@
 import { CAPTURE_RADIUS } from '../definitions/combat-rules.js';
 import { UnitDefinition } from '../definitions/units.js';
 import { CampaignPractice } from './campaign-practice.js';
+import { ImpactPoise } from './capabilities/impact-poise.js';
 import { StickyCling } from './capabilities/sticky-cling.js';
 import { IndexList } from './index-list.js';
 import { LaunchRules } from './launch-rules.js';
@@ -88,13 +89,14 @@ export class OutpostHarvest {
         this.assign(point, workers, new Set());
     }
 
-    static available(sim, unit) {
+    static available(sim, unit, keepingLoad = false) {
         if (
             !unit?.alive ||
             unit.holdPost ||
             SporeSac.bound(unit) ||
             CampaignPractice.target(unit) ||
-            sim.constructionSite(unit)
+            sim.constructionSite(unit) ||
+            (!unit.harvestJob && (ImpactPoise.committed(unit) || unit.combat.burstAttack))
         )
             return false;
         if (
@@ -110,7 +112,7 @@ export class OutpostHarvest {
             definition?.speed > 0 &&
             !definition.growsCannon &&
             !definition.rolling &&
-            UnitMotion.isGrounded(unit) &&
+            (keepingLoad || UnitMotion.isGrounded(unit)) &&
             !StickyCling.heldBuilding(sim, unit) &&
             (!unit.cannonRide || unit.cannonRide.phase === 'march') &&
             sim.heroes[unit.side]?.[unit.type]?.mode !== 'return'
@@ -153,7 +155,30 @@ export class OutpostHarvest {
         const sites = sim.capturePoints.filter((point) => point.harvest);
         if (!sites.length) return;
         const assigned = new Set();
+        const sitesById = new Map(sites.map((point) => [point.id, point]));
+        const heldWorkers = new Map();
         const field = sim.world.terrain.field;
+        // A load keeps its slot until delivery. An interrupted pickup keeps its
+        // reservation until its worker can move again.
+        for (const unit of sim.units) {
+            const job = unit.harvestJob;
+            if (
+                !job ||
+                (job.phase !== 'returning' &&
+                    (job.phase !== 'toPickup' || UnitMotion.canCommit(unit, sim.tick)))
+            )
+                continue;
+            const point = sitesById.get(job.pointId);
+            if (point?.owner !== unit.side || !this.available(sim, unit, true)) continue;
+            if (
+                job.phase === 'toPickup' &&
+                !point.harvest.pickups.some((crop) => crop.id === job.pickupId)
+            )
+                continue;
+            assigned.add(unit);
+            if (!heldWorkers.has(point.id)) heldWorkers.set(point.id, []);
+            heldWorkers.get(point.id).push(unit);
+        }
         for (const point of sites) {
             const { harvest } = point;
             harvest.clock = sim.time.every(harvest.clock, GROWTH_MS, this.grow, { sim, point });
@@ -165,31 +190,32 @@ export class OutpostHarvest {
                 SUPPLY_CANDIDATES,
             );
             const candidates = [];
-            let capacity = LaunchRules.outpostCarrierLimit;
+            const held = heldWorkers.get(point.id) ?? [];
+            const capacity = LaunchRules.outpostCarrierLimit - held.length;
             for (let i = 0; i < nearby; i++) {
                 const unit = sim.units[SUPPLY_CANDIDATES.items[i]];
                 if (assigned.has(unit) || distanceSquared(unit, point) > CAPTURE_RADIUS ** 2)
                     continue;
-                const job = unit.harvestJob;
-                if (job?.phase === 'returning' && job.pointId !== point.id) continue;
+                if (unit.harvestJob?.phase === 'returning') continue;
                 if (
                     !this.available(sim, unit) ||
                     !field.polygonSegmentClear(unit.x, unit.y, point.x, point.y, 0)
                 )
                     continue;
-                if (job?.phase === 'returning') {
-                    // A worker already carrying has one place until it finishes this trip.
-                    capacity--;
-                    assigned.add(unit);
-                    continue;
-                }
                 candidates.push(unit);
             }
             const workers = candidates.sort(order).slice(0, Math.max(0, capacity));
-            this.assign(point, workers, assigned);
+            this.assign(point, [...held, ...workers], assigned);
         }
         for (const unit of sim.units)
             if (unit.harvestJob && !assigned.has(unit)) delete unit.harvestJob;
+    }
+
+    static setJob(unit, next) {
+        const before = unit.harvestJob;
+        if (before?.pointId === next.pointId && before.retaliateId != null)
+            next.retaliateId = before.retaliateId;
+        unit.harvestJob = next;
     }
 
     static assign(point, workers, assigned) {
@@ -198,6 +224,10 @@ export class OutpostHarvest {
         const continuing = new Set();
         for (const unit of workers) {
             const job = unit.harvestJob;
+            if (job?.pointId === point.id && job.phase === 'returning') {
+                continuing.add(unit);
+                continue;
+            }
             if (
                 job?.pointId === point.id &&
                 job.phase === 'toPickup' &&
@@ -221,17 +251,58 @@ export class OutpostHarvest {
             }
             if (pickup) {
                 taken.add(pickup.id);
-                unit.harvestJob = { pointId: point.id, phase: 'toPickup', pickupId: pickup.id };
+                this.setJob(unit, { pointId: point.id, phase: 'toPickup', pickupId: pickup.id });
             } else if (
                 unit.harvestJob?.pointId !== point.id ||
                 unit.harvestJob.phase !== 'waiting'
             ) {
-                unit.harvestJob = { pointId: point.id, phase: 'waiting' };
+                this.setJob(unit, { pointId: point.id, phase: 'waiting' });
             }
         }
     }
 
-    // Combat and construction call this only when they have no action to take.
+    // Cargo phase describes the load or reservation. A retaliation pauses that job but
+    // keeps the cargo and its field; a valid attacker is its only new combat target.
+    static localAggressor(sim, unit, point, id) {
+        const ref = sim.liveEntityRefById(id);
+        if (
+            !ref ||
+            distanceSquared(point, ref.entity) > CAPTURE_RADIUS ** 2 ||
+            !sim.canAttackEntity(unit.type, ref.entity, ref.isBuilding)
+        )
+            return null;
+        const hostile = ref.isBuilding
+            ? sim.isHostileCombatBuilding(unit.side, ref.entity)
+            : sim.isHostileCombatUnit(unit.side, ref.entity) &&
+              sim.canSoldierTarget(unit, ref.entity);
+        return hostile ? ref : null;
+    }
+
+    static onDamaged(sim, unit, sourceSide, sourceId) {
+        const job = unit.harvestJob;
+        if (!job || sourceSide !== 1 - unit.side || sourceId == null) return;
+        const point = sim.capturePoints.find((site) => site.id === job.pointId);
+        if (!this.deliveryBuilding(sim, unit, point)) return;
+        if (job.retaliateId != null && this.localAggressor(sim, unit, point, job.retaliateId))
+            return;
+        if (this.localAggressor(sim, unit, point, sourceId)) job.retaliateId = sourceId;
+    }
+
+    static defenseTarget(sim, unit, vision) {
+        const job = unit.harvestJob;
+        if (!job || job.retaliateId == null) return null;
+        const point = sim.capturePoints.find((site) => site.id === job.pointId);
+        const found =
+            this.deliveryBuilding(sim, unit, point) &&
+            distanceSquared(unit, point) <= CAPTURE_RADIUS ** 2 &&
+            this.localAggressor(sim, unit, point, job.retaliateId) &&
+            sim.retainedCombatTarget(unit, vision, job.retaliateId);
+        if (found) return found;
+        delete job.retaliateId;
+        return null;
+    }
+
+    // A live field and its completed cannon receive the crop.
     static deliveryBuilding(sim, unit, point) {
         if (!point?.harvest || point.owner !== unit.side) return null;
         const outpost = sim.buildingById.get(point.outpostId);
@@ -253,7 +324,7 @@ export class OutpostHarvest {
         if (job.phase === 'toPickup') {
             const index = harvest.pickups.findIndex((item) => item.id === job.pickupId);
             if (index < 0) {
-                unit.harvestJob = { pointId: point.id, phase: 'waiting' };
+                this.setJob(unit, { pointId: point.id, phase: 'waiting' });
                 return true;
             }
             const pickup = harvest.pickups[index];
@@ -262,12 +333,12 @@ export class OutpostHarvest {
                 field.polygonSegmentClear(unit.x, unit.y, pickup.x, pickup.y, 0)
             ) {
                 harvest.pickups.splice(index, 1);
-                unit.harvestJob = {
+                this.setJob(unit, {
                     pointId: point.id,
                     phase: 'returning',
                     resource: pickup.resource,
                     amount: pickup.amount,
-                };
+                });
             } else {
                 sim.moveToGoal(
                     unit,
@@ -306,7 +377,7 @@ export class OutpostHarvest {
             harvest.deliveredAmount += credited;
             harvest.lastDeliveredBy = unit.id;
             sim.harvestIncome[job.resource][unit.side] += credited;
-            if (credited === job.amount) unit.harvestJob = { pointId: point.id, phase: 'waiting' };
+            if (credited === job.amount) this.setJob(unit, { pointId: point.id, phase: 'waiting' });
             else job.amount -= credited;
             sim.events.push({
                 type: 'harvestDelivered',
@@ -389,13 +460,16 @@ export class OutpostHarvest {
             const site = sites.get(job.pointId);
             if (!site || !unit.alive || site.point.owner !== unit.side) invalid();
             if (++site.workers > LaunchRules.outpostCarrierLimit) invalid();
+            const retaliating = Object.hasOwn(job, 'retaliateId');
+            if (retaliating && (typeof job.retaliateId !== 'string' || !job.retaliateId)) invalid();
+            const fields = Object.keys(job).length - Number(retaliating);
             switch (job.phase) {
                 case 'waiting':
-                    if (Object.keys(job).length !== 2) invalid();
+                    if (fields !== 2) invalid();
                     break;
                 case 'toPickup':
                     if (
-                        Object.keys(job).length !== 3 ||
+                        fields !== 3 ||
                         !site.pickups.has(job.pickupId) ||
                         site.reserved.has(job.pickupId)
                     )
@@ -404,7 +478,7 @@ export class OutpostHarvest {
                     break;
                 case 'returning':
                     if (
-                        Object.keys(job).length !== 4 ||
+                        fields !== 4 ||
                         job.resource !== site.point.resourceType ||
                         !whole(job.amount) ||
                         job.amount === 0
