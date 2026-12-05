@@ -204,6 +204,9 @@ export class OutpostHarvest {
         }
         for (const point of sites) {
             this.grow(sim, point);
+            const held = heldWorkers.get(point.id) ?? [];
+            const capacity = LaunchRules.outpostCarrierLimit - held.length;
+            if (capacity <= 0) continue;
             const nearby = sim.nearbyUnits(
                 point.x,
                 point.y,
@@ -212,8 +215,6 @@ export class OutpostHarvest {
                 SUPPLY_CANDIDATES,
             );
             const candidates = [];
-            const held = heldWorkers.get(point.id) ?? [];
-            const capacity = LaunchRules.outpostCarrierLimit - held.length;
             for (let i = 0; i < nearby; i++) {
                 const unit = sim.units[SUPPLY_CANDIDATES.items[i]];
                 if (assigned.has(unit) || distanceSquared(unit, point) > CAPTURE_RADIUS ** 2)
@@ -226,7 +227,7 @@ export class OutpostHarvest {
                     continue;
                 candidates.push(unit);
             }
-            const workers = candidates.sort(order).slice(0, Math.max(0, capacity));
+            const workers = candidates.sort(order).slice(0, capacity);
             this.assign(point, [...held, ...workers], assigned);
         }
         for (const unit of sim.units)
@@ -340,6 +341,11 @@ export class OutpostHarvest {
         return outpost && outpost.alive !== false && !outpost.construction ? outpost : null;
     }
 
+    static hasRoom(sim, side, resource) {
+        const wallet = resource === 'premium' ? sim.premiumWallet : sim.wallet;
+        return LaunchRules.walletLimit(resource) - wallet[side] >= cropValue;
+    }
+
     static work(sim, unit, speed, deliveries) {
         const job = unit.harvestJob;
         if (!job) return false;
@@ -389,6 +395,9 @@ export class OutpostHarvest {
             const job = unit.harvestJob;
             if (!unit.alive || job?.phase !== 'returning' || !UnitMotion.canCommit(unit, sim.tick))
                 continue;
+            const { resource } = job;
+            // The next arrival sees the updated wallet. A full wallet needs no contact query.
+            if (!this.hasRoom(sim, unit.side, resource)) continue;
             const point = sim.capturePoints.find((candidate) => candidate.id === job.pointId);
             const outpost = this.deliveryBuilding(sim, unit, point);
             if (!outpost || !terrain.polygonSegmentClear(unit.x, unit.y, outpost.x, outpost.y, 0))
@@ -396,10 +405,6 @@ export class OutpostHarvest {
             const contact = sim.navigation.motion.contactWithBuilding(unit, outpost);
             if (!contact) continue;
             const { harvest } = point;
-            const { resource } = job;
-            const wallet = resource === 'premium' ? sim.premiumWallet : sim.wallet;
-            // The whole load is deposited together. The next arrival sees the updated wallet.
-            if (LaunchRules.walletLimit(resource) - wallet[unit.side] < cropValue) continue;
             sim.creditResources(unit.side, cropValue, resource);
             point.extractedResources += cropValue;
             harvest.deliveredAmount += cropValue;
