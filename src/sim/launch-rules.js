@@ -14,10 +14,10 @@ class LaunchRules {
     static populationLimit = 300;
     static startingWallet = this.walletCap;
     static premiumWalletCap = this.walletCap;
-    static baseIncomePerSecond = 15;
+    static harvestPickupValue = 5;
+    static baseIncomePerSecond = 3 * this.harvestPickupValue;
     static startingBaseRiceCount = 5;
-    static outpostIncomePerSecond = 4;
-    static oilOutpostIncomePerSecond = 5;
+    static outpostIncomePerSecond = this.harvestPickupValue;
     static outpostCarrierLimit = 5;
     static minReach = 250;
     static maxReach = 500;
@@ -48,7 +48,10 @@ class LaunchRules {
         return this.rangeUpgradePremiumCosts[level] ?? null;
     }
     static productionChannels(incomePerSecond, resource = 'basic') {
-        return { [resource]: { incomePerSecond, miningCarry: 0 } };
+        return { [resource]: { incomePerSecond } };
+    }
+    static walletLimit(resource) {
+        return resource === 'premium' ? this.premiumWalletCap : this.walletCap;
     }
     static productionRate(point, resource) {
         return point.production[resource]?.incomePerSecond ?? 0;

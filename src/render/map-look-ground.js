@@ -1174,7 +1174,7 @@ export function buildGroundMesh(look, theme, projection, seedText) {
             const from = angle + 0.15,
                 to = angle + Math.PI - 0.15;
             paintBand(72, radius - 8, from, to, rgba(soil.outer), rgba(soil.inner));
-            for (const [row, r] of [86, 107, 129].entries()) {
+            for (const [row, r] of [95, 107, 129].entries()) {
                 const start = from + 0.03 * (row + 1),
                     finish = to - 0.02 * (3 - row);
                 paintBand(r - 2, r + 3, start, finish, rgba(soil.row, 0.65));

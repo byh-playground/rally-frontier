@@ -105,12 +105,12 @@ export class ResourceDisplay {
         const rate = this.observeIncome(host, s, side, session);
         for (const [index, { key }] of RESOURCES.entries()) {
             const panel = host.children[index];
-            const cap = key === 'premium' ? LaunchRules.premiumWalletCap : LaunchRules.walletCap;
+            const cap = LaunchRules.walletLimit(key);
             const amount = balance[key];
             const sites = s.capturePoints.filter(
                 (point) => point.owner === side && point.resourceType === key,
             );
-            const full = amount >= cap;
+            const full = cap - amount < LaunchRules.harvestPickupValue;
             panel.querySelector('.launch-resource-balance').textContent = `${amount}/${cap}`;
             panel.style.setProperty(
                 '--balance',

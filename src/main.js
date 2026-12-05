@@ -5956,16 +5956,16 @@ class GLRenderer {
     }
     // Tied sheaves and corked oil jars share the world triangle stream with the units.
     drawHarvestResource(x, y, radius, resource, alpha = 1) {
-        const outline = [0.31, 0.22, 0.13, 1],
-            oil = resource === 'premium',
-            width = radius * (oil ? 0.86 : 1.16);
+        const oil = resource === 'premium',
+            outline = oil ? [0.11, 0.2, 0.19, 1] : [0.36, 0.25, 0.1, 1],
+            width = radius * (oil ? 0.76 : 1.25);
         const shape = (points, color) =>
             this.poly(
                 points.map(([px, py]) => [x + px * width, y + py * radius]),
                 alpha === 1 ? color : [color[0], color[1], color[2], color[3] * alpha],
             );
         if (oil) {
-            // Low round shoulders, narrow neck and a clay stopper.
+            // Glazed jar with a narrow neck and a pale cork.
             shape(
                 [
                     [-0.98, 0.25],
@@ -5992,7 +5992,7 @@ class GLRenderer {
                     [0.53, 0.58],
                     [-0.53, 0.58],
                 ],
-                [0.78, 0.43, 0.15, 1],
+                [0.22, 0.44, 0.41, 1],
             );
             shape(
                 [
@@ -6003,7 +6003,7 @@ class GLRenderer {
                     [-0.13, 0.26],
                     [-0.44, 0.42],
                 ],
-                [0.99, 0.79, 0.45, 1],
+                [0.57, 0.78, 0.66, 1],
             );
             shape(
                 [
@@ -6012,7 +6012,7 @@ class GLRenderer {
                     [0.36, -0.78],
                     [-0.36, -0.78],
                 ],
-                SIEGE_SAND,
+                [0.98, 0.82, 0.51, 1],
             );
             return;
         }
@@ -6063,22 +6063,22 @@ class GLRenderer {
         );
         shape(
             [
-                [0.19, -0.56],
-                [0.4, -0.48],
-                [0.13, 0.51],
-                [-0.08, 0.58],
+                [0.13, -0.56],
+                [0.43, -0.48],
+                [0.18, 0.51],
+                [-0.14, 0.58],
             ],
-            [0.44, 0.4, 0.22, 1],
+            [0.54, 0.35, 0.13, 1],
         );
     }
 
     harvestLoadRadius(unit) {
         const body = unit ? this.unitRenderRadius(unit) : 12 * this.sc();
-        return Math.max(3.3, Math.min(13 * this.sc(), body * 0.82));
+        return Math.max(3.8, Math.min(14 * this.sc(), body * 0.92));
     }
 
     drawHarvestPickups() {
-        const radius = Math.max(2.8, 11 * this.sc());
+        const radius = Math.max(3.5, 13 * this.sc());
         for (const { x, y, resource } of this.renderState.displayed(
             'harvestPickup',
             this.presentationNow(),
@@ -6089,18 +6089,18 @@ class GLRenderer {
             const screen = this.projectRenderWorldPosition(world);
             this.withWorldSpriteDepth(world, () => {
                 const { x: px, y: py } = screen;
-                this.quad(
-                    px - radius,
-                    py,
-                    px,
-                    py - radius * 0.3,
-                    px + radius,
-                    py,
-                    px,
-                    py + radius * 0.3,
-                    [0.27, 0.23, 0.12, 0.25],
+                this.poly(
+                    [
+                        [px - radius, py],
+                        [px - radius * 0.68, py - radius * 0.26],
+                        [px + radius * 0.68, py - radius * 0.26],
+                        [px + radius, py],
+                        [px + radius * 0.68, py + radius * 0.28],
+                        [px - radius * 0.68, py + radius * 0.28],
+                    ],
+                    [0.19, 0.19, 0.12, 0.38],
                 );
-                this.drawHarvestResource(px, py - radius * 0.58, radius, resource);
+                this.drawHarvestResource(px, py - radius * 0.73, radius, resource);
             });
         }
     }
@@ -6124,7 +6124,7 @@ class GLRenderer {
                     : this.spriteDepthForWorld(world);
             this.withRenderDepth(depth, () => {
                 this.drawHarvestResource(
-                    screen.x + body * direction * 0.6,
+                    screen.x + direction * (body * 0.58 + radius * 0.48),
                     screen.y - body * 0.27,
                     radius,
                     job.resource,
