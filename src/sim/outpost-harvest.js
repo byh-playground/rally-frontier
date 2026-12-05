@@ -8,26 +8,29 @@ import { LaunchRules } from './launch-rules.js';
 import { InteractionGeometry, NavigationGoal, UnitMotion } from './navigation.js';
 import { SporeSac } from './spore-sac.js';
 
-const GROWTH_MS = 1000;
+const GROWTH_PRECISION = 100;
 const PICKUP_REACH = 12;
 const SUPPLY_CANDIDATES = new IndexList();
-// The centres of the paddy's inner and outer rows, in world coordinates. The fallback
+// The centres of the two inner paddy rows, in world coordinates. The fallback
 // angles let the same field produce on maps where one side meets an obstacle.
 const CROP_OFFSETS = [
-    [106, 0],
-    [64, 111],
-    [-53, 92],
-    [-128, 0],
-    [-53, -92],
-    [64, -111],
-    [111, 64],
-    [0, 106],
-    [-111, 64],
-    [-92, -53],
-    [0, -128],
-    [92, -53],
+    [95, 0],
+    [53, 93],
+    [-47, 82],
+    [-107, 0],
+    [-47, -82],
+    [53, -93],
+    [93, 53],
+    [0, 95],
+    [-93, 53],
+    [-82, -47],
+    [0, -107],
+    [82, -47],
 ];
 const whole = (number) => Number.isSafeInteger(number) && number >= 0;
+const cropValue = LaunchRules.harvestPickupValue;
+const growthCost = (tps) => cropValue * GROWTH_PRECISION * tps;
+const cropMultiple = (amount) => whole(amount) && amount % cropValue === 0;
 const distanceSquared = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 
 function cropPosition(point, dx, dy) {
@@ -50,7 +53,13 @@ function order(a, b) {
 
 export class OutpostHarvest {
     static create() {
-        return { clock: 0, generatedAmount: 0, deliveredAmount: 0, nextPickupId: 1, pickups: [] };
+        return {
+            growthCredit: 0,
+            generatedAmount: 0,
+            deliveredAmount: 0,
+            nextPickupId: 1,
+            pickups: [],
+        };
     }
 
     static release(sim, point) {
@@ -119,16 +128,30 @@ export class OutpostHarvest {
         );
     }
 
-    static grow({ sim, point }) {
+    static grow(sim, point) {
         const { harvest, resourceType: resource } = point;
         if (harvest.pickups.length >= LaunchRules.outpostCarrierLimit) return;
-        const channel = point.production[resource];
-        const available = channel.miningCarry + Math.round(channel.incomePerSecond * 100);
-        const amount = Math.floor(available / 100);
-        if (amount <= 0) {
-            channel.miningCarry = available;
-            return;
+        // Hundredths of a resource per second, accumulated against the integer tick rate.
+        // The rate sets how often a crop spawns. The crop itself is always worth one load.
+        harvest.growthCredit += Math.round(
+            LaunchRules.productionRate(point, resource) * GROWTH_PRECISION,
+        );
+        const cost = growthCost(sim.tps);
+        while (harvest.growthCredit >= cost) {
+            if (
+                harvest.pickups.length >= LaunchRules.outpostCarrierLimit ||
+                !this.sprout(sim, point)
+            ) {
+                // Full or blocked fields don't build a backlog of crops.
+                harvest.growthCredit %= cost;
+                break;
+            }
+            harvest.growthCredit -= cost;
         }
+    }
+
+    static sprout(sim, point) {
+        const { harvest, resourceType: resource } = point;
         const field = sim.world.terrain.field;
         const index = (harvest.nextPickupId - 1) % CROP_OFFSETS.length;
         for (let i = 0; i < CROP_OFFSETS.length; i++) {
@@ -144,11 +167,11 @@ export class OutpostHarvest {
                 !field.polygonSegmentClear(point.x, point.y, x, y, 0)
             )
                 continue;
-            channel.miningCarry = available % 100;
-            harvest.pickups.push({ id: harvest.nextPickupId++, x, y, resource, amount });
-            harvest.generatedAmount += amount;
-            return;
+            harvest.pickups.push({ id: harvest.nextPickupId++, x, y, resource });
+            harvest.generatedAmount += cropValue;
+            return true;
         }
+        return false;
     }
 
     static update(sim) {
@@ -180,8 +203,7 @@ export class OutpostHarvest {
             heldWorkers.get(point.id).push(unit);
         }
         for (const point of sites) {
-            const { harvest } = point;
-            harvest.clock = sim.time.every(harvest.clock, GROWTH_MS, this.grow, { sim, point });
+            this.grow(sim, point);
             const nearby = sim.nearbyUnits(
                 point.x,
                 point.y,
@@ -221,43 +243,37 @@ export class OutpostHarvest {
     static assign(point, workers, assigned) {
         const { pickups } = point.harvest;
         const taken = new Set();
-        const continuing = new Set();
+        const ready = new Set();
         for (const unit of workers) {
+            assigned.add(unit);
             const job = unit.harvestJob;
-            if (job?.pointId === point.id && job.phase === 'returning') {
-                continuing.add(unit);
-                continue;
-            }
+            if (job?.pointId === point.id && job.phase === 'returning') continue;
             if (
                 job?.pointId === point.id &&
                 job.phase === 'toPickup' &&
                 pickups.some((crop) => crop.id === job.pickupId)
             ) {
-                continuing.add(unit);
                 taken.add(job.pickupId);
-            }
+            } else ready.add(unit);
         }
-        for (const unit of workers) {
-            assigned.add(unit);
-            if (continuing.has(unit)) continue;
-            let pickup = null;
+        // Price selects the crew. Within that crew, send the closest idle worker to each crop.
+        for (const crop of pickups) {
+            if (!ready.size) break;
+            if (taken.has(crop.id)) continue;
+            let nearest = null;
             let best = Infinity;
-            for (const crop of pickups) {
-                if (taken.has(crop.id)) continue;
+            for (const unit of ready) {
                 const distance = distanceSquared(unit, crop);
                 if (distance >= best) continue;
                 best = distance;
-                pickup = crop;
+                nearest = unit;
             }
-            if (pickup) {
-                taken.add(pickup.id);
-                this.setJob(unit, { pointId: point.id, phase: 'toPickup', pickupId: pickup.id });
-            } else if (
-                unit.harvestJob?.pointId !== point.id ||
-                unit.harvestJob.phase !== 'waiting'
-            ) {
+            ready.delete(nearest);
+            this.setJob(nearest, { pointId: point.id, phase: 'toPickup', pickupId: crop.id });
+        }
+        for (const unit of ready) {
+            if (unit.harvestJob?.pointId !== point.id || unit.harvestJob.phase !== 'waiting')
                 this.setJob(unit, { pointId: point.id, phase: 'waiting' });
-            }
         }
     }
 
@@ -337,7 +353,6 @@ export class OutpostHarvest {
                     pointId: point.id,
                     phase: 'returning',
                     resource: pickup.resource,
-                    amount: pickup.amount,
                 });
             } else {
                 sim.moveToGoal(
@@ -366,19 +381,16 @@ export class OutpostHarvest {
             const contact = sim.navigation.motion.contactWithBuilding(unit, outpost);
             if (!contact) continue;
             const { harvest } = point;
-            const wallet = job.resource === 'premium' ? sim.premiumWallet : sim.wallet;
-            const before = wallet[unit.side];
-            sim.creditResources(unit.side, job.amount, job.resource);
-            const credited = wallet[unit.side] - before;
-            // Storage is shared by all outposts. A full wallet leaves the load
-            // on its carrier so it can be offered at contact again after spending.
-            if (credited === 0) continue;
-            point.extractedResources += credited;
-            harvest.deliveredAmount += credited;
+            const { resource } = job;
+            const wallet = resource === 'premium' ? sim.premiumWallet : sim.wallet;
+            // The whole load is deposited together. The next arrival sees the updated wallet.
+            if (LaunchRules.walletLimit(resource) - wallet[unit.side] < cropValue) continue;
+            sim.creditResources(unit.side, cropValue, resource);
+            point.extractedResources += cropValue;
+            harvest.deliveredAmount += cropValue;
             harvest.lastDeliveredBy = unit.id;
-            sim.harvestIncome[job.resource][unit.side] += credited;
-            if (credited === job.amount) this.setJob(unit, { pointId: point.id, phase: 'waiting' });
-            else job.amount -= credited;
+            sim.harvestIncome[resource][unit.side] += cropValue;
+            this.setJob(unit, { pointId: point.id, phase: 'waiting' });
             sim.events.push({
                 type: 'harvestDelivered',
                 side: unit.side,
@@ -388,9 +400,9 @@ export class OutpostHarvest {
                 y: outpost.y,
                 contactX: outpost.x + contact.nx * contact.obstacle.r,
                 contactY: outpost.y + contact.ny * contact.obstacle.r,
-                resource: job.resource,
-                amount: credited,
-                credited,
+                resource,
+                amount: cropValue,
+                credited: cropValue,
             });
         }
     }
@@ -403,8 +415,7 @@ export class OutpostHarvest {
         if (!income || Object.keys(income).length !== 2) invalid();
         for (const resource of ['basic', 'premium']) {
             const paid = income[resource];
-            if (!Array.isArray(paid) || paid.length !== 2 || !whole(paid[0]) || !whole(paid[1]))
-                invalid();
+            if (!Array.isArray(paid) || paid.length !== 2 || !paid.every(cropMultiple)) invalid();
         }
         const sites = new Map();
         const buildings = new Map(state.buildings.map((building) => [building.id, building]));
@@ -423,11 +434,13 @@ export class OutpostHarvest {
             if (
                 !operating ||
                 (point.resourceType !== 'basic' && point.resourceType !== 'premium') ||
-                !whole(harvest.clock) ||
+                !whole(harvest.growthCredit) ||
+                harvest.growthCredit >= growthCost(state.tps) ||
                 !whole(harvest.generatedAmount) ||
-                !whole(harvest.deliveredAmount) ||
+                !cropMultiple(harvest.deliveredAmount) ||
                 !whole(harvest.nextPickupId) ||
                 harvest.nextPickupId < 1 ||
+                harvest.generatedAmount !== (harvest.nextPickupId - 1) * cropValue ||
                 !Array.isArray(harvest.pickups) ||
                 harvest.pickups.length > LaunchRules.outpostCarrierLimit
             )
@@ -445,12 +458,11 @@ export class OutpostHarvest {
                         return item.x === x && item.y === y;
                     }) ||
                     item.resource !== point.resourceType ||
-                    !whole(item.amount) ||
-                    item.amount === 0
+                    Object.hasOwn(item, 'amount')
                 )
                     invalid();
                 pickups.add(item.id);
-                accounted += item.amount;
+                accounted += cropValue;
             }
             sites.set(point.id, { point, pickups, reserved: new Set(), workers: 0, accounted });
         }
@@ -477,14 +489,8 @@ export class OutpostHarvest {
                     site.reserved.add(job.pickupId);
                     break;
                 case 'returning':
-                    if (
-                        fields !== 4 ||
-                        job.resource !== site.point.resourceType ||
-                        !whole(job.amount) ||
-                        job.amount === 0
-                    )
-                        invalid();
-                    site.accounted += job.amount;
+                    if (fields !== 3 || job.resource !== site.point.resourceType) invalid();
+                    site.accounted += cropValue;
                     break;
                 default:
                     invalid();

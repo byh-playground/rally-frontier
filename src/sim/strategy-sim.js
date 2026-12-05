@@ -130,10 +130,7 @@ function createCapturePoint({ miningPerSecond, ...point }, building = null) {
         extractedResources: 0,
         harvest: building ? OutpostHarvest.create() : null,
         production: LaunchRules.productionChannels(
-            miningPerSecond ??
-                (resourceType === 'premium'
-                    ? LaunchRules.oilOutpostIncomePerSecond
-                    : LaunchRules.outpostIncomePerSecond),
+            miningPerSecond ?? LaunchRules.outpostIncomePerSecond,
             resourceType,
         ),
     };
@@ -1725,8 +1722,7 @@ class StrategySim {
         if ((side !== 0 && side !== 1) || !Number.isSafeInteger(amount) || amount < 0)
             throw new RangeError('유효한 진영과 정수 자원이 필요합니다.');
         const wallet = resourceType === 'premium' ? this.premiumWallet : this.wallet;
-        const cap =
-            resourceType === 'premium' ? LaunchRules.premiumWalletCap : LaunchRules.walletCap;
+        const cap = LaunchRules.walletLimit(resourceType);
         wallet[side] = Math.min(cap, wallet[side] + amount);
     }
     upgradeLaunchRange(side) {

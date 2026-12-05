@@ -401,7 +401,8 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     ) &&
                         sawCargo &&
                         sawCannonContact &&
-                        premium.harvest.deliveredAmount === sim.premiumWallet[0] - oilAtCapture,
+                        premium.harvest.deliveredAmount === 5 &&
+                        sim.premiumWallet[0] - oilAtCapture === 5,
                     'rice launched by the player carries oil back before the wallet is paid',
                 );
                 const corn = LaunchRules.payload('corn');
@@ -604,7 +605,7 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                                 (point.resourceType === 'premium'
                                     ? LaunchRules.productionRate(point, 'basic') === 0 &&
                                       LaunchRules.productionRate(point, 'premium') === 5
-                                    : point.production.basic.incomePerSecond === 4 &&
+                                    : LaunchRules.productionRate(point, 'basic') === 5 &&
                                       !point.production.premium),
                         ),
                     'prebuilt and claimable harvest sites use their configured rates',
@@ -616,17 +617,13 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                         'each base starts with exactly five ordinary rice soldiers',
                     );
                 }
+                step(sim, sim.tps);
                 check(
-                    until(sim, 8, () =>
-                        sim.units.some(
-                            (unit) =>
-                                unit.harvestJob?.pointId === home.id &&
-                                unit.harvestJob.phase === 'returning',
-                        ),
-                    ) &&
+                    home.harvest.nextPickupId === 4 &&
+                        guestHome.harvest.nextPickupId === 4 &&
                         home.harvest.deliveredAmount === 0 &&
                         sim.wallet[0] === 500,
-                    'home crops are picked up while the full wallet waits without a payout',
+                    'both home paddies spawn three individual crops in a second without paying a full wallet',
                 );
                 sim.wallet[0] = 495;
                 const copy = restore(sim);
@@ -1449,39 +1446,39 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                                 2 / FP + 1e-9,
                         observe,
                     ) &&
-                        worker.harvestJob.amount === 4 &&
+                        field.harvest.nextPickupId >= 2 &&
                         deposits === 0 &&
                         field.harvest.deliveredAmount === 0 &&
                         sim.wallet[0] === LaunchRules.walletCap,
                     'full wallet keeps the load even at the cannon contact and emits no delivery',
                 );
-                sim.wallet[0] -= 2;
+                sim.wallet[0] -= 4;
+                step(sim, 2 * sim.tps, observe);
                 check(
-                    until(sim, 3, () => sim.harvestIncome.basic[0] === 2, observe) &&
+                    sim.harvestIncome.basic[0] === 0 &&
                         worker.harvestJob.phase === 'returning' &&
-                        worker.harvestJob.amount === 2 &&
-                        field.harvest.deliveredAmount === 2 &&
-                        sim.wallet[0] === LaunchRules.walletCap &&
-                        deposits === 1,
-                    'new space pays only the partial load and retains the unpaid part',
+                        field.harvest.deliveredAmount === 0 &&
+                        sim.wallet[0] === LaunchRules.walletCap - 4 &&
+                        deposits === 0,
+                    'four free spaces cannot split a crop into partial credits',
                 );
-                sim.wallet[0] -= 2;
+                sim.wallet[0]--;
                 const checkpoint = restore(sim);
                 check(
-                    until(sim, 3, () => sim.harvestIncome.basic[0] === 4, observe) &&
-                        field.harvest.deliveredAmount === 4 &&
+                    until(sim, 3, () => sim.harvestIncome.basic[0] === 5, observe) &&
+                        field.harvest.deliveredAmount === 5 &&
                         sim.harvestIncome.premium[0] === 0 &&
                         sim.wallet[0] === LaunchRules.walletCap &&
-                        deposits === 2,
-                    'the remaining cargo adds exactly two after spending again',
+                        deposits === 1,
+                    'a forward food crop is credited as a single delivery of five',
                 );
                 step(checkpoint, sim.tick - checkpoint.tick);
                 check(
                     sim.checksum() === checkpoint.checksum(),
-                    'restoring a held partial load credits the exact same balance',
+                    'restoring a held crop credits the exact same balance',
                 );
                 rows.push({
-                    scenario: 'full wallet holds cargo, partial and final credits are exact',
+                    scenario: 'wallet waits for room for a whole crop and credits exactly five',
                     credits: sim.harvestIncome.basic[0],
                     deposits,
                     wallet: sim.wallet[0],
@@ -1558,7 +1555,7 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     );
                 check(until(sim, 8, carrying), 'a worker holds a real crop before the attack');
                 const carrier = carrying();
-                const originalLoad = carrier.harvestJob.amount;
+                const originalLoad = carrier.harvestJob;
                 const dx = carrier.x - site.x;
                 const dy = carrier.y - site.y;
                 const length = Math.hypot(dx, dy);
@@ -1595,8 +1592,7 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                     );
                 };
                 check(
-                    until(sim, 5, () => fought, defend) &&
-                        carrier.harvestJob?.amount === originalLoad,
+                    until(sim, 5, () => fought, defend) && carrier.harvestJob === originalLoad,
                     'the struck worker retaliates with its cargo held',
                 );
                 const checkpoint = restore(sim);
@@ -1625,7 +1621,7 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                             );
                         },
                     ) &&
-                        resumed.credited === originalLoad &&
+                        resumed.credited === 5 &&
                         carrier.harvestJob?.retaliateId == null &&
                         carrier.target !== raider.id,
                     'the carrier resumes and pays its same crop when the attacker leaves the site',
