@@ -31,6 +31,7 @@ const TITLE_SHEETS = Object.freeze({
 });
 // Holding the settings button this long opens the debug mode, which is its own address (`?debug=1`).
 const DEBUG_HOLD_MS = 800;
+const TITLE_FIRST_FRAME_TIMEOUT_MS = 3000;
 
 // Give the browser a paint opportunity before starting or releasing an expensive
 // scene. The timer also retires resources if animation frames stop in a hidden tab.
@@ -532,24 +533,36 @@ export class LaunchScreens {
         mount?.dispose();
     }
 
-    static async prepareTitleBattle() {
+    static titleLobbyVisible() {
+        const lobby = this.$('lobby');
+        return !lobby.inert && !lobby.classList.contains('hidden');
+    }
+
+    static canPlayTitleBattle(lobbyVisible = this.titleLobbyVisible()) {
+        return (
+            lobbyVisible &&
+            !this.titleBattleMotion.matches &&
+            !this.$('deckDialog').open &&
+            !document.hidden &&
+            !this.cardDetail
+        );
+    }
+
+    static async prepareTitleBattle({ underBootGate = false } = {}) {
+        const host = this.$('titleBattle');
         if (
-            matchMedia('(prefers-reduced-motion: reduce)').matches ||
-            this.$('lobby').classList.contains('hidden') ||
-            this.$('lobby').inert ||
-            this.$('deckDialog').open ||
-            document.hidden ||
-            document.body.classList.contains('boot-loading') ||
-            this.cardDetail ||
+            !this.canPlayTitleBattle() ||
+            (!underBootGate && document.body.classList.contains('boot-loading')) ||
             this.titleBattleMount ||
-            this.titleBattleFailed
+            host.hasAttribute('data-unavailable') ||
+            !host.clientWidth ||
+            !host.clientHeight
         )
             return;
-        const host = this.$('titleBattle');
-        let mount;
+        let mount, firstFrameTimeout;
         const fail = (error) => {
             if (mount && this.titleBattleMount !== mount) return;
-            this.titleBattleFailed = true;
+            host.setAttribute('data-unavailable', '');
             this.closeTitleBattle();
             console.error(error);
         };
@@ -557,33 +570,48 @@ export class LaunchScreens {
             mount = this.showcaseSurface.mount({
                 container: host,
                 scene: { kind: 'title', onError: fail },
+                active: true,
             });
             this.titleBattleMount = mount;
-            if ((await mount.ready) && this.titleBattleMount === mount) this.syncTitleBattle?.();
+            if (!(await mount.ready) || this.titleBattleMount !== mount) return;
+            this.syncTitleBattle();
+            if (underBootGate) {
+                // The optional scene can prepare successfully and then lose its WebGL
+                // context before presenting. Start this deadline after preparation.
+                await Promise.race([
+                    mount.presented,
+                    new Promise((_, reject) => {
+                        firstFrameTimeout = setTimeout(
+                            () => reject(new Error('타이틀 전투 첫 프레임 대기 시간 초과')),
+                            TITLE_FIRST_FRAME_TIMEOUT_MS,
+                        );
+                    }),
+                ]);
+            }
         } catch (error) {
             fail(error);
+        } finally {
+            clearTimeout(firstFrameTimeout);
         }
     }
     static installTitleBattle() {
         const LOBBY = this.$('lobby');
         const DECK = this.$('deckDialog');
-        const MOTION = matchMedia('(prefers-reduced-motion: reduce)');
+        const HOST = this.$('titleBattle');
+        const MOTION = (this.titleBattleMotion = matchMedia('(prefers-reduced-motion: reduce)'));
         const sync = () => {
-            const lobbyVisible = !LOBBY.inert && !LOBBY.classList.contains('hidden');
-            if (!lobbyVisible) this.closeTitleBattle();
-            const active =
-                !document.hidden &&
-                !DECK.open &&
-                !this.cardDetail &&
-                !document.body.classList.contains('boot-loading') &&
-                lobbyVisible &&
-                !MOTION.matches;
-            if (!active) {
+            const lobbyVisible = this.titleLobbyVisible();
+            const active = this.canPlayTitleBattle(lobbyVisible);
+            const loading = document.body.classList.contains('boot-loading');
+            // A paused optional scene cannot present its first frame to boot. Disposing settles
+            // that wait if the player leaves the title, hides the tab, or changes motion settings.
+            if (!lobbyVisible || (loading && !active)) this.closeTitleBattle();
+            if (!active || loading) {
                 this.cancelTitlePrepare?.();
                 this.cancelTitlePrepare = null;
             } else if (
                 !this.titleBattleMount &&
-                !this.titleBattleFailed &&
+                !HOST.hasAttribute('data-unavailable') &&
                 !this.cancelTitlePrepare
             ) {
                 this.cancelTitlePrepare = afterPaint(() => {

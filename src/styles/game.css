@@ -200,9 +200,10 @@ button:disabled {
     background: #a5bd80;
 }
 .launch-battle {
+    --title-battle-poster: url('../../assets/title-battle-poster.png');
     position: absolute;
     inset: 0;
-    background: #a5bd80 url('../../assets/title-battle-poster.png') center 28% / cover no-repeat;
+    background: #a5bd80;
     overflow: hidden;
     pointer-events: none;
 }
@@ -210,6 +211,9 @@ button:disabled {
     position: absolute;
     inset: 0;
     overflow: hidden;
+}
+.launch-battle #titleBattle[data-unavailable] {
+    background: var(--title-battle-poster) center 28% / cover no-repeat;
 }
 .launch-battle .launch-showcase-surface {
     left: 50%;
@@ -424,6 +428,9 @@ button:disabled {
     --ui-icon: url('../../assets/ui/replay.svg');
 }
 @media (prefers-reduced-motion: reduce) {
+    .launch-battle {
+        background: #a5bd80 var(--title-battle-poster) center 28% / cover no-repeat;
+    }
     .launch-battle .launch-showcase-surface {
         display: none;
     }

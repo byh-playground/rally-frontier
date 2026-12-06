@@ -185,6 +185,21 @@ async function main(htmlPath = path.resolve(process.argv[2] || '_site/index.html
                 relativeRequests.push(request.url());
         });
         await page.goto(server.url, { waitUntil: 'domcontentloaded' });
+        const titleAtBoot = await page.waitForFunction(() => {
+            if (document.documentElement.dataset.bootState !== 'ready') return false;
+            const surface = document.querySelector('#titleBattle .launch-showcase-surface');
+            const canvas = surface?.querySelector('canvas');
+            return {
+                presented: !!surface && getComputedStyle(surface).visibility === 'visible',
+                width: canvas?.width ?? 0,
+                height: canvas?.height ?? 0,
+            };
+        });
+        const title = await titleAtBoot.jsonValue();
+        if (!title.presented || title.width <= 1 || title.height <= 1)
+            throw new Error(
+                `Boot completed before the title's first frame: ${JSON.stringify(title)}`,
+            );
         await page.locator('#bootGate').waitFor({ state: 'hidden', timeout: 90_000 });
         const prepared = await page.evaluate(() => ({
             holds: window.__startupRenderer()?.gameResourceHolds?.length ?? 0,

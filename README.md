@@ -78,6 +78,8 @@
 
 타이틀 뒤 전투는 저장 파일 없이 [`src/ui/title-scenes.js`](src/ui/title-scenes.js)가 매번 직접 배치한다. seed 12349 맵의 시뮬레이션 하나에 세 장면의 전투를 서로 다른 구역에 놓고, 각 장면이 화면에 나오기 직전 틱에 병력을 배치하거나 발사로 투입한다. 102틱을 반복해 돌리면서 카메라만 구역 사이로 옮긴다. 현행 엔진으로 실행되므로 `PRODUCT_VERSION`이 바뀌어도 다시 만들 파일이 없다. 화면은 `?debug=1&scene=title`로 확인한다.
 
+처음 타이틀을 열 때는 실제 WebGL 첫 프레임이 표시될 때까지 로딩 화면을 유지한다. 모션 감소 설정이나 쇼케이스 준비 실패에는 정지 포스터를 표시하며, 부팅 중 숨겨지거나 타이틀을 벗어나면 선택적인 첫 프레임 대기를 끝낸다.
+
 시뮬레이션 시간 변환과 상태 codec, 통계 기본값은 UI와 독립된 `src/core/simulation-timing.js`, `src/core/rally-state-codec.js`, `src/diagnostics/simulation-stats.js`가 소유한다. 타이틀과 병종 소개는 준비된 쇼케이스 렌더러를 공유하고 장면마다 독립 시뮬레이션을 실행한다. 실제 대전의 AI 세션은 Worker에서 실행한다.
 
 ```text
