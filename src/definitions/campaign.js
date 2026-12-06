@@ -171,6 +171,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             brief: '본진과 전진 거점의 대포 사거리가 겹치는 곳에 쏘면 대포가 최대 3대까지 함께 발사한다. 포자 주머니를 부수면 묶여 있던 콩이 아군이 된다.',
             captain: '대포 사거리가 겹친 자리에 콩을 쏘면 함께 발사돼요.',
             after: '함께 발사한 포탄으로 적 본진을 부수며 합동 포격을 익혔다.',
+            resultPreview: '갇힌 콩 {0}명 구하기',
         },
         deck: ['pea', 'rice'],
         enemyDeck: ['rice', 'millet'],
