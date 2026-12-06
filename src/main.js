@@ -13021,7 +13021,7 @@ class AppLifecycle {
             RallyBoot.finish('graphics');
             RallyBoot.begin('title');
             await RallyGamekit.yieldFrame();
-            await LaunchScreens.prepareTitleBattle();
+            await LaunchScreens.prepareTitleBattle({ underBootGate: true });
             RallyBoot.finish('title');
             AppLifecycle.finishBootGate();
             NetworkModuleLoader.ensureReady();
@@ -15121,7 +15121,6 @@ async function startTitleApp() {
         version: PRODUCT_VERSION,
         isolated: navigator.webdriver === true,
     });
-    AppLifecycle.runBootAndStartApp();
     const dev = readDevQuery(location.search);
     // `?unlock=all` (testing): every stage opens, every card is usable, and nothing is recorded.
     CampaignActs.unlockAll = dev.unlockAll;
@@ -15266,6 +15265,7 @@ async function startTitleApp() {
             },
         },
     });
+    void AppLifecycle.runBootAndStartApp();
 }
 
 export {
