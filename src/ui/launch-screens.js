@@ -476,7 +476,18 @@ export class LaunchScreens {
         story.hidden = !stage?.story;
         story.innerHTML = stage?.story ? storyMarkup(stage, { result: true }) : '';
         this.resultNextStage = nextStage;
-        $('resultNextCampaignBtn').hidden = !nextStage;
+        const nextButton = $('resultNextCampaignBtn');
+        nextButton.hidden = !nextStage;
+        const preview = $('resultNextCampaignPreview');
+        const teaser = nextStage?.story?.resultPreview;
+        const count = nextStage?.sideGoal?.count;
+        const showPreview = Boolean(teaser && Number.isSafeInteger(count) && count > 0);
+        preview.hidden = !showPreview;
+        if (showPreview) {
+            $('resultNextCampaignTitle').textContent = t(nextStage.title);
+            $('resultNextCampaignGoal').textContent = `${t('보조 목표')} · ${msg(teaser, count)}`;
+            nextButton.setAttribute('aria-describedby', preview.id);
+        } else nextButton.removeAttribute('aria-describedby');
         $('rematchBtn').hidden = !!nextStage;
         this.renderCampaignReward(null);
     }

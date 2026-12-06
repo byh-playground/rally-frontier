@@ -543,6 +543,7 @@ PM-001~PM-014(버전·PR·검사·배포)을 이곳에 복제하지 않는다. �
   경로를 특정할 수 없다는 설명과 다시 불러오기를 표시한다.
 - 짧은 가로 화면의 타이틀은 그림과 메뉴가 별도 영역을 쓰고, 결과의 재대전·다음 전투·리플레이는 통계 앞에 둔다.
   보상 카드는 소유 기록에 실제로 추가된 경우에만 결과에 나타난다.
+  캠페인 결과의 다음 전투 예고는 다음 판 이야기의 문구와 실제 보조 목표 인원수를 사용해 목적지와 할 일을 보여 준다.
 - 새 일반 피해 숫자는 체력바와 이미 표시 중인 숫자 사이의 빈자리에 띄운다. 한번 뜬 숫자는 배치를 유지하며
   끝까지 흐려진다. 거점·영웅 체력과 처치·회복·범위 공격 합계는 우선한다. 실시간 휠·핀치, 리플레이, 조작 도움말의 확대 상한은
   view-zoom.js의 값을 공유한다.
@@ -1926,6 +1927,10 @@ END OF DEVELOPMENT CONTRACT
                 <h2 id="resultTitle">승리</h2>
                 <p id="resultText" class="result-why"></p>
                 <p id="resultSunshine" class="result-sunshine" hidden></p>
+                <div id="resultNextCampaignPreview" class="result-next-preview" hidden>
+                    <strong id="resultNextCampaignTitle"></strong>
+                    <small id="resultNextCampaignGoal"></small>
+                </div>
                 <button id="resultNextCampaignBtn" class="launch-btn primary" type="button" hidden>
                     다음 전투
                 </button>

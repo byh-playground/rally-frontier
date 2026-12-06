@@ -53,6 +53,32 @@
     order: 3;
 }
 
+.result-next-preview {
+    order: 3;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--ui-paper);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.result-next-preview strong,
+.result-next-preview small {
+    display: block;
+}
+
+.result-next-preview strong {
+    font-size: 17px;
+}
+
+.result-next-preview small {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.35;
+}
+
 .result-by-unit {
     order: 4;
     padding: 14px;

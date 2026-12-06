@@ -28,6 +28,7 @@ export default {
         'With the forward outpost built, the troops brought down the border base.',
     '쌀을 쏴서 깜부기 쌀 셋을 쓰러뜨려요': 'Fire rice to take down three blighted rice soldiers.',
     '물든 콩밭': 'Blighted Pea Field',
+    '갇힌 콩 {0}명 구하기': 'Rescue {0} captive Peas',
     '감염된 병사들이 대포를 돌리며 이웃 콩밭까지 덮쳐왔다.':
         'Infected soldiers turned their cannons and fell upon the neighboring pea field.',
     '본진과 전진 거점의 대포 사거리가 겹치는 곳에 쏘면 대포가 최대 3대까지 함께 발사한다. 포자 주머니를 부수면 묶여 있던 콩이 아군이 된다.':
