@@ -293,8 +293,8 @@ export default {
     '본진에서는 쌀 다섯 마리가 논의 식량을 나르며 시작해요. 아군이 논의 자원을 주워 대포에 반납하면 식량이나 기름이 들어와요. 두 자원은 병력 투입과 사거리 강화에 써요.':
         'Five Rice soldiers start by carrying food at your base. Your troops earn food or oil when they bring a crop to the cannon. Spend both resources on troops and cannon range upgrades.',
     '식량·기름 거점과 사거리 강화': 'Food and Oil Outposts, Range Upgrades',
-    '수확물 하나를 반납할 때마다 식량이나 기름이 5씩 들어와요. 기본 대전에선 본진에 식량이 초당 3개 생겨요. 전진 거점에선 초당 1개씩, 파란 ◆에서는 식량이, 금색 ✦에서는 기름이 나와요.':
-        'Each delivery adds 5 food or oil. In a standard versus match, your base grows three food pickups per second. Forward outposts produce one pickup per second. Blue ◆ outposts grow food, and gold ✦ outposts produce oil.',
+    '수확물 하나를 반납할 때마다 식량이나 기름이 5씩 들어와요. 기본 대전에선 본진에 식량이 초당 3개 생겨요. 전진 거점에선 파란 ◆에서 초당 1개씩 식량이, 금색 ✦에서 2초에 1개씩 기름이 나와요.':
+        'Each delivery adds 5 food or oil. In a standard versus match, your base grows three food pickups per second. Forward outposts grow one food pickup per second at blue ◆, and one oil pickup every two seconds at gold ✦.',
     '기름을 먼저 쓰고 싶다면 사거리를 한 번 강화하고 본진에서 미니맵의 가까운 금색 ✦를 향해 쌀을 쏘세요. 맵 가운데나 길목의 ✦는 양쪽이 다투는 기름 거점이라, 차지하면 기름을 더 빨리 모아요. 중앙으로 진격할 때는 식량 거점을 확보해 다음 병력을 준비하세요.':
         'To get oil early, buy a range upgrade and launch Rice from your base toward the nearest gold ✦ on the minimap. Both sides compete for gold ✦ outposts in the center and at chokepoints. Capture one to earn oil faster. Secure food outposts as you advance to fund your next troops.',
     '거점마다 아군 다섯 마리까지 논의 자원을 자동으로 날라요. 한 마리당 비용이 싼 병력부터 일을 맡아요. 더 싼 병력이 도착하면 자원을 들고 있던 병력은 반납을 마친 뒤 교대해요. 새 수확물은 차례를 더 오래 놓친 운반병이 먼저 맡고, 횟수가 같으면 가까운 병력이 맡아요.':

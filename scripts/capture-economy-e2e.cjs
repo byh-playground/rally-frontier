@@ -390,8 +390,11 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 const hostOilCaptureSeconds = sim.tick / sim.tps;
                 check(
                     LaunchRules.productionRate(premium, 'basic') === 0 &&
-                        LaunchRules.productionRate(premium, 'premium') === 5,
-                    'an oil field produces only oil at five per second',
+                        LaunchRules.productionRate(premium, 'premium') ===
+                            LaunchRules.oilOutpostIncomePerSecond &&
+                        LaunchRules.oilOutpostIncomePerSecond ===
+                            LaunchRules.outpostIncomePerSecond / 2,
+                    'an oil field produces only oil, at half the rate of a food outpost',
                 );
                 const oilAtCapture = sim.premiumWallet[0];
                 let sawCargo = false;
@@ -515,7 +518,8 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                 check(
                     reclaimed.owner === 1 &&
                         LaunchRules.productionRate(reclaimed, 'basic') === 0 &&
-                        LaunchRules.productionRate(reclaimed, 'premium') === 5,
+                        LaunchRules.productionRate(reclaimed, 'premium') ===
+                            LaunchRules.oilOutpostIncomePerSecond,
                     'a rebuilt oil field supplies its new owner with only oil',
                 );
                 sim.wallet[1] = LaunchRules.walletCap;
@@ -632,7 +636,8 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
                                 point.fixed ||
                                 (point.resourceType === 'premium'
                                     ? LaunchRules.productionRate(point, 'basic') === 0 &&
-                                      LaunchRules.productionRate(point, 'premium') === 5
+                                      LaunchRules.productionRate(point, 'premium') ===
+                                          LaunchRules.oilOutpostIncomePerSecond
                                     : LaunchRules.productionRate(point, 'basic') === 5 &&
                                       !point.production.premium),
                         ),
