@@ -4,7 +4,9 @@
 
 **[바로 플레이](https://byh-playground.github.io/rally-frontier/)** · [BLOOM PLAYGROUND](https://byh-playground.github.io/bloom-world/playground/)
 
-![쌀콩팡 공식 공유 이미지](assets/ssalkongpang-thumbnail.png)
+## 플레이 화면
+
+![쌀콩팡 실제 플레이](docs/media/gameplay.gif)
 
 ## 주요 특징
 
