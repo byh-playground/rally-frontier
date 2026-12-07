@@ -39,7 +39,7 @@ export const Chestnut = defineUnit({
     payload: {
         shellHp: 25,
         cost: 25 * RESOURCE_SCALE,
-        premiumCost: 5 * RESOURCE_SCALE,
+        premiumCost: 10 * RESOURCE_SCALE,
         count: 10,
         reach: 0.85,
         speed: 1250,

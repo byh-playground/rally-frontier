@@ -41,7 +41,7 @@ export const BlackBean = defineUnit({
         // One soldier at a time, as it always lands (a cannon rider keeps the health it flew with).
         land: 'bundle',
         cost: 10 * RESOURCE_SCALE,
-        premiumCost: 10 * RESOURCE_SCALE,
+        premiumCost: 20 * RESOURCE_SCALE,
         count: 10,
         shellHp: 10,
         impact: 8,

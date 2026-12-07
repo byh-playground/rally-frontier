@@ -45,7 +45,7 @@ export const Chili = defineUnit({
     payload: {
         ...SINGLE_BUNDLE_SHELL,
         cost: 30 * RESOURCE_SCALE,
-        premiumCost: 10 * RESOURCE_SCALE,
+        premiumCost: 20 * RESOURCE_SCALE,
         count: 6,
         shellHp: 10,
         impact: 8,

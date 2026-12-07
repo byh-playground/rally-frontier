@@ -70,7 +70,7 @@ export const Coconut = defineUnit({
     payload: {
         ...SINGLE_BUNDLE_SHELL,
         cost: 10 * RESOURCE_SCALE,
-        premiumCost: 15 * RESOURCE_SCALE,
+        premiumCost: 30 * RESOURCE_SCALE,
         count: 1,
         shellHp: 25,
         impact: 15,

@@ -51,7 +51,7 @@ export const Acorn = defineUnit({
     payload: {
         shellHp: 35,
         cost: 35 * RESOURCE_SCALE,
-        premiumCost: 10 * RESOURCE_SCALE,
+        premiumCost: 20 * RESOURCE_SCALE,
         count: 3,
         reach: 0.85,
         speed: 750,

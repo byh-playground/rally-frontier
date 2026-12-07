@@ -23,7 +23,7 @@ export const PineNut = defineUnit({
     payload: {
         ...SINGLE_BUNDLE_SHELL,
         cost: 35 * RESOURCE_SCALE,
-        premiumCost: 5 * RESOURCE_SCALE,
+        premiumCost: 10 * RESOURCE_SCALE,
         count: 14,
         shellHp: 8,
         impact: 3,
