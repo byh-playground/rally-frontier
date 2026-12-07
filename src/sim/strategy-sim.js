@@ -299,7 +299,10 @@ class StrategySim {
         this.unitThornProjectiles = [];
         this.events = [];
         this.scheduled = new Map();
-        this.wallet = [0, 1].map(() => LaunchRules.startingWallet);
+        const startingWallet = this.rules.campaign
+            ? LaunchRules.campaignStartingWallet
+            : LaunchRules.startingWallet;
+        this.wallet = [0, 1].map(() => startingWallet);
         this.premiumWallet = [0, 0];
         this.harvestIncome = { basic: [0, 0], premium: [0, 0] };
         const campaign = this.rules.campaign;

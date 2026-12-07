@@ -57,6 +57,16 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                 if (!value)
                     throw new Error(message + (detail ? ': ' + JSON.stringify(detail) : ''));
             };
+            // These scenarios exercise cannons, harvest and costs from a full wallet, so they keep the old full opening;
+            // the real match and campaign openings are checked on their own below.
+            const matchOpening = LaunchRules.startingWallet;
+            check(
+                matchOpening === LaunchRules.walletCap / 2 &&
+                    LaunchRules.campaignStartingWallet === LaunchRules.walletCap,
+                'a match opens with half a wallet and a campaign stage with a full one',
+                matchOpening,
+            );
+            LaunchRules.startingWallet = LaunchRules.walletCap;
             const rows = [];
             function arena({ wall = false, deck = LaunchRules.starterDeck } = {}) {
                 const sim = new StrategySim(12345, undefined, [deck, LaunchRules.starterDeck]),
