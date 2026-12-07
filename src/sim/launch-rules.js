@@ -21,6 +21,14 @@ class LaunchRules {
     static baseIncomePerSecond = 3 * this.harvestPickupValue;
     static startingBaseRiceCount = 5;
     static outpostIncomePerSecond = this.harvestPickupValue;
+    // An oil outpost yields half a food outpost's rate: oil has fewer uses than food, so at the full rate it sat at the
+    // wallet cap and the crop-carriers waited with it. At this rate one outpost fills the wallet in about 200 seconds.
+    static oilOutpostIncomePerSecond = this.harvestPickupValue / 2;
+    static outpostIncomeFor(resource) {
+        return resource === 'premium'
+            ? this.oilOutpostIncomePerSecond
+            : this.outpostIncomePerSecond;
+    }
     static outpostCarrierLimit = 5;
     static minReach = 250;
     static maxReach = 500;

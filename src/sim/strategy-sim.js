@@ -131,7 +131,7 @@ function createCapturePoint({ miningPerSecond, ...point }, building = null) {
         extractedResources: 0,
         harvest: building ? OutpostHarvest.create() : null,
         production: LaunchRules.productionChannels(
-            miningPerSecond ?? LaunchRules.outpostIncomePerSecond,
+            miningPerSecond ?? LaunchRules.outpostIncomeFor(resourceType),
             resourceType,
         ),
     };
