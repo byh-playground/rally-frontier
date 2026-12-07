@@ -57,6 +57,9 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                 if (!value)
                     throw new Error(message + (detail ? ': ' + JSON.stringify(detail) : ''));
             };
+            // These scenarios exercise cannons and costs from a full wallet, not the match opening (checked in
+            // capture-economy-e2e), so they raise the starting wallet to the cap.
+            LaunchRules.startingWallet = LaunchRules.walletCap;
             const rows = [];
             function arena({ wall = false, deck = LaunchRules.starterDeck } = {}) {
                 const sim = new StrategySim(12345, undefined, [deck, LaunchRules.starterDeck]),

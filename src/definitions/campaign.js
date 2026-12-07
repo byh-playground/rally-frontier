@@ -9,6 +9,9 @@ const SCRIPTED_ONLY = Object.freeze({ disabled: true });
 // enemy's main cannon at each formation's place (CampaignMission.launchWave; a `hold` garrison is placed on the ground).
 const attack = (atMs, ...formations) => ({ atMs, formations });
 const premiumFor = (type) => LaunchRules.payload(type).premiumCost;
+// A stage's starting oil: this many of the oil card it teaches (the dearest oil card the stage names), so a price change
+// keeps the same number of launches and the amount stays under the wallet cap.
+const STARTING_OIL_CARDS = 2;
 // How a boss hero is played (sim/blight-boss.js): back to its base at this share of its health, out again at that.
 const BOSS_HERO_AI = Object.freeze({ retreatHp: 0.3, advanceHp: 0.9 });
 // When a boss walks on (sim/blight-boss.js `advance`): only with soldiers of its side around it, and into a player
@@ -216,7 +219,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'sunflower-seed', x: 560, y: 3200, count: 2, columns: 2 }],
         },
         mission: {
-            startingPremium: [0, premiumFor('sunflower-seed') * 3 + premiumFor('chestnut') * 2],
+            startingPremium: [0, premiumFor('sunflower-seed') * STARTING_OIL_CARDS],
             waves: [
                 attack(1_000, {
                     type: 'sunflower-seed',
@@ -318,7 +321,12 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             cue: '밤톨을 쏴서 깜부기 콩 둘을 쓰러뜨려요',
             targets: [{ type: 'pea', x: 560, y: 3200, count: 2, columns: 2 }],
         },
-        mission: { startingPremium: [premiumFor('chestnut') * 3, premiumFor('acorn') * 3] },
+        mission: {
+            startingPremium: [
+                premiumFor('chestnut') * STARTING_OIL_CARDS,
+                premiumFor('acorn') * STARTING_OIL_CARDS,
+            ],
+        },
         sideGoal: { kind: 'lossesAtMost', count: 25 },
     },
     {
@@ -345,7 +353,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             cue: '도토리를 쏴서 빽빽이 모인 깜부기 쌀 열둘을 쓸어요',
             targets: [{ type: 'rice', x: 800, y: 3290, count: 12, columns: 4 }],
         },
-        mission: { startingPremium: [premiumFor('acorn') * 3 + premiumFor('chestnut') * 2, 0] },
+        mission: { startingPremium: [premiumFor('acorn') * STARTING_OIL_CARDS, 0] },
         sideGoal: { kind: 'withinMs', ms: 240_000 },
     },
     {
@@ -382,8 +390,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             startingPremium: [
-                premiumFor('acorn') * 3 + premiumFor('chestnut') * 2,
-                premiumFor('chestnut') * 3,
+                premiumFor('acorn') * STARTING_OIL_CARDS,
+                premiumFor('chestnut') * STARTING_OIL_CARDS,
             ],
         },
         sporeSacs: [{ x: 1650, y: 3000, captives: [{ type: 'peanut', count: 5 }] }],
@@ -414,7 +422,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             cue: '단단한 호두를 메밀 앞에 내려 가시를 받아내요',
             targets: [{ type: 'buckwheat', x: 811, y: 3559, count: 3, columns: 3 }],
         },
-        mission: { startingPremium: [premiumFor('chestnut') * 3, 0] },
+        mission: { startingPremium: [premiumFor('chestnut') * STARTING_OIL_CARDS, 0] },
         blightRoots: [{ x: 1020, y: 1840 }],
         sideGoal: { kind: 'breakRoots' },
     },
@@ -443,7 +451,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             cue: '코코넛을 굴려서 길게 늘어선 깜부기 쌀을 밀어내요',
             targets: [{ type: 'rice', x: 560, y: 3200, count: 12, columns: 12, spacing: 40 }],
         },
-        mission: { startingPremium: [premiumFor('coconut') * 3 + premiumFor('chestnut') * 2, 0] },
+        mission: { startingPremium: [premiumFor('coconut') * STARTING_OIL_CARDS, 0] },
         sideGoal: { kind: 'withinMs', ms: 300_000 },
     },
     {
@@ -476,8 +484,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             startingPremium: [
-                premiumFor('chestnut') * 3,
-                premiumFor('acorn') * 2 + premiumFor('chestnut') * 2,
+                premiumFor('chestnut') * STARTING_OIL_CARDS,
+                premiumFor('acorn') * STARTING_OIL_CARDS,
             ],
             waves: [
                 attack(1_000, { type: 'rice', x: 1900, y: 1400, count: 4, columns: 4, hold: true }),
@@ -518,7 +526,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'pea', x: 820, y: 3470, count: 3, columns: 3, spacing: 40 }],
         },
         mission: {
-            startingPremium: [premiumFor('corn') * 3, 0],
+            startingPremium: [premiumFor('corn') * STARTING_OIL_CARDS, 0],
             // The low floor of the basin: a tight clump the player's shells can reach over the rim.
             waves: [
                 attack(1_000, { type: 'pea', x: 1800, y: 2300, count: 6, columns: 3, hold: true }),
@@ -550,7 +558,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             cue: '팝콘을 터뜨려서 촘촘한 깜부기 콩 여섯을 쓰러뜨려요',
             targets: [{ type: 'pea', x: 800, y: 3290, count: 6, columns: 3, spacing: 36 }],
         },
-        mission: { startingPremium: [premiumFor('corn') * 2, 0] },
+        mission: { startingPremium: [premiumFor('corn') * STARTING_OIL_CARDS, 0] },
         sideGoal: { kind: 'keepAlive', hpRatio: 0.75 },
     },
     {
@@ -581,8 +589,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             startingPremium: [
-                premiumFor('potato') * 3 + premiumFor('corn') * 2,
-                premiumFor('chestnut') * 3,
+                premiumFor('potato') * STARTING_OIL_CARDS,
+                premiumFor('chestnut') * STARTING_OIL_CARDS,
             ],
         },
         sideGoal: { kind: 'withinMs', ms: 360_000 },
@@ -610,7 +618,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             cue: '참깨를 빈 거점 주변에 내려 첫 거점을 지어요',
             built: 'natural-1',
         },
-        mission: { startingPremium: [premiumFor('potato') * 3 + premiumFor('corn') * 2, 0] },
+        mission: { startingPremium: [premiumFor('potato') * STARTING_OIL_CARDS, 0] },
         sporeSacs: [{ x: 1500, y: 3000, captives: [{ type: 'sesame', count: 30 }] }],
         sideGoal: { kind: 'freeCaptives', count: 30 },
     },
@@ -640,7 +648,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'rice', x: 800, y: 3290, count: 6, columns: 3 }],
         },
         mission: {
-            startingPremium: [premiumFor('corn') * 2, 0],
+            startingPremium: [premiumFor('corn') * STARTING_OIL_CARDS, 0],
             surviveMs: 150_000,
             guard: guard(['west-1', '서쪽 대포'], ['natural-1', '앞마당 대포'], ['base', '본진']),
             // A wave every 30 s, rice and millet in turn, from the low ground north of the guarded hill.
@@ -685,7 +693,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'rice', x: 811, y: 3559, count: 6, columns: 3 }],
         },
         mission: {
-            startingPremium: [premiumFor('chili') * 3 + premiumFor('potato') * 2, 0],
+            startingPremium: [premiumFor('potato') * STARTING_OIL_CARDS, 0],
             // A crowd of rice stands before each root: what one flame burns together.
             waves: [
                 attack(
@@ -731,8 +739,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             startingPremium: [
-                premiumFor('corn') * 2 + premiumFor('chili') * 3,
-                premiumFor('corn') * 3,
+                premiumFor('chili') * STARTING_OIL_CARDS,
+                premiumFor('corn') * STARTING_OIL_CARDS,
             ],
             waves: [
                 attack(1_000, { type: 'rice', x: 1900, y: 1400, count: 4, columns: 4, hold: true }),
@@ -802,7 +810,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'rice', x: 800, y: 3290, count: 2, columns: 2 }],
         },
         mission: {
-            startingPremium: [premiumFor('sunflower-seed') * 3, 0],
+            startingPremium: [premiumFor('sunflower-seed') * STARTING_OIL_CARDS, 0],
             surviveMs: 150_000,
             guard: guard(['west-1', '서쪽 대포'], ['natural-1', '앞마당 대포'], ['base', '본진']),
             waves: [],
@@ -844,7 +852,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'rice', x: 770, y: 3410, count: 4, columns: 4, spacing: 60 }],
         },
         mission: {
-            startingPremium: [premiumFor('cotton') * 3 + premiumFor('sunflower-seed') * 2, 0],
+            startingPremium: [premiumFor('cotton') * STARTING_OIL_CARDS, 0],
         },
         sideGoal: { kind: 'withinMs', ms: 300_000 },
     },
@@ -874,7 +882,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'rice', x: 820, y: 3470, count: 4, columns: 2, spacing: 40 }],
         },
         mission: {
-            startingPremium: [premiumFor('black-bean') * 3 + premiumFor('cotton') * 2, 0],
+            startingPremium: [premiumFor('black-bean') * STARTING_OIL_CARDS, 0],
         },
         sideGoal: { kind: 'withinMs', ms: 300_000 },
     },
@@ -906,8 +914,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             startingPremium: [
-                premiumFor('sticky-rice') * 3 + premiumFor('black-bean') * 2,
-                premiumFor('black-bean') * 3,
+                premiumFor('black-bean') * STARTING_OIL_CARDS,
+                premiumFor('black-bean') * STARTING_OIL_CARDS,
             ],
         },
         sideGoal: { kind: 'keepAlive', hpRatio: 0.75 },
@@ -941,10 +949,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             startingPremium: [
-                premiumFor('sunflower-seed') * 3 +
-                    premiumFor('cotton') * 2 +
-                    premiumFor('sticky-rice') * 2,
-                premiumFor('cotton') * 2 + premiumFor('black-bean') * 2,
+                premiumFor('sunflower-seed') * STARTING_OIL_CARDS,
+                premiumFor('cotton') * STARTING_OIL_CARDS,
             ],
             waves: [
                 attack(1_000, { type: 'rice', x: 1900, y: 1400, count: 4, columns: 4, hold: true }),
@@ -979,7 +985,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         blight: true,
         enemyPacing: SCRIPTED_ONLY,
         mission: {
-            startingPremium: [premiumFor('sunflower-seed') * 3 + premiumFor('cotton') * 2, 0],
+            startingPremium: [premiumFor('sunflower-seed') * STARTING_OIL_CARDS, 0],
             surviveMs: 100_000,
             guard: guard(['west-1', '서쪽 대포'], ['natural-1', '앞마당 대포'], ['base', '본진']),
             waves: [],
@@ -1017,8 +1023,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         blight: true,
         mission: {
             startingPremium: [
-                premiumFor('black-bean') * 3 + premiumFor('chestnut') * 3,
-                premiumFor('chestnut') * 3,
+                premiumFor('black-bean') * STARTING_OIL_CARDS,
+                premiumFor('chestnut') * STARTING_OIL_CARDS,
             ],
             // The guards stand at the two gates, apart.
             formations: [
@@ -1056,12 +1062,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         blight: true,
         enemyPacing: SCRIPTED_ONLY,
         mission: {
-            startingPremium: [
-                premiumFor('chili') * 3 +
-                    premiumFor('sunflower-seed') * 2 +
-                    premiumFor('cotton') * 2,
-                0,
-            ],
+            startingPremium: [premiumFor('chili') * STARTING_OIL_CARDS, 0],
             surviveMs: 180_000,
             guard: guard(
                 ['west-head-1', '길목 대포'],
@@ -1134,13 +1135,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             escorts: [{ type: 'rice', x: 1900, y: 1960, count: 8, columns: 4 }],
         },
         mission: {
-            startingPremium: [
-                premiumFor('chili') * 3 +
-                    premiumFor('sunflower-seed') * 2 +
-                    premiumFor('cotton') * 2 +
-                    premiumFor('black-bean') * 2,
-                premiumFor('buckwheat') * 2,
-            ],
+            startingPremium: [premiumFor('chili') * STARTING_OIL_CARDS, 0],
             // The free help is small and comes in parts: it holds the first attacks, not the whole fight. The enemy
             // main cannon keeps firing at the road to the player's outpost, heavier each time.
             waves: [

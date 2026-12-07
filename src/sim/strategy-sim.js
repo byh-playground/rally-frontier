@@ -58,6 +58,7 @@ import { CampaignUpgrades } from './campaign-upgrades.js';
 import { UnitResultStats } from './unit-result-stats.js';
 import { RallyStateCodec } from '../core/rally-state-codec.js';
 import { LaunchRules } from './launch-rules.js';
+import { StartingResources } from './starting-resources.js';
 import { ConstructionRules } from './construction-rules.js';
 import { OutpostHarvest } from './outpost-harvest.js';
 import { LaunchImpact } from './launch-impact.js';
@@ -299,13 +300,12 @@ class StrategySim {
         this.unitThornProjectiles = [];
         this.events = [];
         this.scheduled = new Map();
-        this.wallet = [0, 1].map(() => LaunchRules.startingWallet);
-        this.premiumWallet = [0, 0];
+        const opening = StartingResources.create(this.rules);
+        this.wallet = opening.wallet;
+        this.premiumWallet = opening.premiumWallet;
         this.harvestIncome = { basic: [0, 0], premium: [0, 0] };
         const campaign = this.rules.campaign;
         this.launchRangeLevel = [campaign?.startingLaunchRangeLevel ?? 0, 0];
-        // The campaign enemy's starting wallet and income follow the match's pace (definitions/campaign-pace.js).
-        if (campaign?.pace) this.wallet[1] = Math.round(this.wallet[1] * campaign.pace.incomeScale);
         this.launchDeployments = [];
         this.heroes = this.decks.map((deck) => HeroDeployment.emptySlots(deck));
         this.heroRecovery = this.decks.map((deck) => HeroDeployment.emptySlots(deck));

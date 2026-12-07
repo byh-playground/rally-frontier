@@ -10,9 +10,6 @@ export class CampaignMission {
         const mission = sim.rules.campaign?.mission;
         if (!mission) return null;
 
-        if (mission.startingPremium)
-            for (const [side, amount] of mission.startingPremium.entries())
-                sim.creditResources(side, amount, 'premium');
         this.spawnFormations(sim, mission.formations);
         if (mission.guard) CampaignDefense.check(sim, mission.guard);
 
