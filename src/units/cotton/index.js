@@ -5,7 +5,7 @@ import { defineUnit } from '../define-unit.js';
 // 피해형 공격의 문법(sustain)을 따른다: 1초 동안 0.2초마다 피해(5회) → 재사용 대기 1초, 넘어지면 끊기고 대기를 다시 센다.
 // 채널링 중 끊긴 줄은 그 줄부터 뒤를 끊고 다시 잇는다. 나는 적에도 닿고 땅↔공중으로 튄다(투입탄은 노리지 않음). 4명, 물몸,
 // 기름을 쓰는 고급 카드.
-// 초안(주인이 써 보고 조정): 틱 피해 3, 체력 30, 이속 50, 시야 275(사거리 + 25), 가격 식량 30 + 기름 10, 건물 피해 절반,
+// 초안(주인이 써 보고 조정): 틱 피해 3, 체력 30, 이속 50, 시야 275(사거리 + 25), 가격 식량 30 + 기름 20, 건물 피해 절반,
 // 튀는 거리 100, 포탄은 약한 충격으로 멀리 투입하는 단발.
 export const Cotton = defineUnit({
     id: 'cotton',
@@ -39,7 +39,7 @@ export const Cotton = defineUnit({
     payload: {
         ...SINGLE_BUNDLE_SHELL,
         cost: 30 * RESOURCE_SCALE,
-        premiumCost: 10 * RESOURCE_SCALE,
+        premiumCost: 20 * RESOURCE_SCALE,
         count: 4,
         shellHp: 8,
         impact: 4,

@@ -874,7 +874,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     [
                         'corn',
                         100,
-                        50,
+                        100,
                         [
                             [0, 0, 65, 8, 2],
                             [90, 0, 65, 8, 2],
@@ -884,7 +884,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         440,
                         191,
                     ],
-                    ['chestnut', 125, 25, [[0, 0, 50, 10, 10]], 0, 1000, 62],
+                    ['chestnut', 125, 50, [[0, 0, 50, 10, 10]], 0, 1000, 62],
                 ];
                 const flights = {};
                 for (const [type, cost, oil, expected, gapMs, speed, midHeight] of cases) {

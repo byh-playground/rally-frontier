@@ -33,7 +33,7 @@ export const Potato = defineUnit({
         // A lone soldier set down at the impact.
         land: 'bundle',
         cost: 5 * RESOURCE_SCALE,
-        premiumCost: 15 * RESOURCE_SCALE,
+        premiumCost: 30 * RESOURCE_SCALE,
         reach: 0.75,
         count: 1,
         perCannonLoad: true,

@@ -60,7 +60,7 @@ export const Corn = defineUnit({
             impacts: Object.freeze([8, 8, 9]),
         }),
         cost: 20 * RESOURCE_SCALE,
-        premiumCost: 10 * RESOURCE_SCALE,
+        premiumCost: 20 * RESOURCE_SCALE,
         count: 6,
     },
     visual: {

@@ -34,7 +34,7 @@ export const StickyRice = defineUnit({
     payload: {
         ...SINGLE_BUNDLE_SHELL,
         cost: 20 * RESOURCE_SCALE,
-        premiumCost: 5 * RESOURCE_SCALE,
+        premiumCost: 10 * RESOURCE_SCALE,
         count: 5,
         shellHp: 15,
         impact: 5,
