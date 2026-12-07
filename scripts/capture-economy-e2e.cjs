@@ -58,15 +58,33 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
             const check = (value, message, detail) => {
                 if (!value) throw Error(message + (detail ? ': ' + JSON.stringify(detail) : ''));
             };
-            // These scenarios exercise cannons, harvest and costs from a full wallet, so they keep the old full opening;
-            // the real match and campaign openings are checked on their own below.
-            const matchOpening = LaunchRules.startingWallet;
-            check(
-                matchOpening === LaunchRules.walletCap / 2 &&
-                    LaunchRules.campaignStartingWallet === LaunchRules.walletCap,
-                'a match opens with half a wallet and a campaign stage with a full one',
-                matchOpening,
-            );
+            // The opening is checked here on the real paths; the scenarios below exercise cannons, harvest and costs from a
+            // full wallet, so they raise the starting wallet to the cap.
+            {
+                const { StartingResources } = await import(
+                    new URL('./src/sim/starting-resources.js', location.href)
+                );
+                const match = StrategySim.createForMatch({ seed: 12345 });
+                check(
+                    match.wallet.join() === [250, 250].join() &&
+                        match.premiumWallet.join() === [0, 0].join() &&
+                        LaunchRules.startingWallet === LaunchRules.walletCap / 2,
+                    'a match opens with half a food wallet and no oil',
+                    [match.wallet, match.premiumWallet],
+                );
+                const stage = StartingResources.create({
+                    campaign: {
+                        pace: { incomeScale: 0.8 },
+                        mission: { startingPremium: [300, 9999] },
+                    },
+                });
+                check(
+                    stage.wallet.join() === [250, 200].join() &&
+                        stage.premiumWallet.join() === [300, LaunchRules.premiumWalletCap].join(),
+                    'a campaign stage opens from the same rule: enemy food by pace, stage oil, both capped',
+                    stage,
+                );
+            }
             LaunchRules.startingWallet = LaunchRules.walletCap;
             const rows = [],
                 seed = 12345;

@@ -13,10 +13,9 @@ class LaunchRules {
     static resourceScale = RESOURCE_SCALE;
     static walletCap = 100 * this.resourceScale;
     static populationLimit = 300;
-    // A match opens with half a wallet: a full wallet makes carriers wait with their crops, so the first harvests are
-    // wasted, and a side with sesame workers would out-expand a side without.
+    // Every match, a campaign stage too, opens with half a wallet (StartingResources): a full wallet makes carriers wait
+    // with their crops, so the first harvests are wasted, and a side with sesame workers would out-expand a side without.
     static startingWallet = this.walletCap / 2;
-    static campaignStartingWallet = this.walletCap;
     static premiumWalletCap = this.walletCap;
     static harvestPickupValue = 5;
     static baseIncomePerSecond = 3 * this.harvestPickupValue;
