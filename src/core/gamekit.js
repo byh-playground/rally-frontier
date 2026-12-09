@@ -1,8 +1,9 @@
 // Both realms load the pinned simulation and session SDK; the page also prepares its art.
 import { fetchAsset, requireAsset } from './required-asset.js';
 // prettier-ignore
-const RALLY_GAMEKIT_MODULES=Object.freeze({"rollback":"rollback.js","deterministic":"deterministic.js","simloop":"simloop.js","transport":"transport.js","interpolation":"interpolation.js","input":"input.js","rendering":"rendering.js","vectorAssets":"vector-assets.js","camera":"camera.js","events":"presentation-events.js","hud":"hud.js","debug":"debug-tools.js","vectorAssetsLoader":"vector-assets-loader.js","navigation":"navigation.js","objectPool":"object-pool.js","geometry":"geometry.js","spatial":"spatial.js","face":"face.js","pathfield":"pathfield.js","vision":"vision.js","contactSolver":"contact-solver.js","scenario":"scenario.js","boot":"boot.js","metrics":"metrics.js","save":"save.js"});
+const RALLY_GAMEKIT_MODULES=Object.freeze({"multiplayer":"multiplayer.js","rollback":"rollback.js","deterministic":"deterministic.js","simloop":"simloop.js","transport":"transport.js","interpolation":"interpolation.js","input":"input.js","rendering":"rendering.js","vectorAssets":"vector-assets.js","camera":"camera.js","events":"presentation-events.js","hud":"hud.js","debug":"debug-tools.js","vectorAssetsLoader":"vector-assets-loader.js","navigation":"navigation.js","objectPool":"object-pool.js","geometry":"geometry.js","spatial":"spatial.js","face":"face.js","pathfield":"pathfield.js","vision":"vision.js","contactSolver":"contact-solver.js","scenario":"scenario.js","boot":"boot.js","metrics":"metrics.js","save":"save.js"});
 const SESSION_MODULE_NAMES = new Set([
+    'multiplayer',
     'rollback',
     'deterministic',
     'simloop',
@@ -222,8 +223,15 @@ try {
         ...namespaces.deterministic,
         ...namespaces.simloop,
         ...namespaces.transport,
+        MultiplayerController: namespaces.multiplayer.MultiplayerController,
     });
-    RallyGamekit = Object.freeze(Object.assign({}, ...modules.map(([, module]) => module)));
+    // The controller bundle has its own rendering exports, not Rally's renderer types.
+    RallyGamekit = Object.freeze(
+        Object.assign(
+            {},
+            ...modules.filter(([name]) => name !== 'multiplayer').map(([, module]) => module),
+        ),
+    );
     globalThis.RallyGamekit = RallyGamekit;
     const requiredGameKit = ['PresentationEventQueue'];
     if (!SIM_WORKER)
@@ -269,6 +277,7 @@ try {
     if (!SIM_WORKER && !Array.isArray(RallyGamekit.VECTOR_RENDERER_ATLAS_REGIONS))
         throw new Error('Gamekit vector renderer atlas reservation API가 없습니다.');
     const requiredNetcode = [
+        'MultiplayerController',
         'createSession',
         'hashBytes',
         'createValueCodec',
