@@ -35,8 +35,6 @@ import { UnitDefinition } from '../definitions/units.js';
 import { balanceTelemetrySnapshot, recordTiming } from '../diagnostics/simulation-stats.js';
 import {
     DISCONNECT_GRACE_MS,
-    LOCKSTEP_INPUT_DELAY_BASE_MS,
-    LOCKSTEP_INPUT_DELAY_MAX_MS,
     MAX_CATCHUP_STEPS_PER_PULSE,
     NETWORK_HEALTH_POLL_MS,
     SIM_SUSPENSION_THRESHOLD_MS,
@@ -1187,49 +1185,44 @@ class GameSession {
         this.emitSnapshot(this.sim.snapshot());
         this.emitRenderTargets(this.sim, true);
         this.netcodeNow = performance.now();
-        // Express Rally's lockstep command lead in milliseconds across the TPS choices.
-        // Core adapts within these bounds and waits for late inputs; no missing input is predicted.
-        const baseInputDelay = Math.max(
-            1,
-            Math.ceil((LOCKSTEP_INPUT_DELAY_BASE_MS * this.sim.tps) / 1000),
-        );
-        const inputDelayProfile =
+        const limits = {
+            maxCommandBytes: 12 * 1024,
+            maxSnapshotBytes: RallyStateCodec.maxBytes,
+        };
+        // Lobby negotiation determines TPS and mode. GameKit owns strict lockstep timing.
+        const multiplayer =
             this.netcodeMode === 'lockstep'
-                ? {
-                      baseInputDelayTicks: baseInputDelay,
-                      minInputDelayTicks: baseInputDelay,
-                      maxInputDelayTicks: Math.floor(
-                          (LOCKSTEP_INPUT_DELAY_MAX_MS * this.sim.tps) / 1000,
-                      ),
-                  }
-                : {};
-        this.netcodeSession = RallyNetcode.createSession({
-            players: ['host', 'guest'],
+                ? new RallyNetcode.MultiplayerController({
+                      protocol: PRODUCT_VERSION,
+                      tickRate: this.sim.tps,
+                      topology: 'peer-lockstep',
+                      lockstep: limits,
+                  })
+                : null;
+        const sessionOptions = {
             localPlayerId: this.role,
-            authorityPlayerId: 'host',
             sessionId: String(this.roomCode),
-            simulationVersion: PRODUCT_VERSION,
             seed: seed >>> 0,
             inputSize: 1,
-            profile: {
-                ...RallyNetcode.profiles.rts,
-                mode: this.netcodeMode,
-                rollbackWindowTicks:
-                    this.netcodeMode === 'lockstep'
-                        ? 0
-                        : RallyNetcode.profiles.rts.rollbackWindowTicks,
-                ...inputDelayProfile,
-                tickRate: this.sim.tps,
-                maxCatchupSteps: MAX_CATCHUP_STEPS_PER_PULSE,
-                checksumInterval: 20,
-                maxCommandBytes: 12 * 1024,
-                maxHistoryBytes: 64 * 1024 * 1024,
-                maxSnapshotBytes: RallyStateCodec.maxBytes,
-            },
             adapter: this.simulationAdapter,
             clock: () => this.netcodeNow,
             onEvent: (event) => this.onNetcodeEvent(event),
-        });
+        };
+        this.netcodeSession = multiplayer
+            ? multiplayer.createPeerSession(sessionOptions)
+            : RallyNetcode.createSession({
+                  ...sessionOptions,
+                  players: ['host', 'guest'],
+                  authorityPlayerId: 'host',
+                  simulationVersion: PRODUCT_VERSION,
+                  profile: {
+                      ...RallyNetcode.profiles.rts,
+                      mode: 'rollback',
+                      tickRate: this.sim.tps,
+                      maxCatchupSteps: MAX_CATCHUP_STEPS_PER_PULSE,
+                      ...limits,
+                  },
+              });
         const statusTransport = this.transport;
         this.detachNetcodeTransport = this.netcodeSession.attachTransport(
             this.role === 'host' ? 'guest' : 'host',
@@ -1259,11 +1252,9 @@ class GameSession {
         // A slow CPU pulse is not a suspended page. Core runs fixed ticks in order,
         // within the per-pulse budget, and retains at most three seconds of debt.
         let holdingStartup = false;
-        this.netcodeLoop = RallyNetcode.createLoop({
+        const loopOptions = {
             session: this.netcodeSession,
             getInput: () => this.neutralInput,
-            backlogPolicy: 'defer',
-            maxBacklogTicks: Math.ceil(this.sim.tps * 3),
             onBacklogDrop: (event) => this.onBacklogDrop(event),
             beforeFrame: (now) => {
                 // Keep presentation history through recoverable rAF/CPU gaps. Core's
@@ -1274,8 +1265,10 @@ class GameSession {
                     this.renderTimelineChanged = true;
                 this.lastDriverPulseAt = now;
                 this.netcodeNow = Math.max(this.netcodeNow, now);
-                this.driverPulseStartedAt = performance.now();
-                this.driverPulseAdvances = 0;
+                if (!multiplayer) {
+                    this.driverPulseStartedAt = performance.now();
+                    this.driverPulseAdvances = 0;
+                }
                 if (this.startupGate) {
                     holdingStartup = !this.startupGate(
                         now,
@@ -1287,7 +1280,7 @@ class GameSession {
                 }
             },
             // Poll/rollback remains synchronous and atomic inside Core. Always permit
-            // the first due ordinary step, then yield catchup after 12 ms of CPU work.
+            // the first due ordinary step. The lockstep controller budgets the rest.
             canAdvance: () => {
                 if (
                     this.simEnded ||
@@ -1300,6 +1293,7 @@ class GameSession {
                     return false;
                 // Yielding ordinary catchup defers a fixed tick; it does not reset presentation history.
                 if (
+                    !multiplayer &&
                     this.driverPulseAdvances > 0 &&
                     performance.now() - this.driverPulseStartedAt >= 12
                 )
@@ -1307,7 +1301,7 @@ class GameSession {
                 return true;
             },
             onAdvance: () => {
-                this.driverPulseAdvances++;
+                if (!multiplayer) this.driverPulseAdvances++;
                 this.reconcileNetcodeProgress();
             },
             // Display interpolation is the presentation timeline (emitRenderTargets), not alpha.
@@ -1317,7 +1311,14 @@ class GameSession {
                 this.publishNetcodeSnapshot(this.netcodeNow);
             },
             onError: (error) => this.enterSimulationFatal(error, { source: 'netcode-loop' }),
-        });
+        };
+        this.netcodeLoop = multiplayer
+            ? multiplayer.createPeerLoop(loopOptions)
+            : RallyNetcode.createLoop({
+                  ...loopOptions,
+                  backlogPolicy: 'defer',
+                  maxBacklogTicks: Math.ceil(this.sim.tps * 3),
+              });
         this.syncHold = !this.transportConnected;
         this.onSimulationStarted?.(this);
         return true;

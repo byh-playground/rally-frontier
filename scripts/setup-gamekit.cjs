@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 
 // Rally consumes only these dependency-free dist entry points.
 const moduleFiles = Object.freeze({
+    multiplayer: 'multiplayer.js',
     rollback: 'rollback.js',
     deterministic: 'deterministic.js',
     simloop: 'simloop.js',

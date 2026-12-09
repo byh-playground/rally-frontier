@@ -128,6 +128,7 @@ const observer = `window.__simWorkerE2E={MatchLifecycle,RecoveryTelemetry,AppLif
             'contact-solver.js',
             'deterministic.js',
             'geometry.js',
+            'multiplayer.js',
             'pathfield.js',
             'presentation-events.js',
             'rollback.js',

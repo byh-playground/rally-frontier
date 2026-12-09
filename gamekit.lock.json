@@ -1,11 +1,15 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "sourceCommit": "587dcf56b1bba8a3a075b0158229422b271d50d6",
-    "distCommit": "b25d3ef4c593ffe7193869dc246cc03576114b06",
+    "sourceCommit": "19281acf9460a9e15099c84461d0792bfdb2be6d",
+    "distCommit": "2e456e851affb3390ea29fa5a0d0dc096efd791d",
     "modules": {
+        "multiplayer": {
+            "file": "multiplayer.js",
+            "sha256": "335509cac8fcaf5386231912fb6a908b7dc3365cfef3c28e1f0d0b0f8d4603b9"
+        },
         "rollback": {
             "file": "rollback.js",
-            "sha256": "e54e310d5c52143a9d5e397ed874aa06bd3f89943f5518f05febc79e5ec5dace"
+            "sha256": "11c63ad2025a593d61b55377c7131b6bd6740018bb9ad7c68d34c726cfa40b87"
         },
         "deterministic": {
             "file": "deterministic.js",
@@ -21,7 +25,7 @@
         },
         "interpolation": {
             "file": "interpolation.js",
-            "sha256": "746fca006163703c63877894e3f2fb49524a8a30bf576cc9c9237ce65bdc5bf8"
+            "sha256": "c3b58d408d0630d6d06bf45cc2e9ebebb1193af535b94e3f6ab341d91146876d"
         },
         "input": {
             "file": "input.js",
@@ -49,7 +53,7 @@
         },
         "hud": {
             "file": "hud.js",
-            "sha256": "bff21389e30f4c89b096977a5bf06988e0c6a1a5e58b51fea69779c50def33c2"
+            "sha256": "70fea171652793bde8e0c465912b67362638bb78e8f44806a10d1c0315bd62e7"
         },
         "debug": {
             "file": "debug-tools.js",
@@ -104,5 +108,5 @@
             "sha256": "540b2af25e91bd6b5683c3ae8f80484a951baea9dc90452233dd72c26a4696ed"
         }
     },
-    "distManifestSha256": "464aa96845d0e0cd5ca89c20edc6299d85512d8283fd2107ae1b0494796ae758"
+    "distManifestSha256": "851eed14e6a5a28cbee3289fbeee2045ec097ed65dc5031318f192127fa75396"
 }
