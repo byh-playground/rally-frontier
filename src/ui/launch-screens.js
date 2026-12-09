@@ -358,6 +358,14 @@ export class LaunchScreens {
             A.startOnlineMatch();
         };
         $('onlineMatchRetry').onclick = () => A.startOnlineMatch();
+        $('onlineMatchKeepWaiting').onclick = () => {
+            $('onlineMatchCancel').focus();
+            A.keepOnlineWaiting();
+        };
+        $('onlineMatchAi').onclick = () => {
+            A.selectCampaign(null);
+            this.replace('play');
+        };
         $('onlineMatchCancel').onclick = () => this.closeSheet();
         $('onlineDeckEdit').onclick = () => A.openRewardDeck();
         $('deckDialog').addEventListener('close', () => this.syncOnlineDeck());

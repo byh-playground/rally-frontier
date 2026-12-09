@@ -40,7 +40,7 @@ import { ConstructionRules } from './sim/construction-rules.js';
 import { LaunchImpactRules } from './definitions/launch-impact-rules.js';
 import { fruitProjectilePosition } from './definitions/fruit-hero-trajectory.js';
 import { RoomTransport } from './net/rtc-transport.js';
-import { OnlineMatchSearch } from './net/online-match.js';
+import { OnlineMatchSearch, OnlineQueuePresence } from './net/online-match.js';
 import { RecoveryTelemetry } from './diagnostics/recovery-telemetry.js';
 import { recordRecovery } from './diagnostics/recovery-flight-recorder.js';
 import { ConnectionSideUtil } from './net/lobby-codec.js';
@@ -15204,6 +15204,21 @@ async function startTitleApp() {
     addEventListener('pagehide', (event) => {
         if (!event.persisted) showcaseSurface.dispose();
     });
+    const presence = new OnlineQueuePresence((status) => {
+        const label = DomUtil.byId('onlineQueueStatus');
+        const text = {
+            checking: '매칭 상태 확인 중…',
+            waiting: '대전 상대가 기다리는 중',
+            empty: '아직 대기 중인 상대가 없어요',
+            unknown: '매칭 상태를 확인할 수 없어요',
+        };
+        label.textContent = translate(text[status]);
+    });
+    const syncPresence = () =>
+        presence.setActive(
+            document.visibilityState === 'visible' &&
+                LaunchScreens.navigation?.snapshot().screen === 'versus',
+        );
     const online = new OnlineMatchSearch({
         findRoom: (options) => RallyNetcode.findOneToOneRoom(options),
         join: (invite, controls) => {
@@ -15221,7 +15236,7 @@ async function startTitleApp() {
             ActiveViewState.roomCode = '';
             ConnectionPresentation.hideP2PHealth();
         },
-        render: ({ text, showVersus, countdown, canSearch, failed }) => {
+        render: ({ text, showVersus, countdown, canSearch, failed, showWait, showAi }) => {
             const $ = DomUtil.byId;
             $('onlineMatchStatus').textContent = text;
             $('onlineMatchVersus').hidden = !showVersus;
@@ -15230,11 +15245,18 @@ async function startTitleApp() {
             const retry = $('onlineMatchRetry');
             retry.textContent = translate(failed ? '다시 찾기' : '상대 찾기');
             retry.hidden = !canSearch;
+            $('onlineMatchKeepWaiting').hidden = !showWait;
+            $('onlineMatchAi').hidden = !showAi;
             $('onlineMatchCancel').textContent = translate(canSearch ? '돌아가기' : '취소');
             if (failed && LaunchScreens.navigation.snapshot().screen === 'online') retry.focus();
         },
     });
-    window.addEventListener('pagehide', () => online.cancel());
+    document.addEventListener('visibilitychange', syncPresence);
+    window.addEventListener('pageshow', syncPresence);
+    window.addEventListener('pagehide', () => {
+        presence.setActive(false);
+        online.cancel();
+    });
     LaunchScreens.install({
         createNavigation: RallyGamekit.createNavigation,
         showcaseSurface,
@@ -15265,7 +15287,10 @@ async function startTitleApp() {
             selectCampaign: (id) => {
                 MatchLifecycle.selectedCampaign = id;
             },
-            onScreen: (screen) => usageMetrics?.screen(screen),
+            onScreen: (screen) => {
+                syncPresence();
+                usageMetrics?.screen(screen);
+            },
             inMatch: () => UiRuntimeState.value.screen === 'game',
             hasResult: () => UiRuntimeState.value.screen === 'result',
             startAiMatch: () => {
@@ -15316,6 +15341,7 @@ async function startTitleApp() {
                 void online.start();
             },
             cancelOnlineSearch: () => online.cancel(),
+            keepOnlineWaiting: () => online.keepWaiting(),
             renderOnlineSearch: () => online.present(),
             createRoom: (deckMode) => {
                 leaveSetup();

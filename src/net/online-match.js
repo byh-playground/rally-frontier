@@ -1,11 +1,56 @@
 import { PRODUCT_VERSION } from '../core/product-version.js';
 import { msg, t } from '../i18n/locale.js';
 
-const GAME_CODE = 'ssalkongpang';
+const QUEUE = { gameCode: 'ssalkongpang', version: PRODUCT_VERSION };
 const MATCHMAKING_URL = 'wss://bloom-matchmaking.dragonlake-bae.workers.dev/matchmaking';
 const CONNECTION_TIMEOUT_MS = 25_000;
 const COUNTDOWN_SECONDS = 3;
+const QUEUE_OPTIONS_MS = 15_000;
+const PRESENCE_REFRESH_MS = 10_000;
+const PRESENCE_TIMEOUT_MS = PRESENCE_REFRESH_MS / 2;
 const SECOND_MS = 1000;
+
+export class OnlineQueuePresence {
+    constructor(render) {
+        this.render = render;
+    }
+
+    setActive(active) {
+        if (active === Boolean(this.controller)) return;
+        if (!active) {
+            clearTimeout(this.timer);
+            this.controller.abort();
+            this.controller = null;
+            return;
+        }
+        this.controller = new AbortController();
+        this.render('checking');
+        void this.refresh(this.controller.signal);
+    }
+
+    async refresh(signal) {
+        const url = new URL(MATCHMAKING_URL);
+        url.protocol = 'https:';
+        url.pathname += '/status';
+        url.search = new URLSearchParams(QUEUE).toString();
+        let status = 'unknown';
+        try {
+            const response = await fetch(url, {
+                cache: 'no-store',
+                signal: AbortSignal.any([signal, AbortSignal.timeout(PRESENCE_TIMEOUT_MS)]),
+            });
+            if (response.ok) {
+                const { waiting } = await response.json();
+                if (typeof waiting === 'boolean') status = waiting ? 'waiting' : 'empty';
+            }
+        } catch {
+            // Unreachable is not an empty queue.
+        }
+        if (signal.aborted) return;
+        this.render(status);
+        this.timer = setTimeout(() => void this.refresh(signal), PRESENCE_REFRESH_MS);
+    }
+}
 
 // The queue ends when it hands off an invite. Only the existing RoomTransport speaks to the peer.
 export class OnlineMatchSearch {
@@ -28,6 +73,7 @@ export class OnlineMatchSearch {
         const text = {
             idle: '방 코드 없이 다른 플레이어와 대전해요.',
             searching: '상대 찾는 중…',
+            waiting: '아직 상대를 찾고 있어요.',
             connecting: '상대와 연결 중…',
             syncing: '게임 상태를 맞추는 중…',
             countdown: '곧 전투가 시작돼요!',
@@ -39,7 +85,13 @@ export class OnlineMatchSearch {
             countdown: phase === 'countdown' ? countdown : 0,
             canSearch: phase === 'idle' || phase === 'failed',
             failed: phase === 'failed',
+            showWait: phase === 'waiting',
+            showAi: phase === 'waiting' || phase === 'failed',
         });
+    }
+
+    keepWaiting() {
+        if (this.phase === 'waiting') this.update('searching');
     }
 
     release({ dispose = true } = {}) {
@@ -68,14 +120,15 @@ export class OnlineMatchSearch {
         const attempt = { controller: new AbortController(), until: 0 };
         this.attempt = attempt;
         this.update('searching');
+        attempt.timer = setTimeout(() => this.update('waiting'), QUEUE_OPTIONS_MS);
         try {
             const invite = await this.findRoom({
                 url: MATCHMAKING_URL,
-                gameCode: GAME_CODE,
-                version: PRODUCT_VERSION,
+                ...QUEUE,
                 signal: attempt.controller.signal,
             });
             if (this.attempt !== attempt) return;
+            clearTimeout(attempt.timer);
             this.update('connecting');
             const failConnection = () =>
                 this.fail(attempt, '상대와 연결하지 못했어요. 다시 찾아보세요.');

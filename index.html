@@ -2014,7 +2014,7 @@ END OF DEVELOPMENT CONTRACT
                     aria-controls="onlineSheet"
                 >
                     <b>온라인 1대1</b>
-                    <small>상대를 찾아 바로 전투</small>
+                    <small id="onlineQueueStatus">매칭 상태 확인 중…</small>
                 </button>
                 <button
                     id="friendMatchBtn"
@@ -2065,6 +2065,12 @@ END OF DEVELOPMENT CONTRACT
                 ></span>
                 <button id="onlineMatchRetry" class="launch-btn primary" type="button" hidden>
                     다시 찾기
+                </button>
+                <button id="onlineMatchKeepWaiting" class="launch-btn primary" type="button" hidden>
+                    계속 기다리기
+                </button>
+                <button id="onlineMatchAi" class="launch-btn secondary" type="button" hidden>
+                    AI 대전으로 전환
                 </button>
                 <button id="onlineMatchCancel" class="launch-btn secondary" type="button">
                     취소
