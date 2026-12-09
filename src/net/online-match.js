@@ -1,7 +1,8 @@
 import { PRODUCT_VERSION } from '../core/product-version.js';
 import { msg, t } from '../i18n/locale.js';
 
-const QUEUE = { gameCode: 'ssalkongpang', version: PRODUCT_VERSION };
+export const ONLINE_GAME_CODE = 'ssalkongpang';
+const QUEUE = { gameCode: ONLINE_GAME_CODE, version: PRODUCT_VERSION };
 const MATCHMAKING_URL = 'wss://bloom-matchmaking.dragonlake-bae.workers.dev/matchmaking';
 const CONNECTION_TIMEOUT_MS = 25_000;
 const COUNTDOWN_SECONDS = 3;
@@ -84,6 +85,7 @@ export class OnlineMatchSearch {
         };
         this.render({
             text: phase === 'countdown' ? msg('전투 시작까지 {0}초', countdown) : t(text[phase]),
+            opponentProfile: this.attempt?.opponentProfile ?? null,
             showVersus: phase === 'syncing' || phase === 'countdown',
             countdown: phase === 'countdown' ? countdown : 0,
             canSearch: phase === 'idle' || phase === 'failed',
@@ -162,9 +164,18 @@ export class OnlineMatchSearch {
                     if (this.attempt === attempt && this.phase === 'connecting')
                         this.update('syncing');
                 },
+                profilePending: () => {
+                    if (this.attempt === attempt) attempt.profilePending = true;
+                },
+                profileReceived: (profile) => {
+                    if (this.attempt !== attempt) return;
+                    attempt.profilePending = false;
+                    attempt.opponentProfile = profile;
+                    this.present();
+                },
                 advance: (now, ready) => {
                     if (this.attempt !== attempt) return false;
-                    if (!ready) {
+                    if (!ready || attempt.profilePending) {
                         attempt.until = 0;
                         if (this.phase !== 'syncing') this.update('syncing');
                         return false;

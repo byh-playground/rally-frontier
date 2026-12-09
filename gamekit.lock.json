@@ -1,11 +1,11 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "sourceCommit": "e5e234d480b34404411337f83bffb9a23b3e75ab",
-    "distCommit": "7adfd3b301673be42bb43acbac87c2d004cce84c",
+    "sourceCommit": "b47df8d8e07ae7988f5acf09237662e5633376bb",
+    "distCommit": "39c0628807e1ea20e8e09e9f595f42fe324558de",
     "modules": {
         "rollback": {
             "file": "rollback.js",
-            "sha256": "c2cb892ecea1e15f99a80293819b82dac3591d69878533b4a9c6674bc0dc9c8f"
+            "sha256": "a11a25669964a5bf52e3f43d98be74c49d4b95e31b74031164dce871cde48e81"
         },
         "deterministic": {
             "file": "deterministic.js",
@@ -17,7 +17,7 @@
         },
         "transport": {
             "file": "transport.js",
-            "sha256": "aea0a79a208eeed83b70e7d30699bdc021096fdfa2e7602bf79a0b37937b28a2"
+            "sha256": "abac02b6eed42d9c6ee234eabd120c77feac3878d948db0104f644afdbbf3359"
         },
         "interpolation": {
             "file": "interpolation.js",
@@ -104,5 +104,5 @@
             "sha256": "540b2af25e91bd6b5683c3ae8f80484a951baea9dc90452233dd72c26a4696ed"
         }
     },
-    "distManifestSha256": "feab5df01faa39bc71c645620e23495f620db156e938a0c6b32e3140f753221c"
+    "distManifestSha256": "6d7a6627efb5e82a7b74744c37d763b4cdde94d18ab1191d5db3937eb7f252bb"
 }
