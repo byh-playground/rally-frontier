@@ -15142,7 +15142,9 @@ function rallyGuestProfile() {
     }));
 }
 function guestProfileLabel(profile, fallback) {
-    return profile ? `${profile.nickname}#${profile.displayId}` : translate(fallback);
+    if (!profile) return translate(fallback);
+    const tag = RallyNetcode.formatGuestDisplayTag(profile.displayId);
+    return `${profile.nickname}${tag ?? ''}`;
 }
 
 if (debugAddress) {
@@ -15257,7 +15259,7 @@ async function startTitleApp() {
         const profile = rallyGuestProfile().get();
         guestName.textContent = guestProfileLabel(profile, '나');
         guestNick.value = profile.nickname;
-        guestId.textContent = '#' + profile.displayId;
+        guestId.textContent = RallyNetcode.formatGuestDisplayTag(profile.displayId) ?? '';
     };
     DomUtil.byId('rallyGuestForm').addEventListener('submit', (event) => {
         event.preventDefault();
@@ -15308,12 +15310,15 @@ async function startTitleApp() {
             const $ = DomUtil.byId;
             $('onlineMatchStatus').textContent = text;
             $('onlineMatchVersus').hidden = !showVersus;
-            $('onlineMatchMyName').textContent = showVersus
-                ? guestProfileLabel(rallyGuestProfile().get(), '나')
-                : '';
-            $('onlineMatchOpponentName').textContent = showVersus
-                ? guestProfileLabel(opponentProfile, '상대')
-                : '';
+            const myName = showVersus ? guestProfileLabel(rallyGuestProfile().get(), '나') : '';
+            const opponentName = showVersus ? guestProfileLabel(opponentProfile, '상대') : '';
+            const sameLabel = showVersus && opponentProfile && myName === opponentName;
+            $('onlineMatchMyName').textContent = sameLabel
+                ? `${translate('나')}: ${myName}`
+                : myName;
+            $('onlineMatchOpponentName').textContent = sameLabel
+                ? `${translate('상대')}: ${opponentName}`
+                : opponentName;
             $('onlineMatchCountdown').hidden = !countdown;
             $('onlineMatchCountdown').textContent = countdown || '';
             const retry = $('onlineMatchRetry');
