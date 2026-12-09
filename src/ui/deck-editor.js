@@ -130,6 +130,14 @@ export class DeckEditor {
         return this.getSlots().filter((type) => type !== null);
     }
 
+    // The starter loadout shown before the first save may only have the campaign's first card.
+    // Auto-match uses the full recommended loadout until this player has chosen a usable deck.
+    static savedOnlineDeck() {
+        const deck = this.getDeck();
+        const saved = this.store?.data?.decks?.[this.state.selected];
+        return deck.some((type) => saved?.includes(type)) ? deck : null;
+    }
+
     static open(type) {
         this.selectedSlot = null;
         if (type) this.filter = this.heroes().includes(type) ? 'hero' : 'grain';

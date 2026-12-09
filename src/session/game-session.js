@@ -706,6 +706,7 @@ class GameSession {
         this.disconnectGraceReason = '';
         this.disconnectGraceTimer = 0;
         this.onSimulationStarted = null;
+        this.startupGate = null;
         this.onSimulationStopped = null;
         this.onSimulationFatal = null;
         this.onSnapshot = () => {};
@@ -1257,6 +1258,7 @@ class GameSession {
         this.stopHeartbeat(false);
         // A slow CPU pulse is not a suspended page. Core runs fixed ticks in order,
         // within the per-pulse budget, and retains at most three seconds of debt.
+        let holdingStartup = false;
         this.netcodeLoop = RallyNetcode.createLoop({
             session: this.netcodeSession,
             getInput: () => this.neutralInput,
@@ -1274,6 +1276,15 @@ class GameSession {
                 this.netcodeNow = Math.max(this.netcodeNow, now);
                 this.driverPulseStartedAt = performance.now();
                 this.driverPulseAdvances = 0;
+                if (this.startupGate) {
+                    holdingStartup = !this.startupGate(
+                        now,
+                        this.netcodeSession.ready && !this.syncHold,
+                    );
+                    if (!holdingStartup) this.startupGate = null;
+                    // Advance never repays lobby time as simulation ticks.
+                    this.netcodeLoop.resetTiming();
+                }
             },
             // Poll/rollback remains synchronous and atomic inside Core. Always permit
             // the first due ordinary step, then yield catchup after 12 ms of CPU work.
@@ -1281,6 +1292,7 @@ class GameSession {
                 if (
                     this.simEnded ||
                     this.simulationFatal ||
+                    holdingStartup ||
                     this.pendingTerminalFrame ||
                     this.syncHold ||
                     this.frameOutputs.get(this.sim.tick)?.winner

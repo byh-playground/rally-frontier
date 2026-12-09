@@ -33,10 +33,11 @@ function localRoomCode(token) {
 }
 
 class RoomTransport {
-    constructor(role, roomCode, { signalMode = 'nostr' } = {}) {
+    constructor(role, roomCode, { signalMode = 'nostr', matchNamespace } = {}) {
         this.role = role;
         this.roomCode = roomCode;
         this.signalMode = signalMode;
+        this.matchNamespace = matchNamespace;
         this.room = null;
         this.unsubscribers = [];
         this.openController = null;
@@ -83,7 +84,7 @@ class RoomTransport {
                 signal: controller.signal,
                 role: this.role === 'guest' ? 'join' : 'host',
                 room: local ? localRoomCode(this.roomCode) : String(this.roomCode),
-                namespace: RALLY_NOSTR_NAMESPACE,
+                namespace: this.matchNamespace ?? RALLY_NOSTR_NAMESPACE,
                 version: PRODUCT_VERSION,
                 relays: RALLY_NOSTR_RELAYS,
                 rtcConfig: { iceServers: local ? [] : RALLY_ICE_SERVERS },

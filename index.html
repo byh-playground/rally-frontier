@@ -2001,13 +2001,20 @@ END OF DEVELOPMENT CONTRACT
                         ×
                     </button>
                 </div>
+                <div class="online-deck-row">
+                    <span id="onlineDeckSummary">내 출전 덱</span>
+                    <button id="onlineDeckEdit" class="launch-btn secondary" type="button">
+                        편성
+                    </button>
+                </div>
                 <button
-                    id="gameStartBtn"
-                    class="launch-btn secondary title-mode-option"
+                    id="onlineMatchBtn"
+                    class="launch-btn primary title-mode-option"
                     type="button"
+                    aria-controls="onlineSheet"
                 >
-                    <b>AI 대전</b>
-                    <small>혼자서 바로 전투</small>
+                    <b>온라인 1대1</b>
+                    <small>상대를 찾아 바로 전투</small>
                 </button>
                 <button
                     id="friendMatchBtn"
@@ -2016,6 +2023,51 @@ END OF DEVELOPMENT CONTRACT
                 >
                     <b>친구와 대전</b>
                     <small>방 만들기 또는 참가</small>
+                </button>
+                <button
+                    id="gameStartBtn"
+                    class="launch-btn secondary title-mode-option"
+                    type="button"
+                >
+                    <b>AI 대전</b>
+                    <small>혼자서 바로 전투</small>
+                </button>
+            </div>
+        </div>
+        <div
+            id="onlineSheet"
+            class="launch-sheet hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="onlineSheetTitle"
+        >
+            <div class="launch-sheet-panel online-match-panel">
+                <div class="title-sheet-head">
+                    <h2 id="onlineSheetTitle">온라인 1대1</h2>
+                    <button
+                        class="title-sheet-close"
+                        type="button"
+                        data-sheet-close
+                        aria-label="닫기"
+                    >
+                        ×
+                    </button>
+                </div>
+                <div id="onlineMatchVersus" class="online-match-versus" aria-hidden="true" hidden>
+                    <span>나</span><b>VS</b><span>상대</span>
+                </div>
+                <p id="onlineMatchStatus" role="status"></p>
+                <span
+                    id="onlineMatchCountdown"
+                    class="online-match-count"
+                    aria-hidden="true"
+                    hidden
+                ></span>
+                <button id="onlineMatchRetry" class="launch-btn primary" type="button" hidden>
+                    다시 찾기
+                </button>
+                <button id="onlineMatchCancel" class="launch-btn secondary" type="button">
+                    취소
                 </button>
             </div>
         </div>
