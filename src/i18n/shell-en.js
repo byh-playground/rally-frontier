@@ -15,6 +15,7 @@ export default {
     '아직 상대를 찾고 있어요.': 'Still looking for an opponent.',
     '계속 기다리기': 'Keep waiting',
     'AI 대전으로 전환': 'Switch to AI battle',
+    '상대가 나갔어요. 새 상대를 찾는 중…': 'Your opponent left. Finding another…',
     '상대 찾는 중…': 'Finding an opponent\u2026',
     '상대와 연결 중…': 'Connecting to your opponent\u2026',
     '게임 상태를 맞추는 중…': 'Synchronizing the match\u2026',

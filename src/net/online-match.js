@@ -9,6 +9,7 @@ const QUEUE_OPTIONS_MS = 15_000;
 const PRESENCE_REFRESH_MS = 10_000;
 const PRESENCE_TIMEOUT_MS = PRESENCE_REFRESH_MS / 2;
 const SECOND_MS = 1000;
+const PEER_LEFT = '상대가 먼저 나갔어요. 다시 찾아보세요.';
 
 export class OnlineQueuePresence {
     constructor(render) {
@@ -72,7 +73,9 @@ export class OnlineMatchSearch {
         const { phase, countdown, failure } = this;
         const text = {
             idle: '방 코드 없이 다른 플레이어와 대전해요.',
-            searching: '상대 찾는 중…',
+            searching: this.attempt?.retried
+                ? '상대가 나갔어요. 새 상대를 찾는 중…'
+                : '상대 찾는 중…',
             waiting: '아직 상대를 찾고 있어요.',
             connecting: '상대와 연결 중…',
             syncing: '게임 상태를 맞추는 중…',
@@ -94,17 +97,17 @@ export class OnlineMatchSearch {
         if (this.phase === 'waiting') this.update('searching');
     }
 
-    release({ dispose = true } = {}) {
+    release({ dispose = true, notifyPeer = false } = {}) {
         const attempt = this.attempt;
         this.attempt = null;
         if (!attempt) return;
         clearTimeout(attempt.timer);
         attempt.controller.abort();
-        if (dispose && attempt.session) this.dispose(attempt.session);
+        if (dispose && attempt.session) this.dispose(attempt.session, { notifyPeer });
     }
 
     cancel() {
-        this.release();
+        this.release({ notifyPeer: true });
         this.update('idle');
     }
 
@@ -115,12 +118,28 @@ export class OnlineMatchSearch {
         this.update('failed');
     }
 
-    async start() {
+    peerLeft(attempt) {
+        if (this.attempt !== attempt) return;
+        if (attempt.retried) {
+            this.fail(attempt, PEER_LEFT);
+            return;
+        }
+        this.release();
+        void this.search(attempt.deck, true);
+    }
+
+    start(deck) {
+        return this.search([...deck], false);
+    }
+
+    async search(deck, retried) {
         if (this.attempt) return;
-        const attempt = { controller: new AbortController(), until: 0 };
+        const attempt = { controller: new AbortController(), deck, retried, until: 0 };
         this.attempt = attempt;
         this.update('searching');
-        attempt.timer = setTimeout(() => this.update('waiting'), QUEUE_OPTIONS_MS);
+        attempt.timer = setTimeout(() => {
+            if (this.attempt === attempt) this.update('waiting');
+        }, QUEUE_OPTIONS_MS);
         try {
             const invite = await this.findRoom({
                 url: MATCHMAKING_URL,
@@ -134,6 +153,8 @@ export class OnlineMatchSearch {
                 this.fail(attempt, '상대와 연결하지 못했어요. 다시 찾아보세요.');
             attempt.timer = setTimeout(failConnection, CONNECTION_TIMEOUT_MS);
             this.join(invite, {
+                deck: attempt.deck,
+                peerLeft: () => this.peerLeft(attempt),
                 attach: (session) => {
                     attempt.session = session;
                 },
@@ -142,7 +163,7 @@ export class OnlineMatchSearch {
                         this.update('syncing');
                 },
                 advance: (now, ready) => {
-                    if (this.attempt !== attempt) return true;
+                    if (this.attempt !== attempt) return false;
                     if (!ready) {
                         attempt.until = 0;
                         if (this.phase !== 'syncing') this.update('syncing');
@@ -161,13 +182,15 @@ export class OnlineMatchSearch {
                 failed: failConnection,
             });
         } catch (error) {
+            if (error?.code === 'peer-left') {
+                this.peerLeft(attempt);
+                return;
+            }
             this.fail(
                 attempt,
                 error?.code === 'queue-timeout' || error?.code === 'client-timeout'
                     ? '지금은 상대가 없어요. 잠시 후 다시 찾아보세요.'
-                    : error?.code === 'peer-left'
-                      ? '상대가 먼저 나갔어요. 다시 찾아보세요.'
-                      : '온라인 대전을 시작할 수 없어요. 잠시 후 다시 시도해 주세요.',
+                    : '온라인 대전을 시작할 수 없어요. 잠시 후 다시 시도해 주세요.',
             );
         }
     }

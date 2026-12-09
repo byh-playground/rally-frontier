@@ -20,6 +20,9 @@ const GUEST_FIND_MS = 20000;
 const RECONNECT_BUDGET_MS = 120000;
 const DISCONNECT_GRACE_MS = 2500;
 const SIGNAL_RETRY_MS = 800;
+const ONLINE_EXIT_KIND = 'online-lobby-exit';
+// Give the reliable app channel a short window to deliver a deliberately sent exit before closing the peer.
+const ONLINE_EXIT_FLUSH_MS = 500;
 
 // A local (same page) match is addressed by a four-digit code derived from its token.
 function localRoomCode(token) {
@@ -48,6 +51,8 @@ class RoomTransport {
         this.netcodeStatusListeners = new Set();
         this.onMessage = () => {};
         this.onPeerReady = () => {};
+        this.onOnlineExit = null;
+        this.onlineExitSent = false;
         this.onOpen = () => {};
         this.onClose = () => {};
         this.onError = () => {};
@@ -129,7 +134,12 @@ class RoomTransport {
             room.app.subscribe((bytes) => {
                 if (this.intentionalClose) return;
                 try {
-                    this.onMessage(LobbyControlCodec.decodeRtcMessage(bytes));
+                    const message = LobbyControlCodec.decodeRtcMessage(bytes);
+                    if (message?.type === ONLINE_EXIT_KIND) {
+                        if (this.matchNamespace) this.onOnlineExit?.();
+                        return;
+                    }
+                    this.onMessage(message);
                 } catch (error) {
                     this.onError(error);
                 }
@@ -265,14 +275,25 @@ class RoomTransport {
         return this.role === 'guest' && !!this.room?.reconnect({ reason, newPeer: true });
     }
 
+    announceOnlineExit() {
+        if (this.matchNamespace && !this.intentionalClose)
+            this.onlineExitSent = this.send({ type: ONLINE_EXIT_KIND });
+    }
+
     close() {
+        if (this.intentionalClose) return;
         this.intentionalClose = true;
-        this.openController?.abort();
+        const finish = () => {
+            this.openController?.abort();
+            this.room?.close();
+        };
         for (const unsubscribe of this.unsubscribers.splice(0))
             try {
                 unsubscribe();
             } catch {}
-        this.room?.close();
+        if (this.onlineExitSent) setTimeout(finish, ONLINE_EXIT_FLUSH_MS);
+        else finish();
+        this.onOnlineExit = null;
         this.netcodeListeners.clear();
         this.netcodeStatusListeners.clear();
     }
