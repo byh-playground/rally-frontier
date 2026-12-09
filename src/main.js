@@ -40,6 +40,7 @@ import { ConstructionRules } from './sim/construction-rules.js';
 import { LaunchImpactRules } from './definitions/launch-impact-rules.js';
 import { fruitProjectilePosition } from './definitions/fruit-hero-trajectory.js';
 import { RoomTransport } from './net/rtc-transport.js';
+import { OnlineMatchSearch } from './net/online-match.js';
 import { RecoveryTelemetry } from './diagnostics/recovery-telemetry.js';
 import { recordRecovery } from './diagnostics/recovery-flight-recorder.js';
 import { ConnectionSideUtil } from './net/lobby-codec.js';
@@ -12226,7 +12227,7 @@ class MatchLifecycle {
         };
         return session;
     }
-    static wireSessionForView(r, sess, trans, attempt = null) {
+    static wireSessionForView(r, sess, trans, attempt = null, online = null) {
         const isCurrent = () =>
             !sess.disposed &&
             ActiveViewState.session === sess &&
@@ -12237,6 +12238,8 @@ class MatchLifecycle {
         );
         sess.onSnapshot = (state) => {
             if (!isCurrent()) return;
+            if (online && !sess.sim.tick) return;
+            online?.started();
             if (attempt && MatchLifecycle.singleStart.phase !== 'started') {
                 MatchLifecycle.completeSingleStart(attempt, state, sess);
                 if (MatchLifecycle.singleStart.phase !== 'started') return;
@@ -12319,7 +12322,7 @@ class MatchLifecycle {
         };
 
         trans.onPeerReady = () => {
-            if (!isCurrent()) return;
+            if (!isCurrent() || online) return;
             if (ActiveViewState.role !== r) return;
             if (!attempt) {
                 LogUtil.status('방 ' + ActiveViewState.roomCode + ' · 상대 대기');
@@ -12338,6 +12341,7 @@ class MatchLifecycle {
             sess.localVisible = document.visibilityState === 'visible';
             sess.onTransportOpen();
             if (!isCurrent()) return;
+            online?.syncing();
 
             if (ActiveViewState.role === r) {
                 const recovering = !!(sess.sim && (sess.syncHold || sess.recoveryPhase !== 'idle'));
@@ -12368,6 +12372,10 @@ class MatchLifecycle {
         trans.onError = (e) => {
             if (!isCurrent()) return;
             if (e?.error) console.error('연결 오류 원인:', e.error);
+            if (online && !sess.sim?.tick) {
+                if (!e?.nonFatal || e.type === 'version-mismatch') online.failed();
+                return;
+            }
             if (attempt && MatchLifecycle.singleStart.phase !== 'started') {
                 if (!e?.nonFatal) MatchLifecycle.failSinglePlayer(attempt, e);
                 return;
@@ -12404,6 +12412,10 @@ class MatchLifecycle {
         };
         trans.onClose = (event) => {
             if (!isCurrent()) return;
+            if (online && !sess.sim?.tick && !event?.recovering) {
+                online.failed();
+                return;
+            }
             if (attempt && MatchLifecycle.singleStart.phase !== 'started') {
                 if (!event?.recovering) MatchLifecycle.failSinglePlayer(attempt, event?.reason);
                 return;
@@ -12488,14 +12500,16 @@ class MatchLifecycle {
         UiController.closeUiModal('create');
         UiController.closeUiModal('join');
     }
-    static connect(r, c, deckMode = 'own') {
+    static connect(r, c, deckMode = 'own', invite = null, online = null) {
         MatchLifecycle.disposeMatches('online-start');
         ConnectionPresentation.hideP2PHealth();
         ActiveViewState.role = r;
         ActiveViewState.roomCode = c;
         LogUtil.status('연결 중…');
-        ActiveViewState.transport = new RoomTransport(r, c);
-        const deck = DeckEditor.getDeck(),
+        ActiveViewState.transport = new RoomTransport(r, c, { matchNamespace: invite?.namespace });
+        const deck = online
+                ? (DeckEditor.savedOnlineDeck() ?? LaunchRules.starterDeck)
+                : DeckEditor.getDeck(),
             mode = deckMode === 'random' || !deck.length ? 'random' : 'own';
         ActiveViewState.session = MatchLifecycle.createSession(
             r,
@@ -12505,8 +12519,16 @@ class MatchLifecycle {
             mode === 'random' ? undefined : deck,
             { deckMode: mode },
         );
-        MatchLifecycle.wireSessionForView(r, ActiveViewState.session, ActiveViewState.transport);
-        ActiveViewState.transport.open();
+        const session = ActiveViewState.session,
+            transport = ActiveViewState.transport;
+        if (online) {
+            online.attach(session);
+            session.startupGate = online.advance;
+        }
+        MatchLifecycle.wireSessionForView(r, session, transport, null, online);
+        void transport.open().then((opened) => {
+            if (!opened && ActiveViewState.session === session) online?.failed();
+        });
     }
     static singleRoomToken() {
         return 'AI' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -12736,6 +12758,8 @@ class MatchLifecycle {
         ConnectionPresentation.setDisconnectPhase('hidden');
         const draw = reason === 'draw' || !winner,
             mine = !draw && winner === viewRole;
+        const disconnect =
+            reason === 'disconnect-timeout' && ActiveViewState.transport?.matchNamespace;
         if (!draw) audioSystem.matchResult(mine);
         const stage = campaignStage(MatchLifecycle.selectedCampaign);
         const cleared = stage && mine && reason === 'base-destroyed';
@@ -12759,17 +12783,19 @@ class MatchLifecycle {
                     LaunchScreens.renderCampaignReward(result.granted[0] ?? null);
                 });
         usageMetrics?.matchEnded(ActiveViewState.session, {
-            result: draw ? 'draw' : mine ? 'win' : 'loss',
+            result: disconnect ? 'abandoned' : draw ? 'draw' : mine ? 'win' : 'loss',
             reason,
             cleared: !!cleared,
         });
         // The story assumes the stage was won, so a loss shows no story.
         LaunchScreens.renderCampaignResult(next, cleared ? stage : null);
-        UiRegistry.refs.resultTitle.textContent = draw
-            ? translate('무승부')
-            : mine
-              ? translate('승리')
-              : translate('패배');
+        UiRegistry.refs.resultTitle.textContent = disconnect
+            ? translate('경기 종료 · 연결 끊김')
+            : draw
+              ? translate('무승부')
+              : mine
+                ? translate('승리')
+                : translate('패배');
         if (reason === 'surrender')
             UiRegistry.refs.resultText.textContent = mine
                 ? translate('상대가 항복했어요.')
@@ -14741,7 +14767,7 @@ UiRegistry.refs.replayZoomInBtn?.addEventListener('click', () =>
 );
 UiRegistry.refs.replayExitBtn?.addEventListener('click', ReplayPresentation.stopReplay);
 
-// A rematch of the AI starts a fresh match on the same page; a friend match goes back to the friend sheet.
+// AI, public matchmaking and friend rooms keep distinct return routes.
 DomUtil.byId('singleStartCancel').addEventListener('click', () =>
     MatchLifecycle.cancelSingleStart(),
 );
@@ -14762,6 +14788,10 @@ UiController.bindImmediateButton(UiRegistry.refs.rematch, () => {
     else if (MatchLifecycle.singleMatch) {
         MatchLifecycle.leaveMatch();
         LaunchScreens.actions.startAiMatch();
+    } else if (ActiveViewState.transport?.matchNamespace) {
+        MatchLifecycle.leaveMatch();
+        LaunchScreens.replace('online');
+        LaunchScreens.actions.startOnlineMatch();
     } else {
         MatchLifecycle.leaveMatch();
         LaunchScreens.replace('friend');
@@ -15174,6 +15204,37 @@ async function startTitleApp() {
     addEventListener('pagehide', (event) => {
         if (!event.persisted) showcaseSurface.dispose();
     });
+    const online = new OnlineMatchSearch({
+        findRoom: (options) => RallyNetcode.findOneToOneRoom(options),
+        join: (invite, controls) => {
+            MatchLifecycle.connect(
+                invite.role === 'join' ? 'guest' : 'host',
+                invite.room,
+                'own',
+                invite,
+                controls,
+            );
+        },
+        dispose: (session) => {
+            if (ActiveViewState.session !== session) return;
+            MatchLifecycle.disposeMatches('online-search-ended');
+            ActiveViewState.roomCode = '';
+            ConnectionPresentation.hideP2PHealth();
+        },
+        render: ({ text, showVersus, countdown, canSearch, failed }) => {
+            const $ = DomUtil.byId;
+            $('onlineMatchStatus').textContent = text;
+            $('onlineMatchVersus').hidden = !showVersus;
+            $('onlineMatchCountdown').hidden = !countdown;
+            $('onlineMatchCountdown').textContent = countdown || '';
+            const retry = $('onlineMatchRetry');
+            retry.textContent = translate(failed ? '다시 찾기' : '상대 찾기');
+            retry.hidden = !canSearch;
+            $('onlineMatchCancel').textContent = translate(canSearch ? '돌아가기' : '취소');
+            if (failed && LaunchScreens.navigation.snapshot().screen === 'online') retry.focus();
+        },
+    });
+    window.addEventListener('pagehide', () => online.cancel());
     LaunchScreens.install({
         createNavigation: RallyGamekit.createNavigation,
         showcaseSurface,
@@ -15248,6 +15309,14 @@ async function startTitleApp() {
             },
             effectsOn: () => audioSystem.enabled,
             ownDeckSize: () => DeckEditor.getDeck().length,
+            onlineDeckSize: () => DeckEditor.savedOnlineDeck()?.length ?? 0,
+            startOnlineMatch: () => {
+                leaveSetup();
+                MatchLifecycle.selectedCampaign = null;
+                void online.start();
+            },
+            cancelOnlineSearch: () => online.cancel(),
+            renderOnlineSearch: () => online.present(),
             createRoom: (deckMode) => {
                 leaveSetup();
                 UiController.openUiModal('create');

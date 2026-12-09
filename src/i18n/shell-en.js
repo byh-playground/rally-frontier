@@ -1,5 +1,26 @@
 // Static launch, battle, and help copy from index.html.
 export default {
+    편성: 'Edit deck',
+    '온라인 1대1': 'Online 1v1',
+    '상대를 찾아 바로 전투': 'Find an opponent and battle',
+    나: 'You',
+    상대: 'Opponent',
+    '다시 찾기': 'Find another opponent',
+    '추천 덱으로 출전': 'Using the starter deck',
+    '방 코드 없이 다른 플레이어와 대전해요.': 'Battle another player without a room code.',
+    '상대 찾는 중…': 'Finding an opponent\u2026',
+    '상대와 연결 중…': 'Connecting to your opponent\u2026',
+    '게임 상태를 맞추는 중…': 'Synchronizing the match\u2026',
+    '곧 전투가 시작돼요!': 'Battle starts soon!',
+    '전투 시작까지 {0}초': 'Battle starts in {0}s',
+    '상대와 연결하지 못했어요. 다시 찾아보세요.': 'Could not connect to your opponent. Try again.',
+    '지금은 상대가 없어요. 잠시 후 다시 찾아보세요.': 'No opponent found. Try again in a moment.',
+    '상대가 먼저 나갔어요. 다시 찾아보세요.': 'Your opponent left. Try again.',
+    '온라인 대전을 시작할 수 없어요. 잠시 후 다시 시도해 주세요.':
+        'Online battles are unavailable. Try again in a moment.',
+    '경기 종료 · 연결 끊김': 'Match ended \u00b7 Connection lost',
+    '상대 찾기': 'Find an opponent',
+
     언어: 'Language',
     '쌀콩팡!': 'Rice, Beans & Boom!',
     '쌀콩팡! | Rice, Beans & Boom!': 'Rice, Beans & Boom!',

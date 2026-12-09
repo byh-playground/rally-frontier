@@ -19,14 +19,24 @@ const SUNSHINE_LABELS = Object.freeze({
 });
 
 // Launch match screens (title, friend, help, in-game HUD and cards, match menu, result) and their addresses.
-// Routes: #/ title, #/versus, #/settings, #/friend, #/help, #/play, #/play/menu, #/play/help, #/play/<grain> card detail, #/result, and
+// Routes: #/ title, #/versus, #/settings, #/friend, #/online, #/help, #/play, #/play/menu, #/play/help, #/play/<grain> card detail, #/result, and
 // and the campaign: #/campaign/intro, #/campaign, #/campaign/<chapter>?stage=<id> (CampaignScreen).
 // The game owns matches; this module owns which screen and sheet the address shows, and asks the game through `actions`.
-const SCREENS = new Set(['main', 'versus', 'settings', 'friend', 'help', 'play', 'result']);
+const SCREENS = new Set([
+    'main',
+    'versus',
+    'settings',
+    'friend',
+    'online',
+    'help',
+    'play',
+    'result',
+]);
 const TITLE_SHEETS = Object.freeze({
     versus: 'versusSheet',
     settings: 'settingsSheet',
     friend: 'friendSheet',
+    online: 'onlineSheet',
     help: 'launchHelpSheet',
 });
 // Holding the settings button this long opens the debug mode, which is its own address (`?debug=1`).
@@ -161,6 +171,7 @@ export class LaunchScreens {
         const A = this.actions,
             SCREEN = route.screen,
             ITEM = route.item;
+        if (previousRoute?.screen === 'online' && SCREEN !== 'online') A.cancelOnlineSearch();
         // A running match keeps the battlefield: leaving its address opens the menu instead.
         if (SCREEN !== 'play' && A.inMatch()) {
             this.replace('play', 'menu');
@@ -179,6 +190,8 @@ export class LaunchScreens {
         }
         // The one screen-entry point for metrics: after the redirects above, on the address that stays.
         A.onScreen(SCREEN);
+        if (SCREEN === 'versus') this.syncOnlineDeck();
+        if (SCREEN === 'online') A.renderOnlineSearch();
         const MENU = SCREEN === 'play' && ITEM === 'menu';
         if (MENU) {
             A.openMenu();
@@ -199,6 +212,7 @@ export class LaunchScreens {
         this.$('titleSettingsBtn').inert = !!titleSheet;
         this.$('titleVersusBtn').setAttribute('aria-expanded', String(SCREEN === 'versus'));
         this.showSheet('versusSheet', SCREEN === 'versus');
+        this.showSheet('onlineSheet', SCREEN === 'online');
         this.setInspect(false);
         if (SCREEN === 'friend') this.syncFriendDeckChoice();
         this.showSheet('friendSheet', SCREEN === 'friend');
@@ -214,10 +228,9 @@ export class LaunchScreens {
         if (titleSheet && previous !== SCREEN) {
             this.$(titleSheet).querySelector('button:not(:disabled), select')?.focus();
         } else if (SCREEN === 'main' && previous) {
-            const trigger =
-                previous === 'versus' || previous === 'friend'
-                    ? 'titleVersusBtn'
-                    : 'titleSettingsBtn';
+            const trigger = ['versus', 'friend', 'online'].includes(previous)
+                ? 'titleVersusBtn'
+                : 'titleSettingsBtn';
             // Wait until the browser has applied the removal of inert and the sheet is hidden.
             requestAnimationFrame(() => {
                 if (this.navigation.snapshot().screen === 'main')
@@ -277,6 +290,13 @@ export class LaunchScreens {
     static showSheet(id, on) {
         this.$(id).classList.toggle('hidden', !on);
     }
+    static syncOnlineDeck() {
+        const size = this.actions.onlineDeckSize();
+        this.$('onlineDeckSummary').textContent = size
+            ? msg('내 덱 · {0}장', size)
+            : t('추천 덱으로 출전');
+    }
+
     static syncFriendDeckChoice() {
         const size = this.actions.ownDeckSize(),
             own = this.$('friendDeckOwn');
@@ -333,6 +353,14 @@ export class LaunchScreens {
         };
         $('campaignBtn').onclick = () => this.openTitleCampaign();
         $('titleVersusBtn').onclick = () => this.go('versus');
+        $('onlineMatchBtn').onclick = () => {
+            this.go('online');
+            A.startOnlineMatch();
+        };
+        $('onlineMatchRetry').onclick = () => A.startOnlineMatch();
+        $('onlineMatchCancel').onclick = () => this.closeSheet();
+        $('onlineDeckEdit').onclick = () => A.openRewardDeck();
+        $('deckDialog').addEventListener('close', () => this.syncOnlineDeck());
         $('friendMatchBtn').onclick = () => this.go('friend');
         this.bindSettingsButton($('titleSettingsBtn'));
         $('settingsHelpBtn').onclick = () => this.go('help');
@@ -373,6 +401,7 @@ export class LaunchScreens {
         for (const id of [
             'versusSheet',
             'friendSheet',
+            'onlineSheet',
             'settingsSheet',
             'launchHelpSheet',
             'cardSheet',
@@ -523,7 +552,13 @@ export class LaunchScreens {
     }
     static closeSheet() {
         const ROUTE = this.navigation.snapshot();
-        this.replace(ROUTE.screen === 'play' ? 'play' : ROUTE.screen === 'friend' ? 'versus' : '');
+        this.replace(
+            ROUTE.screen === 'play'
+                ? 'play'
+                : ['friend', 'online'].includes(ROUTE.screen)
+                  ? 'versus'
+                  : '',
+        );
     }
     static closeTitleBattle() {
         this.cancelTitlePrepare?.();
