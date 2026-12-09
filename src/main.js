@@ -12369,6 +12369,10 @@ class MatchLifecycle {
 
             AppLifecycle.requestScreenWakeLock();
         };
+        if (online)
+            trans.onOnlineExit = () => {
+                if (isCurrent() && !sess.sim?.tick) online.peerLeft();
+            };
         trans.onError = (e) => {
             if (!isCurrent()) return;
             if (e?.error) console.error('연결 오류 원인:', e.error);
@@ -12507,9 +12511,7 @@ class MatchLifecycle {
         ActiveViewState.roomCode = c;
         LogUtil.status('연결 중…');
         ActiveViewState.transport = new RoomTransport(r, c, { matchNamespace: invite?.namespace });
-        const deck = online
-                ? (DeckEditor.savedOnlineDeck() ?? LaunchRules.starterDeck)
-                : DeckEditor.getDeck(),
+        const deck = online ? online.deck : DeckEditor.getDeck(),
             mode = deckMode === 'random' || !deck.length ? 'random' : 'own';
         ActiveViewState.session = MatchLifecycle.createSession(
             r,
@@ -15230,8 +15232,9 @@ async function startTitleApp() {
                 controls,
             );
         },
-        dispose: (session) => {
+        dispose: (session, { notifyPeer }) => {
             if (ActiveViewState.session !== session) return;
+            if (notifyPeer && !session.sim?.tick) session.transport.announceOnlineExit();
             MatchLifecycle.disposeMatches('online-search-ended');
             ActiveViewState.roomCode = '';
             ConnectionPresentation.hideP2PHealth();
@@ -15338,7 +15341,7 @@ async function startTitleApp() {
             startOnlineMatch: () => {
                 leaveSetup();
                 MatchLifecycle.selectedCampaign = null;
-                void online.start();
+                void online.start(DeckEditor.savedOnlineDeck() ?? LaunchRules.starterDeck);
             },
             cancelOnlineSearch: () => online.cancel(),
             keepOnlineWaiting: () => online.keepWaiting(),
