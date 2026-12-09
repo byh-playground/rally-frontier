@@ -1,5 +1,16 @@
 // Static launch, battle, and help copy from index.html.
 export default {
+    '내 닉네임': 'My nickname',
+    변경: 'Edit',
+    닉네임: 'Nickname',
+    저장: 'Save',
+    '상대 닉네임': 'Opponent',
+    '비워서 저장하면 처음 받은 이름으로 돌아가요.':
+        'Save an empty name to restore your original nickname.',
+    '닉네임을 저장했어요.': 'Nickname saved.',
+    '글자·숫자·공백·하이픈·밑줄로 16자까지 입력해 주세요.':
+        'Use up to 16 letters, numbers, spaces, hyphens, or underscores.',
+
     편성: 'Edit deck',
     '온라인 1대1': 'Online 1v1',
     '상대를 찾아 바로 전투': 'Find an opponent and battle',

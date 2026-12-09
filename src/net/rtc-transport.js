@@ -21,6 +21,8 @@ const RECONNECT_BUDGET_MS = 120000;
 const DISCONNECT_GRACE_MS = 2500;
 const SIGNAL_RETRY_MS = 800;
 const ONLINE_EXIT_KIND = 'online-lobby-exit';
+const GUEST_PROFILE_KIND = 'guest-profile';
+const GUEST_PROFILE_TIMEOUT_MS = 1500;
 // Give the reliable app channel a short window to deliver a deliberately sent exit before closing the peer.
 const ONLINE_EXIT_FLUSH_MS = 500;
 
@@ -49,6 +51,7 @@ class RoomTransport {
         // Subscribers outlive the room: a Worker-hosted session subscribes before the link exists.
         this.netcodeListeners = new Set();
         this.netcodeStatusListeners = new Set();
+        this.profileListeners = new Set();
         this.onMessage = () => {};
         this.onPeerReady = () => {};
         this.onOnlineExit = null;
@@ -139,6 +142,10 @@ class RoomTransport {
                         if (this.matchNamespace) this.onOnlineExit?.();
                         return;
                     }
+                    if (message?.type === GUEST_PROFILE_KIND) {
+                        for (const listener of this.profileListeners) listener(message.packet);
+                        return;
+                    }
                     this.onMessage(message);
                 } catch (error) {
                     this.onError(error);
@@ -225,6 +232,19 @@ class RoomTransport {
         return this.room.app.send(frame);
     }
 
+    exchangeProfile(profile) {
+        return globalThis.RallyNetcode.exchangeGuestProfiles({
+            profile,
+            signal: this.openController?.signal,
+            timeoutMs: GUEST_PROFILE_TIMEOUT_MS,
+            send: (packet) => this.send({ type: GUEST_PROFILE_KIND, packet }),
+            subscribe: (listener) => {
+                this.profileListeners.add(listener);
+                return () => this.profileListeners.delete(listener);
+            },
+        });
+    }
+
     // Netcode packets ride the room's input/control channels; the same transport object survives reconnects.
     get netcodeState() {
         return this.room?.transport.state || 'closed';
@@ -294,6 +314,7 @@ class RoomTransport {
         if (this.onlineExitSent) setTimeout(finish, ONLINE_EXIT_FLUSH_MS);
         else finish();
         this.onOnlineExit = null;
+        this.profileListeners.clear();
         this.netcodeListeners.clear();
         this.netcodeStatusListeners.clear();
     }

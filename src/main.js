@@ -40,7 +40,7 @@ import { ConstructionRules } from './sim/construction-rules.js';
 import { LaunchImpactRules } from './definitions/launch-impact-rules.js';
 import { fruitProjectilePosition } from './definitions/fruit-hero-trajectory.js';
 import { RoomTransport } from './net/rtc-transport.js';
-import { OnlineMatchSearch, OnlineQueuePresence } from './net/online-match.js';
+import { ONLINE_GAME_CODE, OnlineMatchSearch, OnlineQueuePresence } from './net/online-match.js';
 import { RecoveryTelemetry } from './diagnostics/recovery-telemetry.js';
 import { recordRecovery } from './diagnostics/recovery-flight-recorder.js';
 import { ConnectionSideUtil } from './net/lobby-codec.js';
@@ -12333,8 +12333,23 @@ class MatchLifecycle {
                 }
             }
         };
-        trans.onOpen = () => {
+        let profileStarted = false;
+        trans.onOpen = ({ reconnect } = {}) => {
             if (!isCurrent()) return;
+            if (!attempt && !reconnect && !profileStarted) {
+                profileStarted = true;
+                online?.profilePending();
+                void Promise.resolve()
+                    .then(() => trans.exchangeProfile(rallyGuestProfile().get()))
+                    .catch(() => null)
+                    .then((peer) => {
+                        if (!isCurrent()) return;
+                        online?.profileReceived(peer);
+                        const opponent = DomUtil.byId('matchOpponentName');
+                        opponent.textContent = guestProfileLabel(peer, '상대');
+                        DomUtil.byId('matchOpponentRow').hidden = false;
+                    });
+            }
             if (attempt) MatchLifecycle.moveSingleStart(attempt, 'syncing');
             // DataChannel open is only transport readiness. During recovery the match
             // is NOT "connected" until Host snapshot READY/RUN finishes.
@@ -12451,6 +12466,8 @@ class MatchLifecycle {
         ActiveViewState.session = null;
         ActiveViewState.transport = null;
         ActiveViewState.snap = null;
+        DomUtil.byId('matchOpponentName').textContent = '';
+        DomUtil.byId('matchOpponentRow').hidden = true;
         clearTimeout(attempt?.startTimer);
         if (attempt) ActiveViewState.roomCode = '';
         this.renderSingleStart();
@@ -15117,6 +15134,17 @@ const debugAddress = new URLSearchParams(location.search).has('debug');
 const playerSaves = openPlayerSaves(RallyGamekit, {
     isolated: debugAddress || navigator.webdriver === true,
 });
+let guestProfileStore;
+function rallyGuestProfile() {
+    return (guestProfileStore ??= RallyNetcode.createGuestProfile({
+        gameCode: ONLINE_GAME_CODE,
+        locale,
+    }));
+}
+function guestProfileLabel(profile, fallback) {
+    return profile ? `${profile.nickname}#${profile.displayId}` : translate(fallback);
+}
+
 if (debugAddress) {
     // Check screens have no switch for the music, so they stay without it.
     musicPlayer.setEnabled(false);
@@ -15221,6 +15249,34 @@ async function startTitleApp() {
             document.visibilityState === 'visible' &&
                 LaunchScreens.navigation?.snapshot().screen === 'versus',
         );
+    const guestName = DomUtil.byId('rallyGuestName');
+    const guestNick = DomUtil.byId('rallyGuestNickname');
+    const guestId = DomUtil.byId('rallyGuestId');
+    const guestMessage = DomUtil.byId('rallyGuestFeedback');
+    const renderGuestProfile = () => {
+        const profile = rallyGuestProfile().get();
+        guestName.textContent = guestProfileLabel(profile, '나');
+        guestNick.value = profile.nickname;
+        guestId.textContent = '#' + profile.displayId;
+    };
+    DomUtil.byId('rallyGuestForm').addEventListener('submit', (event) => {
+        event.preventDefault();
+        try {
+            rallyGuestProfile().setNickname(guestNick.value);
+            renderGuestProfile();
+            guestNick.removeAttribute('aria-invalid');
+            guestMessage.textContent = translate('닉네임을 저장했어요.');
+        } catch {
+            guestNick.setAttribute('aria-invalid', 'true');
+            guestMessage.textContent = translate(
+                '글자·숫자·공백·하이픈·밑줄로 16자까지 입력해 주세요.',
+            );
+        }
+    });
+    guestNick.addEventListener('input', () => {
+        guestNick.removeAttribute('aria-invalid');
+        guestMessage.textContent = '';
+    });
     const online = new OnlineMatchSearch({
         findRoom: (options) => RallyNetcode.findOneToOneRoom(options),
         join: (invite, controls) => {
@@ -15239,10 +15295,25 @@ async function startTitleApp() {
             ActiveViewState.roomCode = '';
             ConnectionPresentation.hideP2PHealth();
         },
-        render: ({ text, showVersus, countdown, canSearch, failed, showWait, showAi }) => {
+        render: ({
+            text,
+            showVersus,
+            countdown,
+            canSearch,
+            failed,
+            showWait,
+            showAi,
+            opponentProfile,
+        }) => {
             const $ = DomUtil.byId;
             $('onlineMatchStatus').textContent = text;
             $('onlineMatchVersus').hidden = !showVersus;
+            $('onlineMatchMyName').textContent = showVersus
+                ? guestProfileLabel(rallyGuestProfile().get(), '나')
+                : '';
+            $('onlineMatchOpponentName').textContent = showVersus
+                ? guestProfileLabel(opponentProfile, '상대')
+                : '';
             $('onlineMatchCountdown').hidden = !countdown;
             $('onlineMatchCountdown').textContent = countdown || '';
             const retry = $('onlineMatchRetry');
@@ -15292,6 +15363,11 @@ async function startTitleApp() {
             },
             onScreen: (screen) => {
                 syncPresence();
+                if (screen === 'versus') {
+                    renderGuestProfile();
+                    guestMessage.textContent = '';
+                    guestNick.removeAttribute('aria-invalid');
+                }
                 usageMetrics?.screen(screen);
             },
             inMatch: () => UiRuntimeState.value.screen === 'game',

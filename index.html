@@ -2001,6 +2001,32 @@ END OF DEVELOPMENT CONTRACT
                         ×
                     </button>
                 </div>
+                <details class="rally-guest-card">
+                    <summary>
+                        <span>내 닉네임</span>
+                        <bdi id="rallyGuestName"></bdi>
+                        <small>변경</small>
+                    </summary>
+                    <form id="rallyGuestForm" class="rally-guest-form">
+                        <label for="rallyGuestNickname">닉네임</label>
+                        <div class="rally-guest-input">
+                            <input
+                                type="text"
+                                id="rallyGuestNickname"
+                                maxlength="32"
+                                autocomplete="off"
+                                spellcheck="false"
+                                aria-describedby="rallyGuestHint rallyGuestFeedback"
+                            />
+                            <bdi id="rallyGuestId"></bdi>
+                            <button type="submit" class="launch-btn secondary">저장</button>
+                        </div>
+                        <small id="rallyGuestHint"
+                            >비워서 저장하면 처음 받은 이름으로 돌아가요.</small
+                        >
+                        <small id="rallyGuestFeedback" role="status"></small>
+                    </form>
+                </details>
                 <div class="online-deck-row">
                     <span id="onlineDeckSummary">내 출전 덱</span>
                     <button id="onlineDeckEdit" class="launch-btn secondary" type="button">
@@ -2053,8 +2079,9 @@ END OF DEVELOPMENT CONTRACT
                         ×
                     </button>
                 </div>
-                <div id="onlineMatchVersus" class="online-match-versus" aria-hidden="true" hidden>
-                    <span>나</span><b>VS</b><span>상대</span>
+                <div id="onlineMatchVersus" class="online-match-versus" hidden>
+                    <span><bdi id="onlineMatchMyName"></bdi></span><b>VS</b
+                    ><span><bdi id="onlineMatchOpponentName"></bdi></span>
                 </div>
                 <p id="onlineMatchStatus" role="status"></p>
                 <span
@@ -2483,6 +2510,9 @@ END OF DEVELOPMENT CONTRACT
                 <div class="match-menu-copy">
                     메뉴를 열어도 게임은 계속 진행돼요. 연결 복구 중에는 일시 정지돼요.
                 </div>
+                <p id="matchOpponentRow" class="rally-match-opponent" hidden>
+                    <span>상대 닉네임</span> <bdi id="matchOpponentName"></bdi>
+                </p>
                 <div class="match-menu-actions">
                     <button id="matchMenuContinueBtn" class="primary" type="button">
                         계속하기
