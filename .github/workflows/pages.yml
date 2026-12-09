@@ -31,17 +31,12 @@ jobs:
                   while IFS= read -r -d '' file; do node --check "$file"; done < <(git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.js' '*.cjs' '*.mjs')
                   mapfile -d '' files < <(git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.js' '*.cjs' '*.mjs' '*.html' '*.css' '*.json' '*.md')
                   if (( ${#files[@]} )); then npx --no-install prettier --check --ignore-unknown "${files[@]}"; fi
-    deploy:
+    prepare:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         needs: verify
         runs-on: ubuntu-latest
-        permissions:
-            contents: read
-            pages: write
-            id-token: write
-        environment:
-            name: github-pages
-            url: ${{ steps.deployment.outputs.page_url }}
+        outputs:
+            artifact_name: ${{ steps.artifact.outputs.name }}
         steps:
             - uses: actions/checkout@v6
             - uses: actions/setup-node@v6
@@ -56,9 +51,28 @@ jobs:
                   STAMP=$(date -u -d "@$(git show -s --format=%ct "$GITHUB_SHA")" +%Y%m%dT%H%M%SZ)
                   jq --arg t "nightly-$STAMP-${GITHUB_SHA:0:12}" '. + {nightly:$t}' bloom-game.json > _site/bloom-game.json
                   npx --yes ajv-cli@5 validate --spec=draft2020 -s "$RUNNER_TEMP/schema.json" -d _site/bloom-game.json
+            - name: Set the artifact name for this build attempt
+              id: artifact
+              run: echo "name=github-pages-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
             - uses: actions/upload-pages-artifact@v4
               with:
                   path: _site
+                  name: ${{ steps.artifact.outputs.name }}
+
+    deploy:
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        needs: prepare
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            pages: write
+            id-token: write
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
             - uses: actions/configure-pages@v5
             - id: deployment
               uses: actions/deploy-pages@v4
+              with:
+                  artifact_name: ${{ needs.prepare.outputs.artifact_name }}
