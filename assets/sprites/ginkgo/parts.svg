@@ -1,26 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="576" height="304" viewBox="0 0 576 304">
   <!-- Parts are composed in sprite.js. The soldier stands at the ground pivot, with a separate seed in the sling. -->
   <defs>
-    <linearGradient id="ginkgo-husk" x1=".18" y1=".08" x2=".74" y2="1">
-      <stop stop-color="#ffe07b"/>
-      <stop offset=".57" stop-color="#f3bb46"/>
-      <stop offset="1" stop-color="#d78b34"/>
-    </linearGradient>
-    <linearGradient id="ginkgo-limb" x1=".16" y1=".07" x2=".84" y2=".9">
-      <stop stop-color="#ffe496"/>
-      <stop offset="1" stop-color="#d39746"/>
-    </linearGradient>
-    <radialGradient id="ripe-coat" cx=".33" cy=".26" r=".77">
-      <stop stop-color="#ffde78"/>
-      <stop offset=".52" stop-color="#eac257"/>
-      <stop offset=".87" stop-color="#d69b3e"/>
-      <stop offset="1" stop-color="#b47b35"/>
-    </radialGradient>
     <path id="ginkgo-outline" d="M-1-162C18-161 44-145 56-128C73-104 76-75 66-49C54-22 31-10 0-10C-29-10-55-25-65-49C-78-78-68-106-56-126C-40-149-21-161-1-162Z"/>
     <path id="fan" d="M0 0C-14-4-25-12-34-24Q-37-31-28-39Q-20-46-14-43Q-5-49 0-43Q5-49 14-43Q20-46 28-39Q37-31 34-24C25-12 14-4 0 0Z"/>
     <g id="ripe-ginkgo">
-      <path d="M-62-7C-62-22-55-37-41-45C-27-54-14-54 0-53C25-55 43-44 53-29C63-14 65 0 60 17C55 38 35 51 15 54C5 55-5 54-15 53C-42 50-55 37-61 18C-64 9-64 1-62-7Z" fill="url(#ripe-coat)" stroke="#62442c" stroke-width="6" stroke-linejoin="round"/>
-      <path d="M-48-27Q-31-46-12-45" fill="none" stroke="#fff0a7" stroke-width="5" stroke-linecap="round" opacity=".73"/>
+      <path d="M-62-7C-62-22-55-37-41-45C-27-54-14-54 0-53C25-55 43-44 53-29C63-14 65 0 60 17C55 38 35 51 15 54C5 55-5 54-15 53C-42 50-55 37-61 18C-64 9-64 1-62-7Z" fill="#eac257" stroke="#62442c" stroke-width="6" stroke-linejoin="round"/>
       <path d="M-35 34Q-16 48 13 47" fill="none" stroke="#e6ab58" stroke-width="4" stroke-linecap="round" opacity=".57"/>
       <ellipse cx="-54" cy="-2" rx="4" ry="6" fill="#866638" opacity=".78"/>
       <path d="M-56-9q8 0 9 6" fill="none" stroke="#c09445" stroke-width="2.5" stroke-linecap="round"/>
@@ -43,12 +27,8 @@
 
   <!-- Body: ripe ginkgo seed with a rounded shoulder and a subtly shaded lower-right flank. -->
   <g id="body" transform="translate(86 198)">
-    <use href="#ginkgo-outline" fill="url(#ginkgo-husk)" stroke="#573624" stroke-width="5.5" stroke-linejoin="round"/>
-    <path d="M13-157C50-148 69-116 70-86C71-61 59-36 37-23C29-18 19-15 8-14C46-33 53-77 44-105C38-127 31-144 13-157Z" fill="#c78131" opacity=".38"/>
-    <path d="M-42-117Q-37-130-24-138" fill="none" stroke="#fff1ad" stroke-width="5.5" stroke-linecap="round"/>
-    <path d="M-48-100L-46-107" fill="none" stroke="#fff1ad" stroke-width="3.5" stroke-linecap="round" opacity=".8"/>
+    <use href="#ginkgo-outline" fill="#f3bb46" stroke="#573624" stroke-width="5.5" stroke-linejoin="round"/>
     <path d="M-49-50Q-43-43-37-39M-39-35l4 2" fill="none" stroke="#b87536" stroke-width="3" stroke-linecap="round" opacity=".64"/>
-    <path d="M-38-32Q-3-15 31-26" fill="none" stroke="#ffd779" stroke-width="3.5" stroke-linecap="round" opacity=".72"/>
     <path d="M-9-15q10-3 18 0" fill="none" stroke="#a66937" stroke-width="3" stroke-linecap="round"/>
   </g>
 
@@ -61,11 +41,11 @@
   </g>
 
   <g id="foot" transform="translate(260 10)" stroke="#573624" stroke-width="4" stroke-linejoin="round">
-    <path d="M9 12q14-8 29-2 8 6 8 16-1 7-9 8H12q-8-1-8-7 0-8 5-15Z" fill="url(#ginkgo-limb)"/>
+    <path d="M9 12q14-8 29-2 8 6 8 16-1 7-9 8H12q-8-1-8-7 0-8 5-15Z" fill="#e6b963"/>
     <path d="M12 14q7-4 15-4" fill="none" stroke="#fff1ba" stroke-width="2.6" stroke-linecap="round"/>
   </g>
   <g id="arm" transform="translate(319 10)">
-    <path d="M7 17q5-9 15-9 10 0 14 11 5 13 2 28-3 8-10 8-10 0-18-12Q0 27 7 17Z" fill="url(#ginkgo-limb)" stroke="#573624" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M7 17q5-9 15-9 10 0 14 11 5 13 2 28-3 8-10 8-10 0-18-12Q0 27 7 17Z" fill="#e6b963" stroke="#573624" stroke-width="4" stroke-linejoin="round"/>
     <path d="M12 18q5-5 11-5" fill="none" stroke="#fff1ba" stroke-width="2.7" stroke-linecap="round"/>
   </g>
   <g id="bag" transform="translate(405 61)" stroke="#573624" stroke-linejoin="round">

@@ -50,17 +50,23 @@ function wearExpression(building, asset) {
 }
 const TEAM = Object.freeze({
     team: [48 / 255, 122 / 255, 240 / 255],
-    'team-light': [145 / 255, 199 / 255, 1],
-    'team-shadow': [31 / 255, 85 / 255, 181 / 255],
 });
 const ENEMY = Object.freeze({
     team: [240 / 255, 69 / 255, 69 / 255],
-    'team-light': [1, 158 / 255, 153 / 255],
-    'team-shadow': [179 / 255, 47 / 255, 47 / 255],
 });
 const ART_SCALE = 90 / 360;
 // The lower rim of the base sits 32 SVG units below the ground socket.
 const BASE_RIM_OFFSET = 32 * ART_SCALE;
+const CONTACT_SHADOW = Object.freeze({
+    cannon: [137, 55, -2],
+    'forward-cannon': [98, 36, -4],
+});
+const CONTACT_COLOR = [39 / 255, 60 / 255, 38 / 255, 0.16];
+const CONTACT_STEPS = 20;
+const CONTACT_OUTLINE = Array.from({ length: CONTACT_STEPS }, (_, i) => {
+    const a = (i / CONTACT_STEPS) * Math.PI * 2;
+    return [Math.cos(a), Math.sin(a)];
+});
 const matrixAt = (a, b, c, d, sx, sy, x, y) => [
     a,
     b,
@@ -133,6 +139,35 @@ class BuildingArt {
             localRects: new Float32Array(4),
         };
         renderer.vectorContext.onDispose(() => atlas.release(region));
+    }
+    // Contact shade belongs to the ground triangle stream, never to the base's albedo.
+    static drawGroundContact(r, building) {
+        const [rx, ry, dy] = CONTACT_SHADOW[cannonAssetId(building.type)];
+        const opacity = building.construction
+            ? Math.max(
+                  0,
+                  Math.min(1, (ConstructionRules.progress(building.construction) - 0.15) / 0.25),
+              )
+            : 1;
+        if (!opacity) return;
+        const world = r.resolveRenderWorldPosition(building, 'building');
+        const base = r.projectRenderWorldPosition(world);
+        const scale = r.sc() * ART_SCALE;
+        const y = base.y + dy * scale;
+        const tint =
+            opacity === 1
+                ? CONTACT_COLOR
+                : [...CONTACT_COLOR.slice(0, 3), CONTACT_COLOR[3] * opacity];
+        const depth = r._renderDepth;
+        r.setRenderDepth(r.spriteDepthForWorld(world, 0.00045));
+        for (let i = 0; i < CONTACT_STEPS; i++) {
+            const [ax, ay] = CONTACT_OUTLINE[i],
+                [bx, by] = CONTACT_OUTLINE[(i + 1) % CONTACT_STEPS];
+            r.v(base.x, y, tint);
+            r.v(base.x + ax * rx * scale, y + ay * ry * scale, tint);
+            r.v(base.x + bx * rx * scale, y + by * ry * scale, tint);
+        }
+        r.setRenderDepth(depth);
     }
     static baseBottomY(groundY, scale) {
         return groundY + BASE_RIM_OFFSET * scale;

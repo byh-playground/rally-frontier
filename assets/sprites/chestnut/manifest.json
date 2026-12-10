@@ -2,8 +2,8 @@
     "schemaVersion": 1,
     "assets": {
         "parts.png": {
-            "bytes": 688425,
-            "sha256": "9126859c2abf1d5f9f8b2c30e82d09698a2e2afab7f7d7c53d4adda23adb1b9e"
+            "bytes": 511934,
+            "sha256": "de743c41d803014b92949cb6d1f417a0b06aa17a07932f917024f7fb6b5a4efe"
         },
         "thorn.png": {
             "bytes": 1197467,

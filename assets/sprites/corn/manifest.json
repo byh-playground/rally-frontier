@@ -2,8 +2,8 @@
     "schemaVersion": 1,
     "assets": {
         "parts.png": {
-            "bytes": 1310530,
-            "sha256": "f2d67d873fb8bb4c6300ab611136539364d00f0048f3fed27af942f0b7156972"
+            "bytes": 970900,
+            "sha256": "9d8839017751aa337398a16ebdbe999648922e95940432edea3eb56f40fa9b3e"
         },
         "kernel.png": {
             "bytes": 663554,

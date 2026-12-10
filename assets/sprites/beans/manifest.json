@@ -18,44 +18,44 @@
             "sha256": "ff2f72b29e7c752d546893568a316a14eba8831dee92096899ac01ac465135a1"
         },
         "pea-arm-l.png": {
-            "bytes": 13720,
-            "sha256": "1c7d45066d32f0a72c0a89a648a204457ca2a90771c21ddc740e97285566c7b0"
+            "bytes": 10238,
+            "sha256": "b0ed003889f382a82017e1f4acb63df23d52d659013e727f4977834b7abd56fb"
         },
         "pea-arm-r.png": {
-            "bytes": 13897,
-            "sha256": "44cd0e8db47b030391c3f2b9d11197490df4bb202d9c89e6d13efc157d7f86d0"
+            "bytes": 10290,
+            "sha256": "ac2c204e773235aa89f0c78fc494352a904dec4e3f7d6dec2f4b188fcd8c11d6"
         },
         "pea-body.png": {
-            "bytes": 152040,
-            "sha256": "0b2594830fdba565ce18968afca570f97008cb738b95e40b8986a3c3447f41bb"
+            "bytes": 105795,
+            "sha256": "8c536524807b36ba85b7b4a1e5657dfbc07c081bbaabc3eab3330afec279a596"
         },
         "pea-leg-l.png": {
-            "bytes": 11817,
-            "sha256": "35f8ac38d4ac9a4aab2030e03e663e4e3163a87cbf01eb7693524aad4d1e2b1a"
+            "bytes": 8387,
+            "sha256": "809ff85691c9a96b1453114e7fa1c150e199d50e0eb8136cbb4508e84f5bf354"
         },
         "pea-leg-r.png": {
-            "bytes": 11889,
-            "sha256": "80139f07edf2bc7381e0bcebae0ea768ba9e69d7bf219d7b1f9e1ed30a74d27d"
+            "bytes": 8533,
+            "sha256": "68bf38a0dfb84ef43a869d01996d5df77e82efb0ee1cdd78817cfe6caaf208b2"
         },
         "red-arm-l.png": {
-            "bytes": 13955,
-            "sha256": "2e7a8435c34572bb7497d82dbb7990eac2e3109db280bc3aa98bb671104b5457"
+            "bytes": 10487,
+            "sha256": "563597e9229d89c4961091638b576bec689d63d5c7a4d1f40fbd1b057b20fbc1"
         },
         "red-arm-r.png": {
-            "bytes": 13781,
-            "sha256": "6ce66810e2346c953d12124f6901c837d8d5864e7e5091f365d2ffcf8cc1fd9c"
+            "bytes": 10263,
+            "sha256": "232ca1f5a08a0222af0fa2979d44f3e85bc5aab460739c539ad45d370f014cfe"
         },
         "red-body.png": {
-            "bytes": 89217,
-            "sha256": "03f4b11329f8fcd94b55c452aacb49fc5351f6b6e39f70e6082138d96c213f6e"
+            "bytes": 42471,
+            "sha256": "bec03f15b0730b54fe62190d9a32791fce59f10911ddeb2af2a8d8bd70439844"
         },
         "red-leg-l.png": {
-            "bytes": 12144,
-            "sha256": "60dc6792b7c26f4efe3b858621a8fb0bd7c3007a6b67dfd7db44b9d99ed09099"
+            "bytes": 8520,
+            "sha256": "07f5b405b1d05d56cf053a48c3db6b84b2399b08532c202e7f778a88f6caf6ca"
         },
         "red-leg-r.png": {
-            "bytes": 12229,
-            "sha256": "c5c8eff958e84da8b8db8d09d78555ab2815fba11098e28e46826bf70e961951"
+            "bytes": 8720,
+            "sha256": "6b77d3aba3288466a96a6b77df7ca5b3739ac9a56a50eb573407697928c4890b"
         }
     }
 }

@@ -1,10 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="500" height="248" viewBox="0 0 500 248">
   <defs>
-    <linearGradient id="shell" x1=".2" y1="0" x2=".8" y2="1">
-      <stop stop-color="#ffce75"/>
-      <stop offset=".55" stop-color="#ca8439"/>
-      <stop offset="1" stop-color="#98511f"/>
-    </linearGradient>
     <path id="body-outline" d="M83 10C47 7 21 26 18 57c-3 26 10 41 24 55 13 13 10 23-6 36-17 14-29 27-27 46 2 20 27 27 69 27 45 0 72-8 76-31 3-20-11-35-27-47-13-10-17-22-4-35 13-14 24-28 22-50-3-29-28-47-62-48Z"/>
     <clipPath id="body-mask"><use href="#body-outline"/></clipPath>
     <path id="ammo-outline" d="M9 42C6 21 25 10 46 11c18 0 25 9 36 9 13 0 20-10 36-9 23 0 38 13 37 32-1 17-17 28-38 27-17-1-21-10-35-10-14 0-20 10-38 10C24 70 10 60 9 42Z"/>
@@ -21,12 +16,11 @@
   </defs>
 
   <g id="body" transform="translate(12 8)">
-    <use href="#body-outline" fill="url(#shell)"/>
+    <use href="#body-outline" fill="#ca8439"/>
     <g clip-path="url(#body-mask)" fill="none" stroke="#8b4e27" stroke-width="4" opacity=".58">
       <path d="M22 41q31-15 63-13t55 14M17 68q30-13 55-13t76 13M28 93q22-9 52-9t61 10M41 117q39-13 81 0M40 140q32-13 86-1M19 166q34-12 69-13t58 14M8 192q28-8 68-7t79 8M26 212q43-10 112-3"/>
       <path d="M47 15q-14 28-6 62t20 42q6 13-14 33t-11 69M78 10q-8 25-5 56t13 53q4 12-8 32t-7 69M112 13q18 32 4 72t-14 47q0 11 16 30t12 56"/>
     </g>
-    <path d="M37 46q13-21 38-25M22 185q5-12 16-20" fill="none" stroke="#ffe2a2" stroke-width="6" stroke-linecap="round" opacity=".7"/>
     <use href="#body-outline" fill="none" stroke="#512e20" stroke-width="5" stroke-linejoin="round"/>
   </g>
 
@@ -55,7 +49,7 @@
   </g>
 
   <g id="launch-ammo" transform="translate(325 151)">
-    <use href="#ammo-outline" fill="url(#shell)"/>
+    <use href="#ammo-outline" fill="#ca8439"/>
     <g clip-path="url(#ammo-mask)">
       <path d="m44 7-4 64m41-60-4 61m42-65-5 65" stroke="#6a452d" stroke-width="12"/>
       <path d="m41 7-4 64m41-60-4 61m42-65-5 65" stroke="#ffe09a" stroke-width="3"/>

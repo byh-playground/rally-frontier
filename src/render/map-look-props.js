@@ -180,12 +180,9 @@ export function buildMapProps(look, theme, projection, seedText) {
             ]);
             for (const [dx, dy, r] of canopy) s.disc(c.line(p.leafLine, p.leaf), dx, dy, r + 1.4);
             for (const [dx, dy, r] of canopy) s.disc(c(p.leaf), dx, dy, r);
-            for (const [dx, dy, r] of canopy)
-                s.disc(c(p.leafLight), dx - r * 0.22, dy - r * 0.24, r * 0.7, r * 0.7, 14);
-            s.disc(c(p.leafTop, 0.1), -12, -118, 14, 14, 12);
             return s;
         },
-        // A conifer: three tiers of boughs, each lit on its left.
+        // A conifer: three tiers of boughs. The left slope is the same foliage.
         pine(prop, c) {
             const s = new PropShape(prop.scale);
             s.polygon(c(p.trunk), [
@@ -208,17 +205,18 @@ export function buildMapProps(look, theme, projection, seedText) {
                     [-w, foot],
                 ];
                 s.blob(c(p.pine), 0, (foot + tip) / 2, boughs);
-                s.polygon(c(p.pineLight), [
+                s.polygon(c(p.pine), [
                     [0, tip],
                     [-w * 0.12, foot + 1],
                     [-w * 0.5, foot + 5],
                     [-w * 0.86, foot - 1],
                 ]);
+                s.parts.at(-1).normal = [-0.48, -0.2, 0.85];
                 s.path(c.line(p.pineLine, p.pine), boughs, 1.4, true);
             }
             return s;
         },
-        // A fallen log lying across the view: bark, a lit strip along its top, moss, its cut end with rings.
+        // A fallen log lying across the view: bark, moss, and its cut end with rings.
         log(prop, c) {
             const s = new PropShape(prop.scale),
                 side = [
@@ -229,8 +227,6 @@ export function buildMapProps(look, theme, projection, seedText) {
                     [38, -4],
                 ];
             s.polygon(c(p.wood), side);
-            s.rect(c(p.woodDark), -46, -11, 84, 7);
-            s.rect(c(p.rail, -0.05), -46, -26, 84, 4);
             s.polygon(c(p.moss), [
                 [-30, -25],
                 [-22, -31],
@@ -317,9 +313,6 @@ export function buildMapProps(look, theme, projection, seedText) {
             s.disc(c(p.moss), 46, -3, 14, 5, 10);
             for (const [dx, dy, r] of crown) s.disc(c.line(p.leafLine, p.leaf), dx, dy, r + 1.4);
             for (const [dx, dy, r] of crown) s.disc(c(p.leaf), dx, dy, r);
-            for (const [dx, dy, r] of crown)
-                s.disc(c(p.leafLight), dx - r * 0.22, dy - r * 0.24, r * 0.7, r * 0.7, 14);
-            s.disc(c(p.leafTop, 0.1), -14, -184, 16, 16, 12);
             return s;
         },
         // A log cabin: walls of stacked logs with their cut ends at the corners, a mossy roof, a lit window.
@@ -332,7 +325,6 @@ export function buildMapProps(look, theme, projection, seedText) {
                 ];
             s.rect(c(p.chimney), 34, -108, 16, 40);
             s.rect(c(p.wood), -70, -58, 140, 58);
-            s.rect(c(p.woodDark), 22, -58, 48, 58);
             for (let y = -50; y < 0; y += 10)
                 s.line(c.line(p.woodLine, p.wood), -70, y, 70, y, 1.1);
             for (let y = -54; y < 0; y += 10)
@@ -341,11 +333,12 @@ export function buildMapProps(look, theme, projection, seedText) {
             s.rect(c(p.window), 32, -42, 20, 16);
             s.line(c.line(p.woodLine, p.wood), 42, -42, 42, -26, 1.2);
             s.polygon(c(p.cabinRoof), roof);
-            s.polygon(c(p.cabinRoofLight), [
+            s.polygon(c(p.cabinRoof), [
                 [0, -114],
                 [-88, -54],
                 [-26, -54],
             ]);
+            s.parts.at(-1).normal = [-0.52, -0.24, 0.8];
             s.path(c.line(p.cabinRoofLine, p.cabinRoof), roof, 1.4, true);
             return s;
         },
@@ -361,7 +354,6 @@ export function buildMapProps(look, theme, projection, seedText) {
             s.rect(c(p.chimneyBrick), 38, -128, 18, 46);
             s.rect(c(p.chimneyCap), 35, -132, 24, 7);
             s.rect(c(p.wall), -78, -62, 156, 62);
-            s.rect(c(p.wallShade), 30, -62, 48, 62);
             s.rect(c(p.wallLine), -78, -2, 156, 3);
             s.rect(c(p.door), -50, -42, 26, 42);
             s.rect(c(p.window), 2, -44, 22, 20);
@@ -373,12 +365,6 @@ export function buildMapProps(look, theme, projection, seedText) {
                 const inset = (y + 58) * -0.82;
                 s.line(c.line(p.tileLine, p.tile), -96 + inset * 0.5, y, 96 - inset * 0.5, y, 1.4);
             }
-            s.polygon(c(p.tileLight), [
-                [-52, -112],
-                [-96, -58],
-                [-60, -58],
-                [-30, -112],
-            ]);
             s.path(c.line(p.tileLine, p.tile), roof, 1.5, true);
             return s;
         },
@@ -429,12 +415,12 @@ export function buildMapProps(look, theme, projection, seedText) {
         silo(prop, c) {
             const s = new PropShape(1.1 * prop.scale);
             s.rect(c(p.siloWall), -34, -150, 68, 150);
-            s.rect(c(p.siloShade), 12, -150, 22, 150);
+            s.rect(c(p.siloWall), 12, -150, 22, 150);
+            s.parts.at(-1).normal = [0.63, 0, 0.78];
             for (let y = -130; y < 0; y += 24)
                 s.line(c.line(p.siloLine, p.siloWall), -34, y, 34, y, 1.3);
             s.disc(c(p.siloShade), 0, -150, 36, 14, 18);
             s.disc(c(p.siloCap), 0, -158, 34, 24, 18);
-            s.disc(c(p.siloCapLight), -8, -164, 16, 10, 14);
             s.rect(c(p.door), -9, -26, 18, 26);
             s.line(c.line(p.siloLine, p.siloWall), -26, -140, -26, -6, 1.6);
             for (let y = -128; y < -8; y += 16)
@@ -452,11 +438,6 @@ export function buildMapProps(look, theme, projection, seedText) {
                 ];
             s.blob(c(p.straw), 0, -28, outline);
             s.path(c.line(p.strawLine, p.straw), outline, 1.4, true);
-            s.blob(c(p.strawLight, 0.06), -15, -32, [
-                [-26, -6],
-                ...quadratic([-26, -6], [-30, -40], [-4, -64]),
-                ...quadratic([-4, -64], [-12, -36], [-8, -6]),
-            ]);
             for (const tie of [-22, -44])
                 s.path(
                     c(p.strawTie, 0.08),
@@ -576,7 +557,6 @@ export function buildMapProps(look, theme, projection, seedText) {
                     ...quadratic([112, -54], [0, -44], [-112, -54]).slice(0, -1),
                 ];
             s.rect(c(p.barnWall), -92, -62, 184, 62);
-            s.rect(c(p.barnShade), 20, -62, 72, 62);
             for (let u = -80; u < 92; u += 16)
                 s.line(c.line(p.barnLine, p.barnWall), u, -60, u, 0, 1.1);
             s.rect(c(p.barnLine, 0.1), -22, -40, 36, 40);
@@ -591,11 +571,6 @@ export function buildMapProps(look, theme, projection, seedText) {
                 1.4,
             );
             s.blob(c(p.thatch), 0, -84, roof);
-            s.blob(c(p.thatchLight, 0.05), -56, -92, [
-                [-100, -58],
-                ...quadratic([-100, -58], [-60, -118], [-6, -126]),
-                ...quadratic([-6, -126], [-50, -100], [-70, -54]),
-            ]);
             s.path(c.line(p.thatchLine, p.thatch), roof, 1.4, true);
             for (const t of [0.35, 0.65]) {
                 const half = 108 * (1 - t * 0.2),
@@ -642,7 +617,7 @@ export function buildMapProps(look, theme, projection, seedText) {
             add(x, y, 0, new PropShape(1).rect(tint(x, y)(p.post), -3.5, -34, 7, 34), 'fence');
         });
 
-    // Stone piles: each stone a chipped block (a footprint, side faces lit from the upper left, a bright top).
+    // Stone piles: each stone a chipped block (a footprint, side faces and a separate cap).
     for (const rock of look.rocks) {
         for (const stone of rock.stones) {
             const R = random('stone:' + stone.seed),
@@ -688,28 +663,22 @@ export function buildMapProps(look, theme, projection, seedText) {
                 1.2,
                 true,
             );
-            // Side faces from the back to the front; the light comes from the upper left.
+            // Side faces from the back to the front. The renderer lights their normals.
             const faces = base.map((b, i) => {
                 const j = (i + 1) % count,
                     mx = (b[2] + base[j][2]) / 2,
                     my = (b[3] + base[j][3]) / 2,
-                    length = Math.hypot(mx, my) || 1,
-                    light = clamp(
-                        0.55 + ((-mx / length) * 0.6 - (my / length) * 0.75) * 0.45,
-                        0.2,
-                        1,
-                    );
+                    length = Math.hypot(mx, my) || 1;
                 return {
                     i,
                     j,
-                    light,
                     normal: [(mx / length) * 0.84, (my / length) * 0.84, 0.54],
                     y: (b[1] + base[j][1]) / 2,
                 };
             });
             faces.sort((a, b) => a.y - b.y);
-            for (const { i, j, light, normal } of faces) {
-                s.polygon(shade(light * 0.78), [
+            for (const { i, j, normal } of faces) {
+                s.polygon(shade(0.48), [
                     [base[i][0], base[i][1]],
                     [base[j][0], base[j][1]],
                     top[j],
@@ -718,12 +687,16 @@ export function buildMapProps(look, theme, projection, seedText) {
                 s.parts.at(-1).normal = normal;
             }
             // A theme with mossy blockers: moss on the top of that share of the stones, in place of bare stone.
-            const moss =
-                mossShare && R() < mossShare
-                    ? pal.rock.moss.map((hex) => [...channels(hex), 1])
-                    : [shade(0.86), shade(1)];
+            const hasMoss = mossShare && R() < mossShare;
+            const moss = hasMoss
+                ? pal.rock.moss.map((hex) => [...channels(hex), 1])
+                : [shade(0.68), shade(0.68)];
             s.polygon(moss[0], top);
             s.parts.at(-1).normal = [0, -0.15, 0.99];
+            if (!hasMoss) {
+                add(stone.x, stone.y, stone.front, s, 'rock');
+                continue;
+            }
             let corner = 0;
             for (let i = 1; i < count; i++)
                 if (top[i][0] + top[i][1] < top[corner][0] + top[corner][1]) corner = i;

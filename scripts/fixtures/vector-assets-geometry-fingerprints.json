@@ -2,7 +2,7 @@
     "baseline": "PR #76 precompiled output",
     "curveSegments": 16,
     "assets": {
-        "cannon": "16f3092fc4e7769e31c6ef0447028298abe3b507d619c86efbe619ac292b62de",
-        "forward-cannon": "89afdbf8bf9f2dbd6a8443d2741d5ea6456edc034eac04d4f0dd03e88542f8a8"
+        "cannon": "1ef7a752b6afd9b14e0a8abce5e2ff6e970aadc627720719766adf4cb34d316b",
+        "forward-cannon": "84b34c12a4e5ca512a17825cdba610132f20e488c254b17d0acb9a8120af5352"
     }
 }

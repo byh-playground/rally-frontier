@@ -9,6 +9,14 @@
         "hurt": { "slot": [230, 176, 102, 46], "pivot": [51, 25] },
         "berry": { "slot": [340, 80, 58, 58], "pivot": [28, 29] }
     },
+    "materialLobes": [
+        [112, 190, 45, 42],
+        [62, 95, 45, 44],
+        [152, 97, 47, 45],
+        [58, 151, 49, 48],
+        [160, 151, 48, 49],
+        [107, 132, 67, 66]
+    ],
     "standing": [
         { "id": "leftFoot", "part": "foot", "position": [-42, -7], "mirror": true },
         { "id": "rightFoot", "part": "foot", "position": [42, -7] },

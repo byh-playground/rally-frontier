@@ -140,7 +140,24 @@ export function collectUnitMaterial(type, sprite, sheet) {
     }
     const mapped = new Map(best.placements.map(([crop, placed]) => [crop.key, placed]));
     const swatches = [...mapped.values()];
-    const value = { frames: swatches, planes: spriteMaterialPlanes(source, swatches), mapped };
+    const profile = sprite.materialLobes;
+    const lobes = new Map();
+    if (profile) {
+        const frame = mapped.get(profile.frame);
+        if (!frame) throw new Error('Sprite normal profile has no body frame: ' + type);
+        const [, , w, h] = profile.frame.split(',').map(Number);
+        const sx = frame[2] / w,
+            sy = frame[3] / h;
+        lobes.set(
+            frame,
+            profile.ellipses.map(([x, y, rx, ry]) => [x * sx, y * sy, rx * sx, ry * sy]),
+        );
+    }
+    const value = {
+        frames: swatches,
+        planes: spriteMaterialPlanes(source, swatches, lobes),
+        mapped,
+    };
     byType.set(type, value);
     return value;
 }

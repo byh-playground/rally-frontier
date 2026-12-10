@@ -1,50 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="624" height="282" viewBox="0 0 624 282">
   <title>Sunflower seed anti-air infantry sprite parts</title>
   <defs>
-    <linearGradient id="husk-light" x1="0" x2="1" y1="0" y2="1">
-      <stop stop-color="#a29a80"/>
-      <stop offset=".42" stop-color="#645a4d"/>
-      <stop offset="1" stop-color="#332d2c"/>
-    </linearGradient>
-    <linearGradient id="limb-light" x1="0" x2=".7" y1="0" y2="1">
-      <stop stop-color="#baa787"/>
-      <stop offset="1" stop-color="#776353"/>
-    </linearGradient>
-    <linearGradient id="tube-light">
-      <stop stop-color="#426b65"/>
-      <stop offset=".34" stop-color="#91a99a"/>
-      <stop offset=".58" stop-color="#648980"/>
-      <stop offset="1" stop-color="#375d58"/>
-    </linearGradient>
     <path id="husk-outline" d="M-7-209Q-2-217 8-209C29-190 62-151 73-113 89-59 67-28 35-19 17-12-20-13-40-23-81-41-88-78-72-119-59-156-26-193-7-209Z"/>
     <clipPath id="husk-clip"><use href="#husk-outline"/></clipPath>
     <g id="body">
-      <use href="#husk-outline" fill="url(#husk-light)"/>
+      <use href="#husk-outline" fill="#645a4d"/>
       <g clip-path="url(#husk-clip)">
         <path d="M0-214C-30-164-70-86-46-47Q-35-24-14-15L-44-11C-92-42-88-97-60-144Z" fill="#403631"/>
         <path d="M-3-209C-25-166-60-97-54-60-52-44-45-32-35-24-57-36-68-57-66-83-62-127-30-181-3-209Z" fill="#decaa6"/>
         <path d="M3-209C20-176 46-132 54-91 60-61 54-39 38-24 66-40 74-64 63-103 51-146 20-187 3-209Z" fill="#f0dbb6"/>
         <path d="M3-206C12-172 24-143 25-114L13-125C9-152 6-183 3-206Z" fill="#b2a68c" opacity=".8"/>
-        <path d="M-79-70C-45-25 42-17 76-67L77-12H-83Z" fill="#312824" opacity=".28"/>
       </g>
       <use href="#husk-outline" fill="none" stroke="#322820" stroke-width="7" stroke-linejoin="round"/>
-      <path d="M-15-190Q-33-167-39-154" fill="none" stroke="#f8e7be" stroke-width="4" stroke-linecap="round" opacity=".74"/>
     </g>
     <g id="foot">
-      <path d="M-14-17Q0-21 14-17C17-6 17 9 9 16 4 21-5 21-10 15-17 7-18-6-14-17Z" fill="url(#limb-light)" stroke="#382a23" stroke-width="5" stroke-linejoin="round"/>
-      <path d="M-8-8Q-10-2-8 4" fill="none" stroke="#ddc49e" stroke-width="3" stroke-linecap="round" opacity=".78"/>
+      <path d="M-14-17Q0-21 14-17C17-6 17 9 9 16 4 21-5 21-10 15-17 7-18-6-14-17Z" fill="#99846a" stroke="#382a23" stroke-width="5" stroke-linejoin="round"/>
     </g>
     <g id="arm">
-      <ellipse rx="12" ry="18" fill="url(#limb-light)" stroke="#382a23" stroke-width="5"/>
-      <path d="M-5-10Q-8-5-7 1" fill="none" stroke="#ddc49e" stroke-width="3" stroke-linecap="round" opacity=".78"/>
+      <ellipse rx="12" ry="18" fill="#99846a" stroke="#382a23" stroke-width="5"/>
     </g>
     <g id="launcher" stroke="#30342d" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
       <path d="M-53-7H-33V9H-49L-56 15H-66L-62-1Z" fill="#896241"/>
       <path d="M-25 10H-9L-13 29H-23L-28 21Z" fill="#8b613f"/>
       <path d="M-4 9H15L13 19H-5Z" fill="#bf8b50" stroke-width="3.5"/>
-      <path d="M19-11H77V10H19Z" fill="url(#tube-light)"/>
+      <path d="M19-11H77V10H19Z" fill="#648980"/>
       <path d="M23-4H74M23 3H74" stroke="#344e48" stroke-width="3"/>
-      <path d="M-40-13Q-34-17-25-17H22Q27-17 29-12V8Q26 14 19 14H-34Q-41 11-41 5Z" fill="url(#tube-light)"/>
+      <path d="M-40-13Q-34-17-25-17H22Q27-17 29-12V8Q26 14 19 14H-34Q-41 11-41 5Z" fill="#648980"/>
       <path d="M-29-8H7" stroke="#b2c8b8" stroke-width="3"/>
       <path d="M17-13H30V11H17Z" fill="#d5aa62" stroke-width="3"/>
       <path d="M68-13H82V12H68Z" fill="#d5aa62" stroke-width="3.5"/>
