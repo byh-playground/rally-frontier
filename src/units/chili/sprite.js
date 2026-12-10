@@ -19,6 +19,7 @@ const CELL = Object.freeze({
     body: { slot: [12, 12, 525, 225], pivot: [298, 273] },
     cap: { slot: [12, 249, 260, 260], pivot: [170, 130] },
     muzzle: { slot: [284, 249, 150, 92], pivot: [18, 46] },
+    muzzleEmission: { slot: [590, 380, 150, 92], pivot: [18, 46] },
     foot: { slot: [446, 249, 60, 64], pivot: [30, 32] },
     hand: { slot: [518, 249, 56, 62], pivot: [25, 6] },
     neutral: { slot: [574, 249, 140, 80], pivot: [70, 34] },
@@ -271,6 +272,13 @@ export function chiliSpritePortrait(atlasSheet, width) {
     return canvas.toDataURL('image/png');
 }
 
+// The debug board reads the same two cropped regions that the sprite renderer samples.
+function mouthMaterial(sheet) {
+    const context = sheet.getContext('2d');
+    const crop = (cell) => context.getImageData(...cell.slot.map((value) => value * SHEET_SCALE));
+    return { albedo: crop(CELL.muzzle), emissive: crop(CELL.muzzleEmission) };
+}
+
 export class ChiliSpriteRenderer {
     constructor(context, canvas, gamekit) {
         this.context = context;
@@ -318,18 +326,19 @@ export class ChiliSpriteRenderer {
             [CELL.body, BODY, PART.body],
             [CELL.cap, CAP, PART.cap],
         ]);
-        // In painter order over the body: the face, the muzzle (shown while breathing) and the fists.
-        this.front = Object.fromEntries(
-            ['neutral', 'attack', 'hurt', 'fire'].map((face) => [
-                face,
-                build([
-                    [CELL[face], FACE, PART.face],
-                    [CELL.muzzle, MOUTH, PART.muzzle],
-                    [CELL.hand, REST_HANDS[0], PART.leftHand],
-                    [CELL.hand, REST_HANDS[1], PART.rightHand],
-                ]),
-            ]),
-        );
+        // Posed GPU sprite quads: the optional unlit emissive texture is in the same atlas.
+        // It stays behind the fists and uses the muzzle's transform and world depth.
+        const front = (face, emitting) =>
+            build([
+                [CELL[face], FACE, PART.face],
+                [CELL.muzzle, MOUTH, PART.muzzle],
+                ...(emitting ? [[CELL.muzzleEmission, MOUTH, PART.muzzle]] : []),
+                [CELL.hand, REST_HANDS[0], PART.leftHand],
+                [CELL.hand, REST_HANDS[1], PART.rightHand],
+            ]);
+        const faces = ['neutral', 'attack', 'hurt', 'fire'];
+        this.front = Object.fromEntries(faces.map((face) => [face, front(face, false)]));
+        this.emittingFront = Object.fromEntries(faces.map((face) => [face, front(face, true)]));
         context.onDispose(() => this.dispose());
     }
 
@@ -358,6 +367,7 @@ export class ChiliSpriteRenderer {
             facing: 1,
             muzzle: 0,
             breathing: 0,
+            emitting: false,
             cooling: false,
             alive: true,
             clock: null,
@@ -401,6 +411,7 @@ export class ChiliSpriteRenderer {
                           ? Math.min(target, this.breathing + step / BREATH_POSE_MS)
                           : Math.max(target, this.breathing - step / BREATH_POSE_MS);
                 this.alive = alive;
+                this.emitting = alive && breathing;
                 this.cooling = cooling;
                 this.clock = clockMs;
                 return this;
@@ -527,7 +538,8 @@ export class ChiliSpriteRenderer {
     }
 
     drawFace(actor, matrix, depth, face) {
-        this.draw(this.front[actor.faceFor(face)] || this.front.neutral, matrix, depth, actor);
+        const front = actor.emitting && !this.paint ? this.emittingFront : this.front;
+        this.draw(front[actor.faceFor(face)] || front.neutral, matrix, depth, actor);
     }
 
     dispose() {
@@ -992,6 +1004,7 @@ export const SPRITE = Object.freeze({
     load: loadChiliSpriteCanvas,
     renderer: ChiliSpriteRenderer,
     portrait: chiliSpritePortrait,
+    mouthMaterial,
     // Nose first along the flight.
     groundY: 0,
     breath: { drawFlame },

@@ -1,4 +1,9 @@
 import { drawUnitQuads } from '../../render/dead-unit-look.js';
+import {
+    bakeMuzzleWeapon,
+    muzzleEmissionAlpha,
+    muzzleEmissionMap,
+} from '../../render/muzzle-emission.js';
 const ROOT = new URL('../../../assets/sprites/sunflower-seed/', import.meta.url);
 const SHEET_WIDTH = 624;
 const SHEET_HEIGHT = 282;
@@ -20,6 +25,7 @@ const CELL = Object.freeze({
     foot: { slot: [227, 41, 40, 46], pivot: [20, 22] },
     hand: { slot: [323, 36, 32, 44], pivot: [16, 22] },
     weapon: { slot: [402, 49, 160, 55], pivot: [70, 21] },
+    weaponEmitting: { slot: [224, 90, 160, 55], pivot: [70, 21] },
     beltLink: { slot: [429, 231, 34, 16], pivot: [16, 8] },
     neutral: { slot: [215, 150, 84, 47], pivot: [42, 21] },
     attack: { slot: [351, 150, 84, 47], pivot: [42, 21] },
@@ -126,6 +132,7 @@ export async function loadSunflowerSeedSpriteCanvas() {
         canvas.width = SHEET_WIDTH;
         canvas.height = SHEET_HEIGHT;
         canvas.getContext('2d').drawImage(image, 0, 0);
+        bakeMuzzleWeapon(canvas, CELL.weapon.slot, CELL.weaponEmitting.slot, [150.5, 13.5, 5, 14]);
         loadedBelt.set(canvas, links);
         return canvas;
     } finally {
@@ -227,6 +234,16 @@ export class SunflowerSeedSpriteRenderer {
         );
         this.ammo = build([[CELL.shell, [0, 0]]], false);
         this.combatAmmo = build([[CELL.bullet, [0, 0]]], false);
+        this.emittingFront = Object.fromEntries(
+            ['neutral', 'attack', 'hurt'].map((face) => [
+                face,
+                build([
+                    [CELL[face], FACE, 0],
+                    [CELL.weaponEmitting, [0, 0], 3],
+                    ...equipment.slice(1),
+                ]),
+            ]),
+        );
         context.onDispose(() => this.dispose());
     }
 
@@ -262,6 +279,7 @@ export class SunflowerSeedSpriteRenderer {
             aimAngle: null,
             shotsSpent: 0,
             recoilAgeMs: Infinity,
+            muzzleEmissionAlpha: 0,
             pose: null,
             muzzle: [0, 0],
             play(name) {
@@ -281,6 +299,7 @@ export class SunflowerSeedSpriteRenderer {
                 this.aimAngle = Number.isFinite(aimAngle) ? aimAngle : null;
                 this.shotsSpent = Math.max(0, Math.min(owner.links.length, Math.floor(shotsSpent)));
                 this.recoilAgeMs = Math.max(0, recoilAgeMs);
+                this.muzzleEmissionAlpha = muzzleEmissionAlpha(recoilAgeMs);
             },
             preparePose() {
                 const { x, y, rotation } = weaponPose(this.aimAngle, this.recoilAgeMs);
@@ -354,7 +373,9 @@ export class SunflowerSeedSpriteRenderer {
     }
 
     drawFace(actor, matrix, depth, face) {
-        this.draw(this.front[face] || this.front.neutral, matrix, depth, actor);
+        const emitting = actor.currentClip === 'fire' && actor.muzzleEmissionAlpha > 0;
+        const front = emitting && !this.paint ? this.emittingFront : this.front;
+        this.draw(front[face] || front.neutral, matrix, depth, actor);
     }
 
     drawAmmo(matrix, depth) {
@@ -387,6 +408,7 @@ export const SPRITE = Object.freeze({
     load: loadSunflowerSeedSpriteCanvas,
     renderer: SunflowerSeedSpriteRenderer,
     portrait: sunflowerSeedSpritePortrait,
+    muzzleEmissionMap,
     shell: { draw: 'drawAmmo', depthTest: true },
     groundY: SUNFLOWER_SEED_GROUND_Y,
     artScale: SUNFLOWER_SEED_ART_SCALE,

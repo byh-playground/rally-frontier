@@ -1,3 +1,4 @@
+import { muzzleEmissionMap } from '../render/muzzle-emission.js';
 import {
     MAP_PROP_MATERIALS,
     SurfaceMaterial,
@@ -45,6 +46,7 @@ const VIEWS = [
     ['albedo', '알베도'],
     ['normal', '노멀'],
     ['ormh', 'ORM'],
+    ['emissive', '에미시브'],
     ['ao', 'AO'],
     ['roughness', '거칠기'],
     ['metallic', '금속성'],
@@ -80,7 +82,8 @@ function texturePreview(planes, view, frames) {
                     buffer.fill(plane.data[from + CHANNEL[view]], to, to + 3);
                 else buffer.set(plane.data.subarray(from, from + 3), to);
                 // Keep the source art silhouette on data maps; alter only display alpha.
-                buffer[to + 3] = planes.albedo.data[from + 3];
+                buffer[to + 3] =
+                    view === 'emissive' ? plane.data[from + 3] : planes.albedo.data[from + 3];
             }
         tile.getContext('2d').putImageData(new ImageData(buffer, w, h), 0, 0);
         const padding = frames ? 8 : 0;
@@ -156,7 +159,7 @@ export function openPbrResourceBoard({
         element('h1', 'PBR 리소스 검수'),
         element(
             'p',
-            '필드 셰이더 검수판의 재질 원본을 표시합니다. 일반 경기 렌더는 변경하지 않았습니다.',
+            '필드 셰이더 검수판의 재질과 실게임 입 안쪽·총구·포구 에미시브 맵을 표시합니다.',
         ),
         element(
             'p',
@@ -187,11 +190,13 @@ export function openPbrResourceBoard({
     coverage.setAttribute('aria-label', '적용 상태');
     coverage.add(new Option('전체', 'all'));
     coverage.add(new Option('노멀·ORM 중 누락', 'missing'));
-    coverage.add(new Option('맵 있음', 'mapped'));
+    coverage.add(new Option('노멀·ORM 맵 있음', 'mapped'));
+    coverage.add(new Option('에미시브 맵 있음', 'emissive'));
     const query = new URLSearchParams(location.search);
     if (Object.hasOwn(scopeLabels, query.get('group'))) filter.value = query.get('group');
-    if (['missing', 'mapped'].includes(query.get('coverage')))
+    if (['missing', 'mapped', 'emissive'].includes(query.get('coverage')))
         coverage.value = query.get('coverage');
+    if (VIEWS.some(([id]) => id === query.get('view'))) view.value = query.get('view');
     coverageLabel.append(coverage);
     const count = element('output');
     count.setAttribute('aria-live', 'polite');
@@ -222,6 +227,7 @@ export function openPbrResourceBoard({
                   ? surfaces[SurfaceMaterial.timber]
                   : null,
     }));
+    const sharedMuzzle = { emissive: muzzleEmissionMap() };
     const structureEntries = Object.entries(buildings).map(([id, form]) => {
         const sourceArt = !form.launch
             ? null
@@ -233,8 +239,9 @@ export function openPbrResourceBoard({
             name: form.name,
             category: 'building',
             sourceArt,
+            planes: form.launch ? sharedMuzzle : null,
             source: form.launch
-                ? '원본 SVG와 표면 방향 기반 조명 · 전용 노멀·ORM 없음'
+                ? '공용 포구 에미시브 · 발사할 때만 · 전용 노멀·ORM 없음'
                 : '기존 형상·색 표현 · 전용 노멀·ORM 없음',
         };
     });
@@ -247,16 +254,27 @@ export function openPbrResourceBoard({
         console.error(error);
     }
     const mapped = new Map(units.map((unit) => [unit.id, unit]));
+    const chili = specs.chili?.mouthMaterial?.(sheets.chili);
+    if (chili)
+        mapped.set('chili', {
+            id: 'chili',
+            name: unitName('chili'),
+            category: 'unit',
+            planes: chili,
+            source: '입 안쪽 에미시브 · 불을 뿜을 때만 적용 · 노멀·ORM 미적용',
+        });
     const unitEntries = Object.keys(specs).map(
         (id) =>
             mapped.get(id) ?? {
                 id,
                 name: unitName(id),
                 category: 'unit',
-                source:
-                    failed && PBR_BODY_TYPES.includes(id)
-                        ? '재질 확인 실패'
-                        : '기존 스프라이트 · 전용 노멀·ORM 없음',
+                planes: specs[id].muzzleEmissionMap ? sharedMuzzle : null,
+                source: specs[id].muzzleEmissionMap
+                    ? '공용 총구 에미시브 · 발사할 때만 · 전용 노멀·ORM 없음'
+                    : failed && PBR_BODY_TYPES.includes(id)
+                      ? '재질 확인 실패'
+                      : '기존 스프라이트 · 전용 노멀·ORM 없음',
                 unavailable: failed && PBR_BODY_TYPES.includes(id),
             },
     );
@@ -305,10 +323,12 @@ export function openPbrResourceBoard({
         const visible = entries.filter((entry) => {
             if (filter.value !== 'all' && entry.category !== filter.value) return false;
             if (coverage.value === 'missing') return missingMaterial(entry);
-            if (coverage.value === 'mapped') return entry.id !== 'shadow' && !!entry.planes;
+            if (coverage.value === 'emissive') return mapAvailable(entry, 'emissive');
+            if (coverage.value === 'mapped')
+                return entry.id !== 'shadow' && !entry.unavailable && !missingMaterial(entry);
             return true;
         });
-        const maps = view.value === 'all' ? ['albedo', 'normal', 'ormh'] : [view.value];
+
         const fragment = document.createDocumentFragment();
         for (const entry of visible) {
             const card = element('article', '', 'pbr-card');
@@ -321,6 +341,15 @@ export function openPbrResourceBoard({
                     ? 'neutral'
                     : 'mapped';
             card.append(element('h2', entry.name), element('p', entry.source));
+            const maps =
+                view.value === 'all'
+                    ? [
+                          'albedo',
+                          'normal',
+                          'ormh',
+                          ...(mapAvailable(entry, 'emissive') ? ['emissive'] : []),
+                      ]
+                    : [view.value];
             const row = element('div', '', 'pbr-planes');
             let previews;
             if (entry.planes) {
@@ -332,7 +361,11 @@ export function openPbrResourceBoard({
                 if (!mapAvailable(entry, key)) {
                     const figure = element('figure');
                     const art = key === 'albedo' ? originalArt(entry) : null;
-                    const state = entry.unavailable ? '확인 실패' : '맵 미적용';
+                    const state = entry.unavailable
+                        ? '확인 실패'
+                        : key === 'emissive'
+                          ? '맵 없음'
+                          : '맵 미적용';
                     figure.append(
                         art ?? element('div', state, 'pbr-missing'),
                         element('figcaption', art ? '원본 아트 (맵 아님)' : label),

@@ -1,5 +1,10 @@
 import { fetchAsset, requireAsset } from '../../core/required-asset.js';
 import { drawUnitQuads } from '../../render/dead-unit-look.js';
+import {
+    bakeMuzzleWeapon,
+    muzzleEmissionAlpha,
+    muzzleEmissionMap,
+} from '../../render/muzzle-emission.js';
 
 const ROOT = new URL('../../../assets/sprites/pine-nut/', import.meta.url);
 const SHEET = [512, 272];
@@ -10,6 +15,7 @@ const cells = {
     foot: { slot: [174, 12, 52, 42], pivot: [25, 27] },
     hand: { slot: [239, 13, 51, 55], pivot: [26, 23] },
     carbine: { slot: [304, 11, 144, 90], pivot: [59, 44] },
+    carbineEmitting: { slot: [300, 170, 144, 90], pivot: [59, 44] },
     neutral: { slot: [163, 107, 100, 44], pivot: [50, 22] },
     attack: { slot: [267, 107, 100, 44], pivot: [50, 22] },
     hurt: { slot: [371, 107, 100, 44], pivot: [50, 22] },
@@ -111,6 +117,12 @@ export async function loadPineNutSprite() {
             canvas.width = width;
             canvas.height = height;
             canvas.getContext('2d').drawImage(image, 0, 0);
+            bakeMuzzleWeapon(
+                canvas,
+                cells.carbine.slot,
+                cells.carbineEmitting.slot,
+                [136.7, 37, 4.6, 8],
+            );
             return canvas;
         } finally {
             URL.revokeObjectURL(url);
@@ -198,6 +210,17 @@ class PineNutSpriteRenderer {
                 build(frontParts.map((part) => ({ ...part, cell: part.cell || face }))),
             ]),
         );
+        this.emittingFront = Object.fromEntries(
+            ['neutral', 'attack', 'hurt'].map((face) => [
+                face,
+                build(
+                    frontParts.map((part) => ({
+                        ...part,
+                        cell: part.id === 'carbine' ? 'carbineEmitting' : part.cell || face,
+                    })),
+                ),
+            ]),
+        );
         context.onDispose(() => this.dispose());
     }
 
@@ -262,7 +285,6 @@ class PineNutSpriteRenderer {
             ...data,
             ...(actor ? { pose: actor.pose } : {}),
             matrix,
-            alpha: 1,
             depthWriteAlphaThreshold,
         });
     }
@@ -272,7 +294,10 @@ class PineNutSpriteRenderer {
     }
 
     drawFace(actor, matrix, depth, face) {
-        this.draw(this.faces[face] || this.faces.neutral, matrix, depth, actor);
+        // The hitscan sprite's fire clip is driven by the actual shot age in prepareWorldSpriteFrame.
+        const emitting = actor.currentClip === 'fire' && muzzleEmissionAlpha(actor.elapsed) > 0;
+        const front = emitting && !this.paint ? this.emittingFront : this.faces;
+        this.draw(front[face] || front.neutral, matrix, depth, actor);
     }
 
     dispose() {
@@ -289,6 +314,7 @@ export const SPRITE = Object.freeze({
     load: loadPineNutSprite,
     renderer: PineNutSpriteRenderer,
     portrait: pineNutPortrait,
+    muzzleEmissionMap,
     groundY: 0,
     // Drawn at 0.8 of the grain height: between a rice or pea soldier and a sunflower seed.
     artScale: (343.5 / 177) * 0.8,
