@@ -128,9 +128,7 @@ const BLIGHT_LOOK = Object.freeze({
             [-0.6, 0.32, 0.52, '#2a1140'],
             [0.64, 0.28, 0.48, '#2a1140'],
             [0.1, -0.68, 0.44, '#2a1140'],
-            [-0.26, -0.24, 0.52, '#3b2152'],
-            [-0.36, -0.36, 0.2, '#8a4a96'],
-            [0.42, 0.18, 0.14, '#3b2152'],
+            [0.42, 0.18, 0.14, '#3b2152'], // Violet growth, not a painted specular spot.
         ]),
     }),
     // The blight field's ground (sim/blight-field.js), a placeholder. Radii are in cells, colours are RGBA.

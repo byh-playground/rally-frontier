@@ -144,7 +144,7 @@ function paintPaddy(ctx, { base, rock } = {}, spec, relief = false) {
                 alpha(base.rim, 0),
             ),
         );
-        disc(ctx, PADDY_RADIUS, radial(ctx, 0, PADDY_RADIUS, base.light, base.fill));
+        disc(ctx, PADDY_RADIUS, base.fill);
         band(ctx, bermInner, bermOuter, 0, TAU, alpha(base.rim, 0.76));
     }
     for (const angle of [0, Math.PI]) {
@@ -187,15 +187,10 @@ function paintPaddy(ctx, { base, rock } = {}, spec, relief = false) {
     ring.addColorStop(5.5 / 8.5, alpha(base.rut, 0.35));
     ring.addColorStop(1, alpha(base.rut, 0));
     band(ctx, 65.75, 74.25, 0, TAU, ring);
-    disc(ctx, 65, radial(ctx, 0, 65, alpha(base.light, 0.8), alpha(base.fill, 0.88)));
+    disc(ctx, 65, alpha(base.fill, 0.88));
 
-    disc(ctx, plinth, radial(ctx, 0, plinth, rock.warm[1], alpha(rock.warm[0], 0.86)));
-    disc(ctx, plinth - 3, radial(ctx, 0, plinth - 3, base.light, alpha(rock.warm[1], 0.74)));
-    ctx.beginPath();
-    ctx.arc(0, 0, plinth - 4, -Math.PI, -Math.PI / 4);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = alpha(base.light, 0.66);
-    ctx.stroke();
+    disc(ctx, plinth, rock.warm[0]);
+    disc(ctx, plinth - 3, rock.warm[1]);
 }
 
 // One transparent atlas per map theme. Each tile includes the feathered outline and its clear gutter.

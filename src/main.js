@@ -9068,6 +9068,15 @@ class GLRenderer {
         this.begin();
         this.setRenderDepth(0.969);
         this.mapLook.drawGroundMarks(this);
+        for (const b of this.snapshot?.buildings ?? []) {
+            if (b.alive === false || !BuildingDefinition.get(b.type)?.launch) continue;
+            if (
+                (!this.isFriendlySide(b.side) && !this.visibleRaw(b.x, b.y)) ||
+                !this.onScreenAuth(b.x, b.y, 150)
+            )
+                continue;
+            BuildingArt.drawGroundContact(this, b);
+        }
         this.fieldLighting.paintGround(this);
         // The blight fields go into this same triangle stream: no draw of their own.
         this.drawBlightField();

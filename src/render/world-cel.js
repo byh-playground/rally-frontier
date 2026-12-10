@@ -9,9 +9,12 @@ export const GROUND_GPU_FLOATS = 9;
 // the ground supplies actual slopes/faces, and upright art supplies authored
 // or scoped 2.5D normals. AO, roughness and metalness are inline material data,
 // not extra maps or a full-screen effect.
+// Relighting QA only: the public match retains the existing direction and intensity.
+const lightQuery = new URLSearchParams(globalThis.location?.search);
+const reflectSun = lightQuery.get('debug') === '1' && lightQuery.get('material-sun') === 'right';
 export const WORLD_SUN = Object.freeze({
     type: 'directional',
-    direction: [-0.69, -0.43, 0.58],
+    direction: Object.freeze([reflectSun ? 0.69 : -0.69, -0.43, 0.58]),
     color: [1, 0.94, 0.79],
     intensity: 1.6,
 });

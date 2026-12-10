@@ -1,8 +1,8 @@
 {
     "assets": {
         "parts.svg": {
-            "bytes": 12095,
-            "sha256": "7e8df8431b6ec589d7a1840e7a05d81c62acfda3340518ed93da110c74784a0a"
+            "bytes": 11509,
+            "sha256": "d1aa4db47799bda2c3825fa60d22211e5f33bab23bc522bb2c077df3f0a17fc2"
         }
     },
     "schemaVersion": 1

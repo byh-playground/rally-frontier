@@ -174,6 +174,9 @@ export class FruitSpriteRenderer {
         this.actors = new Set();
         const { rig, layout, layers } = artwork.get(canvas);
         this.layout = layout;
+        this.materialLobes = layout.materialLobes
+            ? { frame: layout.parts.body.slot.join(','), ellipses: layout.materialLobes }
+            : null;
         this.layers = layers;
         this.rig = fruitRig(layers, rig.arm);
         this.heldIndex = layers.findIndex(({ id }) => id === 'heldBoomerang');

@@ -5,15 +5,15 @@
             "id": "cannon",
             "url": "./assets/units/cannon.svg",
             "sourcePath": "assets/units/cannon.svg",
-            "sha256": "aa4736c69843adfaed5779bdbff31440bc158947c762bc5c4e31d62b6435a6f3",
-            "bytes": 7272
+            "sha256": "32844d4eaa6c3306c5f41fdc562bcebae5e8e007b16b6b25000ff0e53b17be24",
+            "bytes": 5132
         },
         {
             "id": "forward-cannon",
             "url": "./assets/units/forward-cannon.svg",
             "sourcePath": "assets/units/forward-cannon.svg",
-            "sha256": "50fb6e20595af4bf4a6988cfbf0d97d87af6fbb56f710ebce19cbd2ad7fe7113",
-            "bytes": 13178
+            "sha256": "910b67ab0126fad9af501ba19fe777716a608f6dfcc6c60217da8d96d962338b",
+            "bytes": 11084
         }
     ]
 }

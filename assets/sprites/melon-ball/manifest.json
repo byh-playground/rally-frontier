@@ -2,8 +2,8 @@
     "schemaVersion": 1,
     "assets": {
         "ball.svg": {
-            "bytes": 18524,
-            "sha256": "2ca5d51f54cb525a75935fbe5eb80a30b8de72ebe8dc9dc6f8129db6e2c9d333"
+            "bytes": 17759,
+            "sha256": "ab950cfb315fcb32880043250539043a20a33b8189b2af5f09079d493871bc39"
         }
     }
 }

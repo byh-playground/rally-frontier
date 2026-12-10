@@ -763,8 +763,7 @@ export function buildGroundMesh(
         );
         includeExterior(from, mx, my);
     }
-    // Treetops beyond the map, seen from above (upright on the screen for both players): a shade towards the lower
-    // right, the crown, a lit patch towards the upper left.
+    // Exterior treetops: separate projected contact shade and pigment shapes.
     mesh.material = M.leaf;
     for (const top of look.canopy) {
         const from = mesh.data.length;
@@ -777,10 +776,13 @@ export function buildGroundMesh(
                     return [dx + Math.cos(a) * r * k * bump, dy + Math.sin(a) * r * k * bump * 0.8];
                 });
         mesh.upright(x, y, () => {
+            // This offset is the crown’s ground shadow, independent of its pigment.
+            mesh.material = M.shadow;
             mesh.fill(ring(1, r * 0.1, r * 0.17), hazed(o.canopyShade, x, y, 0.75));
+            mesh.material = M.leaf;
             const crown = hazed(o.canopy[Math.floor(top.tone * o.canopy.length)], x, y);
             mesh.fill(ring(1, 0, 0), crown);
-            // Leaf clumps: a ring of lobes, each with its own shade and lit patch, so a close treetop is not one flat blot.
+            // Leaf clumps have different pigment; light is applied by the world pass.
             for (let i = 0; i < 5; i++) {
                 const a = top.turn + (i / 5) * TAU + top.tone,
                     lx = Math.cos(a) * r * 0.5,
@@ -793,11 +795,9 @@ export function buildGroundMesh(
                                 ly + dy + Math.sin(b) * r * k * 0.8,
                             ];
                         });
-                mesh.fill(lobe(0.36, r * 0.05, r * 0.07), hazed(o.canopyShade, x, y, 0.6));
-                mesh.fill(lobe(0.34, 0, 0), crown);
-                mesh.fill(lobe(0.17, -r * 0.08, -r * 0.09), hazed(o.canopyLight, x, y, 0.8));
+                const tone = (Math.floor(top.tone * o.canopy.length) + i) % o.canopy.length;
+                mesh.fill(lobe(0.34, 0, 0), hazed(o.canopy[tone], x, y));
             }
-            mesh.fill(ring(0.4, -r * 0.2, -r * 0.2), hazed(o.canopyLight, x, y, 0.8));
         });
         includeExterior(from, x, y);
     }
@@ -844,7 +844,7 @@ export function buildGroundMesh(
     // ---- patches beside the roads, by the theme's kind ----
     mesh.material = theme.dirt.kind === 'earth' ? M.soil : M.leaf;
     mesh.clipped(map, { earth: earthPatches, leaves: leafLitter }[theme.dirt.kind]);
-    // Dry dirt: a crisp rim and fill, then a little shading and a few flecks inside.
+    // Dry dirt: separate ground pigments and flecks; the material supplies the lighting.
     function earthPatches() {
         const rim = mix(pal.grass.base, pal.dirt.rim, 0.6),
             fill = rgba(pal.dirt.fill);
@@ -853,19 +853,6 @@ export function buildGroundMesh(
             for (const part of parts) mesh.fill(smooth(part.rim), rim, [part.x, part.y]);
             for (const part of parts) mesh.fill(smooth(part.fill), fill, [part.x, part.y]);
             for (const part of parts) {
-                // Darker towards the lower right, lighter towards the upper left (on screen, for both players).
-                mesh.offset(part.r * 0.16, part.r * 0.1, () =>
-                    mesh.softEllipse(
-                        part.x,
-                        part.y,
-                        part.r * 0.62,
-                        part.r * 0.36,
-                        rgba(pal.dirt.rim, 0.32),
-                        0.2,
-                    ),
-                );
-                if (part.light)
-                    mesh.fill(smooth(part.light), rgba(pal.dirt.light, 0.7), centroid(part.light));
                 for (const fleck of part.flecks)
                     mesh.fill(
                         arcPoints(
@@ -1136,7 +1123,6 @@ export function buildGroundMesh(
             );
         for (const v of [0, 1 - beam]) {
             strip(0, 1, v, v + beam, rgba(timber.beam));
-            strip(0, 1, v + beam * 0.2, v + beam * 0.5, rgba(timber.beamLight, 0.5));
         }
     }
     mesh.material = M.soil;
@@ -1172,20 +1158,6 @@ export function buildGroundMesh(
     }
 
     field.push([mesh.data.length, 0]);
-    // Moves the centre vertex of every fan triangle added since `from` by a screen offset.
-    function shiftCentres(from, ox, oy) {
-        for (let i = from; i < mesh.data.length; i += GROUND_VERTEX_FLOATS * 3) {
-            mesh.data.array[i + 2] += ox;
-            mesh.data.array[i + 3] += oy;
-        }
-    }
-    // Light from the upper left of the screen: the highlight's middle is offset, its edge is the shape's own.
-    const highlight = (outline, centre, color, ox, oy) => {
-        const from = mesh.data.length;
-        mesh.fill(outline, clear(color), centre, color);
-        shiftCentres(from, ox, oy);
-    };
-
     // ---- capture point yards: under the base yards, so a yard that reaches into a base's yard is cut by it ----
     for (const yard of look.yards) paintPaddy(yard);
     // ---- base yards: a food paddy on the packed earth inside the base ----
@@ -1196,7 +1168,6 @@ export function buildGroundMesh(
             outline = smooth(base.fill);
         mesh.soft(smooth(base.rim), rgba(c.rim, 0.5), 14, centre);
         mesh.fill(outline, rgba(c.fill), centre);
-        highlight(outline, centre, rgba(c.light, 0.6), -80, -90 * GS);
         for (const rut of base.ruts)
             mesh.stroke(
                 arcPoints(
@@ -1215,7 +1186,7 @@ export function buildGroundMesh(
         if (theme.base.border) logBorder(base, theme.base.border);
     }
     // A border of logs laid end to end round a base yard, along the stretches its band runs (open at the exits):
-    // each log a shadow, the trunk, a lit strip towards the top of the screen, and its two cut ends.
+    // each log has a separate ground shadow, bark, and two cut ends.
     function logBorder(base, { log, width }) {
         const c = pal.base,
             radius = base.radius + width * 0.4;
@@ -1229,9 +1200,6 @@ export function buildGroundMesh(
                 });
                 mesh.offset(5, 6 * GS, () => mesh.stroke(ends, width, rgba(c.logLine, 0.3)));
                 mesh.stroke(ends, width, rgba(c.log));
-                mesh.offset(0, -width * 0.2, () =>
-                    mesh.stroke(ends, width * 0.3, rgba(c.logLight, 0.7)),
-                );
                 for (const [ex, ey] of ends)
                     mesh.fill(
                         arcPoints(ex, ey, width * 0.5, width * 0.5, 0, TAU, 0, TAU / 8).slice(

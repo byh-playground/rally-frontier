@@ -3,13 +3,13 @@
     "assets": {
         "body": {
             "file": "body-hat.png",
-            "bytes": 552057,
-            "sha256": "2bdf345fbc341142c9f40794f4bd15a0ceb00f1dc6b1570368a5929a39a385ed"
+            "bytes": 205193,
+            "sha256": "80064f5dbafd4ad4f5662545807f0bd37af51939473bfbe3cb459a03ed9c5983"
         },
         "parts": {
             "file": "parts.png",
-            "bytes": 785245,
-            "sha256": "14098b7f76dc6876d4ad3d79d0677517a11bc5fad3f986996f65a91f8f4f8667"
+            "bytes": 672634,
+            "sha256": "35155132df9aa4c93a50ef0c3c5f090cb1a16ed94ccc80db17eadb0dbb2b2411"
         },
         "expressions": {
             "file": "expressions.png",
