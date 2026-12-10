@@ -29,7 +29,7 @@ USE CODEX NATIVE SUBAGENTS FOR INDEPENDENT PARALLEL SUBTASKS WHEN THAT IMPROVES 
 
 ## 디버그 장면
 
-- **PBR 리소스 검수:** 설정 길게 누르기 → 디버그 모드 → PBR 리소스 검수, 또는 `?debug=1&board=pbr-resources`. 인게임이 쓰는 유닛 몸체·건물·지형·장식의 알베도·노멀·ORM, 그리고 기존 입·총구·포구 에미시브를 같은 원본에서 보여 준다. **실제 전장 적용 결과 비교**에서 같은 장면·틱·카메라로 전후를 비교한다. 디버그 장면 직접 주소: `?debug=1&scene=material-roster&seed=1&group=all&tick=0`, `materials=0`은 재질 적용 전. `group=unit|building|landscape`, `id=<리소스 ID>`로 범위를 좁힌다. 표정·HUD·발광 효과의 표시와 전투 규칙은 기존 경로를 유지한다.
+- **PBR 리소스 검수:** 설정 길게 누르기 → 디버그 모드 → PBR 리소스 검수, 또는 `?debug=1&board=pbr-resources`. 인게임이 쓰는 유닛 몸체·건물·지형·장식의 알베도·노멀·ORM, 그리고 기존 입·총구·포구 에미시브를 같은 원본에서 보여 준다. **실제 전장 적용 결과 비교**에서 같은 장면·틱·카메라로 전후를 비교한다. 디버그 장면 직접 주소: `?debug=1&scene=material-roster&seed=1&group=all&tick=0`, `materials=0`은 재질 적용 전. `group=unit|building|landscape`, `id=<리소스 ID>`로 범위를 좁힌다. 표정과 전투 규칙은 그대로다. `debug=1&field-fx=0`은 같은 장면의 전장 효과·체력바·피해 숫자를 이전 Canvas2D 경로로 그린다. 재질 A/B와 독립이다. `field-lighting=0`은 발사·착탄의 주변 바닥빛과 포구·착탄 광무만 끈다. 조명 비교: `?debug=1&scene=launch&map=causeway-flats&seed=1&unit=watermelon&across=1&tick=11`(발사) 또는 `tick=15`(착탄).
 
 - 검증·측정은 임시 스크립트에서 `StrategySim`을 만들어 유닛을 손으로 배치하지 않고 디버그 장면 주소를 쓴다. 같은 주소는 같은 틱에 같은 체크섬·같은 그림이라 작업 사이의 수치를 비교할 수 있다. 필요한 장면이 없으면 [src/debug-scenes.js](src/debug-scenes.js)에 추가하고 이 목록에 적는다. 영구 시험이 아니다(판정 없음, test 목록에 넣지 않음).
 - 주소는 `?debug=1&scene=<이름>&tick=<N>&…`이다. GameKit `installDebugHost`가 `debug`·`scene`·`tick`만 읽고 나머지는 장면에 문자열로 넘기며, 잘못된 값은 대신 고치지 않고 실패한다. 장면은 카드 시연과 같은 [src/ui/sim-scene.js](src/ui/sim-scene.js) 경로(GameKit scenario + 경기 렌더러)로 돌고, 디버그 주소는 타이틀·경기 흐름과 저장(캠페인 진행·덱)을 열지 않는다.

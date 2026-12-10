@@ -47,7 +47,12 @@ export class NumberLook {
     }
 
     static text(ctx, text, x, y, size, fill, stroke, alpha, width) {
-        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        const opacity = Math.max(0, Math.min(1, alpha));
+        if (ctx.drawFieldText) {
+            ctx.drawFieldText(text, x, y, size, FONT, fill, stroke, opacity, Math.max(2, width));
+            return;
+        }
+        ctx.globalAlpha = opacity;
         ctx.font = `900 ${size}px ${FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';

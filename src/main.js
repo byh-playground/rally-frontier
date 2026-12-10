@@ -1,3 +1,5 @@
+import { FieldLighting } from './render/field-lighting.js';
+import { FieldFxShader } from './render/field-fx-shader.js';
 import { WorldMaterials } from './render/world-materials.js';
 import { GROUND_GPU_FLOATS, SurfaceMaterial, WORLD_CEL_GLSL } from './render/world-cel.js';
 import './i18n/shell.js';
@@ -1019,6 +1021,10 @@ class GLRenderer {
         });
         this.vectorContext.acquireMeshRenderer();
         const debugMaterials = new URLSearchParams(location.search);
+        this.fieldLighting = new FieldLighting(
+            this.device,
+            !debugMaterials.has('debug') || debugMaterials.get('field-lighting') !== '0',
+        );
         this.worldMaterials = new WorldMaterials(
             this.device,
             RallyGamekit,
@@ -1316,6 +1322,10 @@ class GLRenderer {
         // 이미지/폰트 리소스를 추가하지 않고 브라우저 기본 폰트만 사용한다.
         this.fxCanvas = fxCanvas;
         this.fxCtx = this.fxCanvas?.getContext('2d') || null;
+        this.fieldFx =
+            this.fxCtx && (!debugMaterials.has('debug') || debugMaterials.get('field-fx') !== '0')
+                ? new FieldFxShader(this.device)
+                : null;
         this.floatFx = [];
         this.worldHudSpace = new HudOccupancy();
         this.liftedDamageSpace = new HudOccupancy();
@@ -1368,7 +1378,9 @@ class GLRenderer {
         this.effectArt = {};
         this.gameResourceHolds = null;
         this.combatFxLook.release();
+        this.fieldFx?.dispose();
         this.worldMaterials.dispose();
+        this.fieldLighting.dispose();
         this.vectorContext.dispose();
         this.device.dispose();
     }
@@ -1603,6 +1615,7 @@ class GLRenderer {
         } catch (error) {
             if (C.active) C.endFrame();
             this.worldMaterials.dispose();
+            this.fieldLighting.dispose();
             this.buildingArt.prune([]);
             for (const hold of holds) hold.release();
             for (const sprites of Object.values(this.spriteRenderers)) sprites.dispose();
@@ -3799,10 +3812,9 @@ class GLRenderer {
             freeing,
         );
     }
-    drawStickyWrapOverlay() {
+    drawStickyWrapOverlay(ctx = this.fxCtx) {
         const poses = this.stickyWrapPoses;
-        for (let i = 0; i < poses.length; i += 2)
-            poses[i].drawWrapOverlay(this.fxCtx, poses[i + 1]);
+        for (let i = 0; i < poses.length; i += 2) poses[i].drawWrapOverlay(ctx, poses[i + 1]);
         poses.length = 0;
     }
     // BuildingArt.draw calls this inside the cannon's own part order: 'body' where the barrel
@@ -4319,8 +4331,7 @@ class GLRenderer {
             mark(b, 58, color, translate(definition.name), false);
         }
     }
-    drawStrategicLabels() {
-        const ctx = this.fxCtx;
+    drawStrategicLabels(ctx = this.fxCtx) {
         if (!ctx || !this.snapshot) return;
         const sc = this.sc(),
             side = this.mySide();
@@ -4527,8 +4538,7 @@ class GLRenderer {
         ctx.restore();
     }
 
-    drawClientCombatFx() {
-        const ctx = this.fxCtx;
+    drawClientCombatFx(ctx = this.fxCtx) {
         if (!ctx || !this.fxCanvas) return;
         let write = 0;
         const sc = this.sc();
@@ -5338,7 +5348,7 @@ class GLRenderer {
         }
     }
 
-    drawWorldHudOverlay(pixelRatio) {
+    drawWorldHudOverlay(pixelRatio, shader) {
         const ctx = this.fxCtx,
             snap = this.snapshot;
         if (!ctx || !this.fxCanvas || !snap) return;
@@ -5471,31 +5481,47 @@ class GLRenderer {
         }
         bars.length = write;
         // Marks reserve their place against HP and stay attached to the unit. HP remains in front.
-        this.plumLook.drawMarks(this, ctx, pixelRatio);
+        if (shader)
+            shader.effect('plum-status', (brush) =>
+                this.plumLook.drawMarks(this, brush, pixelRatio),
+            );
+        else this.plumLook.drawMarks(this, ctx, pixelRatio);
+        const drawBuildingBar = (out, { barX, barY, width, height, ratio }) => {
+            out.fillStyle = 'rgba(18,24,28,.72)';
+            out.fillRect(barX - sc, barY - sc, width + 2 * sc, height + 2 * sc);
+            out.fillStyle = ratio > 0.48 ? '#62c775' : '#f04d49';
+            out.fillRect(barX, barY, width * ratio, height);
+        };
         for (const { x, barX, barY, width, height, ratio, counter } of buildingHud) {
-            if (counter)
-                this.drawMortarCounter(
-                    ctx,
-                    x,
-                    counter.top,
-                    counter.count,
-                    counter.required,
-                    pixelRatio,
-                );
+            if (counter) {
+                const drawCounter = (brush) =>
+                    this.drawMortarCounter(
+                        brush,
+                        x,
+                        counter.top,
+                        counter.count,
+                        counter.required,
+                        pixelRatio,
+                    );
+                if (shader) shader.effect('mortar-counter', drawCounter);
+                else drawCounter(ctx);
+            }
             if (ratio == null) continue;
-            ctx.fillStyle = 'rgba(18,24,28,.72)';
-            ctx.fillRect(barX - sc, barY - sc, width + 2 * sc, height + 2 * sc);
-            ctx.fillStyle = ratio > 0.48 ? '#62c775' : '#f04d49';
-            ctx.fillRect(barX, barY, width * ratio, height);
+            const bar = { barX, barY, width, height, ratio };
+            if (shader) shader.effect('building-hp', drawBuildingBar, bar);
+            else drawBuildingBar(ctx, bar);
         }
-        for (const bar of bars) drawUnitHealthBar(ctx, bar);
-        this.drawCreepHeals(ctx);
+        for (const bar of bars) {
+            if (shader) shader.effect('unit-hp', drawUnitHealthBar, bar);
+            else drawUnitHealthBar(ctx, bar);
+        }
+        if (shader) shader.effect('creep-heal', (brush) => this.drawCreepHeals(brush));
+        else this.drawCreepHeals(ctx);
 
         ctx.restore();
     }
-    drawSelectedBuildingOverlay() {
-        const ctx = this.fxCtx,
-            snap = this.snapshot,
+    drawSelectedBuildingOverlay(ctx = this.fxCtx) {
+        const snap = this.snapshot,
             id = this.selectedBuildingId;
         if (!ctx || !snap || !id) return;
         const side = this.mySide(),
@@ -5605,7 +5631,7 @@ class GLRenderer {
     // (actor.mouthTip, mirrored with the figure) along the interpolated aim to the breath's reach, painted by the
     // sprite contract's breath.drawFlame, which also draws the smoke of one cooling down between breaths. Nothing is
     // allocated per frame; the geometry record is reused.
-    drawBreathFlames(ctx) {
+    drawBreathFlames(ctx, shader) {
         const now = this.presentationNow(),
             mouth = (this._flameMouth ??= { x: 0, y: 0 });
         for (const u of this.visibleUnitFrame) {
@@ -5623,7 +5649,8 @@ class GLRenderer {
             f.ageMs = now - f.startedAt;
             f.stopMs = f.on ? null : f.stoppedAt === null ? Infinity : now - f.stoppedAt;
             f.clockMs = now;
-            art.drawFlame(ctx, f);
+            if (shader) shader.effect('breath', art.drawFlame, f);
+            else art.drawFlame(ctx, f);
         }
     }
 
@@ -5736,7 +5763,7 @@ class GLRenderer {
     // Every chain unit's lightning (UnitChainAttack), over the units: from the tip its art reports (actor.boltTip)
     // through each held enemy's body on screen (a flyer's at its height), painted by the sprite contract's
     // chain.drawBolt. A link whose enemy is not drawn this frame (off screen, hidden) ends the drawn chain there.
-    drawChainBolts(ctx) {
+    drawChainBolts(ctx, shader) {
         const now = this.presentationNow(),
             tip = (this._chainTip ??= { x: 0, y: 0 });
         for (const u of this.visibleUnitFrame) {
@@ -5780,7 +5807,10 @@ class GLRenderer {
             }
             bolt.count = count;
             bolt.clockMs = now;
-            if (bolt.channel || bolt.telegraph >= 0 || bolt.fadeCount) art.drawBolt(ctx, bolt);
+            if (bolt.channel || bolt.telegraph >= 0 || bolt.fadeCount) {
+                if (shader) shader.effect('chain', art.drawBolt, bolt);
+                else art.drawBolt(ctx, bolt);
+            }
         }
     }
     chainBuilding(id) {
@@ -5795,23 +5825,40 @@ class GLRenderer {
 
         ctx.clearRect(0, 0, this.fxCanvas.width, this.fxCanvas.height);
 
-        // Stable presentation order. It never changes with unit count:
-        // world annotations -> decorative combat VFX -> persistent world HUD -> numbers -> status/selection.
-        if (!this.showcase) this.drawStrategicLabels();
-        this.drawStickyWrapOverlay();
+        // Composition stays ordered on one field GPU target: annotations -> status art -> effects
+        // -> persistent world HUD -> numbers -> selection. A uses the original Canvas2D route.
+        const fieldFx = this.fieldFx;
+        const renderFieldLayer = (name, author) => {
+            if (!fieldFx) {
+                author(ctx);
+                return;
+            }
+            fieldFx.reset();
+            fieldFx.effect(name, author);
+            fieldFx.draw(this);
+        };
+        if (!this.showcase)
+            renderFieldLayer('world-labels', (brush) => this.drawStrategicLabels(brush));
+        renderFieldLayer('sticky-wrap', (brush) => this.drawStickyWrapOverlay(brush));
 
-        // Decorative presentation is always below information overlays.
-        this.drawEmergencyDrops(ctx);
-        this.drawBreathFlames(ctx);
-        this.drawChainBolts(ctx);
-        this.drawClientCombatFx();
-        this.plumLook.drawImpacts(this, ctx);
+        fieldFx?.reset();
+        if (fieldFx) fieldFx.effect('emergency-drop', (brush) => this.drawEmergencyDrops(brush));
+        else this.drawEmergencyDrops(ctx);
+        this.drawBreathFlames(ctx, fieldFx);
+        this.drawChainBolts(ctx, fieldFx);
+        if (fieldFx) fieldFx.effect('combat-fx', (brush) => this.drawClientCombatFx(brush));
+        else this.drawClientCombatFx(ctx);
+        if (fieldFx)
+            fieldFx.effect('plum-impact', (brush) => this.plumLook.drawImpacts(this, brush));
+        else this.plumLook.drawImpacts(this, ctx);
+        fieldFx?.draw(this);
 
         const pixel = this.fxCanvas.width / Math.max(1, this.canvas.clientWidth);
         this.worldHudSpace.reset(pixel);
         this.liftedDamageSpace.reset(pixel);
-        this.drawWorldHudOverlay(pixel);
-
+        fieldFx?.reset();
+        this.drawWorldHudOverlay(pixel, fieldFx);
+        fieldFx?.draw(this);
         let write = 0,
             ordinary = 0,
             placed = 0;
@@ -5834,6 +5881,7 @@ class GLRenderer {
         const targets = this.visibleDamageTargets;
         targets.clear();
 
+        fieldFx?.reset();
         // Existing numbers keep the lane they appeared in. Only new numbers compete for remaining space.
         const sc = this.sc();
         for (const pass of ['placed', 'new', 'priority'])
@@ -5890,14 +5938,20 @@ class GLRenderer {
                     if (ordinaryDamage && f.targetId != null) targets.add(f.targetId);
                     placement.y -= f.numberLayout.liftCss * pixel;
                 }
-                NumberLook.draw(ctx, f, preset, x, y, sc, age, pixel, quiet, placement);
+                if (fieldFx)
+                    fieldFx.effect('floating-feedback', (brush) =>
+                        NumberLook.draw(brush, f, preset, x, y, sc, age, pixel, quiet, placement),
+                    );
+                else NumberLook.draw(ctx, f, preset, x, y, sc, age, pixel, quiet, placement);
             }
 
+        fieldFx?.draw(this);
         // Keep selection and the current firing order readable over explosions.
-        if (!this.showcase || this.replayOrientationRole) this.drawSharedShellCargo();
+        if (!this.showcase || this.replayOrientationRole)
+            renderFieldLayer('cargo', (brush) => this.drawSharedShellCargo(brush));
         if (!this.showcase) {
-            this.drawSelectedBuildingOverlay();
-            this.drawLaunchAimOrder();
+            renderFieldLayer('selection', (brush) => this.drawSelectedBuildingOverlay(brush));
+            renderFieldLayer('launch-order', (brush) => this.drawLaunchAimOrder(brush));
         }
     }
 
@@ -5921,9 +5975,8 @@ class GLRenderer {
 
     // The same interpolated shell positions used by the WebGL pass. No new world entities,
     // draw calls or reconstructed cargo counts; only friendly shared-volley shells get a badge.
-    drawSharedShellCargo() {
-        const ctx = this.fxCtx,
-            ratio = this.fxCanvas.width / Math.max(1, this.canvas.clientWidth);
+    drawSharedShellCargo(ctx = this.fxCtx) {
+        const ratio = this.fxCanvas.width / Math.max(1, this.canvas.clientWidth);
         const fontSize = 11 * ratio,
             offset = Math.max(12 * ratio, 32 * this.sc());
         ctx.save();
@@ -5953,10 +6006,9 @@ class GLRenderer {
         ctx.restore();
     }
 
-    drawLaunchAimOrder() {
+    drawLaunchAimOrder(ctx = this.fxCtx) {
         if (!this.launchAimOrder?.length) return;
-        const ctx = this.fxCtx,
-            ratio = this.fxCanvas.width / Math.max(1, this.canvas.clientWidth);
+        const ratio = this.fxCanvas.width / Math.max(1, this.canvas.clientWidth);
         ctx.save();
         ctx.font = `800 ${12 * ratio}px system-ui,sans-serif`;
         ctx.textAlign = 'center';
@@ -8966,6 +9018,31 @@ class GLRenderer {
             this.circle(x, y, r * 0.2, [0.78, 0.32, 0.34, 0.78], 8);
         }
     }
+    fieldLightSource(fx, muzzle) {
+        const terrain = this.world.terrain.surfaces.heightAt(fx.x, fx.y);
+        const impact = Number.isFinite(fx.impactHeightFP) ? fx.impactHeightFP / FP : terrain;
+        if (muzzle) {
+            const cannon = this.snapshot.buildings?.find((b) => b.id === fx.cannonId) ?? {
+                id: fx.cannonId,
+                type: fx.cannonType,
+                x: fx.x,
+                y: fx.y,
+                side: fx.side,
+            };
+            if (BuildingDefinition.get(cannon.type)) {
+                const pose = BuildingArt.pose(
+                    this.cannonArtOptions(cannon, {
+                        aim: { dx: fx.aimDx, dy: fx.aimDy },
+                        fireAgeMs: fx.clock.ageMs,
+                        power: fx.power,
+                    }),
+                );
+                return { ...pose.muzzle, height: terrain + 46 };
+            }
+        }
+        const [x, y] = this.worldToPx(this.viewX(fx.x), this.viewY(fx.y), impact);
+        return { x, y, height: impact + (muzzle ? 46 : 2) };
+    }
     renderGroundPass() {
         this.renderStage = 'ground';
         this.renderEntity = null;
@@ -8979,6 +9056,7 @@ class GLRenderer {
         this.begin();
         this.setRenderDepth(0.969);
         this.mapLook.drawGroundMarks(this);
+        this.fieldLighting.paintGround(this);
         // The blight fields go into this same triangle stream: no draw of their own.
         this.drawBlightField();
         this.drawFogArrivalGround();
@@ -10198,6 +10276,7 @@ class GLRenderer {
         }
     }
     renderUiFxPass() {
+        this.fieldLighting.drawHalos(this);
         this.drawBurstShotAmmo();
         this.drawFloatingFx();
         this.passState.depthWrite = true;
@@ -10403,6 +10482,7 @@ class GLRenderer {
 
             this.stickyWrapPoses.length = 0;
             this.mountedUnitAnchors.clear();
+            this.fieldLighting.prepare(this);
             this.passProfiler.measure('ground', () => this.renderGroundPass());
             this.vectorAssetDrawnInstances = 0;
             this.vectorTerrainOcclusionTests = 0;
