@@ -5,10 +5,10 @@ import {
     mapMaterialPlanes,
 } from '../render/map-material-atlas.js';
 import {
-    PBR_BODY_TYPES,
-    spriteMaterialFrames,
-    spriteMaterialPlanes,
-} from '../render/sprite-material-planes.js';
+    BUILDING_MATERIALS,
+    collectUnitMaterial,
+    fogMaterialPlanes,
+} from '../render/world-materials.js';
 
 const NAMES = {
     grass: '잔디',
@@ -41,6 +41,17 @@ const NAMES = {
     fence: '울타리',
     flag: '깃발',
 };
+const PROP_THEMES = Object.freeze({
+    cabin: 'nut-forest',
+    hollowTree: 'nut-forest',
+    log: 'nut-forest',
+    pine: 'nut-forest',
+    stump: 'nut-forest',
+    cottage: 'field-town',
+    silo: 'field-town',
+    beacon: 'wind-hill',
+});
+const SURFACE_PROPS = Object.freeze({ stone: 'rock', leaf: 'tree', metal: 'hoe', cloth: 'flag' });
 const VIEWS = [
     ['all', '전체 맵'],
     ['albedo', '알베도'],
@@ -106,27 +117,24 @@ function collectBodies(gamekit, specs, sheets, unitName) {
     const textureAtlas = { width: 2048, height: 1024, gutter: 1 };
     textureAtlas.layers =
         gamekit.estimateTextureAtlasLayers(
-            [
-                ...gamekit.VECTOR_RENDERER_ATLAS_REGIONS,
-                ...new Set(PBR_BODY_TYPES.map((id) => sheets[id])),
-            ],
+            [...gamekit.VECTOR_RENDERER_ATLAS_REGIONS, ...new Set(Object.values(sheets))],
             textureAtlas,
         ) + 1;
     const device = new gamekit.WebGLDevice(canvas, { textureAtlas });
     try {
         const context = new gamekit.VectorContext(device);
         try {
-            return PBR_BODY_TYPES.map((id) => {
+            return Object.keys(specs).map((id) => {
                 const spec = specs[id],
                     sheet = sheets[id];
                 const sprite = new spec.renderer(context, sheet, gamekit, spec.art);
-                const frames = spriteMaterialFrames(sprite);
+                const { frames, planes } = collectUnitMaterial(id, sprite, sheet);
                 return {
                     id,
                     name: unitName(id),
                     category: 'unit',
                     frames,
-                    planes: spriteMaterialPlanes(sheet, frames),
+                    planes,
                     source: `스프라이트 기반 자동 생성 · 몸체 패스 파츠 ${frames.length}개`,
                 };
             });
@@ -145,6 +153,7 @@ export function openPbrResourceBoard({
     unitName,
     unitPortrait,
     buildings,
+    fogSheet,
 }) {
     const css = element('link');
     css.rel = 'stylesheet';
@@ -159,7 +168,7 @@ export function openPbrResourceBoard({
         element('h1', 'PBR 리소스 검수'),
         element(
             'p',
-            '필드 셰이더 검수판의 재질과 실게임 입 안쪽·총구·포구 에미시브 맵을 표시합니다.',
+            '인게임 재질과 같은 맵을 표시합니다. 원본 맵과 실제 전장 적용 결과를 각각 확인할 수 있습니다.',
         ),
         element(
             'p',
@@ -167,6 +176,57 @@ export function openPbrResourceBoard({
         ),
     );
     root.append(header);
+    const sceneURL = (group, id, materials = true) => {
+        const params = new URLSearchParams({
+            debug: '1',
+            scene: 'material-roster',
+            map: 'small-field',
+            seed: '1',
+            tick: '0',
+            group,
+        });
+        if (id) params.set('id', id);
+        if (!materials) params.set('materials', '0');
+        return '?' + params.toString();
+    };
+    const compare = element('details', '', 'pbr-result');
+    compare.append(element('summary', '실제 전장 적용 결과 비교'));
+    const resultControls = element('div', '', 'pbr-controls');
+    const resultGroupLabel = element('label', '장면 ');
+    const resultGroup = element('select');
+    for (const [value, label] of [
+        ['all', '유닛·대포·지형 함께'],
+        ['unit', '전체 유닛'],
+        ['building', '전체 대포·건물'],
+        ['landscape', '지형·장식'],
+        ['creature', '검은 안개'],
+    ])
+        resultGroup.add(new Option(label, value));
+    resultGroupLabel.append(resultGroup);
+    const before = element('button', '적용 전');
+    const after = element('button', '적용 후');
+    const full = element('a', '전체 화면으로');
+    resultControls.append(resultGroupLabel, before, after, full);
+    const viewport = element('iframe', '', 'pbr-game-preview');
+    viewport.title = '쌀콩팡 인게임 재질 적용 결과';
+    compare.append(resultControls, viewport);
+    root.append(compare);
+    let applied = true;
+    const show = (on) => {
+        applied = on;
+        const url = sceneURL(resultGroup.value, null, on);
+        before.setAttribute('aria-pressed', String(!on));
+        after.setAttribute('aria-pressed', String(on));
+        full.href = url;
+        viewport.src = url;
+    };
+    before.onclick = () => show(false);
+    after.onclick = () => show(true);
+    resultGroup.onchange = () => show(applied);
+    compare.addEventListener('toggle', () => {
+        if (compare.open) show(applied);
+        else viewport.removeAttribute('src');
+    });
     const controls = element('div', '', 'pbr-controls');
     const filterLabel = element('label', '리소스 ');
     const filter = element('select');
@@ -177,6 +237,7 @@ export function openPbrResourceBoard({
         unit: '유닛',
         surface: '공용 재질',
         prop: '맵 장식',
+        creature: '캠페인 생물',
     };
     for (const [value, label] of Object.entries(scopeLabels)) filter.add(new Option(label, value));
     filterLabel.append(filter);
@@ -229,20 +290,21 @@ export function openPbrResourceBoard({
     }));
     const sharedMuzzle = { emissive: muzzleEmissionMap() };
     const structureEntries = Object.entries(buildings).map(([id, form]) => {
-        const sourceArt = !form.launch
-            ? null
-            : form.visualCategory === 'forward-cannon'
-              ? 'forward-cannon.svg'
-              : 'cannon.svg';
+        const [primary, secondary] = BUILDING_MATERIALS[id];
+        const root = id === 'blight-root';
         return {
             id,
             name: form.name,
             category: 'building',
-            sourceArt,
-            planes: form.launch ? sharedMuzzle : null,
-            source: form.launch
-                ? '공용 포구 에미시브 · 발사할 때만 · 전용 노멀·ORM 없음'
-                : '기존 형상·색 표현 · 전용 노멀·ORM 없음',
+            planes: root ? fogMaterialPlanes(fogSheet, 'root') : surfaces[primary].planes,
+            frames: root ? [[0, 0, 200, 170]] : null,
+            emissionPlanes: form.launch ? sharedMuzzle : null,
+            extra: surfaces[secondary],
+            source: root
+                ? '기존 뿌리 아트에서 생성'
+                : form.launch
+                  ? '받침·포신 공용 노멀/ORM · 포구 에미시브'
+                  : '몸통 공용 노멀/ORM',
         };
     });
     let units = [];
@@ -255,40 +317,41 @@ export function openPbrResourceBoard({
     }
     const mapped = new Map(units.map((unit) => [unit.id, unit]));
     const chili = specs.chili?.mouthMaterial?.(sheets.chili);
-    if (chili)
-        mapped.set('chili', {
-            id: 'chili',
-            name: unitName('chili'),
+    const unitEntries = Object.keys(specs).map((id) => ({
+        ...(mapped.get(id) ?? {
+            id,
+            name: unitName(id),
             category: 'unit',
-            planes: chili,
-            source: '입 안쪽 에미시브 · 불을 뿜을 때만 적용 · 노멀·ORM 미적용',
-        });
-    const unitEntries = Object.keys(specs).map(
-        (id) =>
-            mapped.get(id) ?? {
-                id,
-                name: unitName(id),
-                category: 'unit',
-                planes: specs[id].muzzleEmissionMap ? sharedMuzzle : null,
-                source: specs[id].muzzleEmissionMap
-                    ? '공용 총구 에미시브 · 발사할 때만 · 전용 노멀·ORM 없음'
-                    : failed && PBR_BODY_TYPES.includes(id)
-                      ? '재질 확인 실패'
-                      : '기존 스프라이트 · 전용 노멀·ORM 없음',
-                unavailable: failed && PBR_BODY_TYPES.includes(id),
-            },
-    );
-    const entries = [...structureEntries, ...unitEntries, ...surfaces, ...props];
+            unavailable: true,
+            source: '재질 확인 실패',
+        }),
+        emissionPlanes:
+            id === 'chili' && chili
+                ? { emissive: chili.emissive }
+                : specs[id].muzzleEmissionMap
+                  ? sharedMuzzle
+                  : null,
+    }));
+    const creatures = ['normal', 'small'].map((id) => ({
+        id,
+        name: id === 'normal' ? '검은 안개' : '검은 안개 · 약화',
+        category: 'creature',
+        planes: fogMaterialPlanes(fogSheet, id),
+        frames: [[0, 0, 360, 290]],
+        source: '기존 검은 안개 원본에서 생성',
+    }));
+    const entries = [...structureEntries, ...unitEntries, ...creatures, ...surfaces, ...props];
     header.append(
         element(
             'p',
-            `유닛 ${units.length}/${Object.keys(specs).length}종 · 공용 재질 ${surfaces.length}개(중립 1개 포함) · 장식 참조 ${props.length}종 · 대포·건물 ${structureEntries.length}종(노멀·ORM 미적용). 발광 이펙트는 재질 맵 집계에서 제외합니다.`,
+            `유닛 몸체 ${units.length}/${Object.keys(specs).length}종 · 전장 재질 ${surfaces.length - 1}개(중립 별도) · 장식 참조 ${props.length}종 · 대포·건물 ${structureEntries.length}종. 표정·HUD·발광 이펙트는 표면 재질 집계에서 제외합니다.`,
         ),
     );
     if (failed)
         header.append(element('p', '유닛 파츠를 불러오지 못했습니다: ' + failed, 'pbr-error'));
     const cached = new WeakMap();
     function mapAvailable(entry, view) {
+        if (view === 'emissive') return !!entry.emissionPlanes?.emissive;
         if (!entry.planes) return false;
         return !!entry.planes[Object.hasOwn(CHANNEL, view) ? 'ormh' : view];
     }
@@ -351,12 +414,9 @@ export function openPbrResourceBoard({
                       ]
                     : [view.value];
             const row = element('div', '', 'pbr-planes');
-            let previews;
-            if (entry.planes) {
-                previews = cached.get(entry.planes);
-                if (!previews) cached.set(entry.planes, (previews = new Map()));
-            }
             for (const key of maps) {
+                const planes = key === 'emissive' ? entry.emissionPlanes : entry.planes;
+                const frames = key === 'emissive' ? null : entry.frames;
                 const label = VIEWS.find(([id]) => id === key)[1];
                 if (!mapAvailable(entry, key)) {
                     const figure = element('figure');
@@ -373,8 +433,9 @@ export function openPbrResourceBoard({
                     row.append(figure);
                     continue;
                 }
-                if (!previews.has(key))
-                    previews.set(key, texturePreview(entry.planes, key, entry.frames));
+                let previews = cached.get(planes);
+                if (!previews) cached.set(planes, (previews = new Map()));
+                if (!previews.has(key)) previews.set(key, texturePreview(planes, key, frames));
                 const preview = previews.get(key);
                 const image = element('canvas');
                 image.width = preview.width;
@@ -387,6 +448,20 @@ export function openPbrResourceBoard({
                 row.append(figure);
             }
             card.append(row);
+            const focused = ['unit', 'building', 'creature'].includes(entry.category);
+            const result = element('a', '인게임 적용 결과');
+            if (focused) result.href = sceneURL(entry.category, entry.id);
+            else {
+                const params = new URLSearchParams(sceneURL('landscape', null).slice(1));
+                const prop = entry.category === 'prop' ? entry.id : SURFACE_PROPS[entry.id];
+                if (prop) {
+                    params.set('prop', prop);
+                    params.set('theme', PROP_THEMES[prop] ?? 'paddy');
+                } else if (entry.id === 'timber' || entry.id === 'water')
+                    params.set('map', 'causeway-flats');
+                result.href = '?' + params.toString();
+            }
+            card.append(result);
             if (entry.extra) {
                 const extra = element('p', `추가 공용 재질: ${entry.extra.name} (공용 재질 목록)`);
                 card.append(extra);

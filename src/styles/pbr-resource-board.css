@@ -99,3 +99,34 @@
     background: #332b22;
     font-size: 0.8rem;
 }
+
+.pbr-result {
+    margin-block: 1rem;
+    padding: 0.75rem;
+    border: 1px solid #526b54;
+    border-radius: 0.5rem;
+}
+.pbr-result summary {
+    cursor: pointer;
+}
+.pbr-result button {
+    font: inherit;
+    padding: 0.5rem 0.7rem;
+    border-radius: 0.4rem;
+    border: 1px solid #70846f;
+    color: #edf3e8;
+    background: #2d382e;
+}
+.pbr-result button[aria-pressed='true'] {
+    background: #4a734c;
+}
+.pbr-game-preview {
+    display: block;
+    width: 100%;
+    height: min(66dvh, 600px);
+    border: 0;
+}
+.pbr-card a {
+    display: inline-block;
+    margin-top: 0.5rem;
+}

@@ -1,6 +1,3 @@
-// The material-bearing body layouts from the Rally PBR review. Face/foreground art is not a candidate.
-export const PBR_BODY_TYPES = Object.freeze(['watermelon', 'rice', 'pea', 'redbean']);
-
 // RGB normal / ORM data is generated once from the exact art crops. Each body
 // uses a shallow convex cross-section; small luminance detail is embossed without
 // changing existing silhouettes. Front/face pixels keep their original ink.
@@ -72,28 +69,4 @@ export function spriteMaterialPlanes(canvas, frames) {
             }
     }
     return { albedo, normal: { width, height, data: normal }, ormh: { width, height, data: ormh } };
-}
-function crops(data, region) {
-    return Array.from({ length: data.parts.length }, (_, i) => {
-        const offset = i * 4,
-            uv = data.uvRects;
-        return [
-            Math.round(uv[offset] * region.atlas.width - region.x),
-            Math.round(uv[offset + 1] * region.atlas.height - region.y),
-            Math.round(uv[offset + 2] * region.atlas.width),
-            Math.round(uv[offset + 3] * region.atlas.height),
-        ];
-    });
-}
-// Derive the swatches from the same atlas placements and the exact set of rendered body poses.
-export function spriteMaterialFrames(sprite) {
-    const region = sprite.region ?? sprite.atlas.region;
-    const layouts = sprite.rollBody ? [...sprite.body, sprite.rollBody] : [sprite.atlas.back];
-    return [
-        ...new Map(
-            layouts
-                .flatMap((layout) => crops(layout, region))
-                .map((frame) => [frame.join(','), frame]),
-        ).values(),
-    ];
 }

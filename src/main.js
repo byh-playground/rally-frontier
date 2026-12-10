@@ -1,3 +1,5 @@
+import { WorldMaterials } from './render/world-materials.js';
+import { GROUND_GPU_FLOATS, SurfaceMaterial, WORLD_CEL_GLSL } from './render/world-cel.js';
 import './i18n/shell.js';
 import { locale, msg, t as translate } from './i18n/locale.js';
 import { RESOURCES, ResourceDisplay } from './ui/resource-display.js';
@@ -1016,6 +1018,12 @@ class GLRenderer {
             safeAlphaRunBatching: true,
         });
         this.vectorContext.acquireMeshRenderer();
+        const debugMaterials = new URLSearchParams(location.search);
+        this.worldMaterials = new WorldMaterials(
+            this.device,
+            RallyGamekit,
+            !debugMaterials.has('debug') || debugMaterials.get('materials') !== '0',
+        );
         this.grainTeamRings = Object.fromEntries(
             ['friendly', 'enemy', 'neutral'].map((relation) => [
                 relation,
@@ -1203,16 +1211,41 @@ class GLRenderer {
         });
         this.fogBuf = this.device.createVertexBuffer({ capacityBytes: 5 * 8192 * 4 });
         // The solid ground and its paddy atlas quads keep their authored paint order. A negative alpha
-        // selects the atlas and uses the first two color lanes for UV, with no increase in vertex stride.
+        // selects the atlas and uses the first two color lanes for UV. One packed value carries normal/material.
         this.groundMeshPipeline = this.device.createPipeline({
-            vertex: `attribute vec2 a;attribute vec2 off;attribute vec4 ac;uniform vec2 r;uniform vec2 o;uniform vec2 ex;uniform vec2 ey;uniform float sc;uniform float depth;varying lowp vec4 vc;varying highp vec2 vuv;void main(){vec2 s=o+a.x*ex+a.y*ey+off*sc;vec2 p=s/r*2.0-1.0;gl_Position=vec4(p.x,-p.y,depth,1.0);vc=ac;vuv=ac.xy;}`,
+            vertex: `attribute vec2 a;attribute vec2 off;attribute vec4 ac;attribute highp float material;uniform highp vec2 r;uniform vec2 o;uniform vec2 ex;uniform vec2 ey;uniform float sc;uniform float depth;varying lowp vec4 vc;varying highp vec2 vuv;varying highp vec2 groundXY;varying mediump vec3 mtl;varying lowp float subjectFacing;void main(){vec2 s=o+a.x*ex+a.y*ey+off*sc;vec2 p=s/r*2.0-1.0;gl_Position=vec4(p.x,-p.y,depth,1.0);vc=ac;vuv=ac.xy;groundXY=a;
+            float m=floor(material/65536.0);
+            vec2 norm=(vec2(mod(material,256.0),mod(floor(material/256.0),256.0))-127.0)/127.0;
+            subjectFacing=sign(ex.x);mtl=vec3(norm*subjectFacing,m);}`,
             // GameKit uploads premultiplied canvas pixels. Convert to straight alpha for drawBatch.
-            fragment: `precision mediump float;varying lowp vec4 vc;varying highp vec2 vuv;uniform sampler2D paddyAtlas;void main(){if(vc.a<0.0){vec4 texel=texture2D(paddyAtlas,vuv);if(texel.a==0.0)discard;gl_FragColor=vec4(texel.rgb/texel.a,texel.a);}else{gl_FragColor=vc;}}`,
-            stride: 32,
+            fragment: `precision mediump float;varying lowp vec4 vc;varying highp vec2 vuv;varying highp vec2 groundXY;uniform sampler2D paddyAtlas;uniform vec3 sceneSun;uniform float sceneCel;uniform highp float sceneMaterialTime;uniform highp vec2 r;varying mediump vec3 mtl;varying lowp float subjectFacing;
+            ${WORLD_CEL_GLSL}
+            void main(){
+                vec4 color=vc;
+                if(vc.a<0.0){vec4 texel=texture2D(paddyAtlas,vuv);if(texel.a==0.0)discard;color=vec4(texel.rgb/texel.a,texel.a);}
+                if(sceneCel>.5){
+                    vec3 n=normalize(vec3(mtl.xy,sqrt(max(.10,1.0-dot(mtl.xy,mtl.xy)))));
+                    color.rgb=celWorldColor(color.rgb,n,mtl.z,groundXY,sceneSun,sceneMaterialTime,subjectFacing);
+                    if(mtl.z<6.5 || mtl.z>7.5){
+                        float farMist=.052*smoothstep(.64,.98,gl_FragCoord.y/max(r.y,1.0));
+                        color.rgb=mix(color.rgb,vec3(.74,.79,.66),farMist);
+                    }
+                } else if(sceneSun.z>0.0){
+                    // Soft top-light and subtle micro-relief on the actual painted surface.
+                    vec2 f=groundXY*vec2(.018,.025);
+                    vec3 n=normalize(vec3(cos(f.x+sin(f.y))*.105,sin(f.y+cos(f.x))*.135,1.0));
+                    float d=dot(n,normalize(sceneSun));
+                    float relief=smoothstep(.30,.84,d);
+                    color.rgb*=mix(vec3(.86,.90,.96),vec3(1.12,1.07,.97),relief);
+                }
+                gl_FragColor=color;
+            }`,
+            stride: GROUND_GPU_FLOATS * 4,
             attributes: [
                 { name: 'a', size: 2, offset: 0 },
                 { name: 'off', size: 2, offset: 8 },
                 { name: 'ac', size: 4, offset: 16 },
+                { name: 'material', size: 1, offset: 32 },
             ],
             uniforms: {
                 r: '2f',
@@ -1222,6 +1255,13 @@ class GLRenderer {
                 sc: '1f',
                 depth: '1f',
                 paddyAtlas: '1i',
+                mapMaterialAtlas: '1i',
+                sceneTextures: '1f',
+                sceneWoodAxis: '2f',
+                mapScale: '1f',
+                sceneSun: '3f',
+                sceneCel: '1f',
+                sceneMaterialTime: '1f',
             },
         });
         this.groundMeshBuffer = this.device.createVertexBuffer({ capacityBytes: 4 });
@@ -1328,6 +1368,7 @@ class GLRenderer {
         this.effectArt = {};
         this.gameResourceHolds = null;
         this.combatFxLook.release();
+        this.worldMaterials.dispose();
         this.vectorContext.dispose();
         this.device.dispose();
     }
@@ -1423,6 +1464,24 @@ class GLRenderer {
         }
     }
 
+    prepareWorldMaterials() {
+        if (!this.worldMaterials.enabled || this.worldMaterials.pbr) return;
+        const C = this.vectorContext;
+        for (const [type, definition] of Object.entries(GRAIN_SPRITES))
+            this.spriteRenderers[type] ??= new definition.renderer(
+                C,
+                globalThis.RallySpriteCanvases[type],
+                RallyGamekit,
+                definition.art,
+            );
+        this.worldMaterials.prepare(
+            GRAIN_SPRITES,
+            this.spriteRenderers,
+            globalThis.RallySpriteCanvases,
+            globalThis.RallyBlackFogImage,
+        );
+    }
+
     prepareGameResources() {
         if (this.gameResourceHolds) return;
         const holds = [],
@@ -1430,6 +1489,7 @@ class GLRenderer {
             C = this.vectorContext,
             matrix = [1, 0, 0, 1, 0, 0];
         try {
+            this.prepareWorldMaterials();
             this.resize();
             for (const [type, definition] of Object.entries(GRAIN_SPRITES)) {
                 if (!this.spriteRenderers[type])
@@ -1542,6 +1602,7 @@ class GLRenderer {
             this.gameResourceHolds = holds;
         } catch (error) {
             if (C.active) C.endFrame();
+            this.worldMaterials.dispose();
             this.buildingArt.prune([]);
             for (const hold of holds) hold.release();
             for (const sprites of Object.values(this.spriteRenderers)) sprites.dispose();
@@ -3707,7 +3768,13 @@ class GLRenderer {
             const [ux, uy] = this.worldToPx(this.viewX(u.x), this.viewY(u.y));
             this.line(x, groundY, ux, uy, width, look.tether);
         }
-        this.blightArt.drawSac(this.sporeSacDisc, x, y, radius);
+        this.worldMaterials.applyMesh(
+            this.vectorContext,
+            this.mapLook.materialTexture,
+            SurfaceMaterial.leaf,
+            () => this.blightArt.drawSac(this.sporeSacDisc, x, y, radius),
+        );
+        if (this.worldMaterials.enabled) this.worldMaterials.activeBuildings.add(b.type);
         this.blightMounted.push(b, x, y, radius, this._renderDepth ?? 0, 0);
     }
     // A blighted soldier on a muzzle (clinging to it or riding it) is not in the grain list: its soot is noted here
@@ -7288,14 +7355,16 @@ class GLRenderer {
                 C.drawVectorActor(grain.actor, { matrix: grain.matrix });
                 grain.bodyDrawn = true;
             }
+        this.worldMaterials.begin();
         for (const grain of this.riceBodyGroup) {
             if (grain.beacon) this.drawBeaconOutline(grain);
             if (grain.black) grain.compiled.paint = BLIGHT_LOOK.black;
             if (grain.flash) grain.compiled.paint = grain.flashPaint;
-            grain.compiled.drawBody(grain.actor, grain.matrix, grain.depth);
+            this.worldMaterials.body(grain.compiled, grain.actor, grain.matrix, grain.depth);
             grain.compiled.paint = null;
             grain.bodyDrawn = true;
         }
+        this.worldMaterials.end(this.canvas, C.depthFunc);
         C.depth = 0;
         C.depthTest = false;
         C.depthWrite = false;
@@ -7845,7 +7914,18 @@ class GLRenderer {
         C.depthFunc = this.passState.depthFunc || 'lequal';
         const [x, y] = this.worldToPx(this.viewX(b.x), this.viewY(b.y)),
             unit = BLACK_FOG_LOOK.rootUnit * this.sc();
-        this.blackFogLook.draw('root', x, y, unit, unit, this._renderDepth ?? 0);
+        this.worldMaterials.drawFogPart(
+            this.canvas,
+            this.blackFogLook,
+            'root',
+            x,
+            y,
+            unit,
+            this._renderDepth ?? 0,
+            !!this.passState.depthEnabled,
+            C.depthFunc,
+        );
+        if (this.worldMaterials.enabled) this.worldMaterials.activeBuildings.add(b.type);
     }
     drawBlackFog(u) {
         if (this.frame.length) {
@@ -7858,12 +7938,17 @@ class GLRenderer {
         C.depthWrite = false;
         C.depthFunc = this.passState.depthFunc || 'lequal';
         const feet = this.unitFeetOnScreen(u);
-        this.blackFogLook.drawBody(
+        const { picture, scale } = BlackFogLook.body(RangeUtil.clamp(u.hp / u.maxHp, 0, 1));
+        this.worldMaterials.drawFogPart(
+            this.canvas,
+            this.blackFogLook,
+            picture,
             feet.x,
             feet.y,
-            BLACK_FOG_LOOK.bodyUnit * this.blackFogScale(u) * this.sc(),
-            RangeUtil.clamp(u.hp / u.maxHp, 0, 1),
+            scale * BLACK_FOG_LOOK.bodyUnit * this.blackFogScale(u) * this.sc(),
             this._renderDepth ?? 0,
+            !!this.passState.depthEnabled,
+            C.depthFunc,
         );
     }
     // On the ground under every unit: each fog's whisper range and the rings under the soldiers it whispers to.
@@ -13098,6 +13183,7 @@ class AppLifecycle {
                     unitName: (type) => UnitDefinition.get(type)?.name ?? type,
                     unitPortrait: (type) => grainPortrait(type, globalThis.RallyVectorAssets[type]),
                     buildings: BuildingDefinition.all,
+                    fogSheet: globalThis.RallyBlackFogImage,
                 });
                 AppLifecycle.finishBootGate();
                 return;
@@ -15135,8 +15221,11 @@ AppLifecycle.requestScreenWakeLock();
 BuildMetadataPresentation.renderBuildMetadata();
 void BUILD_META.load().then(() => BuildMetadataPresentation.renderBuildMetadata());
 
-const createShowcaseRenderer = (canvas, fxCanvas) =>
-    new GLRenderer(canvas, { deferLoop: true, showcase: true, fxCanvas });
+const createShowcaseRenderer = (canvas, fxCanvas) => {
+    const renderer = new GLRenderer(canvas, { deferLoop: true, showcase: true, fxCanvas });
+    if (new URLSearchParams(location.search).has('debug')) renderer.prepareWorldMaterials();
+    return renderer;
+};
 let campaignProgress;
 let roster;
 // Game metrics (src/session/usage-metrics.js). Only the title app creates it, so a debug address sends nothing.
