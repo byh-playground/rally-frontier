@@ -1,0 +1,370 @@
+import {
+    MAP_PROP_MATERIALS,
+    SurfaceMaterial,
+    mapMaterialPlanes,
+} from '../render/map-material-atlas.js';
+import {
+    PBR_BODY_TYPES,
+    spriteMaterialFrames,
+    spriteMaterialPlanes,
+} from '../render/sprite-material-planes.js';
+
+const NAMES = {
+    grass: '잔디',
+    soil: '다진 흙',
+    stone: '바위',
+    timber: '목재',
+    water: '물',
+    leaf: '잎',
+    paddy: '논',
+    shadow: '그림자용 중립 타일',
+    metal: '금속',
+    cloth: '천',
+    rock: '바위 장식',
+    beacon: '표지등',
+    silo: '저장탑',
+    tree: '나무',
+    pine: '소나무',
+    reeds: '갈대',
+    hollowTree: '속 빈 나무',
+    log: '통나무',
+    stump: '그루터기',
+    cabin: '오두막',
+    cottage: '집',
+    stack: '곡식 더미',
+    cart: '수레',
+    scarecrow: '허수아비',
+    hoe: '괭이',
+    windmill: '풍차',
+    barn: '헛간',
+    fence: '울타리',
+    flag: '깃발',
+};
+const VIEWS = [
+    ['all', '전체 맵'],
+    ['albedo', '알베도'],
+    ['normal', '노멀'],
+    ['ormh', 'ORM'],
+    ['ao', 'AO'],
+    ['roughness', '거칠기'],
+    ['metallic', '금속성'],
+];
+const CHANNEL = { ao: 0, roughness: 1, metallic: 2 };
+
+function element(tag, text, className) {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    if (className) el.className = className;
+    return el;
+}
+
+function texturePreview(planes, view, frames) {
+    const plane = planes[Object.hasOwn(CHANNEL, view) ? 'ormh' : view];
+    const canvas = element('canvas');
+    const columns = frames ? Math.ceil(Math.sqrt(frames.length)) : 1;
+    const size = frames ? 80 : plane.width;
+    canvas.width = columns * size;
+    canvas.height = frames ? Math.ceil(frames.length / columns) * size : plane.height;
+    const context = canvas.getContext('2d');
+    const tile = element('canvas');
+    const pixels = frames ?? [[0, 0, plane.width, plane.height]];
+    for (const [index, [sx, sy, w, h]] of pixels.entries()) {
+        tile.width = w;
+        tile.height = h;
+        const buffer = new Uint8ClampedArray(w * h * 4);
+        for (let y = 0; y < h; y++)
+            for (let x = 0; x < w; x++) {
+                const from = ((sy + y) * plane.width + sx + x) * 4;
+                const to = (y * w + x) * 4;
+                if (Object.hasOwn(CHANNEL, view))
+                    buffer.fill(plane.data[from + CHANNEL[view]], to, to + 3);
+                else buffer.set(plane.data.subarray(from, from + 3), to);
+                // Keep the source art silhouette on data maps; alter only display alpha.
+                buffer[to + 3] = planes.albedo.data[from + 3];
+            }
+        tile.getContext('2d').putImageData(new ImageData(buffer, w, h), 0, 0);
+        const padding = frames ? 8 : 0;
+        const scale = Math.min((size - padding) / w, (size - padding) / h);
+        const dw = w * scale,
+            dh = h * scale;
+        context.drawImage(
+            tile,
+            (index % columns) * size + (size - dw) / 2,
+            Math.floor(index / columns) * size + (size - dh) / 2,
+            dw,
+            dh,
+        );
+    }
+    return canvas;
+}
+
+function collectBodies(gamekit, specs, sheets, unitName) {
+    const canvas = element('canvas');
+    const textureAtlas = { width: 2048, height: 1024, gutter: 1 };
+    textureAtlas.layers =
+        gamekit.estimateTextureAtlasLayers(
+            [
+                ...gamekit.VECTOR_RENDERER_ATLAS_REGIONS,
+                ...new Set(PBR_BODY_TYPES.map((id) => sheets[id])),
+            ],
+            textureAtlas,
+        ) + 1;
+    const device = new gamekit.WebGLDevice(canvas, { textureAtlas });
+    try {
+        const context = new gamekit.VectorContext(device);
+        try {
+            return PBR_BODY_TYPES.map((id) => {
+                const spec = specs[id],
+                    sheet = sheets[id];
+                const sprite = new spec.renderer(context, sheet, gamekit, spec.art);
+                const frames = spriteMaterialFrames(sprite);
+                return {
+                    id,
+                    name: unitName(id),
+                    category: 'unit',
+                    frames,
+                    planes: spriteMaterialPlanes(sheet, frames),
+                    source: `스프라이트 기반 자동 생성 · 몸체 패스 파츠 ${frames.length}개`,
+                };
+            });
+        } finally {
+            context.dispose();
+        }
+    } finally {
+        device.dispose();
+    }
+}
+
+export function openPbrResourceBoard({
+    gamekit,
+    specs,
+    sheets,
+    unitName,
+    unitPortrait,
+    buildings,
+}) {
+    const css = element('link');
+    css.rel = 'stylesheet';
+    css.href = new URL('../styles/pbr-resource-board.css', import.meta.url).href;
+    document.head.append(css);
+    const root = element('main', '', 'pbr-board');
+    const back = element('a', '‹ 디버그 메뉴');
+    back.href = '?debug=1';
+    const header = element('header');
+    header.append(
+        back,
+        element('h1', 'PBR 리소스 검수'),
+        element(
+            'p',
+            '필드 셰이더 검수판의 재질 원본을 표시합니다. 일반 경기 렌더는 변경하지 않았습니다.',
+        ),
+        element(
+            'p',
+            '전장 알베도는 테마 색에 곱하는 디테일 맵입니다. 장식은 전용 맵이 아니라 공용 재질을 참조합니다. ORM: R=AO, G=거칠기, B=금속성.',
+        ),
+    );
+    root.append(header);
+    const controls = element('div', '', 'pbr-controls');
+    const filterLabel = element('label', '리소스 ');
+    const filter = element('select');
+    filter.setAttribute('aria-label', '리소스');
+    const scopeLabels = {
+        all: '전체',
+        building: '대포·건물',
+        unit: '유닛',
+        surface: '공용 재질',
+        prop: '맵 장식',
+    };
+    for (const [value, label] of Object.entries(scopeLabels)) filter.add(new Option(label, value));
+    filterLabel.append(filter);
+    const viewLabel = element('label', '보기 ');
+    const view = element('select');
+    view.setAttribute('aria-label', '보기');
+    for (const [id, label] of VIEWS) view.add(new Option(label, id));
+    viewLabel.append(view);
+    const coverageLabel = element('label', '적용 상태 ');
+    const coverage = element('select');
+    coverage.setAttribute('aria-label', '적용 상태');
+    coverage.add(new Option('전체', 'all'));
+    coverage.add(new Option('노멀·ORM 중 누락', 'missing'));
+    coverage.add(new Option('맵 있음', 'mapped'));
+    const query = new URLSearchParams(location.search);
+    if (Object.hasOwn(scopeLabels, query.get('group'))) filter.value = query.get('group');
+    if (['missing', 'mapped'].includes(query.get('coverage')))
+        coverage.value = query.get('coverage');
+    coverageLabel.append(coverage);
+    const count = element('output');
+    count.setAttribute('aria-live', 'polite');
+    controls.append(filterLabel, coverageLabel, viewLabel, count);
+    root.append(controls);
+    const grid = element('section', '', 'pbr-grid');
+    grid.setAttribute('aria-label', 'PBR 리소스');
+    root.append(grid);
+    document.body.append(root);
+
+    const surfaces = Object.entries(SurfaceMaterial).map(([id, index]) => ({
+        id,
+        name: NAMES[id],
+        category: 'surface',
+        planes: mapMaterialPlanes(index),
+        source: id === 'shadow' ? '중립 타일 · 표면 조명 미적용' : '절차 생성 · 공용 아틀라스',
+    }));
+    const props = Object.entries(MAP_PROP_MATERIALS).map(([id, index]) => ({
+        id,
+        name: NAMES[id],
+        category: 'prop',
+        planes: surfaces[index].planes,
+        source: `공용 재질: ${surfaces[index].name} · 개별 맵 없음`,
+        extra:
+            id === 'flag'
+                ? surfaces[SurfaceMaterial.cloth]
+                : id === 'hoe'
+                  ? surfaces[SurfaceMaterial.timber]
+                  : null,
+    }));
+    const structureEntries = Object.entries(buildings).map(([id, form]) => {
+        const sourceArt = !form.launch
+            ? null
+            : form.visualCategory === 'forward-cannon'
+              ? 'forward-cannon.svg'
+              : 'cannon.svg';
+        return {
+            id,
+            name: form.name,
+            category: 'building',
+            sourceArt,
+            source: form.launch
+                ? '원본 SVG와 표면 방향 기반 조명 · 전용 노멀·ORM 없음'
+                : '기존 형상·색 표현 · 전용 노멀·ORM 없음',
+        };
+    });
+    let units = [];
+    let failed = '';
+    try {
+        units = collectBodies(gamekit, specs, sheets, unitName);
+    } catch (error) {
+        failed = error.message;
+        console.error(error);
+    }
+    const mapped = new Map(units.map((unit) => [unit.id, unit]));
+    const unitEntries = Object.keys(specs).map(
+        (id) =>
+            mapped.get(id) ?? {
+                id,
+                name: unitName(id),
+                category: 'unit',
+                source:
+                    failed && PBR_BODY_TYPES.includes(id)
+                        ? '재질 확인 실패'
+                        : '기존 스프라이트 · 전용 노멀·ORM 없음',
+                unavailable: failed && PBR_BODY_TYPES.includes(id),
+            },
+    );
+    const entries = [...structureEntries, ...unitEntries, ...surfaces, ...props];
+    header.append(
+        element(
+            'p',
+            `유닛 ${units.length}/${Object.keys(specs).length}종 · 공용 재질 ${surfaces.length}개(중립 1개 포함) · 장식 참조 ${props.length}종 · 대포·건물 ${structureEntries.length}종(노멀·ORM 미적용). 발광 이펙트는 재질 맵 집계에서 제외합니다.`,
+        ),
+    );
+    if (failed)
+        header.append(element('p', '유닛 파츠를 불러오지 못했습니다: ' + failed, 'pbr-error'));
+    const cached = new WeakMap();
+    function mapAvailable(entry, view) {
+        if (!entry.planes) return false;
+        return !!entry.planes[Object.hasOwn(CHANNEL, view) ? 'ormh' : view];
+    }
+    function missingMaterial(entry) {
+        return (
+            !entry.unavailable &&
+            entry.id !== 'shadow' &&
+            (!mapAvailable(entry, 'normal') || !mapAvailable(entry, 'ormh'))
+        );
+    }
+    function originalArt(entry) {
+        const image = element('img');
+        image.alt = entry.name + ' 원본 아트';
+        image.loading = 'lazy';
+        if (entry.sourceArt) {
+            image.src = new URL('../../assets/units/' + entry.sourceArt, import.meta.url).href;
+            return image;
+        }
+        if (entry.category === 'unit') {
+            // Existing game portrait factory, not generated PBR albedo.
+            void Promise.resolve()
+                .then(() => unitPortrait(entry.id))
+                .then((src) => {
+                    if (src) image.src = src;
+                })
+                .catch(() => image.remove());
+            return image;
+        }
+        return null;
+    }
+    function draw() {
+        const visible = entries.filter((entry) => {
+            if (filter.value !== 'all' && entry.category !== filter.value) return false;
+            if (coverage.value === 'missing') return missingMaterial(entry);
+            if (coverage.value === 'mapped') return entry.id !== 'shadow' && !!entry.planes;
+            return true;
+        });
+        const maps = view.value === 'all' ? ['albedo', 'normal', 'ormh'] : [view.value];
+        const fragment = document.createDocumentFragment();
+        for (const entry of visible) {
+            const card = element('article', '', 'pbr-card');
+            card.dataset.resource = entry.category + ':' + entry.id;
+            card.dataset.coverage = entry.unavailable
+                ? 'unknown'
+                : missingMaterial(entry)
+                  ? 'missing'
+                  : entry.id === 'shadow'
+                    ? 'neutral'
+                    : 'mapped';
+            card.append(element('h2', entry.name), element('p', entry.source));
+            const row = element('div', '', 'pbr-planes');
+            let previews;
+            if (entry.planes) {
+                previews = cached.get(entry.planes);
+                if (!previews) cached.set(entry.planes, (previews = new Map()));
+            }
+            for (const key of maps) {
+                const label = VIEWS.find(([id]) => id === key)[1];
+                if (!mapAvailable(entry, key)) {
+                    const figure = element('figure');
+                    const art = key === 'albedo' ? originalArt(entry) : null;
+                    const state = entry.unavailable ? '확인 실패' : '맵 미적용';
+                    figure.append(
+                        art ?? element('div', state, 'pbr-missing'),
+                        element('figcaption', art ? '원본 아트 (맵 아님)' : label),
+                    );
+                    row.append(figure);
+                    continue;
+                }
+                if (!previews.has(key))
+                    previews.set(key, texturePreview(entry.planes, key, entry.frames));
+                const preview = previews.get(key);
+                const image = element('canvas');
+                image.width = preview.width;
+                image.height = preview.height;
+                image.setAttribute('role', 'img');
+                image.setAttribute('aria-label', entry.name + ' ' + label);
+                image.getContext('2d').drawImage(preview, 0, 0);
+                const figure = element('figure');
+                figure.append(image, element('figcaption', label));
+                row.append(figure);
+            }
+            card.append(row);
+            if (entry.extra) {
+                const extra = element('p', `추가 공용 재질: ${entry.extra.name} (공용 재질 목록)`);
+                card.append(extra);
+            }
+            fragment.append(card);
+        }
+        grid.replaceChildren(fragment);
+        count.textContent = `${visible.length}개 표시`;
+    }
+    filter.addEventListener('change', draw);
+    view.addEventListener('change', draw);
+    coverage.addEventListener('change', draw);
+    draw();
+}

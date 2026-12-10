@@ -13089,6 +13089,19 @@ class AppLifecycle {
                 AppLifecycle.finishBootGate();
                 return;
             }
+            if (query.get('board') === 'pbr-resources') {
+                const { openPbrResourceBoard } = await import('./ui/pbr-resource-board.js');
+                openPbrResourceBoard({
+                    gamekit: RallyGamekit,
+                    specs: GRAIN_SPRITES,
+                    sheets: globalThis.RallySpriteCanvases,
+                    unitName: (type) => UnitDefinition.get(type)?.name ?? type,
+                    unitPortrait: (type) => grainPortrait(type, globalThis.RallyVectorAssets[type]),
+                    buildings: BuildingDefinition.all,
+                });
+                AppLifecycle.finishBootGate();
+                return;
+            }
             // `board=motion`: a live page, not a tick-stepped scene.
             if (query.get('board') === 'motion') {
                 const { openMotionBoard } = await import('./ui/motion-board.js');
