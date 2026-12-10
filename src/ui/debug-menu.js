@@ -6,6 +6,11 @@ import { useDebugStyle } from './debug-style.js';
 
 const PAGES = Object.freeze([
     {
+        query: 'debug=1&board=pbr-resources',
+        title: 'PBR 리소스 검수',
+        note: '유닛 파츠와 전장 공용 재질의 알베도·노멀·ORM을 격자로 확인합니다.',
+    },
+    {
         query: 'debug=1&board=motion',
         title: '병종 동작 디스플레이',
         note: '개편 전과 지금의 동작·전투 이펙트를 나란히 실시간으로 봅니다.',

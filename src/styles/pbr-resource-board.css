@@ -1,0 +1,101 @@
+.pbr-board {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: max(1rem, env(safe-area-inset-top)) 1rem max(2rem, env(safe-area-inset-bottom));
+    background: #161c17;
+    color: #edf3e8;
+    font:
+        15px/1.45 system-ui,
+        sans-serif;
+    text-align: left;
+    touch-action: pan-y;
+}
+.pbr-board > * {
+    max-width: 1250px;
+    margin-inline: auto;
+}
+.pbr-board a {
+    color: #bde49e;
+}
+.pbr-board h1 {
+    margin: 0.5rem 0;
+    font-size: clamp(22px, 5vw, 34px);
+}
+.pbr-board p {
+    margin: 0.35rem 0;
+    color: #c3cfbf;
+}
+.pbr-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem 1rem;
+    padding-block: 0.9rem;
+}
+.pbr-controls select {
+    min-height: 44px;
+    padding-inline: 0.5rem;
+    color: #edf3e8;
+    background: #2d382e;
+    border: 1px solid #70846f;
+    border-radius: 0.4rem;
+    font: inherit;
+    touch-action: manipulation;
+}
+.pbr-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+    gap: 0.7rem;
+}
+.pbr-card {
+    min-width: 0;
+    padding: 0.75rem;
+    background: #202b22;
+    border: 1px solid #405844;
+    border-radius: 0.6rem;
+}
+.pbr-card h2 {
+    margin: 0;
+    font-size: 1rem;
+}
+.pbr-card p,
+.pbr-card figcaption {
+    font-size: 0.82rem;
+}
+.pbr-planes {
+    display: flex;
+    gap: 0.4rem;
+}
+.pbr-planes figure {
+    min-width: 0;
+    flex: 1;
+    margin: 0;
+    text-align: center;
+}
+.pbr-planes canvas,
+.pbr-planes img,
+.pbr-missing {
+    display: block;
+    width: 100%;
+    height: 96px;
+    object-fit: contain;
+    background: repeating-conic-gradient(#27312a 0% 25%, #37463a 0% 50%) 0 0/18px 18px;
+    border-radius: 0.25rem;
+}
+.pbr-board .pbr-error {
+    color: #ffb2a3;
+}
+
+.pbr-card[data-coverage='missing'] {
+    border-color: #83663d;
+}
+.pbr-missing {
+    display: grid;
+    place-items: center;
+    color: #ffcc92;
+    background: #332b22;
+    font-size: 0.8rem;
+}
