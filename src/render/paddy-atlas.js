@@ -9,13 +9,19 @@ const RELIEF_TILE = TILE / 2;
 const ART_SIZE = 2 * PADDY_ATLAS_HALF_SIZE;
 let reliefSource, heightField;
 const TAU = 2 * Math.PI;
-const FURROWS = [95, 107, 129];
+// Two wide earth ridges with enough separation to survive the normal camera.
+const RIDGES = [
+    { radius: 99, half: 9 },
+    { radius: 130, half: 10 },
+];
+const BERM = { radius: PADDY_RADIUS - 3, half: 7 };
+const PLANTING_GAP = 0.2;
 const SOILS = {
-    basic: { outer: '#78926c', inner: '#9fb398', row: '#7c8e61', stem: '#627d43', leaf: '#b7c885' },
+    basic: { outer: '#768d6a', inner: '#899e80', row: '#a6ad84', stem: '#536c3e', leaf: '#becd8b' },
     premium: {
-        outer: '#a28b58',
-        inner: '#baa36f',
-        row: '#9d8957',
+        outer: '#968151',
+        inner: '#a99360',
+        row: '#c3ac76',
         stem: '#8b7b3c',
         leaf: '#e1c575',
     },
@@ -26,25 +32,30 @@ const ART = [
     { name: 'home', soil: 'basic', buildingRole: 'mainBase' },
 ];
 const SPROUT = [
-    [
-        [-5, -1],
-        [-5, -4],
-        [-2, -4],
-        [0, 0],
-    ],
-    [
-        [0, 0],
-        [-1, -6],
-        [0, -9],
-        [1, -6],
-        [2, 0],
-    ],
-    [
-        [1, 0],
-        [3, -5],
-        [6, -5],
-        [6, -2],
-    ],
+    [-1, 2],
+    [-7, -2],
+    [-9, -7],
+    [-4, -6],
+    [-1, -3],
+    [-2, -9],
+    [0, -12],
+    [3, -8],
+    [2, -3],
+    [6, -7],
+    [10, -6],
+    [7, -1],
+    [3, 2],
+];
+const LEAF = [
+    [0, 0],
+    [-1, -7],
+    [0, -11],
+    [2, -7],
+    [2, -3],
+    [7, -6],
+    [8, -5],
+    [4, -1],
+    [2, 1],
 ];
 const BLOSSOM = [
     [-2, -6],
@@ -100,77 +111,63 @@ function plantShape(ctx, points, color) {
 function reliefBand(ctx, radius, inner, outer, start, end, floor, peak) {
     const gray = (value) => `rgb(${value},${value},${value})`;
     const ramp = ctx.createRadialGradient(0, 0, inner, 0, 0, outer);
-    ramp.addColorStop(0, gray(floor));
-    ramp.addColorStop((radius - inner) / (outer - inner), gray(peak));
-    ramp.addColorStop(1, gray(floor));
+    // Rounded crown and shoulders: opposite slopes, with a flat derivative at the edges.
+    const ridge = (radius - inner) / (outer - inner);
+    for (let i = 0; i <= 12; i++) {
+        const t = i / 12;
+        const offset = t <= 0.5 ? 2 * t * ridge : ridge + (2 * t - 1) * (1 - ridge);
+        ramp.addColorStop(
+            offset,
+            gray(Math.round(floor + (peak - floor) * Math.sin(Math.PI * t) ** 2)),
+        );
+    }
     band(ctx, inner, outer, start, end, ramp);
 }
 
 function paintPaddy(ctx, { base, rock } = {}, spec, relief = false) {
     const soil = SOILS[spec.soil],
         oil = spec.soil === 'premium',
-        crops = relief ? null : radial(ctx, 72, PADDY_RADIUS - 8, soil.inner, soil.outer),
-        glint = alpha('#c8d1ae', 0.48),
-        furrow = alpha(soil.row, 0.65),
-        leaf = alpha(soil.leaf, 0.92);
-
+        crops = relief ? null : radial(ctx, 72, PADDY_RADIUS - 8, soil.inner, soil.outer);
+    const bermInner = BERM.radius - BERM.half,
+        bermOuter = BERM.radius + BERM.half;
     if (relief) {
-        reliefBand(ctx, PADDY_RADIUS - 4, PADDY_RADIUS - 11, PADDY_RADIUS + 4, 0, TAU, 24, 127);
+        reliefBand(ctx, BERM.radius, bermInner, bermOuter, 0, TAU, 24, 232);
     } else {
         disc(
             ctx,
             PADDY_RADIUS + 19,
             radial(
                 ctx,
-                PADDY_RADIUS - 17,
+                PADDY_RADIUS - 15,
                 PADDY_RADIUS + 19,
                 alpha(base.rim, 0.44),
                 alpha(base.rim, 0),
             ),
         );
-        disc(ctx, PADDY_RADIUS, radial(ctx, 0, PADDY_RADIUS, base.fill, alpha(base.rim, 0.78)));
-        disc(
-            ctx,
-            PADDY_RADIUS - 6,
-            radial(ctx, 0, PADDY_RADIUS - 6, base.light, alpha(base.fill, 0.92)),
-        );
-        band(
-            ctx,
-            PADDY_RADIUS - 6,
-            PADDY_RADIUS - 2,
-            -Math.PI * 0.94,
-            -Math.PI * 0.28,
-            alpha(base.light, 0.48),
-        );
+        disc(ctx, PADDY_RADIUS, radial(ctx, 0, PADDY_RADIUS, base.light, base.fill));
+        band(ctx, bermInner, bermOuter, 0, TAU, alpha(base.rim, 0.76));
     }
     for (const angle of [0, Math.PI]) {
-        const from = angle + 0.15,
-            to = angle + Math.PI - 0.15;
-        if (!relief) band(ctx, 72, PADDY_RADIUS - 8, from, to, crops);
-        for (const [row, radius] of FURROWS.entries()) {
-            const start = from + 0.03 * (row + 1),
-                finish = to - 0.02 * (3 - row);
-            if (relief)
-                reliefBand(ctx, radius + 0.4, radius - 2, radius + 3, start, finish, 24, 86);
-            else band(ctx, radius - 2, radius + 3, start, finish, furrow);
-            if (!oil && !relief)
-                band(
-                    ctx,
-                    radius + 4,
-                    radius + 5.5,
-                    start + 0.22,
-                    Math.min(start + 0.95, finish),
-                    glint,
-                );
-            for (let a = start + 0.07 + row * 0.05; a <= finish - 0.08; a += 24 / radius) {
+        const start = angle + PLANTING_GAP,
+            end = angle + Math.PI - PLANTING_GAP;
+        if (!relief) band(ctx, 76, bermInner, start, end, crops);
+        for (const [index, { radius, half }] of RIDGES.entries()) {
+            if (relief) reliefBand(ctx, radius, radius - half, radius + half, start, end, 24, 224);
+            else band(ctx, radius - half, radius + half, start, end, soil.row);
+            const step = (oil ? 53 : 46) / radius;
+            for (let a = start + step * (0.51 + index * 0.15); a < end - step * 0.36; a += step) {
                 ctx.save();
                 ctx.translate(radius * Math.cos(a), radius * Math.sin(a));
-                // The old marks were upright on their ground anchors. Compensate for the field's Y foreshortening.
                 ctx.scale(1, 1 / BattlefieldProjection.groundScale);
-                plantShape(ctx, SPROUT[0], relief ? '#494949' : soil.stem);
-                plantShape(ctx, SPROUT[1], relief ? '#656565' : soil.stem);
-                plantShape(ctx, SPROUT[2], relief ? '#555555' : leaf);
-                if (oil) plantShape(ctx, BLOSSOM, relief ? '#737373' : soil.leaf);
+                if (relief) {
+                    // Use a softly raised crown on the same planted footprint, not speckled leaf normals.
+                    plantShape(ctx, SPROUT, radial(ctx, 0, 11, '#e2e2e2', '#ababab00'));
+                    if (oil) plantShape(ctx, BLOSSOM, '#d0d0d0');
+                } else {
+                    plantShape(ctx, SPROUT, soil.stem);
+                    plantShape(ctx, LEAF, soil.leaf);
+                    if (oil) plantShape(ctx, BLOSSOM, soil.leaf);
+                }
                 ctx.restore();
             }
         }
@@ -180,7 +177,7 @@ function paintPaddy(ctx, { base, rock } = {}, spec, relief = false) {
         BuildingDefinition.forRole(spec.buildingRole),
     );
     if (relief) {
-        reliefBand(ctx, 70, 65.75, 74.25, 0, TAU, 24, 96);
+        reliefBand(ctx, 70, 65.75, 74.25, 0, TAU, 24, 112);
         reliefBand(ctx, plinth - 2, plinth - 9, plinth + 3, 0, TAU, 24, 144);
         return;
     }
