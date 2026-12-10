@@ -1,3 +1,4 @@
+import { bakePropLighting, SurfaceMaterial } from './world-cel.js';
 // The standing props of a map (map-look-layout.js): stone piles, trees, flags, fences, bridge railings, farm things,
 // landmarks.
 // Each prop is built once as flat-coloured triangle fans in its own upright frame (x right, y down, world units, the
@@ -145,8 +146,10 @@ export function buildMapProps(look, theme, projection, seedText) {
     // [seen by the host, seen by the guest] when the two differ.
     // A prop stands at the height of the ground under its foot; one on a bridge deck belongs to that deck's layer
     // (`bridgeId`), as the units crossing the bridge do.
-    const add = (x, y, front, shape) =>
+    const add = (x, y, front, shape, kind) => {
+        bakePropLighting(shape, kind);
         props.push({
+            kind,
             x,
             y,
             height: look.terrain.heightAt(x, y),
@@ -158,6 +161,7 @@ export function buildMapProps(look, theme, projection, seedText) {
             top: shape.top,
             bottom: shape.bottom,
         });
+    };
 
     const builders = {
         tree(prop, c) {
@@ -517,6 +521,7 @@ export function buildMapProps(look, theme, projection, seedText) {
             const s = new PropShape(1),
                 up = -HS * 30;
             s.line(c(p.woodDark), -30, 8 + up, 28, -12 + up, 3);
+            s.parts.at(-1).materialOverride = SurfaceMaterial.timber;
             s.polygon(c(p.metal), [
                 [26, -12 + up],
                 [36, -2 + up],
@@ -616,7 +621,7 @@ export function buildMapProps(look, theme, projection, seedText) {
             tint(prop.x, prop.y),
             random('prop:' + props.length),
         );
-        add(prop.x, prop.y, 0, shape);
+        add(prop.x, prop.y, 0, shape, prop.kind);
     }
 
     // Fences: posts, and between two posts a pair of rails. A rail is built about the middle of its span, so it is
@@ -632,9 +637,9 @@ export function buildMapProps(look, theme, projection, seedText) {
                     rails = new PropShape(1),
                     c = tint(mx, my);
                 for (const h of [12, 26]) rails.line(c(p.rail), -hx, -hy - h, hx, hy - h, 3.4);
-                add(mx, my, -1, rails);
+                add(mx, my, -1, rails, 'fence');
             }
-            add(x, y, 0, new PropShape(1).rect(tint(x, y)(p.post), -3.5, -34, 7, 34));
+            add(x, y, 0, new PropShape(1).rect(tint(x, y)(p.post), -3.5, -34, 7, 34), 'fence');
         });
 
     // Stone piles: each stone a chipped block (a footprint, side faces lit from the upper left, a bright top).
@@ -694,22 +699,31 @@ export function buildMapProps(look, theme, projection, seedText) {
                         0.2,
                         1,
                     );
-                return { i, j, light, y: (b[1] + base[j][1]) / 2 };
+                return {
+                    i,
+                    j,
+                    light,
+                    normal: [(mx / length) * 0.84, (my / length) * 0.84, 0.54],
+                    y: (b[1] + base[j][1]) / 2,
+                };
             });
             faces.sort((a, b) => a.y - b.y);
-            for (const { i, j, light } of faces)
+            for (const { i, j, light, normal } of faces) {
                 s.polygon(shade(light * 0.78), [
                     [base[i][0], base[i][1]],
                     [base[j][0], base[j][1]],
                     top[j],
                     top[i],
                 ]);
+                s.parts.at(-1).normal = normal;
+            }
             // A theme with mossy blockers: moss on the top of that share of the stones, in place of bare stone.
             const moss =
                 mossShare && R() < mossShare
                     ? pal.rock.moss.map((hex) => [...channels(hex), 1])
                     : [shade(0.86), shade(1)];
             s.polygon(moss[0], top);
+            s.parts.at(-1).normal = [0, -0.15, 0.99];
             let corner = 0;
             for (let i = 1; i < count; i++)
                 if (top[i][0] + top[i][1] < top[corner][0] + top[corner][1]) corner = i;
@@ -722,11 +736,12 @@ export function buildMapProps(look, theme, projection, seedText) {
                 top[corner],
                 top[(corner + 1) % count],
             ]);
-            add(stone.x, stone.y, stone.front, s);
+            s.parts.at(-1).normal = [-0.27, -0.35, 0.9];
+            add(stone.x, stone.y, stone.front, s, 'rock');
         }
         if (rock.tool) {
             const { kind, x, y, front } = rock.tool;
-            add(x, y, front, builders[kind]({ scale: 1 }, tint(x, y)));
+            add(x, y, front, builders[kind]({ scale: 1 }, tint(x, y)), kind);
         }
     }
 
@@ -743,7 +758,7 @@ export function buildMapProps(look, theme, projection, seedText) {
             ]);
             s.parts[s.parts.length - 1].team = base.side;
             s.disc(c(p.finial), 0, -71, 2.6, 2.6, 8);
-            add(flag.x, flag.y, 0, s);
+            add(flag.x, flag.y, 0, s, 'flag');
         }
 
     // Far to near as the host sees them (the guest walks the list backwards), so equal depths still paint in order.

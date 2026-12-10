@@ -7,7 +7,10 @@
 import { MAP_THEMES } from '../definitions/map-themes.js';
 import { BattlefieldProjection } from '../sim/terrain.js';
 import { buildMapLook, mapGeometry } from './map-look-layout.js';
-import { GROUND_VERTEX_FLOATS, buildGroundMesh } from './map-look-ground.js';
+import { buildGroundMesh } from './map-look-ground.js';
+import { mapMaterialAtlasSource } from './map-material-atlas.js';
+import { GROUND_GPU_FLOATS } from './world-cel.js';
+import { MapPropMaterials } from './map-prop-materials.js';
 import { buildMapProps } from './map-look-props.js';
 import { buildPaddyAtlas } from './paddy-atlas.js';
 
@@ -58,7 +61,13 @@ class MapLook {
         this.ground = vertices;
         this.exterior = exterior;
         this.paddyTexture = r.device.createTexture(canvas);
-        this.groundTextures = [this.paddyTexture];
+        this.materialTexture = r.worldMaterials
+            ? r.device.createTexture(mapMaterialAtlasSource())
+            : null;
+        this.groundTextures = [this.paddyTexture, this.materialTexture ?? this.paddyTexture];
+        const bridge = descriptor.terrain?.bridges?.[0];
+        const angle = bridge?.angle ?? 0;
+        this.woodAxis = [Math.cos(angle), Math.sin(angle)];
         this.uploaded = false;
         this.onContextRestored = () => (this.uploaded = false);
         r.canvas.addEventListener('webglcontextrestored', this.onContextRestored);
@@ -68,13 +77,15 @@ class MapLook {
         this.color = [0, 0, 0, 1];
         this.stats = {
             theme: descriptor.theme,
-            groundVertices: this.ground.length / GROUND_VERTEX_FLOATS,
+            groundVertices: this.ground.length / GROUND_GPU_FLOATS,
             groundBytes: this.ground.byteLength,
             exteriorDetailVertices: exterior.end - exterior.first,
             submittedGroundVertices: 0,
             paddyAtlasBytes: canvas.width * canvas.height * 4,
             paddyQuads: look.yards.length + look.bases.length,
             props: this.props.length,
+            propKinds: [...new Set(this.props.map((prop) => prop.kind))].sort(),
+            shadedPropKinds: new Set(),
             layout: look.counts,
         };
     }
@@ -111,6 +122,16 @@ class MapLook {
                 sc: r.sc(),
                 depth: r._renderDepth,
                 paddyAtlas: 0,
+                mapMaterialAtlas: 1,
+                sceneTextures: r.worldMaterials?.mapTextures ? 1 : 0,
+                sceneWoodAxis: this.woodAxis,
+                mapScale: r.sc(),
+                sceneSun: r.worldMaterials?.groundLight() ?? [0, 0, 0],
+                sceneCel: r.worldMaterials?.groundCel() ?? 0,
+                sceneMaterialTime: r.worldMaterials?.groundCel()
+                    ? (r.worldMaterials.mapTextureTime?.() ??
+                      (r.renderState.frame(r.presentationNow())?.timeMs ?? 0) * 0.001)
+                    : 0,
             },
             count = this.stats.groundVertices,
             { first, end, bounds } = this.exterior;
@@ -155,7 +176,16 @@ class MapLook {
             fog = r.fogColor(),
             mixed = this.color;
         const guest = r.orientationRole() === 'guest',
+            cel = r.worldMaterials?.groundCel(),
             props = this.props;
+        const textured =
+            cel &&
+            this.materialTexture &&
+            r.worldMaterials?.mapTextures &&
+            (this.propMaterialPass ??= new MapPropMaterials(r.device));
+        textured && textured.reset();
+        this.stats.shadedPropTriangles = 0;
+        this.stats.shadedPropKinds.clear();
         // The fog's masks for this frame, before any prop reads them.
         r.prepareFogAmount();
         for (let index = 0; index < props.length; index++) {
@@ -178,23 +208,50 @@ class MapLook {
             );
             const shade = r.fogAmountAt(prop.x, prop.y);
             for (const part of prop.parts) {
-                let color = part.team == null ? part.color : r.factionColor(part.team);
-                if (shade > 0) {
-                    mixed[0] = color[0] + (fog[0] - color[0]) * shade;
-                    mixed[1] = color[1] + (fog[1] - color[1]) * shade;
-                    mixed[2] = color[2] + (fog[2] - color[2]) * shade;
+                let color =
+                    part.team == null
+                        ? cel
+                            ? part.litColor
+                            : part.color
+                        : r.factionColor(part.team);
+                const gain = cel && part.team != null ? part.litGain : null;
+                if (shade > 0 || gain) {
+                    for (let i = 0; i < 3; i++) {
+                        const lit = gain ? Math.min(1, color[i] * gain[i]) : color[i];
+                        mixed[i] = lit + (fog[i] - lit) * shade;
+                    }
+                    mixed[3] = color[3];
                     color = mixed;
                 }
                 const points = part.points,
                     ax = x + points[0] * sc,
                     ay = y + points[1] * sc;
                 for (let i = 2; i < points.length - 2; i += 2) {
+                    if (textured) {
+                        this.stats.shadedPropTriangles++;
+                        this.stats.shadedPropKinds.add(prop.kind);
+                        textured.triangle(
+                            x,
+                            y,
+                            sc,
+                            r._renderDepth,
+                            color,
+                            points,
+                            0,
+                            i,
+                            i + 2,
+                            part,
+                            shade,
+                        );
+                        continue;
+                    }
                     r.v(ax, ay, color);
                     r.v(x + points[i] * sc, y + points[i + 1] * sc, color);
                     r.v(x + points[i + 2] * sc, y + points[i + 3] * sc, color);
                 }
             }
         }
+        textured && textured.draw(r, this.materialTexture);
         r._renderDepth = previous;
     }
     // The fog mask value (0..255, the fog shader's visibility) of an unseen point: full fog on the map, easing over
@@ -247,5 +304,7 @@ class MapLook {
     dispose(r) {
         r.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
         r.device.deleteTexture(this.paddyTexture);
+        if (this.materialTexture) r.device.deleteTexture(this.materialTexture);
+        this.propMaterialPass?.dispose();
     }
 }

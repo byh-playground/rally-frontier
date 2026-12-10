@@ -8,7 +8,7 @@ const FILE = new URL('../../assets/boss/black-fog.svg', import.meta.url);
 const WIDTH = 756,
     HEIGHT = 724;
 // [x, y, width, height] in the image, then the picture's anchor inside that rectangle.
-const SLOTS = Object.freeze({
+export const BLACK_FOG_SLOTS = Object.freeze({
     normal: [0, 0, 360, 290, 180, 252],
     small: [360, 0, 360, 290, 180, 252],
     range: [0, 290, 432, 264, 216, 132],
@@ -72,7 +72,7 @@ export class BlackFogLook {
         this.region = region;
         const { width, height } = region.atlas;
         this.quads = Object.fromEntries(
-            Object.entries(SLOTS).map(([name, [x, y, w, h, ax, ay]]) => [
+            Object.entries(BLACK_FOG_SLOTS).map(([name, [x, y, w, h, ax, ay]]) => [
                 name,
                 {
                     layer: region.layer,
@@ -133,7 +133,7 @@ export class BlackFogLook {
 
     // Every picture once, for the boot's resource preparation.
     prepare() {
-        for (const name of Object.keys(SLOTS)) this.draw(name, 0, 0, 1, 1, 0);
+        for (const name of Object.keys(BLACK_FOG_SLOTS)) this.draw(name, 0, 0, 1, 1, 0);
     }
 
     dispose() {

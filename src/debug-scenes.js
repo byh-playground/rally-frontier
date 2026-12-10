@@ -1,3 +1,6 @@
+import { BattlefieldProjection } from './sim/terrain.js';
+import { buildMapProps } from './render/map-look-props.js';
+import { buildMapLook, mapGeometry } from './render/map-look-layout.js';
 /**
  * 주소로 여는 확인·측정용 장면(`?debug=1&scene=이름&tick=N&…`, GameKit debug-tools installDebugHost).
  * 일반 실행에서는 불러오지 않는다. 호스트는 debug·scene·tick만 읽고 나머지는 문자열 그대로 넘기므로
@@ -7,6 +10,8 @@
  * 연출)로 돈다. 표시는 가상 시계로 틱에서만 시간을 읽어 같은 주소가 같은 그림을 만들고, 시뮬레이션 틱
  * 시간은 실제 시계로 잰다(StrategySim.step의 기존 계측).
  */
+import { Building } from './sim/entities.js';
+import { UNITS } from './units/index.js';
 import { BuildingDefinition } from './definitions/buildings.js';
 import { MAP_THEMES } from './definitions/map-themes.js';
 import { FP } from './core/config.js';
@@ -3650,6 +3655,112 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
          * (`hitsPerAttack`)·넉백 수(`knockbacks`)·승자(전멸 `wipe` 또는 지금 남은 자원 비율 `resources`)다.
          * 예: `?debug=1&scene=mix-battle&map=standard&seed=1&budget=400&tick=1800`
          */
+        // Frozen roster fixture; uses exactly the live battle renderer and never touches saves.
+        'material-roster'(params) {
+            const name = 'material-roster';
+            const group = params.group ?? 'all';
+            if (!['all', 'unit', 'building', 'landscape', 'creature'].includes(group))
+                throw new Error('Invalid material roster group: ' + group);
+            const sim = createMatchSim(name, params.map ?? 'small-field', params.seed ?? '1');
+            const center = { x: sim.world.width * 0.5, y: sim.world.height * 0.5 };
+            const units = params.id ? UNITS.filter((unit) => unit.id === params.id) : UNITS;
+            const buildings = Object.keys(BuildingDefinition.all).filter(
+                (id) => !params.id || id === params.id,
+            );
+            const fit = (count, columns, i, across, down, yOffset = 0) => ({
+                x: center.x + ((i % columns) - (Math.min(count, columns) - 1) / 2) * across,
+                y:
+                    center.y +
+                    (Math.floor(i / columns) - (Math.ceil(count / columns) - 1) / 2) * down +
+                    yOffset,
+            });
+            if (group === 'all' || group === 'unit') {
+                for (const [index, type] of units.entries()) {
+                    const { x, y } = fit(
+                        units.length,
+                        7,
+                        index,
+                        130,
+                        146,
+                        group === 'all' ? -110 : 0,
+                    );
+                    const u = sim.spawnUnit(index % 2, type.id, x, y);
+                    u.combat.moveRecoveryUntil = u.combat.cooldownUntil = Number.MAX_SAFE_INTEGER;
+                }
+            }
+            if (group === 'all' || group === 'building') {
+                for (const [index, type] of buildings.entries()) {
+                    const { x, y } = fit(
+                        buildings.length,
+                        6,
+                        index,
+                        180,
+                        180,
+                        group === 'all' ? 420 : 0,
+                    );
+                    const form = BuildingDefinition.get(type);
+                    const b = new Building({
+                        id: 'material-review-' + type,
+                        type,
+                        side: index % 2,
+                        x,
+                        y,
+                        maxHp: form.hp,
+                        hp: Math.round(form.hp * 0.9),
+                        decayStartTick: 0,
+                    });
+                    b.cooldownUntil = Number.MAX_SAFE_INTEGER;
+                    sim.addBuilding(b);
+                }
+            }
+            if (group === 'creature') {
+                const creature = sim.spawnUnit(1, 'black-fog', center.x, center.y);
+                creature.combat.moveRecoveryUntil = creature.combat.cooldownUntil =
+                    Number.MAX_SAFE_INTEGER;
+                if (params.id === 'small') creature.hp = Math.round(creature.maxHp * 0.42);
+            }
+            let focus = group === 'all' ? { x: center.x, y: center.y + 56 } : center;
+            if (group === 'landscape' && params.prop) {
+                const descriptor = sim.snapshot().mapDescriptor;
+                const themeId = params.theme ?? descriptor.theme;
+                const theme = MAP_THEMES[themeId];
+                const seed = descriptor.topology + ':' + themeId;
+                const geometry = mapGeometry({ ...descriptor, theme: themeId });
+                const props = buildMapProps(
+                    buildMapLook(geometry, theme, seed),
+                    theme,
+                    BattlefieldProjection,
+                    seed,
+                );
+                const distance = (prop) => Math.hypot(prop.x - center.x, prop.y - center.y);
+                const target = props
+                    .filter((prop) => prop.kind === params.prop)
+                    .sort((a, b) => distance(a) - distance(b))[0];
+                if (!target)
+                    throw new Error('Decoration is not present in this theme: ' + params.prop);
+                focus = { x: target.x, y: target.y - 35 };
+            } else if (group === 'landscape' && params.map === 'causeway-flats') {
+                focus = { x: 1247, y: 1542 };
+            }
+            const zoom =
+                params.zoom === undefined
+                    ? params.id
+                        ? 2.65
+                        : group === 'landscape'
+                          ? 0.31
+                          : group === 'all'
+                            ? 0.92
+                            : 1.17
+                    : positive(name, 'zoom', params.zoom);
+            return matchScene(name, params, sim, {
+                zoom,
+                focus: () => focus,
+                extra: () => ({
+                    materialRoster: group,
+                    simulatedUnits: sim.units.map((u) => u.type),
+                }),
+            });
+        },
         'mix-battle': mixBattle,
         /**
          * 양쪽 걷는 병사 무리가 맵 가운데에서 맞부딪친다. 본진을 잇는 축 위 가운데 앞뒤 250에 진영마다 `units`명을

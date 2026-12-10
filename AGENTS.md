@@ -29,7 +29,7 @@ USE CODEX NATIVE SUBAGENTS FOR INDEPENDENT PARALLEL SUBTASKS WHEN THAT IMPROVES 
 
 ## 디버그 장면
 
-- **PBR 리소스 검수:** 설정 버튼 길게 누르기 → 디버그 모드 → PBR 리소스 검수 또는 `?debug=1&board=pbr-resources`. 필드 셰이더 검수판의 현재 재질 맵(유닛 파츠, 지형 공용 맵, 장식 참조)을 조회하고, 대포·건물과 미적용 유닛도 함께 표시한다. `group=building&coverage=missing`으로 노멀·ORM이 빠진 건물부터 볼 수 있다. `coverage=emissive&view=emissive`로 실게임에서 쓰는 고추 입 안쪽·유닛 총구·대포 포구 맵을 확인한다. 고추는 불을 뿜을 때만, 잣·해바라기씨·대포는 발사 순간에만 기존 GPU 포즈·깊이로 에미시브를 표시한다. 총구·포구는 공용 재질 맵을 사용하고 기존 섬광·불줄기·게임 규칙은 유지한다.
+- **PBR 리소스 검수:** 설정 길게 누르기 → 디버그 모드 → PBR 리소스 검수, 또는 `?debug=1&board=pbr-resources`. 인게임이 쓰는 유닛 몸체·건물·지형·장식의 알베도·노멀·ORM, 그리고 기존 입·총구·포구 에미시브를 같은 원본에서 보여 준다. **실제 전장 적용 결과 비교**에서 같은 장면·틱·카메라로 전후를 비교한다. 디버그 장면 직접 주소: `?debug=1&scene=material-roster&seed=1&group=all&tick=0`, `materials=0`은 재질 적용 전. `group=unit|building|landscape`, `id=<리소스 ID>`로 범위를 좁힌다. 표정·HUD·발광 효과의 표시와 전투 규칙은 기존 경로를 유지한다.
 
 - 검증·측정은 임시 스크립트에서 `StrategySim`을 만들어 유닛을 손으로 배치하지 않고 디버그 장면 주소를 쓴다. 같은 주소는 같은 틱에 같은 체크섬·같은 그림이라 작업 사이의 수치를 비교할 수 있다. 필요한 장면이 없으면 [src/debug-scenes.js](src/debug-scenes.js)에 추가하고 이 목록에 적는다. 영구 시험이 아니다(판정 없음, test 목록에 넣지 않음).
 - 주소는 `?debug=1&scene=<이름>&tick=<N>&…`이다. GameKit `installDebugHost`가 `debug`·`scene`·`tick`만 읽고 나머지는 장면에 문자열로 넘기며, 잘못된 값은 대신 고치지 않고 실패한다. 장면은 카드 시연과 같은 [src/ui/sim-scene.js](src/ui/sim-scene.js) 경로(GameKit scenario + 경기 렌더러)로 돌고, 디버그 주소는 타이틀·경기 흐름과 저장(캠페인 진행·덱)을 열지 않는다.

@@ -2,7 +2,7 @@
 // water, bridge decks, yards, the boundary bank, the paddies outside, low decoration and the shadows of standing
 // props. Every shape is flat-coloured or shaded by its vertex colours: hard edges stay sharp at any zoom, soft things
 // (colour drift, shadows, highlights) are gradients between vertices, and nothing is rasterised into a texture.
-// A vertex is [x, y, ox, oy, r, g, b, a]: a WORLD ground point plus an offset in SCREEN space (world units, x right,
+// A source vertex is [x, y, ox, oy, r, g, b, a, nx, ny, material]: a WORLD ground point plus an offset in SCREEN space (world units, x right,
 // y down). The offset is how height, shadow direction and highlights stay the same way up for both players: the
 // renderer turns the ground point for the guest and adds the offset afterwards.
 // Ground off the field's level (the layout's `terrain`) is the same picture lifted or lowered: everything painted on
@@ -14,9 +14,11 @@
 import { PROP_SHADOWS } from './map-look-props.js';
 import { clamp, lerp, pointInPolygon, randomSource } from './map-look-layout.js';
 import { PADDY_ATLAS_HALF_SIZE } from './paddy-atlas.js';
+import { GROUND_GPU_FLOATS, SurfaceMaterial as M } from './world-cel.js';
 
 const TAU = Math.PI * 2;
-export const GROUND_VERTEX_FLOATS = 8;
+
+const GROUND_VERTEX_FLOATS = 11;
 const TRIANGLE_FLOATS = GROUND_VERTEX_FLOATS * 3;
 
 const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -139,7 +141,7 @@ class Floats {
         this.array.set(c, this.length + GROUND_VERTEX_FLOATS * 2);
         this.length += TRIANGLE_FLOATS;
     }
-    vertex(x, y, ox, oy, r, g, b, a) {
+    vertex(x, y, ox, oy, r, g, b, a, nx, ny, material) {
         this.reserve(GROUND_VERTEX_FLOATS);
         const array = this.array,
             at = this.length;
@@ -151,6 +153,9 @@ class Floats {
         array[at + 5] = g;
         array[at + 6] = b;
         array[at + 7] = a;
+        array[at + 8] = nx;
+        array[at + 9] = ny;
+        array[at + 10] = material;
         this.length = at + GROUND_VERTEX_FLOATS;
     }
     // The numbers `from`..`to` of another typed array.
@@ -175,22 +180,29 @@ class GroundMesh {
         this.clip = null;
         // Upright mode: every vertex sits on this ground point and the shape's own coordinates are its offset.
         this.anchor = null;
+        this.material = M.grass;
     }
     vertex(x, y, color) {
+        const meta = [0, this.anchor && this.material === M.leaf ? -0.28 : 0, this.material];
         return this.anchor
-            ? [this.anchor[0], this.anchor[1], x, y, color[0], color[1], color[2], color[3]]
-            : [x, y, this.ox, this.oy, color[0], color[1], color[2], color[3]];
+            ? [this.anchor[0], this.anchor[1], x, y, ...color, ...meta]
+            : [x, y, this.ox, this.oy, ...color, ...meta];
     }
     // A vertex standing `height` above the ground point (x, y).
-    lifted(x, y, height, color) {
-        return [x, y, 0, -this.heightScale * height, color[0], color[1], color[2], color[3]];
+    lifted(x, y, height, color, nx, ny) {
+        return [x, y, 0, -this.heightScale * height, ...color, nx, ny, this.material];
     }
     // A quad of [x, y, height] corners.
     liftedQuad(a, b, c, d, ca, cb = ca, cc = cb, cd = ca) {
-        const va = this.lifted(...a, ca),
-            vc = this.lifted(...c, cc);
-        this.triangle(va, this.lifted(...b, cb), vc);
-        this.triangle(va, vc, this.lifted(...d, cd));
+        const dx = b[0] - a[0],
+            dy = b[1] - a[1],
+            length = Math.hypot(dx, dy) || 1;
+        const nx = (dy / length) * 0.88,
+            ny = (-dx / length) * 0.88;
+        const va = this.lifted(...a, ca, nx, ny),
+            vc = this.lifted(...c, cc, nx, ny);
+        this.triangle(va, this.lifted(...b, cb, nx, ny), vc);
+        this.triangle(va, vc, this.lifted(...d, cd, nx, ny));
     }
     triangle(a, b, c) {
         if (!this.clip) return this.data.triangle(a, b, c);
@@ -420,6 +432,9 @@ function raiseField(field, ranges, surfaces, heightScale, low) {
             vertex[5],
             vertex[6],
             vertex[7],
+            vertex[8] - plane.gx * 0.7,
+            vertex[9] - plane.gy * 0.7,
+            vertex[10],
         );
     };
     let at = 0,
@@ -521,6 +536,19 @@ const emptyTier = (height) => ({
     tops: new Floats(Float32Array),
 });
 
+// Pack two signed 8-bit normal components and a material ID into one exactly
+// representable float, once at map load. The existing RGB/UV and geometry are untouched.
+function packGround({ array, length }) {
+    const out = new Float32Array((length / GROUND_VERTEX_FLOATS) * GROUND_GPU_FLOATS);
+    for (let i = 0, j = 0; i < length; i += GROUND_VERTEX_FLOATS, j += GROUND_GPU_FLOATS) {
+        for (let k = 0; k < 8; k++) out[j + k] = array[i + k];
+        const nx = Math.round(clamp(array[i + 8], -1, 1) * 127) + 127;
+        const ny = Math.round(clamp(array[i + 9], -1, 1) * 127) + 127;
+        out[j + 8] = nx + ny * 256 + array[i + 10] * 65536;
+    }
+    return out;
+}
+
 // The ground mesh of a map: Float32Array of GROUND_VERTEX_FLOATS per vertex, three vertices a triangle,
 // in paint order.
 export function buildGroundMesh(look, theme, projection, seedText, paddyRegions) {
@@ -609,8 +637,10 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
                 mx,
                 my,
             );
+        mesh.material = M.soil;
         mesh.quad(...paddy.quad, hazed(o.bund, mx, my));
         // Flooded paddies carry the sky, brighter towards one corner.
+        mesh.material = kind === 'water' ? M.water : M.paddy;
         if (kind === 'water') {
             const glint = hazed(o.waterGlint, mx, my);
             mesh.quad(
@@ -674,6 +704,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
     }
     // Treetops beyond the map, seen from above (upright on the screen for both players): a shade towards the lower
     // right, the crown, a lit patch towards the upper left.
+    mesh.material = M.leaf;
     for (const top of look.canopy) {
         const from = mesh.data.length;
         const o = pal.outside,
@@ -715,6 +746,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
 
     // ---- the field: grass, slow colour drift, a few brushed blades ----
     // Everything from here on lies on the field (but the boundary bank) and is lifted onto raised ground at the end.
+    mesh.material = M.grass;
     const field = [[mesh.data.length, 0]];
     mesh.quad(...around(0, 0), rgba(pal.grass.base));
     mesh.clipped(map, () => {
@@ -726,6 +758,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
             );
     });
     // Blades are upright on the screen for both players: drawn above their ground point, not on the ground plane.
+    mesh.material = M.leaf;
     for (const { x, y, light, size: k } of look.blades) {
         const color = light ? rgba(pal.grass.bladeLight, 0.22) : rgba(pal.grass.bladeDark, 0.18);
         mesh.upright(x, y, () => {
@@ -748,6 +781,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
     }
 
     // ---- patches beside the roads, by the theme's kind ----
+    mesh.material = theme.dirt.kind === 'earth' ? M.soil : M.leaf;
     mesh.clipped(map, { earth: earthPatches, leaves: leafLitter }[theme.dirt.kind]);
     // Dry dirt: a crisp rim and fill, then a little shading and a few flecks inside.
     function earthPatches() {
@@ -822,6 +856,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
 
     // ---- terrain: lighter grass on the tops, damper grass on sunken floors and down their banks, bare earth on
     // the ramps and at their feet ----
+    mesh.material = M.soil;
     const rise = pal.terrain,
         rampRule = theme.terrain.ramp;
     const topTint = rgba(rise.top, theme.terrain.topTint),
@@ -875,6 +910,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
     }
 
     // ---- roads: soft shoulder, edge, dirt, a lighter crown, the theme's marks ----
+    mesh.material = M.soil;
     const road = pal.road,
         lanes = look.lanes;
     for (const lane of lanes)
@@ -962,6 +998,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
 
     // ---- water: a wet shore, the deep middle, shallows in from the shore, a bright water line, ripples; a road
     // that wades through shows as paler shallows ----
+    mesh.material = M.water;
     const waterRule = theme.water,
         wet = pal.water;
     mesh.clipped(map, () => {
@@ -1005,6 +1042,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
 
     // ---- bridge decks: a shadow on what lies under and beside the deck, planks across it, a beam along each
     // side ----
+    mesh.material = M.timber;
     const bridgeRule = theme.bridges,
         timber = pal.bridge,
         plankRandom = randomSource(seedText)('planks');
@@ -1021,9 +1059,11 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
             planks = Math.max(1, Math.round(bridge.length / bridgeRule.plank)),
             beam = bridgeRule.beam / bridge.width,
             { offset, feather, alpha } = bridgeRule.shadow;
+        mesh.material = M.shadow;
         mesh.offset(offset[0], offset[1] * GS, () =>
             mesh.soft(bridge.corners, rgba(timber.shadow, alpha), feather),
         );
+        mesh.material = M.timber;
         strip(0, 1, 0, 1, rgba(timber.gap));
         for (let k = 0; k < planks; k++)
             strip(
@@ -1038,6 +1078,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
             strip(0, 1, v + beam * 0.2, v + beam * 0.5, rgba(timber.beamLight, 0.5));
         }
     }
+    mesh.material = M.soil;
     field[0][1] = mesh.data.length;
 
     // ---- the boundary: a low earth bank, its top raised above its side on screen ----
@@ -1087,6 +1128,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
     // ---- capture point yards: under the base yards, so a yard that reaches into a base's yard is cut by it ----
     for (const yard of look.yards) paintPaddy(yard);
     // ---- base yards: a food paddy on the packed earth inside the base ----
+    mesh.material = M.soil;
     for (const base of look.bases) {
         const c = pal.base,
             centre = [base.x, base.y],
@@ -1148,6 +1190,8 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
             cos = Math.cos(entry),
             [u0, v0, u1, v1] = paddyRegions[region],
             point = (dx, dy) => [x + dx * cos - dy * sin, y + dx * sin + dy * cos];
+        const before = mesh.material;
+        mesh.material = M.paddy;
         // Textured ground vertices use the color lanes for UV and a negative alpha tag.
         mesh.quad(
             point(-half, -half),
@@ -1159,9 +1203,11 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
             [u1, v1, 0, -1],
             [u0, v1, 0, -1],
         );
+        mesh.material = before;
     }
 
     // ---- blockers: a bed of bare earth, and the stone pile's shadow towards the lower right of the screen ----
+    mesh.material = M.stone;
     for (const rock of look.rocks) {
         const centre = centroid(rock.points),
             bed = rgba(pal.rock.bed, 0.55),
@@ -1187,6 +1233,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
         const s = item.size * 0.75,
             tone = item.tone < 0.5 ? 0 : 1,
             d = pal.decor;
+        mesh.material = item.kind === 'pebble' ? M.stone : M.leaf;
         mesh.upright(item.x, item.y, () => {
             if (item.kind === 'tuft') {
                 const color = hazed(d.tuft[tone], item.x, item.y);
@@ -1268,6 +1315,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
         ...look.props,
         ...look.bases.flatMap((base) => base.flags.map((flag) => ({ kind: 'flag', ...flag }))),
     ]) {
+        mesh.material = M.shadow;
         const shadow = PROP_SHADOWS[prop.kind];
         if (!shadow) continue;
         const k = prop.scale,
@@ -1286,7 +1334,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
     field[1][1] = mesh.data.length;
     if (!terrain.triangles.length)
         return {
-            vertices: new Float32Array(mesh.data.array.subarray(0, mesh.data.length)),
+            vertices: packGround(mesh.data),
             exterior,
         };
 
@@ -1336,6 +1384,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
                 },
                 earthLow = rgba(rise.earth[0]),
                 earthHigh = rgba(rise.earth[1]);
+            walls.material = face.bridge ? M.timber : M.stone;
             // The side of a bridge: timber on piles, a beam under the deck.
             if (face.bridge) {
                 walls.liftedQuad(
@@ -1417,6 +1466,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
         const caps = new GroundMesh(HS, out),
             capRule = theme.terrain.cap,
             capHeight = tier.height + wallRule.parapet;
+        caps.material = M.stone;
         for (const rim of terrain.rims) {
             if (rim.height !== tier.height) continue;
             for (let i = 0; i < rim.points.length - 1; i++) {
@@ -1477,6 +1527,7 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
         // shade along the wall's top line that shows on the ground behind a wall seen from its back.
         const shadows = new GroundMesh(HS, out),
             above = tiers[index + 1]?.height ?? Infinity;
+        shadows.material = M.shadow;
         for (const rim of terrain.rims) {
             if (rim.low < tier.height || rim.low >= above) continue;
             // A soft band cannot follow a rounded corner's short steps without folding over itself: the corner
@@ -1500,5 +1551,5 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
         }
     });
     // Terrain clipping copies the exterior prefix verbatim before lifting the on-map ranges.
-    return { vertices: out.array.slice(0, out.length), exterior };
+    return { vertices: packGround(out), exterior };
 }

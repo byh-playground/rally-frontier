@@ -1,3 +1,4 @@
+import { BUILDING_MATERIALS } from './world-materials.js';
 import { RallyGamekit } from '../core/gamekit.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { ConstructionRules } from '../sim/construction-rules.js';
@@ -307,7 +308,8 @@ class BuildingArt {
             const alpha = partOpacity(part) * whole,
                 at = placed(part, partMatrix),
                 matrix = dx || dy ? [at[0], at[1], at[2], at[3], at[4] + dx, at[5] + dy] : at;
-            if (alpha > 0)
+            if (alpha <= 0) return;
+            const submit = () =>
                 context.drawVectorActor(actors[part], {
                     matrix,
                     excludeParts: EXCLUDE[part],
@@ -318,6 +320,10 @@ class BuildingArt {
                     depthWrite: false,
                     depthFunc: r.passState.depthFunc || 'lequal',
                 });
+            if (context.forceColor || !r.worldMaterials?.enabled) return submit();
+            r.worldMaterials.activeBuildings.add(building.type);
+            const kind = BUILDING_MATERIALS[building.type]?.[part.startsWith('barrel') ? 1 : 0];
+            return r.worldMaterials.applyMesh(context, r.mapLook.materialTexture, kind, submit);
         };
         // options.rider(pose, part) draws a soldier sitting in the muzzle. Its body goes in front of the
         // barrel when the muzzle faces the viewer and behind the barrel and front cradle when it faces
