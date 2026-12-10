@@ -7,7 +7,7 @@ export const PADDY_ATLAS_HALF_SIZE = 180;
 const TILE = 416;
 const RELIEF_TILE = TILE / 2;
 const ART_SIZE = 2 * PADDY_ATLAS_HALF_SIZE;
-let reliefSource, heightField;
+let reliefSource, heightField, smoothGeometryHeight;
 const TAU = 2 * Math.PI;
 // Two wide earth ridges with enough separation to survive the normal camera.
 const RIDGES = [
@@ -276,4 +276,51 @@ export function paddyReliefTile(name) {
         }
     }
     return { normal, height, size: RELIEF_TILE };
+}
+
+// Bilinear sample of the same height bytes shown in the inspector, in the tile's own UV space.
+// Lazy and used only by the geometry experiment; no per-frame height lookup.
+export function paddyHeightSampler(name) {
+    const tile = ART.findIndex((spec) => spec.name === name);
+    if (tile < 0) throw new Error('Unknown paddy height: ' + name);
+    const { width } = paddyReliefAtlas();
+    const clamp = (x) => Math.max(0, Math.min(RELIEF_TILE - 1, x));
+    // Filter micro-detail before subsampling the mesh: individual blades belong to color,
+    // not to geometry triangles on a footprint of several world units.
+    if (!smoothGeometryHeight) {
+        const tmp = new Float32Array(width * RELIEF_TILE);
+        const out = new Float32Array(tmp.length);
+        const taps = [1, 4, 6, 4, 1];
+        for (let y = 0; y < RELIEF_TILE; y++)
+            for (let x = 0; x < width; x++) {
+                const origin = x - (x % RELIEF_TILE);
+                const within = x - origin;
+                let sum = 0;
+                for (let k = 0; k < taps.length; k++)
+                    sum += taps[k] * heightField[y * width + origin + clamp(within + (k - 2) * 2)];
+                tmp[y * width + x] = sum / 16;
+            }
+        for (let y = 0; y < RELIEF_TILE; y++)
+            for (let x = 0; x < width; x++) {
+                let sum = 0;
+                for (let k = 0; k < taps.length; k++)
+                    sum += taps[k] * tmp[clamp(y + (k - 2) * 2) * width + x];
+                out[y * width + x] = sum / 16;
+            }
+        smoothGeometryHeight = out;
+    }
+    const at = (x, y) => smoothGeometryHeight[y * width + tile * RELIEF_TILE + x];
+    return (u, v) => {
+        const x = clamp(u * RELIEF_TILE - 0.5),
+            y = clamp(v * RELIEF_TILE - 0.5);
+        const a = Math.floor(x),
+            b = Math.floor(y);
+        const i = clamp(a + 1),
+            j = clamp(b + 1);
+        const fx = x - a,
+            fy = y - b;
+        const top = at(a, b) + (at(i, b) - at(a, b)) * fx;
+        const bottom = at(a, j) + (at(i, j) - at(a, j)) * fx;
+        return Math.max(0, top + (bottom - top) * fy - 24) * (16 / 208);
+    };
 }

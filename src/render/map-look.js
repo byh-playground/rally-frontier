@@ -55,6 +55,7 @@ class MapLook {
         const useRelief =
             r.worldMaterials?.mapTextures &&
             (!params.has('debug') || params.get('paddy-relief') !== '0');
+        const usePaddyHeight = params.has('debug') && params.get('paddy-height') === '1';
         const { vertices, exterior } = buildGroundMesh(
             look,
             theme,
@@ -62,6 +63,7 @@ class MapLook {
             seed,
             regions,
             useRelief,
+            usePaddyHeight,
         );
         this.ground = vertices;
         this.exterior = exterior;
@@ -69,7 +71,8 @@ class MapLook {
         this.materialTexture = r.worldMaterials
             ? r.device.createTexture(mapMaterialAtlasSource())
             : null;
-        this.paddyNormalTexture = useRelief ? r.device.createTexture(paddyReliefAtlas()) : null;
+        this.paddyNormalTexture =
+            useRelief && !usePaddyHeight ? r.device.createTexture(paddyReliefAtlas()) : null;
         this.groundTextures = [
             this.paddyTexture,
             this.materialTexture ?? this.paddyTexture,
@@ -91,6 +94,7 @@ class MapLook {
             groundBytes: this.ground.byteLength,
             exteriorDetailVertices: exterior.end - exterior.first,
             submittedGroundVertices: 0,
+            paddyHeightMode: usePaddyHeight,
             paddyAtlasBytes: canvas.width * canvas.height * 4,
             paddyQuads: look.yards.length + look.bases.length,
             props: this.props.length,

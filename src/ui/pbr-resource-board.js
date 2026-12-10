@@ -218,15 +218,20 @@ export function openPbrResourceBoard({
     resultGroupLabel.append(resultGroup);
     const before = element('button', '적용 전');
     const after = element('button', '적용 후');
+    const heightMode = element('button', '하이트맵 표면');
+    heightMode.hidden = true;
     const full = element('a', '전체 화면으로');
-    resultControls.append(resultGroupLabel, before, after, full);
+    resultControls.append(resultGroupLabel, before, after, heightMode, full);
     const viewport = element('iframe', '', 'pbr-game-preview');
     viewport.title = '쌀콩팡 인게임 재질 적용 결과';
     compare.append(resultControls, paddyMaps, viewport);
     root.append(compare);
     let applied = true;
-    const show = (on) => {
+    let raised = false;
+    const show = (on, height = false) => {
         applied = on;
+        raised = false;
+        heightMode.hidden = true;
         const scene = resultGroup.value;
         let url = sceneURL(scene, null, on);
         paddyMaps.hidden = true;
@@ -240,10 +245,23 @@ export function openPbrResourceBoard({
                 'zoom',
                 ['home', 'basic', 'premium'].includes(type) ? String(DEFAULT_LIVE_ZOOM) : '0.98',
             );
+            const round = ['home', 'basic', 'premium'].includes(type);
+            raised = round && height;
             if (!on) params.set('paddy-relief', '0');
+            if (raised) params.set('paddy-height', '1');
             url = '?' + params;
             paddyMaps.hidden = false;
-            if (['home', 'basic', 'premium'].includes(type)) {
+            if (round) {
+                heightMode.hidden = false;
+                paddyMaps.append(
+                    element(
+                        'p',
+                        raised
+                            ? '높이 원본으로 지면 표면을 직접 올림 · 논 노멀 텍스처는 끔'
+                            : '노멀을 켜거나, 하이트맵으로 표면을 직접 올려 비교할 수 있습니다.',
+                    ),
+                );
+
                 const { normal, height, size } = paddyReliefTile(type);
                 for (const [data, label] of [
                     [height, '높이 원본'],
@@ -267,15 +285,17 @@ export function openPbrResourceBoard({
                 );
         }
         before.setAttribute('aria-pressed', String(!on));
-        after.setAttribute('aria-pressed', String(on));
+        after.setAttribute('aria-pressed', String(on && !raised));
+        heightMode.setAttribute('aria-pressed', String(raised));
         full.href = url;
         viewport.src = url;
     };
     before.onclick = () => show(false);
     after.onclick = () => show(true);
-    resultGroup.onchange = () => show(applied);
+    heightMode.onclick = () => show(true, true);
+    resultGroup.onchange = () => show(applied, raised);
     compare.addEventListener('toggle', () => {
-        if (compare.open) show(applied);
+        if (compare.open) show(applied, raised);
         else viewport.removeAttribute('src');
     });
     const controls = element('div', '', 'pbr-controls');
