@@ -271,6 +271,16 @@ class GroundMesh {
             this.triangle(middle, this.vertex(a[0], a[1], color), this.vertex(b[0], b[1], color));
         }
     }
+    // A surface normal, not a geometric lift. The same polygon keeps its color and footprint.
+    relief(points, color, normal) {
+        const vertices = points.map(([x, y], index) => {
+            const v = this.vertex(x, y, color);
+            [v[8], v[9]] = normal(index);
+            return v;
+        });
+        for (let i = 1; i + 1 < vertices.length; i++)
+            this.triangle(vertices[0], vertices[i], vertices[i + 1]);
+    }
     // A blurred shape: solid inside `points` shrunk by `feather`, fading to nothing as far outside.
     soft(points, color, feather, centre = centroid(points)) {
         const radius =
@@ -551,7 +561,14 @@ function packGround({ array, length }) {
 
 // The ground mesh of a map: Float32Array of GROUND_VERTEX_FLOATS per vertex, three vertices a triangle,
 // in paint order.
-export function buildGroundMesh(look, theme, projection, seedText, paddyRegions) {
+export function buildGroundMesh(
+    look,
+    theme,
+    projection,
+    seedText,
+    paddyRegions,
+    paddyRelief = false,
+) {
     const GS = projection.groundScale,
         HS = projection.heightScale,
         pal = theme.palette,
@@ -638,7 +655,30 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
                 my,
             );
         mesh.material = M.soil;
-        mesh.quad(...paddy.quad, hazed(o.bund, mx, my));
+        const bund = hazed(o.bund, mx, my);
+        if (!paddyRelief) mesh.quad(...paddy.quad, bund);
+        else {
+            // Trapezoids share the real outer and inner boundaries of the painted bund.
+            const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+            for (let i = 0; i < 4; i++) {
+                const j = (i + 1) % 4,
+                    a = paddy.quad[i],
+                    b = paddy.quad[j];
+                const dx = b[0] - a[0],
+                    dy = b[1] - a[1],
+                    len = Math.hypot(dx, dy) || 1;
+                const crestA = mix(a, inner[i], 0.42),
+                    crestB = mix(b, inner[j], 0.42);
+                const nx = dy / len,
+                    ny = -dx / len;
+                mesh.relief([a, b, crestB, crestA], bund, (k) =>
+                    k < 2 ? [nx * 0.36, ny * 0.36] : [0, 0],
+                );
+                mesh.relief([crestA, crestB, inner[j], inner[i]], bund, (k) =>
+                    k >= 2 ? [-nx * 0.29, -ny * 0.29] : [0, 0],
+                );
+            }
+        }
         // Flooded paddies carry the sky, brighter towards one corner.
         mesh.material = kind === 'water' ? M.water : M.paddy;
         if (kind === 'water') {
@@ -671,26 +711,46 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
                 }
                 return stripe;
             };
+        const paintRow = (stripe, axis, center) => {
+            const outline = cut(stripe);
+            if (outline.length < 3) return;
+            // Water carries the wave normal rather than raised crop ridges.
+            if (!paddyRelief || kind === 'water') {
+                mesh.fill(outline, row);
+                return;
+            }
+            const normal = (gain) => (axis === 0 ? [gain, 0] : [0, gain]);
+            const [nx, ny] = normal(1);
+            for (const sign of [-1, 1]) {
+                const half = clipHalfPlane(outline, sign * nx, sign * ny, sign * center);
+                if (half.length < 3) continue;
+                mesh.relief(half, row, (k) => normal(((half[k][axis] - center) / width) * 0.74));
+            }
+        };
         if (paddy.rowsAcross)
-            for (let y = y0 + gap; y < y1 - 24; y += gap) {
-                const stripe = cut([
-                    [x0 - 30, y - width / 2],
-                    [x1 + 30, y - width / 2],
-                    [x1 + 30, y + width / 2],
-                    [x0 - 30, y + width / 2],
-                ]);
-                if (stripe.length >= 3) mesh.fill(stripe, row);
-            }
+            for (let y = y0 + gap; y < y1 - 24; y += gap)
+                paintRow(
+                    [
+                        [x0 - 30, y - width / 2],
+                        [x1 + 30, y - width / 2],
+                        [x1 + 30, y + width / 2],
+                        [x0 - 30, y + width / 2],
+                    ],
+                    1,
+                    y,
+                );
         else
-            for (let x = x0 + gap; x < x1 - 24; x += gap) {
-                const stripe = cut([
-                    [x - width / 2, y0 - 30],
-                    [x + width / 2, y0 - 30],
-                    [x + width / 2, y1 + 30],
-                    [x - width / 2, y1 + 30],
-                ]);
-                if (stripe.length >= 3) mesh.fill(stripe, row);
-            }
+            for (let x = x0 + gap; x < x1 - 24; x += gap)
+                paintRow(
+                    [
+                        [x - width / 2, y0 - 30],
+                        [x + width / 2, y0 - 30],
+                        [x + width / 2, y1 + 30],
+                        [x - width / 2, y1 + 30],
+                    ],
+                    0,
+                    x,
+                );
         // A shaded strip under the bund's far edge gives it a little height.
         mesh.stroke(
             [
@@ -1192,16 +1252,16 @@ export function buildGroundMesh(look, theme, projection, seedText, paddyRegions)
             point = (dx, dy) => [x + dx * cos - dy * sin, y + dx * sin + dy * cos];
         const before = mesh.material;
         mesh.material = M.paddy;
-        // Textured ground vertices use the color lanes for UV and a negative alpha tag.
+        // Textured ground vertices use the color lanes for UV, local rotation, and a negative alpha tag.
         mesh.quad(
             point(-half, -half),
             point(half, -half),
             point(half, half),
             point(-half, half),
-            [u0, v0, 0, -1],
-            [u1, v0, 0, -1],
-            [u1, v1, 0, -1],
-            [u0, v1, 0, -1],
+            [u0, v0, entry, -1],
+            [u1, v0, entry, -1],
+            [u1, v1, entry, -1],
+            [u0, v1, entry, -1],
         );
         mesh.material = before;
     }

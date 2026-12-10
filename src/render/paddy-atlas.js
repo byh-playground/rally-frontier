@@ -5,6 +5,9 @@ import { PADDY_RADIUS } from './map-look-layout.js';
 export const PADDY_ATLAS_HALF_SIZE = 180;
 
 const TILE = 416;
+const RELIEF_TILE = TILE / 2;
+const ART_SIZE = 2 * PADDY_ATLAS_HALF_SIZE;
+let reliefSource, heightField;
 const TAU = 2 * Math.PI;
 const FURROWS = [95, 107, 129];
 const SOILS = {
@@ -93,48 +96,64 @@ function plantShape(ctx, points, color) {
     ctx.fill();
 }
 
-function paintPaddy(ctx, { base, rock }, spec) {
+// Heights are authored with the same geometry as the color art. No albedo-derived edges.
+function reliefBand(ctx, radius, inner, outer, start, end, floor, peak) {
+    const gray = (value) => `rgb(${value},${value},${value})`;
+    const ramp = ctx.createRadialGradient(0, 0, inner, 0, 0, outer);
+    ramp.addColorStop(0, gray(floor));
+    ramp.addColorStop((radius - inner) / (outer - inner), gray(peak));
+    ramp.addColorStop(1, gray(floor));
+    band(ctx, inner, outer, start, end, ramp);
+}
+
+function paintPaddy(ctx, { base, rock } = {}, spec, relief = false) {
     const soil = SOILS[spec.soil],
         oil = spec.soil === 'premium',
-        crops = radial(ctx, 72, PADDY_RADIUS - 8, soil.inner, soil.outer),
+        crops = relief ? null : radial(ctx, 72, PADDY_RADIUS - 8, soil.inner, soil.outer),
         glint = alpha('#c8d1ae', 0.48),
         furrow = alpha(soil.row, 0.65),
         leaf = alpha(soil.leaf, 0.92);
 
-    disc(
-        ctx,
-        PADDY_RADIUS + 19,
-        radial(
+    if (relief) {
+        reliefBand(ctx, PADDY_RADIUS - 4, PADDY_RADIUS - 11, PADDY_RADIUS + 4, 0, TAU, 24, 127);
+    } else {
+        disc(
             ctx,
-            PADDY_RADIUS - 17,
             PADDY_RADIUS + 19,
-            alpha(base.rim, 0.44),
-            alpha(base.rim, 0),
-        ),
-    );
-    disc(ctx, PADDY_RADIUS, radial(ctx, 0, PADDY_RADIUS, base.fill, alpha(base.rim, 0.78)));
-    disc(
-        ctx,
-        PADDY_RADIUS - 6,
-        radial(ctx, 0, PADDY_RADIUS - 6, base.light, alpha(base.fill, 0.92)),
-    );
-    band(
-        ctx,
-        PADDY_RADIUS - 6,
-        PADDY_RADIUS - 2,
-        -Math.PI * 0.94,
-        -Math.PI * 0.28,
-        alpha(base.light, 0.48),
-    );
+            radial(
+                ctx,
+                PADDY_RADIUS - 17,
+                PADDY_RADIUS + 19,
+                alpha(base.rim, 0.44),
+                alpha(base.rim, 0),
+            ),
+        );
+        disc(ctx, PADDY_RADIUS, radial(ctx, 0, PADDY_RADIUS, base.fill, alpha(base.rim, 0.78)));
+        disc(
+            ctx,
+            PADDY_RADIUS - 6,
+            radial(ctx, 0, PADDY_RADIUS - 6, base.light, alpha(base.fill, 0.92)),
+        );
+        band(
+            ctx,
+            PADDY_RADIUS - 6,
+            PADDY_RADIUS - 2,
+            -Math.PI * 0.94,
+            -Math.PI * 0.28,
+            alpha(base.light, 0.48),
+        );
+    }
     for (const angle of [0, Math.PI]) {
         const from = angle + 0.15,
             to = angle + Math.PI - 0.15;
-        band(ctx, 72, PADDY_RADIUS - 8, from, to, crops);
+        if (!relief) band(ctx, 72, PADDY_RADIUS - 8, from, to, crops);
         for (const [row, radius] of FURROWS.entries()) {
             const start = from + 0.03 * (row + 1),
                 finish = to - 0.02 * (3 - row);
-            band(ctx, radius - 2, radius + 3, start, finish, furrow);
-            if (!oil)
+            if (relief)
+                reliefBand(ctx, radius + 0.4, radius - 2, radius + 3, start, finish, 24, 86);
+            else band(ctx, radius - 2, radius + 3, start, finish, furrow);
+            if (!oil && !relief)
                 band(
                     ctx,
                     radius + 4,
@@ -148,15 +167,23 @@ function paintPaddy(ctx, { base, rock }, spec) {
                 ctx.translate(radius * Math.cos(a), radius * Math.sin(a));
                 // The old marks were upright on their ground anchors. Compensate for the field's Y foreshortening.
                 ctx.scale(1, 1 / BattlefieldProjection.groundScale);
-                plantShape(ctx, SPROUT[0], soil.stem);
-                plantShape(ctx, SPROUT[1], soil.stem);
-                plantShape(ctx, SPROUT[2], leaf);
-                if (oil) plantShape(ctx, BLOSSOM, soil.leaf);
+                plantShape(ctx, SPROUT[0], relief ? '#494949' : soil.stem);
+                plantShape(ctx, SPROUT[1], relief ? '#656565' : soil.stem);
+                plantShape(ctx, SPROUT[2], relief ? '#555555' : leaf);
+                if (oil) plantShape(ctx, BLOSSOM, relief ? '#737373' : soil.leaf);
                 ctx.restore();
             }
         }
     }
 
+    const plinth = BuildingDefinition.collisionRadius(
+        BuildingDefinition.forRole(spec.buildingRole),
+    );
+    if (relief) {
+        reliefBand(ctx, 70, 65.75, 74.25, 0, TAU, 24, 96);
+        reliefBand(ctx, plinth - 2, plinth - 9, plinth + 3, 0, TAU, 24, 144);
+        return;
+    }
     const ring = ctx.createRadialGradient(0, 0, 65.75, 0, 0, 74.25);
     ring.addColorStop(0, alpha(base.rut, 0));
     ring.addColorStop(3 / 8.5, alpha(base.rut, 0.35));
@@ -165,9 +192,6 @@ function paintPaddy(ctx, { base, rock }, spec) {
     band(ctx, 65.75, 74.25, 0, TAU, ring);
     disc(ctx, 65, radial(ctx, 0, 65, alpha(base.light, 0.8), alpha(base.fill, 0.88)));
 
-    const plinth = BuildingDefinition.collisionRadius(
-        BuildingDefinition.forRole(spec.buildingRole),
-    );
     disc(ctx, plinth, radial(ctx, 0, plinth, rock.warm[1], alpha(rock.warm[0], 0.86)));
     disc(ctx, plinth - 3, radial(ctx, 0, plinth - 3, base.light, alpha(rock.warm[1], 0.74)));
     ctx.beginPath();
@@ -195,4 +219,64 @@ export function buildPaddyAtlas(theme) {
         regions[spec.name] = [(i * TILE) / canvas.width, 0, ((i + 1) * TILE) / canvas.width, 1];
     }
     return { canvas, regions };
+}
+
+// Three theme-independent height fields, sampled once per process at the atlas UVs.
+// Heights are not used by terrain elevation, collision, or navigation.
+export function paddyReliefAtlas() {
+    if (reliefSource) return reliefSource;
+    const width = RELIEF_TILE * ART.length,
+        height = RELIEF_TILE;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('논 높이 아틀라스를 생성할 수 없습니다.');
+    ctx.fillStyle = '#181818';
+    ctx.fillRect(0, 0, width, height);
+    for (const [i, spec] of ART.entries()) {
+        ctx.save();
+        ctx.translate((i + 0.5) * RELIEF_TILE, height / 2);
+        ctx.scale(RELIEF_TILE / ART_SIZE, RELIEF_TILE / ART_SIZE);
+        paintPaddy(ctx, undefined, spec, true);
+        ctx.restore();
+    }
+    const heights = ctx.getImageData(0, 0, width, height).data;
+    const data = new Uint8Array(width * height * 4);
+    heightField = Uint8Array.from({ length: width * height }, (_, i) => heights[i * 4]);
+    const heightAt = (x, y) => heights[(y * width + x) * 4] / 255;
+    for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+            const tileX = x % RELIEF_TILE;
+            const nx =
+                heightAt(tileX === 0 ? x : x - 1, y) -
+                heightAt(tileX === RELIEF_TILE - 1 ? x : x + 1, y);
+            const ny = heightAt(x, Math.max(0, y - 1)) - heightAt(x, Math.min(height - 1, y + 1));
+            const length = Math.hypot(nx, ny, 1);
+            const i = (y * width + x) * 4;
+            data[i] = Math.round(127.5 * (1 + nx / length));
+            data[i + 1] = Math.round(127.5 * (1 + ny / length));
+            data[i + 2] = Math.round(127.5 * (1 + 1 / length));
+            data[i + 3] = 255;
+        }
+    return (reliefSource = { width, height, data });
+}
+
+// Copy only the selected tile for the existing debug panel; production binds the shared atlas.
+export function paddyReliefTile(name) {
+    const { width, data } = paddyReliefAtlas();
+    const tile = ART.findIndex(({ name: label }) => label === name);
+    if (tile < 0) throw new Error('Unknown paddy relief: ' + name);
+    const normal = new Uint8ClampedArray(RELIEF_TILE * RELIEF_TILE * 4);
+    const height = new Uint8ClampedArray(normal.length);
+    for (let y = 0; y < RELIEF_TILE; y++) {
+        const start = y * width + tile * RELIEF_TILE;
+        normal.set(data.subarray(start * 4, (start + RELIEF_TILE) * 4), y * RELIEF_TILE * 4);
+        for (let x = 0; x < RELIEF_TILE; x++) {
+            const i = (y * RELIEF_TILE + x) * 4;
+            height.fill(heightField[start + x], i, i + 3);
+            height[i + 3] = 255;
+        }
+    }
+    return { normal, height, size: RELIEF_TILE };
 }

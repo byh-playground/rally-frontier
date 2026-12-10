@@ -12,7 +12,7 @@ import { mapMaterialAtlasSource } from './map-material-atlas.js';
 import { GROUND_GPU_FLOATS } from './world-cel.js';
 import { MapPropMaterials } from './map-prop-materials.js';
 import { buildMapProps } from './map-look-props.js';
-import { buildPaddyAtlas } from './paddy-atlas.js';
+import { buildPaddyAtlas, paddyReliefAtlas } from './paddy-atlas.js';
 
 // The fog beyond the map reaches farther than any camera shows, at a depth between the baked ground (0.97) and
 // everything standing on it.
@@ -51,12 +51,17 @@ class MapLook {
         this.props = buildMapProps(look, theme, BattlefieldProjection, seed);
         // The ground mesh stays in memory: the GPU copy is lost with the context and uploaded again from here.
         const { canvas, regions } = buildPaddyAtlas(theme);
+        const params = new URLSearchParams(location.search);
+        const useRelief =
+            r.worldMaterials?.mapTextures &&
+            (!params.has('debug') || params.get('paddy-relief') !== '0');
         const { vertices, exterior } = buildGroundMesh(
             look,
             theme,
             BattlefieldProjection,
             seed,
             regions,
+            useRelief,
         );
         this.ground = vertices;
         this.exterior = exterior;
@@ -64,7 +69,12 @@ class MapLook {
         this.materialTexture = r.worldMaterials
             ? r.device.createTexture(mapMaterialAtlasSource())
             : null;
-        this.groundTextures = [this.paddyTexture, this.materialTexture ?? this.paddyTexture];
+        this.paddyNormalTexture = useRelief ? r.device.createTexture(paddyReliefAtlas()) : null;
+        this.groundTextures = [
+            this.paddyTexture,
+            this.materialTexture ?? this.paddyTexture,
+            this.paddyNormalTexture ?? this.paddyTexture,
+        ];
         const bridge = descriptor.terrain?.bridges?.[0];
         const angle = bridge?.angle ?? 0;
         this.woodAxis = [Math.cos(angle), Math.sin(angle)];
@@ -122,6 +132,8 @@ class MapLook {
                 sc: r.sc(),
                 depth: r._renderDepth,
                 paddyAtlas: 0,
+                paddyNormals: 2,
+                paddyRelief: Number(!!this.paddyNormalTexture),
                 mapMaterialAtlas: 1,
                 sceneTextures: r.worldMaterials?.mapTextures ? 1 : 0,
                 sceneWoodAxis: this.woodAxis,
@@ -304,6 +316,7 @@ class MapLook {
     dispose(r) {
         r.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
         r.device.deleteTexture(this.paddyTexture);
+        if (this.paddyNormalTexture) r.device.deleteTexture(this.paddyNormalTexture);
         if (this.materialTexture) r.device.deleteTexture(this.materialTexture);
         this.propMaterialPass?.dispose();
     }
