@@ -1,4 +1,5 @@
 import { BUILDING_MATERIALS } from './world-materials.js';
+import { cannonAssetId, CannonMaterials } from './cannon-materials.js';
 import { RallyGamekit } from '../core/gamekit.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { ConstructionRules } from '../sim/construction-rules.js';
@@ -16,8 +17,6 @@ const ASSETS = Object.freeze({
         barrel: ['wear-1', 'wear-2'],
     }),
 });
-const assetIdOf = (type) =>
-    BuildingDefinition.get(type)?.visualCategory === 'forward-cannon' ? 'forward-cannon' : 'cannon';
 const exclusions = new Map(),
     shownWear = new WeakMap();
 function excludeFor(assetId, asset) {
@@ -35,7 +34,7 @@ function excludeFor(assetId, asset) {
     return table;
 }
 function assetFor(type) {
-    const id = assetIdOf(type),
+    const id = cannonAssetId(type),
         asset = globalThis.RallyVectorAssets?.[id];
     if (!asset) throw new Error(`${id} vector asset is missing`);
     return { id, asset };
@@ -115,6 +114,9 @@ class BuildingArt {
         this.renderer = renderer;
         this.actors = new Map();
         this.liveIds = new Set();
+        this.materials = new CannonMaterials(renderer.device);
+        const params = new URLSearchParams(location.search);
+        this.legacyMaterials = params.has('debug') && params.get('cannon-legacy') === '1';
         // One small shared texture in the existing RGBA atlas, with the same cap transform as the SVG.
         const atlas = renderer.vectorContext.device.textureAtlas;
         const region = atlas.allocate(MUZZLE_MAP_SIZE, MUZZLE_MAP_SIZE, { filter: 'linear' });
@@ -322,8 +324,17 @@ class BuildingArt {
                 });
             if (context.forceColor || !r.worldMaterials?.enabled) return submit();
             r.worldMaterials.activeBuildings.add(building.type);
-            const kind = BUILDING_MATERIALS[building.type]?.[part.startsWith('barrel') ? 1 : 0];
-            return r.worldMaterials.applyMesh(context, r.mapLook.materialTexture, kind, submit);
+            if (this.legacyMaterials) {
+                const index =
+                    BUILDING_MATERIALS[building.type]?.[part.startsWith('barrel') ? 1 : 0];
+                return r.worldMaterials.applyMesh(
+                    context,
+                    r.mapLook.materialTexture,
+                    index,
+                    submit,
+                );
+            }
+            return this.materials.apply(context, assetId, part, matrix, submit);
         };
         // options.rider(pose, part) draws a soldier sitting in the muzzle. Its body goes in front of the
         // barrel when the muzzle faces the viewer and behind the barrel and front cradle when it faces
@@ -431,6 +442,7 @@ class BuildingArt {
             }
     }
     dispose() {
+        this.materials.dispose();
         for (const actors of this.actors.values())
             for (const actor of Object.values(actors)) actor.dispose();
         this.actors.clear();
