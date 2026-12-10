@@ -8,6 +8,7 @@
       body     [12,12,525,225] / [298,273]
       cap      [12,249,260,260] / [170,130]
       muzzle   [284,249,150,92] / [18,46]
+      muzzle emission [590,380,150,92] / [18,46] (같은 자세, 입 안쪽 전용)
       foot     [446,249,60,64] / [30,32]      ← 짧은 발(기존 병종 방식). 회전 중심 = 발 가운데.
       hand     [518,249,56,62] / [25,6]       ← 살짝 쥔 주먹. 회전 중심 = 손목(위 끝).
       neutral  [574,249,140,80] / [70,34]
@@ -51,6 +52,13 @@
     왼쪽을 볼 때는 전체를 좌우 반전한다. 색: 외곽선 #3b2a1e, 몸 #ff7457→#e2261f→#9c1016, 손발 #ff8a6a→#b41f1c, 꽃받침 #9fd25e→#5a9a2f→#2f6420.
   -->
   <defs>
+    <path id="chili-mouth-inner" d="M2 0C12-18 46-24 96-4 80 2 82 4 94 8 46 22 12 18 2 0Z"/>
+    <radialGradient id="chili-mouth-emission" gradientUnits="userSpaceOnUse" cx="23" cy="0" r="42" gradientTransform="scale(1 .43)">
+      <stop stop-color="#fffde1"/>
+      <stop offset=".44" stop-color="#fff8b4"/>
+      <stop offset=".8" stop-color="#ffcb5a" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#ffaa3e" stop-opacity="0"/>
+    </radialGradient>
     <g id="chili-eyes" fill="#271a14">
       <ellipse cx="-28" rx="11" ry="14.5"/><ellipse cx="28" rx="11" ry="14.5"/>
       <g fill="#fff7e7"><circle cx="-25" cy="-5.5" r="4"/><circle cx="31" cy="-5.5" r="4"/></g>
@@ -86,8 +94,11 @@
   </g>
   <g id="chili-muzzle" transform="translate(302 295)">
       <path d="M-4 0C6-30 52-40 126-8 98 0 104 4 126 10 52 40 6 30-4 0Z" fill="#e8401c" stroke="#8a1c0c" stroke-width="5" stroke-linejoin="round"/>
-      <path d="M2 0C12-18 46-24 96-4 80 2 82 4 94 8 46 22 12 18 2 0Z" fill="#ff9a1f"/>
+      <use href="#chili-mouth-inner" fill="#ff9a1f"/>
       <path d="M6 0C14-9 32-11 58 0 32 11 14 9 6 0Z" fill="#ffe36b"/>
+  </g>
+  <g id="chili-muzzle-emission" transform="translate(608 426)">
+      <use href="#chili-mouth-inner" fill="url(#chili-mouth-emission)"/>
   </g>
   <g id="chili-foot" transform="translate(476 281)">
       <path d="M-20-25Q0-30 20-25C25-9 25 13 13 23 6 30-7 30-14 22-25 10-26-9-20-25Z" fill="url(#chili-limb)" stroke="#3b2a1e" stroke-width="6.5" stroke-linejoin="round"/>

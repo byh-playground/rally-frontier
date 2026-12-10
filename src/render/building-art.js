@@ -2,6 +2,7 @@ import { RallyGamekit } from '../core/gamekit.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { ConstructionRules } from '../sim/construction-rules.js';
 import { BLIGHT_LOOK } from './blight-look.js';
+import { MUZZLE_MAP_SIZE, muzzleEmissionAlpha, muzzleEmissionMap } from './muzzle-emission.js';
 
 const PARTS = ['base', 'cradle', 'cradle-back', 'barrel', 'barrel-front', 'barrel-back'];
 // Each launch building draws one SVG. Its wear parts ride inside the drawn part they belong to,
@@ -113,6 +114,22 @@ class BuildingArt {
         this.renderer = renderer;
         this.actors = new Map();
         this.liveIds = new Set();
+        // One small shared texture in the existing RGBA atlas, with the same cap transform as the SVG.
+        const atlas = renderer.vectorContext.device.textureAtlas;
+        const region = atlas.allocate(MUZZLE_MAP_SIZE, MUZZLE_MAP_SIZE, { filter: 'linear' });
+        try {
+            atlas.upload(region, muzzleEmissionMap());
+        } catch (error) {
+            atlas.release(region);
+            throw error;
+        }
+        this.muzzleEmission = {
+            layer: region.layer,
+            filter: region.filter,
+            uvRects: Float32Array.from(region.uvRect),
+            localRects: new Float32Array(4),
+        };
+        renderer.vectorContext.onDispose(() => atlas.release(region));
     }
     static baseBottomY(groundY, scale) {
         return groundY + BASE_RIM_OFFSET * scale;
@@ -306,6 +323,37 @@ class BuildingArt {
         // barrel when the muzzle faces the viewer and behind the barrel and front cradle when it faces
         // away; its hands always grip the rim last.
         const rider = options.rider;
+        const form = BuildingDefinition.get(building.type);
+        const drawMuzzle = () => {
+            const alpha =
+                muzzleEmissionAlpha(options.fireAgeMs) * partOpacity('barrel-front') * whole;
+            if (alpha <= 0 || fling || !pose.capVisible || pose.face !== 'barrel-front') return;
+            const boreRadius = assetId === 'cannon' ? 28 : 20;
+            const [x, y] = source.metadata.sockets.muzzle.point;
+            const quad = this.muzzleEmission;
+            quad.localRects[0] = x + pose.recoil - boreRadius;
+            quad.localRects[1] = y - boreRadius + (assetId === 'cannon' ? 0 : 1);
+            quad.localRects[2] = quad.localRects[3] = boreRadius * 2;
+            quad.matrix = placed('barrel-front', pose.cap);
+            quad.alpha = alpha;
+            r.flushVectorMesh('cannon-bore-underlay');
+            const depth = context.depth,
+                test = context.depthTest,
+                write = context.depthWrite,
+                func = context.depthFunc;
+            context.depth = r._renderDepth ?? 0;
+            context.depthTest = !!r.passState.depthEnabled;
+            context.depthWrite = false;
+            context.depthFunc = r.passState.depthFunc || 'lequal';
+            try {
+                context.drawQuads(quad);
+            } finally {
+                context.depth = depth;
+                context.depthTest = test;
+                context.depthWrite = write;
+                context.depthFunc = func;
+            }
+        };
         // A `beacon` building (the black cannon) gets a bright outline: its parts' silhouette in that colour,
         // shifted eight ways under the art. A wreck has none.
         const beacon = BuildingDefinition.get(building.type)?.beacon;
@@ -331,13 +379,14 @@ class BuildingArt {
         if (rider && options.aim.dy <= 0) rider(pose, 'body');
         draw('barrel', pose.barrel);
         if (pose.capVisible) draw(pose.face, pose.cap);
+        if (!form?.blackened) drawMuzzle();
         if (options.aim.dy <= 0) draw('cradle', pose.cradle);
         if (rider) {
             if (options.aim.dy > 0) rider(pose, 'body');
             rider(pose, 'hands');
         }
         // The blight's black cannon: the same parts once more under the black paint.
-        if (BuildingDefinition.get(building.type)?.blackened) {
+        if (form?.blackened) {
             const color = context.forceColor,
                 opacity = context.globalAlpha;
             context.forceColor = BLIGHT_LOOK.black.wash;
@@ -349,6 +398,7 @@ class BuildingArt {
             draw('cradle', pose.cradle);
             context.forceColor = color;
             context.globalAlpha = opacity;
+            drawMuzzle();
         }
         if (flash > 0) {
             const color = context.forceColor,
