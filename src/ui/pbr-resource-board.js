@@ -1,3 +1,4 @@
+import { paddyReliefTile } from '../render/paddy-atlas.js';
 import { muzzleEmissionMap } from '../render/muzzle-emission.js';
 import {
     MAP_PROP_MATERIALS,
@@ -189,6 +190,16 @@ export function openPbrResourceBoard({
         if (!materials) params.set('materials', '0');
         return '?' + params.toString();
     };
+    const paddyChoices = {
+        home: '본진 논',
+        basic: '식량 거점 논',
+        premium: '기름 거점 밭',
+        green: '바깥 모내기 논',
+        fallow: '바깥 휴경 밭',
+        water: '바깥 물논',
+    };
+    const paddyMaps = element('div', '', 'pbr-planes');
+    paddyMaps.hidden = true;
     const compare = element('details', '', 'pbr-result');
     compare.append(element('summary', '실제 전장 적용 결과 비교'));
     const resultControls = element('div', '', 'pbr-controls');
@@ -200,6 +211,7 @@ export function openPbrResourceBoard({
         ['building', '전체 대포·건물'],
         ['landscape', '지형·장식'],
         ['creature', '검은 안개'],
+        ...Object.entries(paddyChoices).map(([key, name]) => ['paddy-' + key, name]),
     ])
         resultGroup.add(new Option(label, value));
     resultGroupLabel.append(resultGroup);
@@ -209,12 +221,47 @@ export function openPbrResourceBoard({
     resultControls.append(resultGroupLabel, before, after, full);
     const viewport = element('iframe', '', 'pbr-game-preview');
     viewport.title = '쌀콩팡 인게임 재질 적용 결과';
-    compare.append(resultControls, viewport);
+    compare.append(resultControls, paddyMaps, viewport);
     root.append(compare);
     let applied = true;
     const show = (on) => {
         applied = on;
-        const url = sceneURL(resultGroup.value, null, on);
+        const scene = resultGroup.value;
+        let url = sceneURL(scene, null, on);
+        paddyMaps.hidden = true;
+        paddyMaps.replaceChildren();
+        if (scene.startsWith('paddy-')) {
+            const type = scene.slice(6);
+            const params = new URLSearchParams(sceneURL('landscape', null).slice(1));
+            params.set('paddy', type);
+            params.set('theme', 'paddy');
+            params.set('zoom', ['home', 'basic', 'premium'].includes(type) ? '1.75' : '0.98');
+            if (!on) params.set('paddy-relief', '0');
+            url = '?' + params;
+            paddyMaps.hidden = false;
+            if (['home', 'basic', 'premium'].includes(type)) {
+                const { normal, height, size } = paddyReliefTile(type);
+                for (const [data, label] of [
+                    [height, '높이 원본'],
+                    [normal, '같은 자리의 노멀'],
+                ]) {
+                    const preview = element('canvas');
+                    preview.width = preview.height = size;
+                    preview.setAttribute('role', 'img');
+                    preview.setAttribute('aria-label', label);
+                    preview.getContext('2d').putImageData(new ImageData(data, size, size), 0, 0);
+                    const fig = element('figure');
+                    fig.append(preview, element('figcaption', label));
+                    paddyMaps.append(fig);
+                }
+            } else
+                paddyMaps.append(
+                    element(
+                        'p',
+                        '바깥 이랑과 논둑은 화면에 그린 도형의 경계를 그대로 써서 노멀을 만듭니다. 물 위에는 기존 물결만 유지합니다.',
+                    ),
+                );
+        }
         before.setAttribute('aria-pressed', String(!on));
         after.setAttribute('aria-pressed', String(on));
         full.href = url;

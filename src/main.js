@@ -1219,18 +1219,24 @@ class GLRenderer {
         // The solid ground and its paddy atlas quads keep their authored paint order. A negative alpha
         // selects the atlas and uses the first two color lanes for UV. One packed value carries normal/material.
         this.groundMeshPipeline = this.device.createPipeline({
-            vertex: `attribute vec2 a;attribute vec2 off;attribute vec4 ac;attribute highp float material;uniform highp vec2 r;uniform vec2 o;uniform vec2 ex;uniform vec2 ey;uniform float sc;uniform float depth;varying lowp vec4 vc;varying highp vec2 vuv;varying highp vec2 groundXY;varying mediump vec3 mtl;varying lowp float subjectFacing;void main(){vec2 s=o+a.x*ex+a.y*ey+off*sc;vec2 p=s/r*2.0-1.0;gl_Position=vec4(p.x,-p.y,depth,1.0);vc=ac;vuv=ac.xy;groundXY=a;
+            vertex: `attribute vec2 a;attribute vec2 off;attribute vec4 ac;attribute highp float material;uniform highp vec2 r;uniform vec2 o;uniform vec2 ex;uniform vec2 ey;uniform float sc;uniform float depth;varying lowp vec4 vc;varying highp vec2 vuv;varying highp vec2 groundXY;varying mediump vec3 mtl;varying lowp float subjectFacing;varying mediump float paddyAngle;void main(){vec2 s=o+a.x*ex+a.y*ey+off*sc;vec2 p=s/r*2.0-1.0;gl_Position=vec4(p.x,-p.y,depth,1.0);vc=ac;vuv=ac.xy;groundXY=a;
             float m=floor(material/65536.0);
             vec2 norm=(vec2(mod(material,256.0),mod(floor(material/256.0),256.0))-127.0)/127.0;
-            subjectFacing=sign(ex.x);mtl=vec3(norm*subjectFacing,m);}`,
+            subjectFacing=sign(ex.x);mtl=vec3(norm*subjectFacing,m);paddyAngle=ac.z;}`,
             // GameKit uploads premultiplied canvas pixels. Convert to straight alpha for drawBatch.
-            fragment: `precision mediump float;varying lowp vec4 vc;varying highp vec2 vuv;varying highp vec2 groundXY;uniform sampler2D paddyAtlas;uniform vec3 sceneSun;uniform float sceneCel;uniform highp float sceneMaterialTime;uniform highp vec2 r;varying mediump vec3 mtl;varying lowp float subjectFacing;
+            fragment: `precision mediump float;varying lowp vec4 vc;varying highp vec2 vuv;varying highp vec2 groundXY;uniform sampler2D paddyAtlas;uniform sampler2D paddyNormals;uniform float paddyRelief;uniform vec3 sceneSun;uniform float sceneCel;uniform highp float sceneMaterialTime;uniform highp vec2 r;varying mediump vec3 mtl;varying lowp float subjectFacing;varying mediump float paddyAngle;
             ${WORLD_CEL_GLSL}
             void main(){
                 vec4 color=vc;
                 if(vc.a<0.0){vec4 texel=texture2D(paddyAtlas,vuv);if(texel.a==0.0)discard;color=vec4(texel.rgb/texel.a,texel.a);}
                 if(sceneCel>.5){
                     vec3 n=normalize(vec3(mtl.xy,sqrt(max(.10,1.0-dot(mtl.xy,mtl.xy)))));
+                    if(vc.a<0.0 && paddyRelief>.5){
+                        vec2 local=(texture2D(paddyNormals,vuv).rg*255.0-128.0)/127.0;
+                        float c=cos(paddyAngle),s=sin(paddyAngle);
+                        vec2 detail=mat2(c,s,-s,c)*local*subjectFacing;
+                        n=normalize(n+vec3(detail*1.43*smoothstep(.16,.50,mapScale),0.0));
+                    }
                     color.rgb=celWorldColor(color.rgb,n,mtl.z,groundXY,sceneSun,sceneMaterialTime,subjectFacing);
                     if(mtl.z<6.5 || mtl.z>7.5){
                         float farMist=.052*smoothstep(.64,.98,gl_FragCoord.y/max(r.y,1.0));
@@ -1261,6 +1267,8 @@ class GLRenderer {
                 sc: '1f',
                 depth: '1f',
                 paddyAtlas: '1i',
+                paddyNormals: '1i',
+                paddyRelief: '1f',
                 mapMaterialAtlas: '1i',
                 sceneTextures: '1f',
                 sceneWoodAxis: '2f',

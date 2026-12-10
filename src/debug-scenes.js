@@ -3720,7 +3720,34 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 if (params.id === 'small') creature.hp = Math.round(creature.maxHp * 0.42);
             }
             let focus = group === 'all' ? { x: center.x, y: center.y + 56 } : center;
-            if (group === 'landscape' && params.prop) {
+            if (group === 'landscape' && params.paddy) {
+                const descriptor = sim.snapshot().mapDescriptor;
+                const themeId = params.theme ?? descriptor.theme;
+                const theme = MAP_THEMES[themeId];
+                if (!theme) throw new Error('Unknown field theme: ' + themeId);
+                const seed = descriptor.topology + ':' + themeId;
+                const look = buildMapLook(
+                    mapGeometry({ ...descriptor, theme: themeId }),
+                    theme,
+                    seed,
+                );
+                const kind = params.paddy;
+                const plots =
+                    kind === 'home'
+                        ? look.bases.map((base) => base.paddy)
+                        : kind === 'basic' || kind === 'premium'
+                          ? look.yards.filter((yard) => yard.resourceType === kind)
+                          : look.paddies
+                                .filter((field) => field.kind === kind)
+                                .map((field) => ({
+                                    x: (field.x0 + field.x1) / 2,
+                                    y: (field.y0 + field.y1) / 2,
+                                    rowsAcross: field.rowsAcross,
+                                }));
+                const distance = (plot) => Math.hypot(plot.x - center.x, plot.y - center.y);
+                focus = plots.sort((a, b) => distance(a) - distance(b))[0];
+                if (!focus) throw new Error('Paddy type is not present in this theme: ' + kind);
+            } else if (group === 'landscape' && params.prop) {
                 const descriptor = sim.snapshot().mapDescriptor;
                 const themeId = params.theme ?? descriptor.theme;
                 const theme = MAP_THEMES[themeId];
@@ -3757,6 +3784,7 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 focus: () => focus,
                 extra: () => ({
                     materialRoster: group,
+                    ...(params.paddy ? { paddy: params.paddy, focus } : {}),
                     simulatedUnits: sim.units.map((u) => u.type),
                 }),
             });
