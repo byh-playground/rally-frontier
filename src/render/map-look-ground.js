@@ -13,7 +13,7 @@
 // holds for both players, so the mesh is still built once.
 import { PROP_SHADOWS } from './map-look-props.js';
 import { clamp, lerp, pointInPolygon, randomSource } from './map-look-layout.js';
-import { PADDY_ATLAS_HALF_SIZE } from './paddy-atlas.js';
+import { PADDY_ATLAS_HALF_SIZE, paddyHeightSampler } from './paddy-atlas.js';
 import { GROUND_GPU_FLOATS, SurfaceMaterial as M } from './world-cel.js';
 
 const TAU = Math.PI * 2;
@@ -568,6 +568,7 @@ export function buildGroundMesh(
     seedText,
     paddyRegions,
     paddyRelief = false,
+    paddyHeight = false,
 ) {
     const GS = projection.groundScale,
         HS = projection.heightScale,
@@ -1253,16 +1254,58 @@ export function buildGroundMesh(
         const before = mesh.material;
         mesh.material = M.paddy;
         // Textured ground vertices use the color lanes for UV, local rotation, and a negative alpha tag.
-        mesh.quad(
-            point(-half, -half),
-            point(half, -half),
-            point(half, half),
-            point(-half, half),
-            [u0, v0, entry, -1],
-            [u1, v0, entry, -1],
-            [u1, v1, entry, -1],
-            [u0, v1, entry, -1],
-        );
+        if (paddyHeight) {
+            // CPU-bake a displaced surface once; the two texture coordinates follow the lifted triangles.
+            // This touches render offsets only, never the simulation's surface elevation.
+            const sample = paddyHeightSampler(region);
+            const cells = 60,
+                step = (2 * half) / cells,
+                slopeDelta = 1 / cells;
+            const row = (j) => {
+                const v = j / cells;
+                return Array.from({ length: cells + 1 }, (_, i) => {
+                    const u = i / cells;
+                    const [wx, wy] = point(-half + i * step, -half + j * step);
+                    const nx = (sample(u - slopeDelta, v) - sample(u + slopeDelta, v)) / (2 * step);
+                    const ny = (sample(u, v - slopeDelta) - sample(u, v + slopeDelta)) / (2 * step);
+                    return mesh.lifted(
+                        wx,
+                        wy,
+                        sample(u, v),
+                        [lerp(u0, u1, u), lerp(v0, v1, v), entry, -1],
+                        nx * cos - ny * sin,
+                        nx * sin + ny * cos,
+                    );
+                });
+            };
+            const flat = (v) => v[3] === 0 && v[8] === 0 && v[9] === 0;
+            let top = row(0);
+            for (let j = 0; j < cells; j++) {
+                const bottom = row(j + 1);
+                for (let i = 0; i < cells;) {
+                    let end = i + 1;
+                    // Outlying flat spans need only a quad; preserve the full grid on slopes.
+                    if (flat(top[i]) && flat(bottom[i]) && flat(top[end]) && flat(bottom[end])) {
+                        while (end < cells && flat(top[end + 1]) && flat(bottom[end + 1])) end++;
+                    }
+                    mesh.triangle(top[i], top[end], bottom[end]);
+                    mesh.triangle(top[i], bottom[end], bottom[i]);
+                    i = end;
+                }
+                top = bottom;
+            }
+        } else {
+            mesh.quad(
+                point(-half, -half),
+                point(half, -half),
+                point(half, half),
+                point(-half, half),
+                [u0, v0, entry, -1],
+                [u1, v0, entry, -1],
+                [u1, v1, entry, -1],
+                [u0, v1, entry, -1],
+            );
+        }
         mesh.material = before;
     }
 
