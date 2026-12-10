@@ -1231,13 +1231,17 @@ class GLRenderer {
                 if(vc.a<0.0){vec4 texel=texture2D(paddyAtlas,vuv);if(texel.a==0.0)discard;color=vec4(texel.rgb/texel.a,texel.a);}
                 if(sceneCel>.5){
                     vec3 n=normalize(vec3(mtl.xy,sqrt(max(.10,1.0-dot(mtl.xy,mtl.xy)))));
+                    color.rgb=celWorldColor(color.rgb,n,mtl.z,groundXY,sceneSun,sceneMaterialTime,subjectFacing);
                     if(vc.a<0.0 && paddyRelief>.5){
                         vec2 local=(texture2D(paddyNormals,vuv).rg*255.0-128.0)/127.0;
                         float c=cos(paddyAngle),s=sin(paddyAngle);
                         vec2 detail=mat2(c,s,-s,c)*local*subjectFacing;
-                        n=normalize(n+vec3(detail*1.43*smoothstep(.16,.50,mapScale),0.0));
+                        vec3 light=normalize(sceneSun);
+                        vec3 ridge=normalize(n+vec3(detail*1.82*smoothstep(.085,.275,mapScale),0.0));
+                        // Continuous local light on the broad soil shapes, separate from the terrain cel bands.
+                        float response=dot(ridge,light)-dot(n,light);
+                        color.rgb=clamp(color.rgb*clamp(1.0+.75*response,.61,1.32),0.0,1.0);
                     }
-                    color.rgb=celWorldColor(color.rgb,n,mtl.z,groundXY,sceneSun,sceneMaterialTime,subjectFacing);
                     if(mtl.z<6.5 || mtl.z>7.5){
                         float farMist=.052*smoothstep(.64,.98,gl_FragCoord.y/max(r.y,1.0));
                         color.rgb=mix(color.rgb,vec3(.74,.79,.66),farMist);

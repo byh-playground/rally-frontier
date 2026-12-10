@@ -698,8 +698,8 @@ export function buildGroundMesh(
                     : kind === 'water'
                       ? hazed(o.waterRow, mx, my, 0.42)
                       : hazed(o.greenRow, mx, my, 0.5),
-            width = kind === 'fallow' ? 7 : kind === 'water' ? 8 : 12,
-            gap = kind === 'fallow' ? 52 : 40,
+            width = kind === 'fallow' ? 17 : kind === 'water' ? 8 : 22,
+            gap = kind === 'fallow' ? 76 : kind === 'water' ? 40 : 65,
             // The inner quad, as the half planes a stripe is cut to.
             cut = (stripe) => {
                 for (let i = 0; i < 4 && stripe.length >= 3; i++) {
@@ -724,7 +724,7 @@ export function buildGroundMesh(
             for (const sign of [-1, 1]) {
                 const half = clipHalfPlane(outline, sign * nx, sign * ny, sign * center);
                 if (half.length < 3) continue;
-                mesh.relief(half, row, (k) => normal(((half[k][axis] - center) / width) * 0.74));
+                mesh.relief(half, row, (k) => normal(((half[k][axis] - center) / width) * 0.98));
             }
         };
         if (paddy.rowsAcross)

@@ -1,3 +1,4 @@
+import { DEFAULT_LIVE_ZOOM } from '../render/view-zoom.js';
 import { paddyReliefTile } from '../render/paddy-atlas.js';
 import { muzzleEmissionMap } from '../render/muzzle-emission.js';
 import {
@@ -235,7 +236,10 @@ export function openPbrResourceBoard({
             const params = new URLSearchParams(sceneURL('landscape', null).slice(1));
             params.set('paddy', type);
             params.set('theme', 'paddy');
-            params.set('zoom', ['home', 'basic', 'premium'].includes(type) ? '1.75' : '0.98');
+            params.set(
+                'zoom',
+                ['home', 'basic', 'premium'].includes(type) ? String(DEFAULT_LIVE_ZOOM) : '0.98',
+            );
             if (!on) params.set('paddy-relief', '0');
             url = '?' + params;
             paddyMaps.hidden = false;
