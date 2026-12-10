@@ -1,3 +1,8 @@
+import {
+    cannonAssetId,
+    cannonMaterialPlanes,
+    CANNON_MATERIAL_PARTS,
+} from '../render/cannon-materials.js';
 import { DEFAULT_LIVE_ZOOM } from '../render/view-zoom.js';
 import { paddyReliefTile } from '../render/paddy-atlas.js';
 import { muzzleEmissionMap } from '../render/muzzle-emission.js';
@@ -363,18 +368,24 @@ export function openPbrResourceBoard({
     const structureEntries = Object.entries(buildings).map(([id, form]) => {
         const [primary, secondary] = BUILDING_MATERIALS[id];
         const root = id === 'blight-root';
+        const cannon = form.launch ? cannonAssetId(id) : null;
         return {
             id,
             name: form.name,
             category: 'building',
-            planes: root ? fogMaterialPlanes(fogSheet, 'root') : surfaces[primary].planes,
+            cannon,
+            planes: root
+                ? fogMaterialPlanes(fogSheet, 'root')
+                : cannon
+                  ? cannonMaterialPlanes(cannon, 'barrel')
+                  : surfaces[primary].planes,
             frames: root ? [[0, 0, 200, 170]] : null,
             emissionPlanes: form.launch ? sharedMuzzle : null,
-            extra: surfaces[secondary],
+            extra: cannon ? null : surfaces[secondary],
             source: root
                 ? '기존 뿌리 아트에서 생성'
                 : form.launch
-                  ? '받침·포신 공용 노멀/ORM · 포구 에미시브'
+                  ? '대포 파츠 전용 노멀·ORM · 원화 색 유지 · 포구 에미시브'
                   : '몸통 공용 노멀/ORM',
         };
     });
@@ -485,39 +496,58 @@ export function openPbrResourceBoard({
                       ]
                     : [view.value];
             const row = element('div', '', 'pbr-planes');
-            for (const key of maps) {
-                const planes = key === 'emissive' ? entry.emissionPlanes : entry.planes;
-                const frames = key === 'emissive' ? null : entry.frames;
-                const label = VIEWS.find(([id]) => id === key)[1];
-                if (!mapAvailable(entry, key)) {
+            const paintMaps = () => {
+                row.replaceChildren();
+                for (const key of maps) {
+                    const planes = key === 'emissive' ? entry.emissionPlanes : entry.planes;
+                    const frames = key === 'emissive' ? null : entry.frames;
+                    const label = VIEWS.find(([id]) => id === key)[1];
+                    if (!mapAvailable(entry, key)) {
+                        const figure = element('figure');
+                        const art = key === 'albedo' ? originalArt(entry) : null;
+                        const state = entry.unavailable
+                            ? '확인 실패'
+                            : key === 'emissive'
+                              ? '맵 없음'
+                              : '맵 미적용';
+                        figure.append(
+                            art ?? element('div', state, 'pbr-missing'),
+                            element('figcaption', art ? '원본 아트 (맵 아님)' : label),
+                        );
+                        row.append(figure);
+                        continue;
+                    }
+                    let previews = cached.get(planes);
+                    if (!previews) cached.set(planes, (previews = new Map()));
+                    if (!previews.has(key)) previews.set(key, texturePreview(planes, key, frames));
+                    const preview = previews.get(key);
+                    const image = element('canvas');
+                    image.width = preview.width;
+                    image.height = preview.height;
+                    image.setAttribute('role', 'img');
+                    image.setAttribute('aria-label', entry.name + ' ' + label);
+                    image.getContext('2d').drawImage(preview, 0, 0);
                     const figure = element('figure');
-                    const art = key === 'albedo' ? originalArt(entry) : null;
-                    const state = entry.unavailable
-                        ? '확인 실패'
-                        : key === 'emissive'
-                          ? '맵 없음'
-                          : '맵 미적용';
-                    figure.append(
-                        art ?? element('div', state, 'pbr-missing'),
-                        element('figcaption', art ? '원본 아트 (맵 아님)' : label),
-                    );
+                    figure.append(image, element('figcaption', label));
                     row.append(figure);
-                    continue;
                 }
-                let previews = cached.get(planes);
-                if (!previews) cached.set(planes, (previews = new Map()));
-                if (!previews.has(key)) previews.set(key, texturePreview(planes, key, frames));
-                const preview = previews.get(key);
-                const image = element('canvas');
-                image.width = preview.width;
-                image.height = preview.height;
-                image.setAttribute('role', 'img');
-                image.setAttribute('aria-label', entry.name + ' ' + label);
-                image.getContext('2d').drawImage(preview, 0, 0);
-                const figure = element('figure');
-                figure.append(image, element('figcaption', label));
-                row.append(figure);
+            };
+            if (entry.cannon) {
+                const partLabel = element('label', '파츠 ');
+                const select = element('select');
+                const labels = ['받침', '거치대', '포신', '앞면·포구', '뒷면'];
+                for (const [i, part] of CANNON_MATERIAL_PARTS.entries())
+                    select.add(new Option(labels[i], part));
+                select.value = entry.part ?? 'barrel';
+                select.onchange = () => {
+                    entry.part = select.value;
+                    entry.planes = cannonMaterialPlanes(entry.cannon, entry.part);
+                    paintMaps();
+                };
+                partLabel.append(select);
+                card.append(partLabel);
             }
+            paintMaps();
             card.append(row);
             const focused = ['unit', 'building', 'creature'].includes(entry.category);
             const result = element('a', '인게임 적용 결과');
@@ -533,6 +563,13 @@ export function openPbrResourceBoard({
                 result.href = '?' + params.toString();
             }
             card.append(result);
+            if (entry.cannon) {
+                const previous = element('a', '이전 대포 재질로 비교');
+                previous.href = result.href + '&cannon-legacy=1';
+                const line = element('p');
+                line.append(previous);
+                card.append(line);
+            }
             if (entry.extra) {
                 const extra = element('p', `추가 공용 재질: ${entry.extra.name} (공용 재질 목록)`);
                 card.append(extra);
