@@ -866,9 +866,10 @@ class FogVisibilityGrid {
     atLevel(level) {
         let mask = this.masks.get(level);
         if (mask) return mask;
-        mask = Uint8Array.from(this.ceilings, (ceiling, k) =>
-            ceiling >= level ? 255 : this.unseen[k],
-        );
+        // Fill the published mask directly, without an iterable copy of the grid per level.
+        const { ceilings, unseen } = this;
+        mask = new Uint8Array(ceilings.length);
+        for (let k = 0; k < mask.length; k++) mask[k] = ceilings[k] >= level ? 255 : unseen[k];
         this.masks.set(level, mask);
         return mask;
     }
