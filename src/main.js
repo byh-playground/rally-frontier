@@ -554,28 +554,25 @@ class TerrainPresentation {
     static drawSurfaceDepth(r) {
         const atlas = r.world.terrain.surfaces;
         if (!atlas.layers.length && !atlas.bridges.length) return;
-        const previous = r._renderDepth,
-            mesh = TerrainSurfaceProjection.forAtlas(atlas).renderProjectedSurfaceMesh(
-                r.orientationRole() === 'guest',
-            );
-        const a = r.projectedCoordinatesAtScreen(0, 0),
-            b = r.projectedCoordinatesAtScreen(r.canvas.width, r.canvas.height);
-        const visible = mesh.index
-            .query(a.x, a.y, b.x, b.y, 1 / r.sc())
-            .sort((a, b) => a.order - b.order);
-        for (const tri of visible) {
-            const patch = tri.patch,
-                bridge = patch.bridge ? atlas.bridges.find((b) => b.id === patch.id) : null,
-                deckDepth = bridge ? r.bridgeDepth(bridge) : null;
-            for (let i = 0; i < 3; i++) {
-                const p = r.projectRenderWorldPosition(tri.vertices[i]);
-                r.setRenderDepth(deckDepth ?? p.depth);
-                r.v(p.x, p.y, TerrainPresentation.depthOnlyColor);
+        const surface = r.visibleTerrain(),
+            depth = surface.depth;
+        if (!depth.length) {
+            const previous = r._renderDepth;
+            // Depth follows authored order. Fog retains the spatial index's traversal order.
+            for (const tri of surface.visible.slice().sort((a, b) => a.order - b.order)) {
+                const patch = tri.patch,
+                    bridge = patch.bridge ? atlas.bridges.find((b) => b.id === patch.id) : null,
+                    deckDepth = bridge ? r.bridgeDepth(bridge) : null;
+                for (const v of tri.vertices) {
+                    const p = r.projectRenderWorldPosition(v, surface.point);
+                    r.setRenderDepth(deckDepth ?? p.depth);
+                    depth.push7(p.x, p.y, r._renderDepth, 0, 0, 0, 0);
+                }
             }
+            r.setRenderDepth(previous);
         }
-        r.setRenderDepth(previous);
+        r.flush(depth);
     }
-    static depthOnlyColor = Object.freeze([0, 0, 0, 0]);
     static drawSurfaceMini(c, map, pt, scale) {
         const atlas = TerrainSurfaceAtlas.fromMap(map);
         if (!atlas.layers.length) return;
@@ -1284,7 +1281,8 @@ class GLRenderer {
             },
         });
         this.groundMeshBuffer = this.device.createVertexBuffer({ capacityBytes: 4 });
-        this.fogFrame = new ReusableFloat32Buffer(5 * 8192);
+        // Only the 24 rectangles beyond the map use the transient fog stream.
+        this.fogFrame = new ReusableFloat32Buffer(5 * 6 * 24);
         this.fogTextures = new Map();
         this._fogTextureKey = null;
         this.fogMaskStep = 64;
@@ -1421,6 +1419,7 @@ class GLRenderer {
         this.visionFields.fill(null);
         this.outsideFogVision = null;
         this.fogVisibilityGrids.clear();
+        this.terrainView = null;
         this.fogSurfaces = null;
         this._fogSurfaceAtlas = null;
         this.resetFogTransition();
@@ -8876,13 +8875,51 @@ class GLRenderer {
         this._fogVisionRevision = this.fogVisionRevision();
         return this.fogMaskSize;
     }
-    fogVertex(world, bridgeId = null) {
-        const q = this.projectRenderWorldPosition(world),
+    // Only the last viewport is retained. Terrain and orientation select the mesh.
+    // The masks, texture transition and fog colour still change independently every frame.
+    visibleTerrain() {
+        const mesh = TerrainSurfaceProjection.forAtlas(
+            this.world.terrain.surfaces,
+        ).renderProjectedSurfaceMesh(this.orientationRole() === 'guest');
+        const camera = this.stableCamera().camera,
+            { x, y, zoom } = camera,
+            { width, height } = this.canvas,
+            pad = this.fogPad();
+        let view = this.terrainView;
+        if (view?.mesh !== mesh) {
+            view = this.terrainView = {
+                mesh,
+                point: {},
+                depth: new ReusableFloat32Buffer(1024),
+                fog: new Map(),
+            };
+        }
+        if (
+            view.x !== x ||
+            view.y !== y ||
+            view.zoom !== zoom ||
+            view.width !== width ||
+            view.height !== height ||
+            view.pad !== pad
+        ) {
+            const a = this.projectedCoordinatesAtScreen(0, 0),
+                b = this.projectedCoordinatesAtScreen(width, height);
+            // BoundsIndex reuses its result array on the next query.
+            view.visible = mesh.index.query(a.x, a.y, b.x, b.y, 1 / zoom).slice();
+            view.depth.reset();
+            for (const frame of view.fog.values()) frame.reset();
+            view.fogReady = false;
+            Object.assign(view, { x, y, zoom, width, height, pad });
+        }
+        return view;
+    }
+    fogVertex(frame, world, bridgeId = null) {
+        const q = this.projectRenderWorldPosition(world, this.terrainView.point),
             pad = this.fogPad(),
             u = RangeUtil.clamp((world.x + pad) / (this.world.width + pad * 2), 0, 1),
             v = RangeUtil.clamp((world.z + pad) / (this.world.height + pad * 2), 0, 1);
         // Slight camera-facing bias keeps the transparent fog coplanar with terrain without z-fighting.
-        this.fogFrame.push5(
+        frame.push5(
             q.x,
             q.y,
             (bridgeId ? this.renderDepthForWorld({ ...world, bridgeId }) : q.depth) - 0.00035,
@@ -8890,15 +8927,15 @@ class GLRenderer {
             v,
         );
     }
-    flushFog(texture, color, previousTexture = texture) {
-        if (!this.fogFrame.length || !texture) return;
-        const d = this.fogFrame.view();
+    flushFog(texture, color, previousTexture = texture, frame = this.fogFrame) {
+        if (!frame.length || !texture) return;
+        const d = frame.view();
         this.device.uploadVertices(this.fogBuf, d);
         this.drawBatch(
             this.fogProgram,
             this.fogBuf,
             0,
-            this.fogFrame.length / 5,
+            frame.length / 5,
             {
                 r: [this.canvas.width, this.canvas.height],
                 fog: color,
@@ -8911,7 +8948,6 @@ class GLRenderer {
         );
         this.perfStats.drawCalls = (this.perfStats.drawCalls || 0) + 1;
         this.perfStats.bufferUploadBytes = (this.perfStats.bufferUploadBytes || 0) + d.byteLength;
-        this.fogFrame.reset();
     }
     fogColor() {
         return this.replayVisionMode ? FOG_COLOR.replay : FOG_COLOR.live;
@@ -8959,20 +8995,17 @@ class GLRenderer {
             return;
         }
         this.ensureFogTextures();
-        const gl = this.gl,
-            color = this.fogColor();
-        // Reuse terrain's projected spatial index and orientation filter. Tessellation
-        // is built once; offscreen triangles never enter the per-frame Fog upload.
-        const mesh = TerrainSurfaceProjection.forAtlas(
-                this.world.terrain.surfaces,
-            ).renderProjectedSurfaceMesh(this.orientationRole() === 'guest'),
-            a = this.projectedCoordinatesAtScreen(0, 0),
-            b = this.projectedCoordinatesAtScreen(this.canvas.width, this.canvas.height),
-            visible = new Map();
-        for (const tri of mesh.index.query(a.x, a.y, b.x, b.y, 1 / this.sc())) {
-            const level = tri.patch.fogLevel;
-            if (!visible.has(level)) visible.set(level, []);
-            visible.get(level).push(tri);
+        const color = this.fogColor(),
+            view = this.visibleTerrain();
+        if (!view.fogReady) {
+            for (const tri of view.visible) {
+                const level = tri.patch.fogLevel;
+                let frame = view.fog.get(level);
+                if (!frame) view.fog.set(level, (frame = new ReusableFloat32Buffer(1024)));
+                for (const v of tri.vertices)
+                    this.fogVertex(frame, v, tri.patch.bridge ? tri.patch.id : null);
+            }
+            view.fogReady = true;
         }
         this.passState.depthEnabled = true;
         this.passState.depthFunc = 'lequal';
@@ -8980,16 +9013,16 @@ class GLRenderer {
         // The atlas clips the base floor around authored surfaces, including depressions.
         // Fog uses those same patches so an implicit level-0 plane cannot cover a lower floor.
         for (const level of this.fogSurfaces.keys()) {
-            this.fogFrame.reset();
-            for (const tri of visible.get(level) || [])
-                for (const v of tri.vertices)
-                    this.fogVertex(v, tri.patch.bridge ? tri.patch.id : null);
-            this.flushFog(
-                this.fogTextures.get(`level:${level}`),
-                color,
-                this.fogPreviousTextures.get(`level:${level}`),
-            );
+            const frame = view.fog.get(level);
+            if (frame?.length)
+                this.flushFog(
+                    this.fogTextures.get(`level:${level}`),
+                    color,
+                    this.fogPreviousTextures.get(`level:${level}`),
+                    frame,
+                );
         }
+        this.fogFrame.reset();
         this.mapLook.drawOutsideFog(this, color);
         this.passState.depthEnabled = false;
         this.passState.depthWrite = false;
