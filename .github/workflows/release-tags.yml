@@ -41,7 +41,7 @@ jobs:
     tag:
         if: ${{ !cancelled() && (github.event_name == 'push' || needs.verify-product-version.result == 'success') }}
         needs: verify-product-version
-        uses: byh-playground/bloom-reference/.github/workflows/game-release-tags.yml@2f9f28b0d029fab92cbeddb35983aa65051674d2
+        uses: byh-playground/bloom-reference/.github/workflows/game-release-tags.yml@4ce799d17de3ebac410b28cef549a626820ca0e7
         permissions:
             contents: write
         with:
