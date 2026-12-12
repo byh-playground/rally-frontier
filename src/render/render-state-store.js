@@ -65,7 +65,7 @@ export class RenderStateStore {
         // stay; re-cloning every entity here made an overloaded frame heavier still.
         if (snap) this.revision++;
         const entities = [],
-            seen = new Set();
+            sequence = ++this.sequence;
         let lobLaunches = null;
         for (const event of source.renderEvents || source.events || [])
             if (event.type === 'unitLobLaunch')
@@ -81,13 +81,17 @@ export class RenderStateStore {
                 kind === 'projectile' &&
                 record?.entity.retiredTick != null &&
                 value.retiredTick == null;
-            const previous = record?.live && !revived ? record : null;
+            // A corrected timeline can assign the same sequential id to a different unit.
+            const replaced = kind === 'unit' && record?.unitType !== value.type;
+            const previous = record?.live && !revived && !replaced ? record : null;
             if (!previous) {
                 // One detached visual identity at birth. Ordinary metadata is refreshed by
                 // the existing UI snapshot cadence, never by cloning the sim each frame.
                 record = {
+                    key,
                     kind,
                     id,
+                    unitType: kind === 'unit' ? value.type : null,
                     generation: ++this.generation,
                     entity: value.toState ? value.toState('view') : structuredClone(value),
                     delta: { x: 0, y: 0 },
@@ -104,21 +108,26 @@ export class RenderStateStore {
             record.y = value.y;
             record.tick = tick;
             record.live = true;
-            seen.add(key);
-            const packet = {
+            record.seenSequence = sequence;
+            // GameKit retains the source identity. Only reuse a unit's wrapper within its
+            // own generation, never across ids or for projectiles with one-shot path data.
+            const packet = record.packet ?? {
                 id: key,
                 generation: record.generation,
-                type: def.type,
-                source: {
-                    entity: value,
-                    tick,
-                    delta: record.delta,
-                    ...(kind === 'unit' && {
-                        plumExpires: plumMarks?.get(id) ?? source.plumAcid?.[id]?.expires ?? null,
-                    }),
-                },
+                type: def.typeFor ? def.typeFor(value) : def.type,
+                source: { entity: value, tick, delta: record.delta },
                 teleport,
             };
+            if (kind === 'unit') {
+                record.packet = packet;
+                packet.source.entity = value;
+                packet.source.tick = tick;
+                packet.source.plumExpires =
+                    plumMarks?.get(id) ?? source.plumAcid?.[id]?.expires ?? null;
+                packet.teleport = teleport;
+                packet.resetFields = undefined;
+                packet.pathPoints = undefined;
+            }
             if (value.heroRoll) {
                 // A queued roll can start on the same tick the previous roll ends.
                 if (value.heroRoll.distance < record.rollDistance)
@@ -193,7 +202,7 @@ export class RenderStateStore {
             if (event.type !== 'unitLobExplosion') continue;
             const key = 'unitLob:' + event.projectileId,
                 record = this.records.get(key);
-            if (!record?.live || seen.has(key)) continue;
+            if (!record?.live || record.seenSequence === sequence) continue;
             const eventTick = Number.isFinite(Number(event.presentationTick))
                 ? Number(event.presentationTick)
                 : tick;
@@ -254,11 +263,12 @@ export class RenderStateStore {
                 add('harvestPickup', point.outpostId + ':' + pickup.id, pickup);
         for (let side = 0; side < (source.flags || []).length; side++)
             if (source.flags[side]) add('flag', side, source.flags[side]);
-        for (const [key, record] of this.records) if (!seen.has(key)) record.live = false;
+        for (const record of this.records.values())
+            if (record.seenSequence !== sequence) record.live = false;
         this.runtime.capture(
             {
                 revision: this.revision,
-                sequence: ++this.sequence,
+                sequence,
                 timeMs: tick * stepMs,
                 mode: snap ? 'reset' : 'continuous',
                 entities,
@@ -287,21 +297,22 @@ export class RenderStateStore {
         this.frameAt = at;
         for (const list of Object.values(this.lists)) list.length = 0;
         this.currentFrame = this.runtime?.frame(at);
-        const displayed = new Set();
+        // A capture can invalidate the frame at the same timestamp. Count actual samples.
+        const sample = ++this.sample;
         this.currentFrame?.forEach((model, key) => {
             const record = this.records.get(key);
             if (record) {
-                displayed.add(key);
+                record.lastSample = sample;
                 record.model = model;
                 this.lists[record.kind].push(record.entity);
                 if (record.kind === 'unit' && model.plumExpires?.length)
                     this.lists.plumUnits.push(record.entity);
             }
         });
-        for (const [key, record] of this.records) {
-            if (!displayed.has(key)) {
+        for (const record of this.records.values()) {
+            if (record.lastSample !== sample) {
                 record.model = null;
-                if (!record.live) this.records.delete(key);
+                if (!record.live) this.records.delete(record.key);
             }
         }
         return this.currentFrame;
@@ -336,6 +347,7 @@ export class RenderStateStore {
         this.generation = 0;
         this.revision = 0;
         this.sequence = 0;
+        this.sample = 0;
         this.clock = 0;
         this.runtime = null;
         this.stepMs = null;

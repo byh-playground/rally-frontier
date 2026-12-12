@@ -109,7 +109,13 @@ class StateContract {
     }
     capture(value, mode = 'snapshot') {
         const out = {};
-        for (const key of this.keys(value, mode)) {
+        // Filter view fields in the copy loop, without creating a second array per component.
+        const view = mode === 'view';
+        const keys = view ? (this.view ?? Object.keys(value)) : this.keys(value, mode);
+        for (const key of keys) {
+            if (view && this.view && !(key in value)) continue;
+            if (view && !this.view && (this.derived.has(key) || typeof value[key] === 'function'))
+                continue;
             const child = this.children[key];
             out[key] = child ? child.capture(value[key], mode) : StateValue.copy(value[key]);
         }
