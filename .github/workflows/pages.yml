@@ -1,4 +1,4 @@
-name: Verify source and deploy Pages
+name: Verify source, publish matchmaking and deploy Pages
 on:
     pull_request:
         branches: [main]
@@ -7,6 +7,9 @@ on:
     workflow_dispatch:
 permissions:
     contents: read
+concurrency:
+    group: pages-${{ github.ref }}
+    cancel-in-progress: false
 jobs:
     verify:
         runs-on: ubuntu-latest
@@ -38,6 +41,8 @@ jobs:
         runs-on: ubuntu-latest
         outputs:
             artifact_name: ${{ steps.artifact.outputs.name }}
+            health_url: ${{ steps.matcher.outputs.health_url }}
+            protocol: ${{ steps.matcher.outputs.protocol }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -46,6 +51,19 @@ jobs:
                   check-latest: true
             - name: Prepare Pages source
               run: npm run build
+            - name: Read the published client's matchmaking endpoint
+              id: matcher
+              run: |
+                  node --input-type=module <<'NODE'
+                  import { appendFileSync, readFileSync } from 'node:fs';
+                  import { MATCHMAKING_URL, MATCHMAKING_PROTOCOL } from './_site/src/net/matchmaking-config.js';
+                  const name = readFileSync('server/matchmaking/wrangler.toml', 'utf8').match(/^name = "([a-z0-9-]+)"/m)?.[1];
+                  if (!name || MATCHMAKING_URL !== 'wss://' + name + '.byh-playground.workers.dev/matchmaking')
+                      throw Error('Pages and Wrangler must target the same matchmaking Worker');
+                  const health = new URL('/health', MATCHMAKING_URL);
+                  health.protocol = 'https:';
+                  appendFileSync(process.env.GITHUB_OUTPUT, 'health_url=' + health.href + '\nprotocol=' + MATCHMAKING_PROTOCOL + '\n');
+                  NODE
             - name: Publish bloom-game.json with the Nightly tag name
               if: hashFiles('_site/index.html') != ''
               run: |
@@ -61,9 +79,30 @@ jobs:
                   path: _site
                   name: ${{ steps.artifact.outputs.name }}
 
-    deploy:
+    relay:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         needs: prepare
+        uses: byh-playground/bloom-reference/.github/workflows/game-worker.yml@212d73f6567e203e78a9d83fd6e366d74000365d
+        with:
+            publish: true
+            config: server/matchmaking/wrangler.toml
+            health_url: ${{ needs.prepare.outputs.health_url }}
+            protocol: ${{ needs.prepare.outputs.protocol }}
+            transport: .cache/matchmaking/transport.mjs
+            prepare_script: prepare:matchmaking
+            smoke_script: smoke:matchmaking
+            server_paths: |
+                server/matchmaking
+                scripts/setup-gamekit.cjs
+                src/net/matchmaking-config.js
+                gamekit.lock.json
+        secrets:
+            CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+            CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+    deploy:
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (needs.relay.outputs.result == 'deployed' || needs.relay.outputs.result == 'reused')
+        needs: [prepare, relay]
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -73,6 +112,10 @@ jobs:
             name: github-pages
             url: ${{ steps.deployment.outputs.page_url }}
         steps:
+            - name: Verify the current main commit
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
             - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
             - id: deployment
               uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

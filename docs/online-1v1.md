@@ -14,16 +14,25 @@
 
 쌀콩팡의 기본 대전은 **1대1 P2P 락스텝**이다. 경기 시작 시 [GameSession](../src/session/game-session.js)이 합의한 TPS(기본 20)와 `PRODUCT_VERSION`, 게임 코덱의 크기 제한을 [MultiplayerController](https://github.com/byh-playground/bloom-gamekit/tree/main/modules/multiplayer#세-가지-권장-진입점)에 넘긴다. 같은 컨트롤러가 세션과 실행 루프를 만들고 입력 대기·따라잡기 기본값을 결정한다. 대기열과 방 코드는 연결에만 관여한다.
 
+게임 본체와 시뮬레이션 Worker, 매칭 Worker는 같은 [GameKit 고정 정보](../gamekit.lock.json)를 읽는다. [공식 v0.67.57](https://github.com/byh-playground/bloom-gamekit/tree/v0.67.57)의 배포 커밋과 매니페스트 해시를 기준으로 게임 모듈과 매칭 어댑터의 무결성을 각각 확인한다.
+
 GameKit 배포본이 바뀌면 이전 SDK와 연결할 수 없다. 게임 버전도 함께 올려 이전 판과 다른 매칭 대기열과 방을 사용한다. 두 플레이어 모두 최신 페이지를 열어야 하며, 기존 버전 전용 리플레이의 재생 조건은 그대로다.
 
 ## 운영
 
-정적 게임 배포는 기존 GitHub Pages 경로를 그대로 쓴다. 매처는 게임 플레이나 핀모리 서버와 별도로 Cloudflare Workers에 배포한다. 허용 웹 출처와 게임 목록은 `server/matchmaking/worker.mjs`, 배포 설정은 같은 디렉터리의 `wrangler.toml`이 기준이다.
+PR에서는 기존 문법·포맷 검사만 실행한다. main의 [배포 워크플로](../.github/workflows/pages.yml)는 먼저 정적 파일을 준비하고, [GameKit 공통 작업](https://github.com/byh-playground/bloom-reference/blob/212d73f6567e203e78a9d83fd6e366d74000365d/.github/workflows/game-worker.yml)에서 매칭 Worker를 배포하거나 재사용한다. 공개 상태와 매칭 검증이 성공해야 Pages를 게시한다. 인증은 byh-playground 조직의 Actions 시크릿을 사용한다.
+
+- [매칭 설정](../src/net/matchmaking-config.js)에서 클라이언트의 공개 주소, 게임 코드, 허용 출처와 매처 프로토콜을 읽는다. [Wrangler 설정](../server/matchmaking/wrangler.toml)의 Worker 이름과 클라이언트가 가리키는 주소가 다르면 게시를 중단한다.
+- [공개 상태](https://bloom-matchmaking.byh-playground.workers.dev/health)는 매처 프로토콜과 바인딩 가용성, 배포 커밋을 반환한다. 서로 다른 제품 버전의 매칭 분리는 기존 대기열의 `PRODUCT_VERSION` 기준을 유지한다.
+- `npm run prepare:matchmaking`은 게임과 같은 고정 GameKit 배포본의 매니페스트, 서버 어댑터와 검증용 transport의 SHA-256을 확인한다. 공통 작업의 상태 조회용 transport는 CI에서만 쓴다. 매처 파일과 검증 도구는 Pages에 복사하지 않는다.
+- `npm run smoke:matchmaking`은 `RELAY_HEALTH_URL`을 기준으로 매 실행마다 별도의 검증용 버전에서 대기 여부, 취소 후 해제, 두 소켓의 동일한 방 배정과 대기열 비우기를 확인한다. 검증용 대기열에는 실제 게임 버전이 들어가지 않는다. 매칭 서버를 내리면 새 온라인 매칭만 멈추며 이미 연결된 P2P 경기와 친구 대전은 매처를 사용하지 않는다.
+
+로컬에서는 저장소 루트에서 다음을 실행한다. 마지막 명령은 개발 서버를 실행한 상태로 다른 터미널에서 입력한다.
 
 ```sh
-cd server/matchmaking
-wrangler deploy --dry-run
-wrangler deploy
+npm ci
+npm run prepare:matchmaking
+npx --yes wrangler@4.171.0 deploy --config server/matchmaking/wrangler.toml --dry-run
+npx --yes wrangler@4.171.0 dev --config server/matchmaking/wrangler.toml --local --port 8787
+RELAY_HEALTH_URL=http://127.0.0.1:8787/health npm run smoke:matchmaking
 ```
-
-Wrangler의 사전 준비 단계는 게임의 GameKit 잠금과 같은 불변 배포 커밋을 사용하며, 매니페스트 및 서버 어댑터의 SHA-256을 확인한다. 어댑터는 Pages에 포함되지 않는다. 매처를 내리면 새 온라인 매칭만 멈추며 이미 연결된 P2P 경기와 친구 대전은 매처를 사용하지 않는다.

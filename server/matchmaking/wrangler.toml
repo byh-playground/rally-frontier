@@ -4,9 +4,6 @@ compatibility_date = "2026-10-26"
 workers_dev = true
 preview_urls = false
 
-[build]
-command = "node prepare.cjs"
-
 [[durable_objects.bindings]]
 name = "MATCHMAKING"
 class_name = "MatchmakingPool"

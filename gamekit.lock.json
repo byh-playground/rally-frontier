@@ -1,19 +1,19 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "sourceCommit": "90e01acbd9c1a949055d78f229107e0d435a9142",
-    "distCommit": "b7716d6468fe4fe2b23f48c3bbaab7bffb8d8300",
+    "sourceCommit": "d4fdd4ae49a7fee0277fe812f2de34f8ac0cc3ea",
+    "distCommit": "25cbd14d03860cb0a84610b9347502e06904c1f6",
     "modules": {
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "2b39be964fe862d070b7504c20554beb146f14dd54e7e7b724c70227dcaf6e04"
+            "sha256": "a0b6e358c34028556b6ac35207723a1353816eaef61a7df4e791d7c73e5c6a43"
         },
         "rollback": {
             "file": "rollback.js",
-            "sha256": "2484b1e6e728d45ee87c22da5baaa917742a8ab021e10db61c7f90d5135035c8"
+            "sha256": "5273cfec9e8e89745a096a776f48efccef3eb4200d8b61d756219cf7c2f0785a"
         },
         "deterministic": {
             "file": "deterministic.js",
-            "sha256": "270b8124ce6c4357667592d4c497bce6a64efb1d7886171d76d2803ac91cf4fd"
+            "sha256": "86c7a6218a2adbeb6e3abdb2b5f82a2d64b0717793194e9c789aa5595212f9b0"
         },
         "simloop": {
             "file": "simloop.js",
@@ -21,19 +21,19 @@
         },
         "transport": {
             "file": "transport.js",
-            "sha256": "b2e2d374b18cf7b6f9a12e398e676f884a86d8eb9251dc1d3e553ab249ad08dd"
+            "sha256": "f9a50846ff8d4f2010ac6d5151632fd9a7676f8a2b6961e997815a6179e3f074"
         },
         "interpolation": {
             "file": "interpolation.js",
-            "sha256": "c3b58d408d0630d6d06bf45cc2e9ebebb1193af535b94e3f6ab341d91146876d"
+            "sha256": "32482f34c7b1cd3812caf55bade997d52b8fe8d1022ec8fa4a64a47fe61895ef"
         },
         "input": {
             "file": "input.js",
-            "sha256": "a969755a39702723b35b6a1503e9b2e53a431ea91845017474c979752fdfb51f"
+            "sha256": "984e457702884567e001bc5380ef2dbf6b5803bce851e76136abfc1af08b6f5a"
         },
         "rendering": {
             "file": "rendering.js",
-            "sha256": "5c60b4dd7428c496abc6960e87b7145951342216eeb18114dec62530f6000a42"
+            "sha256": "42fa39fef1b66227df26338a92e727f5819ddac6ecca767509ba6db1f9ad0774"
         },
         "vectorAssets": {
             "file": "vector-assets.js",
@@ -108,5 +108,5 @@
             "sha256": "540b2af25e91bd6b5683c3ae8f80484a951baea9dc90452233dd72c26a4696ed"
         }
     },
-    "distManifestSha256": "6bb14eebe4e36efce47610d9192a7ffd8bf9e2275d2e37ceb6b19f7fd39b485e"
+    "distManifestSha256": "d1d20b00af66115fb34b98351c999644f8de4752d5f5f005f401a6335bea6008"
 }

@@ -1,7 +1,10 @@
 {
     "name": "ssalkongpang-tooling",
     "private": true,
+    "type": "module",
     "scripts": {
+        "prepare:matchmaking": "node server/matchmaking/prepare.cjs",
+        "smoke:matchmaking": "node server/matchmaking/smoke.mjs",
         "setup:gamekit": "node scripts/setup-gamekit.cjs",
         "generate:icons": "node scripts/generate-app-icons.cjs",
         "build": "node scripts/build-pages.cjs",
@@ -21,6 +24,7 @@
     },
     "devDependencies": {
         "playwright": "1.63.0",
-        "prettier": "3.9.10"
+        "prettier": "3.9.10",
+        "ws": "8.23.2"
     }
 }

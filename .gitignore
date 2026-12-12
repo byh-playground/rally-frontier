@@ -1,5 +1,6 @@
 .qa/
 _site/
 .cache/
+.wrangler/
 /.temp-projects/
 /.scratch/

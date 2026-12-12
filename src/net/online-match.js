@@ -1,9 +1,9 @@
 import { PRODUCT_VERSION } from '../core/product-version.js';
 import { msg, t } from '../i18n/locale.js';
+import { ONLINE_GAME_CODE, MATCHMAKING_URL } from './matchmaking-config.js';
 
-export const ONLINE_GAME_CODE = 'ssalkongpang';
+export { ONLINE_GAME_CODE };
 const QUEUE = { gameCode: ONLINE_GAME_CODE, version: PRODUCT_VERSION };
-const MATCHMAKING_URL = 'wss://bloom-matchmaking.dragonlake-bae.workers.dev/matchmaking';
 const CONNECTION_TIMEOUT_MS = 25_000;
 const COUNTDOWN_SECONDS = 3;
 const QUEUE_OPTIONS_MS = 15_000;
