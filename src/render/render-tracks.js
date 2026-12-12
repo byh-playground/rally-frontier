@@ -19,39 +19,8 @@ class UnitRenderObject extends RenderField {
         tick: RenderField.LINEAR,
         plumExpires: RenderField.STEP,
         'entity.impactMotion.heightFP': RenderField.LINEAR,
-        'entity.heroRoll.distance': RenderField.LINEAR,
-        'entity.flight.altitudeFP': RenderField.LINEAR,
-        'entity.flight.phase': RenderField.STEP,
-        // The flame turns smoothly between ticks (normalized when drawn).
-        'entity.breath.aimX': RenderField.LINEAR,
-        'entity.breath.aimY': RenderField.LINEAR,
-        // A sustained attack runs (flame on, spin stages, shots) and then cools down until readyTick (SustainedAttack).
-        'entity.sustain.active': RenderField.STEP,
-        'entity.sustain.startTick': RenderField.STEP,
-        'entity.sustain.endTick': RenderField.STEP,
-        'entity.sustain.nextTick': RenderField.STEP,
-        'entity.sustain.readyTick': RenderField.STEP,
-        'entity.fruitAttack': RenderField.STEP,
         // A bundle stays in the worker's hands until the interpolated body reaches the delivery frame.
         'entity.harvestJob': RenderField.STEP,
-        // A bowling hero's gauge, delivery and dash (HeroBowling).
-        'entity.heroBowl': RenderField.STEP,
-        'entity.heroReturnDash': RenderField.STEP,
-        // A hero level's ground marks: its passive puddles (HeroPassive) and its ally aura's targets (HeroAllyAura).
-        'entity.heroPassive': RenderField.STEP,
-        'entity.heroAura': RenderField.STEP,
-        // The hero's level (its awakened body, HeroGrowth.bodyScale) and its level-5 berry rain (HeroUltimate).
-        'entity.heroGrowth': RenderField.STEP,
-        'entity.heroUltimate': RenderField.STEP,
-        // A chain's links (UnitChainAttack): who it holds, slot by slot, so a sampled tick keeps its own links.
-        'entity.chain.count': RenderField.STEP,
-        'entity.chain.building': RenderField.STEP,
-        ...Object.fromEntries(
-            Array.from({ length: CHAIN_LINKS }, (_, k) => [
-                'entity.chain.ids.' + k,
-                RenderField.STEP,
-            ]),
-        ),
         ...Object.fromEntries(
             [
                 'kind',
@@ -94,6 +63,48 @@ class UnitRenderObject extends RenderField {
                 'constructionWork.cycleStartedAtTick',
                 'constructionWork.nextHitTick',
                 'constructionWork.lastHitTick',
+                'cannonTick',
+            ].map((k) => ['entity.' + k, RenderField.STEP]),
+        ),
+    };
+}
+// Unit initializes these capabilities at birth, even when temporarily inactive.
+// Keep the schema fixed for the lifetime of the track so delayed samples stay continuous.
+class SpecialUnitRenderObject extends UnitRenderObject {
+    static renderSchema = {
+        'entity.heroRoll.distance': RenderField.LINEAR,
+        'entity.flight.altitudeFP': RenderField.LINEAR,
+        'entity.flight.phase': RenderField.STEP,
+        // The flame turns smoothly between ticks (normalized when drawn).
+        'entity.breath.aimX': RenderField.LINEAR,
+        'entity.breath.aimY': RenderField.LINEAR,
+        // A sustained attack runs (flame on, spin stages, shots) and then cools down until readyTick (SustainedAttack).
+        'entity.sustain.active': RenderField.STEP,
+        'entity.sustain.startTick': RenderField.STEP,
+        'entity.sustain.endTick': RenderField.STEP,
+        'entity.sustain.nextTick': RenderField.STEP,
+        'entity.sustain.readyTick': RenderField.STEP,
+        'entity.fruitAttack': RenderField.STEP,
+        // A bowling hero's gauge, delivery and dash (HeroBowling).
+        'entity.heroBowl': RenderField.STEP,
+        'entity.heroReturnDash': RenderField.STEP,
+        // A hero level's ground marks: its passive puddles (HeroPassive) and its ally aura's targets (HeroAllyAura).
+        'entity.heroPassive': RenderField.STEP,
+        'entity.heroAura': RenderField.STEP,
+        // The hero's level (its awakened body, HeroGrowth.bodyScale) and its level-5 berry rain (HeroUltimate).
+        'entity.heroGrowth': RenderField.STEP,
+        'entity.heroUltimate': RenderField.STEP,
+        // A chain's links (UnitChainAttack): who it holds, slot by slot, so a sampled tick keeps its own links.
+        'entity.chain.count': RenderField.STEP,
+        'entity.chain.building': RenderField.STEP,
+        ...Object.fromEntries(
+            Array.from({ length: CHAIN_LINKS }, (_, k) => [
+                'entity.chain.ids.' + k,
+                RenderField.STEP,
+            ]),
+        ),
+        ...Object.fromEntries(
+            [
                 'spinAttack.startTick',
                 'spinAttack.activeStartTick',
                 'spinAttack.activeEndTick',
@@ -105,13 +116,21 @@ class UnitRenderObject extends RenderField {
                 'heroRoll.dx',
                 'heroRoll.dy',
                 'heroRoll.length',
-                'cannonTick',
                 'rolling.bumpTick',
                 'rolling.wallTick',
             ].map((k) => ['entity.' + k, RenderField.STEP]),
         ),
     };
 }
+const capabilityKeys = [
+    ...new Set(Object.keys(SpecialUnitRenderObject.renderSchema).map((path) => path.split('.')[1])),
+];
+function unitRenderType(unit) {
+    return capabilityKeys.some((key) => Object.hasOwn(unit, key))
+        ? SpecialUnitRenderObject
+        : UnitRenderObject;
+}
+
 class ThornRenderObject extends RenderField {
     static renderSchema = {
         tick: RenderField.LINEAR,
@@ -201,7 +220,7 @@ class BundleRenderObject extends RenderField {
 }
 const RENDER_TRACKS = Object.freeze({
     bundle: { type: BundleRenderObject, snapDistance: 180 },
-    unit: { type: UnitRenderObject, snapDistance: 120 },
+    unit: { typeFor: unitRenderType, snapDistance: 120 },
     projectile: { type: ProjectileRenderObject, snapDistance: 180 },
     unitLob: { type: UnitLobRenderObject, snapDistance: 180 },
     thorn: { type: ThornRenderObject, snapDistance: 180 },
