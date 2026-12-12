@@ -1760,8 +1760,6 @@ class StrategySim {
     }
     // options.path: how the next point is found ('field' default, 'route', 'direct'; TerrainNavigation.nextPoint).
     moveToGoal(u, goal, speed, options = null) {
-        let tx = goal.x,
-            ty = goal.y;
         // Post-attack recovery is movement-only: attacks/cooldowns/wind-ups continue
         // normally while voluntary locomotion is temporarily locked.
         if (
@@ -1771,12 +1769,11 @@ class StrategySim {
             return false;
 
         const waypoint = this.navigation.nextPoint(u, goal, options?.path);
-        if (!waypoint || Math.hypot(waypoint.x - u.x, waypoint.y - u.y) < 0.001) return false;
-        tx = waypoint.x;
-        ty = waypoint.y;
-        const dx = tx - u.x,
-            dy = ty - u.y;
-        const dist = Math.hypot(dx, dy) || 1;
+        if (!waypoint) return false;
+        const dx = waypoint.x - u.x,
+            dy = waypoint.y - u.y,
+            dist = Math.hypot(dx, dy);
+        if (dist < 0.001) return false;
         const rawStep = Math.min(speed / this.tps, dist);
         speed *= this.terrainMovementMultiplier(
             u.x,
@@ -1941,10 +1938,16 @@ class StrategySim {
             attackRange,
         );
         const aggro = defensiveSite ? 0 : this.combatTargetAggroRange(u);
+        const radius = this.unitRadius(u);
         const queryRange = Math.max(
             aggro,
-            attackRange + this.unitRadius(u) + Math.max(this.maxUnitRadius, this.maxBuildingRadius),
+            attackRange + radius + Math.max(this.maxUnitRadius, this.maxBuildingRadius),
         );
+        // The regular attack envelope includes the largest possible awakened target.
+        // Spins measure a separate radius. Buildings can also require extra clearance.
+        const maxUnitReach = d.spinAttack
+            ? Infinity
+            : radius + this.maxUnitRadius + Math.max(0, attackRange);
         let currentInRange = null;
         let inRangeBest = null,
             inRangeScore = Infinity,
@@ -1959,17 +1962,17 @@ class StrategySim {
             if (defensiveSite && !this.constructionDefenseContactAllowed(d, defensiveSite, entity))
                 return;
             const dist = Math.sqrt(d2);
-            // Preserve visibility memo seeding above. The source's terrain policy is
-            // constant for this selection; ranged reach needs no per-target ray gate.
-            const rawReach =
-                !attackNeedsTerrainLine || dist > aggro
-                    ? InteractionGeometry.reach(u, entity, 'attack', attackRange)
-                    : null;
-            if (dist > aggro && dist > rawReach) return;
-            const max = attackNeedsTerrainLine
-                ? this.interactionDistance(u, entity, 'attack', attackRange)
-                : rawReach;
-            if (dist > aggro && dist > max) return;
+            // Outside reach a blocked line and a clear line both mean chase only.
+            // Keep the visibility and minimum-range checks in their original order.
+            const reach =
+                !isBuilding && dist > maxUnitReach
+                    ? maxUnitReach
+                    : InteractionGeometry.reach(u, entity, 'attack', attackRange);
+            const inRange =
+                dist <= reach &&
+                (!attackNeedsTerrainLine ||
+                    dist <= this.interactionDistance(u, entity, 'attack', attackRange));
+            if (!inRange && dist > aggro) return;
             const min = d.minRange
                 ? (defensiveSite
                       ? this.interactionDistance(u, entity, 'combat-contact')
@@ -1986,7 +1989,7 @@ class StrategySim {
                 }
                 return;
             }
-            if (dist <= max) {
+            if (inRange) {
                 const armored =
                     d.plumAcid && def.damageTaken?.scale < 1 && !def.damageTaken.whileBuilding;
                 const rank = isBuilding ? 2 : armored ? -1 : 0;
@@ -2018,20 +2021,20 @@ class StrategySim {
         // attack reach of this attacker; only those decide the result when one is
         // found, so the aggro band is scanned only when the attacker must chase.
         const queryRange2 = queryRange * queryRange;
-        const nearRange = Math.min(
-                queryRange,
-                attackRange + this.unitRadius(u) + this.maxUnitRadius,
-            ),
+        const nearRange = Math.min(queryRange, attackRange + radius + this.maxUnitRadius),
             nearRange2 = nearRange * nearRange;
         // Hostile units with minD2 < distance² <= maxD2, in grid order.
         const scanBand = (range, minD2, maxD2) => {
-            const count = this.nearbyHostileUnits(u.side, u.x, u.y, range, TARGET_QUERY);
+            if (u.side !== 0 && u.side !== 1) return;
+            const count = this.nearbyUnits(u.x, u.y, range, 1 - u.side, TARGET_QUERY);
             for (let k = 0; k < count; k++) {
                 const e = this.units[TARGET_QUERY.items[k]];
                 const d2 = (e.x - u.x) ** 2 + (e.y - u.y) ** 2;
                 if (d2 <= minD2 || d2 > maxD2) continue;
-                if (!this.canAttackEntity(u.type, e, false) || !this.canSoldierTarget(u, e))
-                    continue;
+                // Once a chase target exists, a farther unit outside all attack reach
+                // cannot win. Ties and the current target still need the sticky-target rules.
+                if (d2 > acquireD2 && e.id !== u.target && Math.sqrt(d2) > maxUnitReach) continue;
+                if (!this.isHostileCombatUnit(u.side, e) || !this.canSoldierTarget(u, e)) continue;
                 if (!this.canSeeCombatTarget(u.side, e, visibleSources)) {
                     if (this._perfCollect) this._perfCollect.targetVisibilityRejects++;
                     continue;
