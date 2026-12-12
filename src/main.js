@@ -1074,6 +1074,7 @@ class GLRenderer {
         this.stickyClingers = new Map();
         // Cannon riders sitting on a muzzle, by cannon id (CannonRider.boardedCannon).
         this.cannonRiders = new Map();
+        this.snapshotUnitsById = new Map();
         this.mountedUnitIds = new Set();
         this.mountedUnitAnchors = new Map();
         this.stickyAims = new Map();
@@ -1444,6 +1445,7 @@ class GLRenderer {
         this.poppingUnits.clear();
         this.siegeLook.reset();
         this.unitHealthLook.reset();
+        this.snapshotUnitsById.clear();
         for (const fx of this.floatFx) this.floatFxPool.release(fx);
         for (const fx of this.shakeFx) this.shakeFxPool.release(fx);
         this.combatFx.length = 0;
@@ -1687,6 +1689,7 @@ class GLRenderer {
         this.replayZoom = 1;
         this.onPresentationFrame = null;
         this.snapshot = null;
+        this.snapshotUnitsById.clear();
         this.resetFogTransition();
     }
     orientationRole() {
@@ -3028,7 +3031,10 @@ class GLRenderer {
         }
         // The snapshot has one authoritative rider per occupied muzzle.
         this.cannonRiders.clear();
+        // FX anchors read the same snapshot as the riders, including offscreen units.
+        this.snapshotUnitsById.clear();
         for (const u of s.units || []) {
+            if (u.alive !== false) this.snapshotUnitsById.set(u.id, u);
             const cannon = CannonRider.boardedCannon(s, u);
             if (!cannon) continue;
             this.mountedUnitIds.add(u.id);
@@ -4578,7 +4584,7 @@ class GLRenderer {
 
         const resolveFxEntityScreen = (id) => {
             if (!id || !this.snapshot) return null;
-            const u = (this.snapshot.units || []).find((v) => v.id === id && v.alive !== false);
+            const u = this.snapshotUnitsById.get(id);
             if (u) {
                 const p = this.projectEntityScreen(u, 'unit');
                 return [p.x, p.y];
@@ -4729,10 +4735,8 @@ class GLRenderer {
                 // Source Motion belongs to the attacker, not the contact point. Keep the
                 // entire gesture inside a small radius around the attacker's silhouette;
                 // target-side readability is owned exclusively by Impact FX.
-                const sourceEntity = (this.snapshot?.units || []).find(
-                    (u) => u.id === fx.sourceId && u.alive,
-                );
-                const sourceRadius = sourceEntity ? this.unitRenderRadius(sourceEntity) : 12;
+                const sourceEntity = this.snapshotUnitsById.get(fx.sourceId);
+                const sourceRadius = sourceEntity?.alive ? this.unitRenderRadius(sourceEntity) : 12;
                 const preset =
                     AttackPresentationDefinition.sourceMotions[motion] ||
                     AttackPresentationDefinition.sourceMotions.smash;
