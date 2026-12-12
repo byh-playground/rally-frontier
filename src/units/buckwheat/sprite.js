@@ -225,12 +225,15 @@ export class BuckwheatSpriteRenderer {
             };
         };
         this.body = build(bodyParts);
-        this.front = Object.fromEntries(
-            ['neutral', 'attack', 'hurt'].map((face) => [
-                face,
-                build(frontParts.map((part) => ({ ...part, cell: part.cell || face }))),
-            ]),
-        );
+        const faces = (pieces) =>
+            Object.fromEntries(
+                ['neutral', 'attack', 'hurt'].map((face) => [
+                    face,
+                    build(pieces.map((part) => ({ ...part, cell: part.cell || face }))),
+                ]),
+            );
+        this.front = faces(frontParts);
+        this.emptyHand = faces(frontParts.filter((part) => part.id !== 'seed'));
         // The thrown seed, drawn with main.js drawThorn's matrix: its x axis runs along the flight and its unit is 32
         // world units. The seed is SEED_WORLD world units long.
         this.seed = build([{ cell: 'tool', position: [0, 0] }], {
@@ -254,6 +257,7 @@ export class BuckwheatSpriteRenderer {
         }));
         const visible = parts.map(() => true);
         const actor = {
+            front: this.emptyHand,
             currentClip: 'idle',
             startedAt: 0,
             elapsed: 0,
@@ -277,6 +281,7 @@ export class BuckwheatSpriteRenderer {
                     this.currentClip === 'fire' &&
                     this.elapsed >= SEED_SHOWN_MS &&
                     this.elapsed < RELEASE_MS;
+                this.front = visible[PART_SEED] ? owner.front : owner.emptyHand;
                 this.pose = owner.mesh.preparePose(instance, {
                     clipName: this.currentClip,
                     elapsedMs: this.elapsed,
@@ -315,7 +320,7 @@ export class BuckwheatSpriteRenderer {
     }
 
     drawFace(actor, matrix, depth, face) {
-        this.draw(this.front[face] || this.front.neutral, matrix, depth, actor);
+        this.draw(actor.front[face] || actor.front.neutral, matrix, depth, actor);
     }
 
     // Its own thornAttack shot (main.js drawThorn): the seed, tip up in the sheet, turned a quarter so its tip leads.

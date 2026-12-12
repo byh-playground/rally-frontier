@@ -221,29 +221,36 @@ export class SunflowerSeedSpriteRenderer {
             [CELL.body, [0, 0], 0],
         ]);
         const equipment = [
-            [CELL.weapon, [0, 0], 3],
             [CELL.hand, REAR_HAND, 4],
             [CELL.hand, FRONT_HAND, 5],
             ...this.links.map(({ position }, index) => [CELL.beltLink, position, 7 + index]),
         ];
-        this.front = Object.fromEntries(
-            ['neutral', 'attack', 'hurt'].map((face) => [
-                face,
-                build([[CELL[face], FACE, 0], ...equipment]),
-            ]),
-        );
+        // The spent links are always a suffix. Share the full sheet's arrays across all belt lengths.
+        const faces = (weapon) =>
+            Object.fromEntries(
+                ['neutral', 'attack', 'hurt'].map((face) => {
+                    const { uvRects, localRects, parts } = build([
+                        [CELL[face], FACE, 0],
+                        [weapon, [0, 0], 3],
+                        ...equipment,
+                    ]);
+                    return [
+                        face,
+                        Array.from({ length: this.links.length + 1 }, (_, spent) => {
+                            const count = parts.length - spent;
+                            return {
+                                uvRects: uvRects.subarray(0, count * 4),
+                                localRects: localRects.subarray(0, count * 4),
+                                parts: parts.subarray(0, count),
+                            };
+                        }),
+                    ];
+                }),
+            );
+        this.front = faces(CELL.weapon);
+        this.emittingFront = faces(CELL.weaponEmitting);
         this.ammo = build([[CELL.shell, [0, 0]]], false);
         this.combatAmmo = build([[CELL.bullet, [0, 0]]], false);
-        this.emittingFront = Object.fromEntries(
-            ['neutral', 'attack', 'hurt'].map((face) => [
-                face,
-                build([
-                    [CELL[face], FACE, 0],
-                    [CELL.weaponEmitting, [0, 0], 3],
-                    ...equipment.slice(1),
-                ]),
-            ]),
-        );
         context.onDispose(() => this.dispose());
     }
 
@@ -278,6 +285,7 @@ export class SunflowerSeedSpriteRenderer {
             disposed: false,
             aimAngle: null,
             shotsSpent: 0,
+            preparedSpent: 0,
             recoilAgeMs: Infinity,
             muzzleEmissionAlpha: 0,
             pose: null,
@@ -309,6 +317,7 @@ export class SunflowerSeedSpriteRenderer {
                     BELT_ANGLE -
                     rotation +
                     (sway < 1 ? 17 * DEGREE * (1 - sway) * Math.sin(2 * Math.PI * sway) : 0);
+                this.preparedSpent = this.shotsSpent;
                 for (let index = 0; index < owner.links.length; index++)
                     visible[7 + index] = index < owner.links.length - this.shotsSpent;
 
@@ -375,7 +384,7 @@ export class SunflowerSeedSpriteRenderer {
     drawFace(actor, matrix, depth, face) {
         const emitting = actor.currentClip === 'fire' && actor.muzzleEmissionAlpha > 0;
         const front = emitting && !this.paint ? this.emittingFront : this.front;
-        this.draw(front[face] || front.neutral, matrix, depth, actor);
+        this.draw((front[face] || front.neutral)[actor.preparedSpent], matrix, depth, actor);
     }
 
     drawAmmo(matrix, depth) {
