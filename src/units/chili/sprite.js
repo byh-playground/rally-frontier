@@ -328,16 +328,19 @@ export class ChiliSpriteRenderer {
         ]);
         // Posed GPU sprite quads: the optional unlit emissive texture is in the same atlas.
         // It stays behind the fists and uses the muzzle's transform and world depth.
-        const front = (face, emitting) =>
+        const front = (face, emitting, open = true) =>
             build([
                 [CELL[face], FACE, PART.face],
-                [CELL.muzzle, MOUTH, PART.muzzle],
+                ...(open ? [[CELL.muzzle, MOUTH, PART.muzzle]] : []),
                 ...(emitting ? [[CELL.muzzleEmission, MOUTH, PART.muzzle]] : []),
                 [CELL.hand, REST_HANDS[0], PART.leftHand],
                 [CELL.hand, REST_HANDS[1], PART.rightHand],
             ]);
         const faces = ['neutral', 'attack', 'hurt', 'fire'];
         this.front = Object.fromEntries(faces.map((face) => [face, front(face, false)]));
+        this.closedFront = Object.fromEntries(
+            faces.map((face) => [face, front(face, false, false)]),
+        );
         this.emittingFront = Object.fromEntries(faces.map((face) => [face, front(face, true)]));
         context.onDispose(() => this.dispose());
     }
@@ -368,6 +371,7 @@ export class ChiliSpriteRenderer {
             muzzle: 0,
             breathing: 0,
             emitting: false,
+            muzzleVisible: false,
             cooling: false,
             alive: true,
             clock: null,
@@ -479,7 +483,8 @@ export class ChiliSpriteRenderer {
                 body.y = -figure.lift;
                 const muzzle = basePoses[PART.muzzle],
                     open = this.alive ? smooth(this.breathing) : 0;
-                visible[PART.muzzle] = open > 0.02;
+                this.muzzleVisible = open > 0.02;
+                visible[PART.muzzle] = this.muzzleVisible;
                 muzzle.rotation = this.muzzle * DEGREE;
                 muzzle.scaleX =
                     open *
@@ -538,7 +543,11 @@ export class ChiliSpriteRenderer {
     }
 
     drawFace(actor, matrix, depth, face) {
-        const front = actor.emitting && !this.paint ? this.emittingFront : this.front;
+        const front = !actor.muzzleVisible
+            ? this.closedFront
+            : actor.emitting && !this.paint
+              ? this.emittingFront
+              : this.front;
         this.draw(front[actor.faceFor(face)] || front.neutral, matrix, depth, actor);
     }
 

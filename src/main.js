@@ -294,7 +294,8 @@ const SHARED_GEOMETRY_TEMPLATES = new GeometryTemplateCache();
 // Baked ownership colors keep one batchable footprint per soldier. Angular enemy plates
 // remain recognizable at the same zoom as rounded friendly plates, with a dark edge on bright ground.
 function buildGrainTeamRing(relation) {
-    const segments = 16;
+    // A diamond needs only its four corners. Each colour band is linear along an edge.
+    const segments = relation === 'enemy' ? 4 : 16;
     const palette = UnitFactionPalette.get(relation);
     // The outline is part of the footprint geometry, so both project at the same scale.
     const bandRadii = [0.88, 0.94, 1.06, 1.12];
@@ -307,11 +308,8 @@ function buildGrainTeamRing(relation) {
     vertex(0, 0, palette.body, 0.38);
     for (let i = 0; i < segments; i++) {
         const angle = (i / segments) * Math.PI * 2;
-        const cx = Math.cos(angle),
-            cy = Math.sin(angle);
-        const scale = relation === 'enemy' ? 1 / (Math.abs(cx) + Math.abs(cy)) : 1;
-        const x = cx * scale,
-            y = cy * scale;
+        const x = Math.cos(angle),
+            y = Math.sin(angle);
         const next = (i + 1) % segments;
         vertex(x, y, palette.body, 0.38);
         indices.push(0, i + 1, next + 1);
@@ -1034,7 +1032,7 @@ class GLRenderer {
                 this.vectorContext.createMesh(buildGrainTeamRing(relation)),
             ]),
         );
-        this.grainTeamRingMatrix = new Float32Array(6);
+        this.shadowScreen = {};
         // The blight mark (BlightLook): units being freed (unit id -> { clock }), this frame's marked grains, and
         // this frame's rings as flat numbers (x, y, rx, ry, depth, seed, freeing) noted while the team rings draw.
         this.blightArt = new BlightLook(this.vectorContext);
@@ -2863,61 +2861,36 @@ class GLRenderer {
     usesTeamRing(u) {
         return !!UnitVisualDefinition.get(u.type)?.billboard && !this.corpseIds.has(u.id);
     }
-    drawUnitShadow(u, visibilityChecked = false) {
-        const own = u.side === this.mySide();
-        if (!visibilityChecked && !own && !this.visibleRaw(u.x, u.y)) return;
-        const body = this.resolveRenderWorldPosition(u, 'unit');
-        const groundWorld = this.resolveGroundShadowPosition(u, 'unit'),
-            ground = this.projectRenderWorldPosition(groundWorld);
-        const sc = this.sc(),
-            r = this.unitRenderRadius(u);
-        const height = Math.max(0, body.y - body.groundY),
-            shrink = 1 / (1 + height / 220),
-            alpha = RangeUtil.clamp(0.17 - height / 850, 0.06, 0.17);
-        if (this.usesTeamRing(u)) {
+    drawUnitShadow(u, ringPhase) {
+        const body = this.resolveRenderWorldPosition(u, 'unit'),
+            groundWorld = this.resolveGroundShadowPosition(u, 'unit'),
+            ground = this.projectRenderWorldPosition(groundWorld, this.shadowScreen),
+            r = this.unitRenderRadius(u),
+            height = Math.max(0, body.y - body.groundY),
+            shrink = 1 / (1 + height / 220);
+        if (ringPhase) {
             const ring = this.grainTeamRings[this.factionRelation(u.side)],
                 rx = r * 1.05 * shrink,
                 ry = rx * BattlefieldProjection.groundScale,
                 C = this.vectorContext,
-                m = this.grainTeamRingMatrix,
-                previousColor = C.forceColor,
-                previousAlpha = C.globalAlpha,
-                previousDepth = C.depth,
-                previousTest = C.depthTest,
-                previousWrite = C.depthWrite,
-                previousFunc = C.depthFunc;
+                x = Math.fround(ground.x),
+                y = Math.fround(ground.y + r * 0.55);
+            // Only flush pickups if a ring actually follows them.
             if (this.frame.length) {
                 this.flush();
                 this.begin();
             }
-            m[0] = rx;
-            m[1] = 0;
-            m[2] = 0;
-            m[3] = ry;
-            m[4] = ground.x;
-            m[5] = ground.y + r * 0.55;
+            // These are already projected screen coordinates. Keep the old Float32 transform precision.
+            C.setTransform(Math.fround(rx), 0, 0, Math.fround(ry), x, y);
             C.depth = this.spriteDepthForWorld(groundWorld, 0.0003);
-            C.depthTest = !!this.passState.depthEnabled;
-            C.depthWrite = false;
-            C.depthFunc = this.passState.depthFunc || 'lequal';
-            C.forceColor = null;
-            C.globalAlpha = 1;
-            try {
-                C.drawMesh(ring, { transform: m });
-                // The blight's ring lies around this one; it is drawn after every team ring (drawBlightRings).
-                const grain = this.blightShown ? this.grainActors.get(u.id) : null;
-                if (grain && grain.frame === this.grainActorFrame && grain.blight >= 0)
-                    this.blightRings.push(m[4], m[5], rx, ry, C.depth, grain.idSeed, grain.blight);
-            } finally {
-                C.forceColor = previousColor;
-                C.globalAlpha = previousAlpha;
-                C.depth = previousDepth;
-                C.depthTest = previousTest;
-                C.depthWrite = previousWrite;
-                C.depthFunc = previousFunc;
-            }
+            C.drawMesh(ring);
+            const grain = this.blightShown ? this.grainActors.get(u.id) : null;
+            if (grain && grain.frame === this.grainActorFrame && grain.blight >= 0)
+                this.blightRings.push(x, y, rx, ry, C.depth, grain.idSeed, grain.blight);
             return;
         }
+        const sc = this.sc(),
+            alpha = RangeUtil.clamp(0.17 - height / 850, 0.06, 0.17);
         this.withWorldSpriteDepth(
             groundWorld,
             () => {
@@ -9205,6 +9178,24 @@ class GLRenderer {
         }
         this._renderDepth = previous;
     }
+    drawShadowGroup(visibleUnits, ringPhase) {
+        for (const u of visibleUnits) {
+            if (this.usesTeamRing(u) !== ringPhase) continue;
+            // A greying corpse is translucent and must not cover itself with its own shadow.
+            if (
+                !ringPhase &&
+                this.corpseTracks.get(u.id)?.stoppedAt >= 0 &&
+                this.corpseIds.has(u.id)
+            )
+                continue;
+            this.renderEntity = u;
+            try {
+                this.drawUnitShadow(u, ringPhase);
+            } catch (err) {
+                this.reportEntityRenderError('unit-shadow', u, err);
+            }
+        }
+    }
     renderShadowPass(visibleUnits) {
         if (!this.snapshot) return;
         this.passState.depthWrite = false;
@@ -9217,29 +9208,22 @@ class GLRenderer {
         this.drawCreepGlows(visibleUnits);
         // Team rings (one mesh batch) first, plain triangle-stream shadows after: interleaving them would close the
         // ring batch and the shadow stream at every switch (DEV-034: draws follow corpses between living grains).
-        for (const ringPhase of [true, false]) {
-            for (const u of visibleUnits) {
-                if (this.usesTeamRing(u) !== ringPhase) continue;
-                // A greying corpse is see-through and writes no depth: its shadow disc would paint over its belly.
-                if (
-                    !ringPhase &&
-                    this.corpseTracks.get(u.id)?.stoppedAt >= 0 &&
-                    this.corpseIds.has(u.id)
-                )
-                    continue;
-                this.renderEntity = u;
-                try {
-                    this.drawUnitShadow(u, true);
-                } catch (err) {
-                    this.reportEntityRenderError('unit-shadow', u, err);
-                }
-            }
-            if (ringPhase) {
-                this.drawBlightRings();
-                this.flushVectorMesh('grain-ring-end');
-                this.drawWhisperGround(visibleUnits);
-            }
+        const C = this.vectorContext;
+        C.save();
+        try {
+            C.depthTest = !!this.passState.depthEnabled;
+            C.depthWrite = false;
+            C.depthFunc = this.passState.depthFunc || 'lequal';
+            C.forceColor = null;
+            C.globalAlpha = 1;
+            this.drawShadowGroup(visibleUnits, true);
+        } finally {
+            C.restore();
         }
+        this.drawBlightRings();
+        this.flushVectorMesh('grain-ring-end');
+        this.drawWhisperGround(visibleUnits);
+        this.drawShadowGroup(visibleUnits, false);
         for (const { kind, entity, world } of this.worldSpriteFrame) {
             if (kind !== 'projectile') continue;
             if (!this.isFriendlySide(entity.side) && !this.visibleRaw(entity.x, entity.y)) continue;
