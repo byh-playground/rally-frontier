@@ -10,7 +10,7 @@ const { MatchmakingPool, worker } = createCloudflareMatchmakingAdapter({
     durableObjectBase: DurableObject,
     binding: 'MATCHMAKING',
     origins: [MATCHMAKING_ORIGIN],
-    games: [ONLINE_GAME_CODE],
+    games: [ONLINE_GAME_CODE, 'numori'],
 });
 
 export { MatchmakingPool };
