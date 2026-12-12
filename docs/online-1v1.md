@@ -20,6 +20,8 @@ GameKit 배포본이 바뀌면 이전 SDK와 연결할 수 없다. 게임 버전
 
 ## 운영
 
+공용 매칭 Worker의 [허용 목록](../server/matchmaking/worker.mjs)에는 쌀콩팡(`ssalkongpang`)과 넘모리(`numori`)가 등록돼 있다. 같은 Pages 출처를 사용해도 게임 코드·호환 버전·모드가 모두 같은 사용자끼리만 배정한다.
+
 PR에서는 기존 문법·포맷 검사만 실행한다. main의 [배포 워크플로](../.github/workflows/pages.yml)는 먼저 정적 파일을 준비하고, [GameKit 공통 작업](https://github.com/byh-playground/bloom-reference/blob/212d73f6567e203e78a9d83fd6e366d74000365d/.github/workflows/game-worker.yml)에서 매칭 Worker를 배포하거나 재사용한다. 공개 상태와 매칭 검증이 성공해야 Pages를 게시한다. 인증은 byh-playground 조직의 Actions 시크릿을 사용한다.
 
 - [매칭 설정](../src/net/matchmaking-config.js)에서 클라이언트의 공개 주소, 게임 코드, 허용 출처와 매처 프로토콜을 읽는다. [Wrangler 설정](../server/matchmaking/wrangler.toml)의 Worker 이름과 클라이언트가 가리키는 주소가 다르면 게시를 중단한다.
