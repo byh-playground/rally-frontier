@@ -24,6 +24,11 @@ async function prepare() {
     const out = path.join(root, '.cache', 'matchmaking');
     await mkdir(out, { recursive: true });
     await writeFile(path.join(out, 'game-server-cloudflare.mjs'), bytes);
+    // Run admission checks with exactly the queue client used by this game.
+    const transport = await read(lock.modules.transport.file);
+    if (sha256(transport) !== lock.modules.transport.sha256)
+        throw Error('GameKit matchmaking transport mismatch');
+    await writeFile(path.join(out, 'transport.mjs'), transport);
 }
 
 prepare().catch((error) => {
