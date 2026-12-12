@@ -10,11 +10,15 @@ const WALK_CYCLE_MS = 480,
     STRIDE = 40,
     // A jump this long in one frame is a re-entry or a teleport, not a step.
     STRIDE_LIMIT = 80;
+function spring(hz, damp) {
+    const w = 2 * Math.PI * hz;
+    return Object.freeze({ stiffness: w * w, damping: 2 * damp * w });
+}
 const SPRINGS = Object.freeze({
-    lean: Object.freeze({ hz: 3.2, damp: 0.35 }),
-    squash: Object.freeze({ hz: 5, damp: 0.28 }),
+    lean: spring(3.2, 0.35),
+    squash: spring(5, 0.28),
     // In rig-art pixels at the mockup's display scale (see `unit` in compose).
-    push: Object.freeze({ hz: 4.5, damp: 0.4 }),
+    push: spring(4.5, 0.4),
 });
 const WALK_LEAN = 0.16,
     SQUASH_LIMIT = 0.28,
@@ -59,20 +63,19 @@ export class UnitMotionLook {
             if (step < STRIDE_LIMIT) state.walked += step;
             // Setting off stretches the body, stopping squashes it.
             if (moving !== state.moving) state.squashV += moving ? -1.6 : 2.4;
+            const target = moving ? WALK_LEAN * heading : 0;
             let left = gap / 1000;
             while (left > 0) {
                 const dt = Math.min(STEP_S, left);
                 left -= dt;
-                this.spring(
-                    state,
-                    'lean',
-                    'leanV',
-                    moving ? WALK_LEAN * heading : 0,
-                    SPRINGS.lean,
-                    dt,
-                );
-                this.spring(state, 'squash', 'squashV', 0, SPRINGS.squash, dt);
-                this.spring(state, 'push', 'pushV', 0, SPRINGS.push, dt);
+                state.leanV +=
+                    this.acceleration(SPRINGS.lean, target - state.lean, state.leanV) * dt;
+                state.lean += state.leanV * dt;
+                state.squashV +=
+                    this.acceleration(SPRINGS.squash, 0 - state.squash, state.squashV) * dt;
+                state.squash += state.squashV * dt;
+                state.pushV += this.acceleration(SPRINGS.push, 0 - state.push, state.pushV) * dt;
+                state.push += state.pushV * dt;
             }
         }
         state.at = now;
@@ -81,10 +84,8 @@ export class UnitMotionLook {
         state.moving = moving;
     }
 
-    static spring(state, value, velocity, target, { hz, damp }, dt) {
-        const w = 2 * Math.PI * hz;
-        state[velocity] += (w * w * (target - state[value]) - 2 * damp * w * state[velocity]) * dt;
-        state[value] += state[velocity] * dt;
+    static acceleration({ stiffness, damping }, displacement, velocity) {
+        return stiffness * displacement - damping * velocity;
     }
 
     // Its own blow lands: a lunge toward the target (`dir`: screen side).

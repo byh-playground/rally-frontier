@@ -5,7 +5,7 @@ import { FieldGlyphShader } from './field-glyph-shader.js';
 // not a fallback to a Canvas2D texture.
 const STRIDE = 16;
 const ID = [1, 0, 0, 1, 0, 0];
-const QUAD = [-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1];
+const QUAD = [-1, -1, 1, -1, -1, 1, 1, 1];
 const vertex = `attribute vec2 pos;attribute vec4 local;attribute vec4 c0;attribute vec4 c1;attribute vec2 info;
 uniform vec2 screen;varying highp vec4 q;varying vec4 start;varying vec4 end;varying vec2 shape;
 void main(){vec2 p=pos/screen*2.0-1.0;gl_Position=vec4(p.x,-p.y,0.0,1.0);
@@ -394,12 +394,12 @@ class FieldEffectBrush {
                 used = 0;
             for (let i = 1; i < count; i++) {
                 const a = pts[i - 1],
-                    b = pts[i % pts.length],
-                    l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+                    b = pts[i % pts.length];
                 if (!dash.length) {
                     this.batch.capsule(a, b, width / 2, color, this.globalAlpha);
                     continue;
                 }
+                const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
                 const at = (f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
                 for (let walked = 0; walked < l - 1e-7;) {
                     const n = Math.min(l - walked, dash[dashIndex] - used);
@@ -431,30 +431,57 @@ export class FieldFxShader {
         this.glyphs = new FieldGlyphShader(device);
         this.sprites = new FieldStatusSprite(device);
         this.screen = Float32Array.of(0, 0);
-        this.offset = 0;
-        this.draws = Object.create(null);
+        this.indices = new Uint16Array(1536);
+        this.splits = [];
+        this.reset();
     }
     reset() {
         this.glyphs.reset();
         this.sprites.reset();
         this.offset = 0;
+        this.indexCount = 0;
+        this.firstVertex = 0;
+        this.splits.length = 0;
         this.draws = Object.create(null);
     }
     effect(kind, author, fixture) {
         this.brush.reset();
-        const before = this.offset,
+        const before = this.indexCount,
             glyphsBefore = this.glyphs.count,
             spritesBefore = this.sprites.count;
         author(this.brush, fixture);
         this.brush.finishText();
         if (this.brush.stack.length) throw new Error('Incomplete field FX state for ' + kind);
-        const n = (this.offset - before) / STRIDE;
+        const n = this.indexCount - before;
         const shapes =
             n / 3 + (this.glyphs.count - glyphsBefore) + (this.sprites.count - spritesBefore) / 3;
         if (shapes) this.draws[kind] = (this.draws[kind] ?? 0) + shapes;
     }
+    // Preserve painter order. Split only between primitives, before the WebGL2
+    // unsigned-short primitive restart index (0xffff) could be referenced.
+    primitive(vertices) {
+        const vertex = this.offset / STRIDE;
+        if (vertex - this.firstVertex + vertices > 0xffff) {
+            this.splits.push(this.offset, this.indexCount);
+            this.firstVertex = vertex;
+        }
+        if (this.indexCount + 6 > this.indices.length) {
+            const next = new Uint16Array(this.indices.length * 2);
+            next.set(this.indices);
+            this.indices = next;
+        }
+        const base = vertex - this.firstVertex,
+            indices = this.indices;
+        indices[this.indexCount++] = base;
+        indices[this.indexCount++] = base + 1;
+        indices[this.indexCount++] = base + 2;
+        if (vertices === 4) {
+            indices[this.indexCount++] = base + 2;
+            indices[this.indexCount++] = base + 1;
+            indices[this.indexCount++] = base + 3;
+        }
+    }
     v(x, y, u, v, l, w, c0, c1, a, kind, aa) {
-        if (a <= 0) return;
         const at = this.offset;
         if (at + STRIDE > this.data.length) {
             const next = new Float32Array(this.data.length * 2);
@@ -481,9 +508,13 @@ export class FieldFxShader {
         this.offset += STRIDE;
     }
     triangle(a, b, c, p, alpha) {
+        if (alpha <= 0) return;
+        this.primitive(3);
         for (const [x, y] of [a, b, c]) this.v(x, y, 0, 0, 0, 0, p, p, alpha, 0, 0);
     }
     disk(c, u, v, p, q, a, mode = 1) {
+        if (a <= 0) return;
+        this.primitive(4);
         const aa = Math.min(
             0.6,
             0.55 / Math.max(0.5, Math.min(Math.hypot(...u), Math.hypot(...v))),
@@ -507,6 +538,8 @@ export class FieldFxShader {
         }
     }
     ellipseStroke(c, u, v, r, color, alpha) {
+        if (alpha <= 0) return;
+        this.primitive(4);
         const rx = Math.hypot(...u),
             ry = Math.hypot(...v);
         const ex = 1 + (r + 0.6) / Math.max(0.01, rx),
@@ -534,7 +567,8 @@ export class FieldFxShader {
         const x = b[0] - a[0],
             y = b[1] - a[1],
             l = Math.hypot(x, y);
-        if (l < 0.0001) return;
+        if (l < 0.0001 || alpha <= 0) return;
+        this.primitive(4);
         const nx = x / l,
             ny = y / l,
             extent = r + 0.6;
@@ -567,6 +601,9 @@ export class FieldFxShader {
             });
             this.command = {
                 buffer,
+                indexBuffer: this.device.createIndexBuffer({
+                    capacityBytes: this.indices.byteLength,
+                }),
                 pipeline,
                 count: 0,
                 blend: 'source-over',
@@ -576,9 +613,18 @@ export class FieldFxShader {
         }
         this.screen[0] = r.canvas.width;
         this.screen[1] = r.canvas.height;
-        this.command.count = this.offset / STRIDE;
-        this.device.uploadVertices(this.command.buffer, this.data.subarray(0, this.offset));
-        this.device.draw(this.command);
+        let start = 0,
+            first = 0;
+        for (let i = 0; i <= this.splits.length; i += 2) {
+            const end = this.splits[i] ?? this.offset,
+                last = this.splits[i + 1] ?? this.indexCount;
+            this.command.count = last - first;
+            this.device.uploadVertices(this.command.buffer, this.data.subarray(start, end));
+            this.device.uploadIndices(this.command.indexBuffer, this.indices.subarray(first, last));
+            this.device.draw(this.command);
+            start = end;
+            first = last;
+        }
         this.sprites.draw(r);
         this.glyphs.draw(r);
     }
@@ -587,6 +633,7 @@ export class FieldFxShader {
         this.glyphs.dispose();
         if (!this.command) return;
         this.device.deleteVertexBuffer(this.command.buffer);
+        this.device.deleteIndexBuffer(this.command.indexBuffer);
         this.device.deletePipeline(this.command.pipeline);
         this.command = null;
     }

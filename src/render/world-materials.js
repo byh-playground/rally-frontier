@@ -163,11 +163,7 @@ export function collectUnitMaterial(type, sprite, sheet) {
 }
 
 // PBR static instances map a unit square. Posed instances already take art-space localRect.
-function spriteMatrix(out, matrix, rect, pose) {
-    if (pose) {
-        out.set(matrix);
-        return;
-    }
+function spriteMatrix(out, matrix, rect) {
     const [x, y, w, h] = rect;
     out[0] = matrix[0] * w;
     out[1] = matrix[1] * w;
@@ -304,15 +300,26 @@ export class WorldMaterials {
                 return;
             }
             this.activeTypes.add(entry.type);
+            // Posed parts share the actor transform. Copy it once before the sprite reuses its matrix.
+            let poseMatrix;
             for (const quad of quads) {
                 const i = this.instances.length,
-                    instance = (this.records[i] ??= { matrix: new Float32Array(6) });
+                    instance = (this.records[i] ??= {});
                 instance.frame = quad.frame;
                 instance.localRect = quad.localRect;
                 instance.part = quad.part;
                 instance.material = entry.material;
                 instance.pose = options.pose;
-                spriteMatrix(instance.matrix, options.matrix, quad.localRect, options.pose);
+                if (options.pose) {
+                    if (!poseMatrix) {
+                        poseMatrix = instance.transform ??= new Float32Array(6);
+                        poseMatrix.set(options.matrix);
+                    }
+                    instance.matrix = poseMatrix;
+                } else {
+                    instance.matrix = instance.transform ??= new Float32Array(6);
+                    spriteMatrix(instance.matrix, options.matrix, quad.localRect);
+                }
                 instance.z = context.depth;
                 this.instances.push(instance);
             }
@@ -366,7 +373,7 @@ export class WorldMaterials {
         quad.matrix[4] = x;
         quad.matrix[5] = y;
         instance.localRect = quad.localRects;
-        spriteMatrix(instance.matrix, quad.matrix, quad.localRects, null);
+        spriteMatrix(instance.matrix, quad.matrix, quad.localRects);
         instance.z = depth;
         instance.material = this.special[key];
         this.projection[0] = 2 / canvas.width;
