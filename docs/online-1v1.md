@@ -14,9 +14,15 @@
 
 쌀콩팡의 기본 대전은 **1대1 P2P 락스텝**이다. 경기 시작 시 [GameSession](../src/session/game-session.js)이 합의한 TPS(기본 10)와 `PRODUCT_VERSION`, 게임 코덱의 크기 제한을 [MultiplayerController](https://github.com/byh-playground/bloom-gamekit/tree/main/modules/multiplayer#세-가지-권장-진입점)에 넘긴다. 같은 컨트롤러가 세션과 실행 루프를 만들고 입력 대기·따라잡기 기본값을 결정한다. 대기열과 방 코드는 연결에만 관여한다.
 
-게임 본체와 시뮬레이션 Worker, 매칭 Worker는 같은 [GameKit 고정 정보](../gamekit.lock.json)를 읽는다. [공식 v0.67.64](https://github.com/byh-playground/bloom-gamekit/tree/v0.67.64)의 배포 커밋과 매니페스트 해시를 기준으로 게임 모듈과 매칭 어댑터의 무결성을 각각 확인한다.
+게임 본체와 시뮬레이션 Worker, 매칭 Worker는 같은 [GameKit 고정 정보](../gamekit.lock.json)를 읽는다. [공식 v0.67.73](https://github.com/byh-playground/bloom-gamekit/tree/v0.67.73)의 배포 커밋과 매니페스트 해시를 기준으로 게임 모듈과 매칭 어댑터의 무결성을 각각 확인한다.
 
 GameKit 배포본이 바뀌면 이전 SDK와 연결할 수 없다. 게임 버전도 함께 올려 이전 판과 다른 매칭 대기열과 방을 사용한다. 두 플레이어 모두 최신 페이지를 열어야 하며, 기존 버전 전용 리플레이의 재생 조건은 그대로다.
+
+### 선택형 P2P 롤백
+
+방장이 `?netcode=rollback`으로 접속하면 참가자도 롤백 모드를 사용한다. 쌀콩팡은 `profiles.rts`에 `confirmedSnapshotIntervalTicks: 5`를 지정한다. 기본 10 TPS에서 500ms, 20 TPS에서 250ms 간격이다. 체크섬은 20틱마다 계산하므로 해당 경계는 항상 저장된다. 6틱의 예측 한도와 32틱의 상태 이력 범위는 그대로다.
+
+늦은 입력을 받으면 GameKit이 해당 틱 이전의 확정 복원점에서 입력을 다시 적용한다. 예측과 이전에 처리한 입력의 재실행은 복원점을 추가하지 않는다. 아직 저장하지 않은 확정 경계에 처음 도달했을 때만 기록한다. `maintenance`는 이미 표시한 구간의 상태를 재구성하는 작업이다. 이때도 명령과 전투 규칙을 실행하되 AI가 본 영수증과 표시 기록을 다시 발행하지 않는다.
 
 ### 병력 표시와 HUD
 

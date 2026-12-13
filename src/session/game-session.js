@@ -437,9 +437,9 @@ class RallySimulationAdapter {
             return false;
         }
     }
-    load(bytes) {
+    load(bytes, { maintenance = false } = {}) {
         const state = this.readSnapshot(bytes);
-        this.session.sim.importState(state, { rollback: true });
+        this.session.sim.importState(state, { rollback: true, maintenance });
     }
     step({
         tick,
@@ -448,6 +448,7 @@ class RallySimulationAdapter {
         resimulating = false,
         recovering = false,
         synctesting = false,
+        maintenance = false,
     }) {
         const sim = this.session.sim;
         if (
@@ -487,8 +488,10 @@ class RallySimulationAdapter {
             }
         }
         for (const command of commands) sim.queueCommand(command);
-        const winner = sim.step();
-        if (!synctesting)
+        const winner = sim.step({ maintenance });
+        // 확정 저장 경계 재구성과 과거 해시 조회는 이미 실행한 입력을 읽기만 한다.
+        // 표시 이벤트·AI용 스냅샷·종료 기록은 기존 프레임을 유지한다.
+        if (!synctesting && !maintenance)
             this.session.onNetcodeFrameApplied?.({
                 frameTick: tick,
                 gameTick: sim.tick,
@@ -1218,6 +1221,8 @@ class GameSession {
                   profile: {
                       ...RallyNetcode.profiles.rts,
                       mode: 'rollback',
+                      // 20틱 체크섬 경계도 포함한다. 예측이나 기존 입력 재실행은 저장하지 않는다.
+                      confirmedSnapshotIntervalTicks: 5,
                       tickRate: this.sim.tps,
                       maxCatchupSteps: MAX_CATCHUP_STEPS_PER_PULSE,
                       ...limits,
@@ -1367,11 +1372,12 @@ class GameSession {
             this.emitNetworkHealth('connected');
             this.flushDeferredActions();
         } else if (event.type === 'rollback') {
+            if (event.maintenance) return;
             for (const tick of this.frameOutputs.keys())
                 if (tick > event.from) this.frameOutputs.delete(tick);
             this.renderTimelineChanged = true;
         } else if (event.type === 'reconciled') {
-            this.renderTimelineChanged = true;
+            if (!event.maintenance) this.renderTimelineChanged = true;
             this.reconcileNetcodeProgress();
         } else if (event.type === 'desync') {
             this.onLog('상태 해시 불일치 · 공통 코어의 과거 snapshot 검증/재실행');

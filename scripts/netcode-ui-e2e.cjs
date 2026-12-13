@@ -226,6 +226,10 @@ async function runRole(browser, url, humanRole) {
         for (const role of ['host', 'guest']) {
             assert.equal(initial.sessions[role].coreName, 'RollbackSession');
             assert.equal(initial.sessions[role].tps, 20);
+            assert.equal(
+                initial.sessions[role].profile.confirmedSnapshotIntervalTicks,
+                selectedMode === 'rollback' ? 5 : undefined,
+            );
             assert.equal(initial.transports[role].name, 'RoomTransport');
             assert.equal(initial.transports[role].roomState, 'open', 'the GameKit room is open');
             assert.equal(
@@ -278,6 +282,38 @@ async function runRole(browser, url, humanRole) {
         clearInterval(progressTimer);
         progressTimer = null;
         const battle = await page.evaluate(() => window.__netcodeE2E.inspect());
+        if (selectedMode === 'rollback') {
+            // 저장 간격 사이의 이전 틱을 두 번 조회해도 현재 전투나 확정 기록이 변하지 않는다.
+            const check = await page.evaluate(() => {
+                const sessions = Object.values(
+                    window.__netcodeE2E.MatchLifecycle.singleMatch.sessions,
+                );
+                let tick = Math.min(...sessions.map((s) => s.netcodeSession.confirmedBoundary)) - 1;
+                if (tick % sessions[0].netcodeSession.profile.confirmedSnapshotIntervalTicks === 0)
+                    tick--;
+                return sessions.map((s) => {
+                    const read = () => ({
+                        state: s.sim.checksum(),
+                        epoch: s.sim.runtimeEpoch,
+                        receipts: s.sim.commandReceipts.length,
+                        commands: s.replayRecorder.commands.length,
+                        candidates: s.candidateFrameOutputs.size,
+                        frames: s.frameOutputs.size,
+                        balance: JSON.stringify(s.sim.balanceStats),
+                    });
+                    const before = read();
+                    const first = s.netcodeSession.getStateHash(tick);
+                    const second = s.netcodeSession.getStateHash(tick);
+                    return { before, after: read(), first, second };
+                });
+            });
+            for (const row of check) {
+                assert.deepEqual(row.after, row.before);
+                assert.equal(row.first, row.second);
+                assert.ok(Number.isInteger(row.first));
+            }
+            assert.equal(check[0].first, check[1].first);
+        }
         const combatFocus = await page.evaluate(() => {
             const q = window.__netcodeE2E,
                 s = q.MatchLifecycle.activeSession(),

@@ -189,16 +189,19 @@ class SimulationRuntimeState {
     static visibility(sim) {
         sim.visionFields = [null, null];
     }
-    static initialize(sim, { newMatch = false } = {}) {
-        sim.runtimeEpoch = (sim.runtimeEpoch || 0) + 1;
+    static initialize(sim, { newMatch = false, maintenance = false } = {}) {
+        // 저장 경계 재구성은 같은 타임라인에 남는다. AI가 이미 본 명령 영수증도 유지한다.
+        if (!maintenance) {
+            sim.runtimeEpoch = (sim.runtimeEpoch || 0) + 1;
+            sim.perfStats = createLocalPerfStats();
+            sim.commandReceipts = [];
+        }
         this.collision(sim);
         this.spatial(sim);
         this.visibility(sim);
         sim.navigation = new TerrainNavigation(sim);
-        sim.perfStats = createLocalPerfStats();
         sim._perfCollect = null;
         if (newMatch || !sim.balanceStats) sim.balanceStats = createLocalBalanceStats();
-        sim.commandReceipts = [];
     }
     static invalidate(sim) {
         sim.runtimeEpoch = (sim.runtimeEpoch || 0) + 1;
@@ -3200,11 +3203,11 @@ class StrategySim {
         if (this.buildings.length !== beforeBuildings) this.markBuildingSpatialDirty();
     }
 
-    step() {
+    step({ maintenance = false } = {}) {
         if (this.disposed) throw new Error('종료된 StrategySim은 다시 진행할 수 없습니다.');
         const started = typeof performance !== 'undefined' ? performance.now() : null;
         try {
-            return this.stepSimulation();
+            return this.stepSimulation(maintenance);
         } finally {
             // Coarse timing covers every tick, including one-off commands and cold paths.
             // The detailed stage/candidate counters below remain sampled once per second.
@@ -3219,7 +3222,7 @@ class StrategySim {
             }
         }
     }
-    stepSimulation() {
+    stepSimulation(maintenance = false) {
         const profile =
             (this.tick + 1) % this.time.ceilTicks(PERF_SAMPLE_EVERY_MS) === 0 &&
             typeof performance !== 'undefined';
@@ -3261,6 +3264,7 @@ class StrategySim {
         const cmds = this.scheduled.get(this.tick) || [];
         for (const c of cmds) {
             const applied = this.applyCommand(c.actor, c.action) === true;
+            if (maintenance) continue;
             this.commandReceipts.push({
                 seq: c.seq,
                 netcodeSequence: c.netcodeSequence,
@@ -3380,7 +3384,7 @@ class StrategySim {
         }
         // The side goal is judged on the tick's final world and winner (SideGoal).
         SideGoal.update(this, winner);
-        this.updateBalanceTelemetry(winner);
+        if (!maintenance) this.updateBalanceTelemetry(winner);
         this.cleanupDeadEntities();
         PlumAcid.update(this);
         const postMs = profile ? now() - mark : 0;
@@ -3470,7 +3474,7 @@ class StrategySim {
         state.projectiles = this.projectiles.map((p) => p.toState('save'));
         return state;
     }
-    importState(s, { rollback = false } = {}) {
+    importState(s, { rollback = false, maintenance = false } = {}) {
         UnitResultStats.validate(s.unitResultStats);
         GinkgoCloud.validate(s);
         PlumAcid.validate(s);
@@ -3535,7 +3539,7 @@ class StrategySim {
         this.projectiles = (copy.projectiles || []).map(Projectile.fromState);
         this.scheduled = new Map(scheduled);
         this.events = [];
-        SimulationRuntimeState.initialize(this);
+        SimulationRuntimeState.initialize(this, { maintenance });
         if (retainedNavigation && retainedNavigation.geometry === this.world.terrain) {
             this.navigation = retainedNavigation;
             this.navigation.motion = new UnitMotion(this.navigation);

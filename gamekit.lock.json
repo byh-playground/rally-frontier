@@ -1,19 +1,19 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "sourceCommit": "247b00294514400624c9936e3eb0767bf4fb25c7",
-    "distCommit": "e4f2fdc605e1f7dd99dfe57d33f044ac3cb04bad",
+    "sourceCommit": "832a00a0cf340698d46371fb8dcfeaf741013f22",
+    "distCommit": "abd1d03e44bc999f3a9910a83eeaf733a67f41d6",
     "modules": {
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "041ea42fbac8219804c5e11df8124eccdb67b07b2ee227a9f8501639ece79c1f"
+            "sha256": "0c667a6ba12813855d878b1dc88468771d11dbd4e39307282ec447f4dc911ae2"
         },
         "rollback": {
             "file": "rollback.js",
-            "sha256": "523f6594e4afb16e1f3a5a9224addc550c51a1474ee283733b5285c418aef0ae"
+            "sha256": "9f190a8f5eca04f11913acd5727643610aeb10b4e9a5d15e870044a90b80a193"
         },
         "deterministic": {
             "file": "deterministic.js",
-            "sha256": "86c7a6218a2adbeb6e3abdb2b5f82a2d64b0717793194e9c789aa5595212f9b0"
+            "sha256": "5aab3f06475c81a3e97cb76c59da199e0f25a6bb074786e41df42f8fe439f924"
         },
         "simloop": {
             "file": "simloop.js",
@@ -25,11 +25,11 @@
         },
         "interpolation": {
             "file": "interpolation.js",
-            "sha256": "32482f34c7b1cd3812caf55bade997d52b8fe8d1022ec8fa4a64a47fe61895ef"
+            "sha256": "fe70a5042d1154816fec6915e97ac98d7c2f93c040a1d191f92a5bce21dd160e"
         },
         "input": {
             "file": "input.js",
-            "sha256": "984e457702884567e001bc5380ef2dbf6b5803bce851e76136abfc1af08b6f5a"
+            "sha256": "53bbd42847f98041c2a1ca5ca07f943a46b7a08d854df4c87eef6875d24f3eaa"
         },
         "rendering": {
             "file": "rendering.js",
@@ -108,5 +108,5 @@
             "sha256": "540b2af25e91bd6b5683c3ae8f80484a951baea9dc90452233dd72c26a4696ed"
         }
     },
-    "distManifestSha256": "ed52a954ded5da8900be004ac0d3440e62242b39b04622b027dd98c8eae9d7ea"
+    "distManifestSha256": "2635e54f6caf9be78542ad987950bdbd00ffdfbce326c1a656ecfbdd40fd3946"
 }
