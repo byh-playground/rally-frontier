@@ -237,6 +237,7 @@ try {
     if (!SIM_WORKER)
         requiredGameKit.push(
             'PresentationRuntime',
+            'PresentationStages',
             'RenderObject',
             'WebGLDevice',
             'estimateTextureAtlasLayers',

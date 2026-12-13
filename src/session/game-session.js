@@ -1307,7 +1307,6 @@ class GameSession {
             // Display interpolation is the presentation timeline (emitRenderTargets), not alpha.
             render: () => {
                 this.reconcileNetcodeProgress();
-                this.reconcileNetcodePresentation();
                 this.publishNetcodeSnapshot(this.netcodeNow);
             },
             onError: (error) => this.enterSimulationFatal(error, { source: 'netcode-loop' }),
@@ -1570,7 +1569,7 @@ class GameSession {
             this.sendTerminalReceipt();
         this.tryFinishTerminalBarrier();
     }
-    reconcileNetcodePresentation() {
+    reconcileNetcodePresentation(unitSnapshot) {
         if (this.simEnded || this.simulationFatal) return;
         // The first capture can predate peer readiness, so reanchor on the first advancing tick.
         const startPresentationTimeline = this.presentationStartPending && this.sim.tick > 0;
@@ -1584,6 +1583,7 @@ class GameSession {
             this.emitRenderTargets(
                 this.sim,
                 !!this.renderTimelineChanged || startPresentationTimeline,
+                unitSnapshot,
             );
             this.lastRenderedSimulationTick = this.sim.tick;
             this.renderTimelineChanged = false;
@@ -1609,10 +1609,10 @@ class GameSession {
             recordTiming(this.performanceStats.timings, 'snapshotUi', performance.now() - started);
         }
     }
-    emitRenderTargets(sim, snap) {
+    emitRenderTargets(sim, snap, unitSnapshot) {
         const started = performance.now();
         try {
-            return this.onRenderTargets(sim, snap);
+            return this.onRenderTargets(sim, snap, unitSnapshot);
         } finally {
             recordTiming(
                 this.performanceStats.timings,
@@ -1632,20 +1632,34 @@ class GameSession {
             this.presentationEventBuffer.length > 0 ||
             this.presentationPending.length > 0 ||
             (this.publishConfirmedSnapshots && previous.confirmed !== this.latestConfirmedSnapshot);
-        if (
+        const livePeer =
+            this.netcodeMode === 'lockstep' &&
+            this.transport.signalMode !== 'local' &&
+            !this.publishConfirmedSnapshots &&
+            !!this.presentationView;
+        // At the HUD rate a slightly early tick must not wait another wall-clock interval.
+        // A catch-up pulse still publishes only its final state.
+        const newHudTick =
+            livePeer &&
+            previous?.tick !== this.sim.tick &&
+            1000 / this.sim.tps >= SNAPSHOT_EMIT_INTERVAL_MS;
+        const due =
             presentationChanged &&
             !this.netcodeSession.resimulating &&
-            now - this.lastSnapshotEmitAt >= SNAPSHOT_EMIT_INTERVAL_MS
-        ) {
-            this.lastSnapshotEmitAt = now;
-            const snapshot = this.publishConfirmedSnapshots
+            (newHudTick || now - this.lastSnapshotEmitAt >= SNAPSHOT_EMIT_INTERVAL_MS);
+        const snapshot = due
+            ? this.publishConfirmedSnapshots
                 ? this.latestConfirmedSnapshot
-                : this.sim.snapshot();
-            if (snapshot) {
-                snapshot.events = StateValue.copy(this.presentationEventBuffer.splice(0));
-                this.presentationEventsPublished += snapshot.events.length;
-                this.emitSnapshot(snapshot);
-            }
+                : this.sim.snapshot()
+            : null;
+        // Only an owned copy may outlive this pulse. A tick without a UI snapshot stays synchronous.
+        const unitSnapshot = livePeer ? (snapshot?.units ?? null) : undefined;
+        this.reconcileNetcodePresentation(unitSnapshot);
+        if (due) this.lastSnapshotEmitAt = now;
+        if (snapshot) {
+            snapshot.events = StateValue.copy(this.presentationEventBuffer.splice(0));
+            this.presentationEventsPublished += snapshot.events.length;
+            this.emitSnapshot(snapshot);
         }
     }
     // simloop owns pacing, accumulation, bounded catchup and polling during holds. The page's

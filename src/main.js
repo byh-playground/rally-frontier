@@ -2063,7 +2063,7 @@ class GLRenderer {
         return 1000 / tps;
     }
 
-    updatePresentationTargets(source, snap = false) {
+    updatePresentationTargets(source, snap = false, unitSnapshot) {
         if (!source) return;
         const now = performance.now();
         const units = source.units || [],
@@ -2074,7 +2074,7 @@ class GLRenderer {
             this.cornTrailAnchors.clear();
         }
 
-        this.renderState.capture(source, now, snap, targetIntervalMs);
+        this.renderState.capture(source, now, snap, targetIntervalMs, unitSnapshot);
         if (snap) {
             this.bowlingLook?.reset();
             this.ginkgoLook.reset();
@@ -3026,7 +3026,11 @@ class GLRenderer {
             // The sim bridge owns motion and lifetime. UI snapshots only refresh ordinary
             // visual metadata; they cannot introduce an identity ahead of its display time.
             if (!this.liveRenderTargets || !old || snapTargets)
-                this.updatePresentationTargets(s, true);
+                this.updatePresentationTargets(
+                    s,
+                    true,
+                    this.renderState.unitRuntime ? null : undefined,
+                );
             else this.renderState.updateMetadata(s);
             this.liveRenderTargets = true;
         } else {
@@ -10494,7 +10498,7 @@ class GLRenderer {
                 return;
             }
 
-            this.onPresentationFrame?.(this.renderState.frame(frameStarted));
+            this.onPresentationFrame?.(this.renderState.frame(frameStarted, true));
             this.updateClientShake();
 
             const rp = this.perfStats;
@@ -12456,10 +12460,10 @@ class MatchLifecycle {
                 ActiveViewState.renderer.onPresentationFrame = (frame) => sess.presentFrame(frame);
             if (ActiveViewState.role === r) BattlePresentation.renderGame(state);
         };
-        sess.onRenderTargets = (sim, snapNow = false) => {
+        sess.onRenderTargets = (sim, snapNow = false, unitSnapshot) => {
             if (!isCurrent()) return;
             if (ActiveViewState.role === r && ActiveViewState.renderer)
-                ActiveViewState.renderer.updatePresentationTargets(sim, !!snapNow);
+                ActiveViewState.renderer.updatePresentationTargets(sim, !!snapNow, unitSnapshot);
         };
         sess.onLog = (text) => {
             if (isCurrent() && ActiveViewState.role === r) LogUtil.log(text);

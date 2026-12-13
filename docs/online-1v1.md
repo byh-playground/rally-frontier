@@ -12,11 +12,15 @@
 
 ## GameKit 진입점
 
-쌀콩팡의 기본 대전은 **1대1 P2P 락스텝**이다. 경기 시작 시 [GameSession](../src/session/game-session.js)이 합의한 TPS(기본 20)와 `PRODUCT_VERSION`, 게임 코덱의 크기 제한을 [MultiplayerController](https://github.com/byh-playground/bloom-gamekit/tree/main/modules/multiplayer#세-가지-권장-진입점)에 넘긴다. 같은 컨트롤러가 세션과 실행 루프를 만들고 입력 대기·따라잡기 기본값을 결정한다. 대기열과 방 코드는 연결에만 관여한다.
+쌀콩팡의 기본 대전은 **1대1 P2P 락스텝**이다. 경기 시작 시 [GameSession](../src/session/game-session.js)이 합의한 TPS(기본 10)와 `PRODUCT_VERSION`, 게임 코덱의 크기 제한을 [MultiplayerController](https://github.com/byh-playground/bloom-gamekit/tree/main/modules/multiplayer#세-가지-권장-진입점)에 넘긴다. 같은 컨트롤러가 세션과 실행 루프를 만들고 입력 대기·따라잡기 기본값을 결정한다. 대기열과 방 코드는 연결에만 관여한다.
 
-게임 본체와 시뮬레이션 Worker, 매칭 Worker는 같은 [GameKit 고정 정보](../gamekit.lock.json)를 읽는다. [공식 v0.67.57](https://github.com/byh-playground/bloom-gamekit/tree/v0.67.57)의 배포 커밋과 매니페스트 해시를 기준으로 게임 모듈과 매칭 어댑터의 무결성을 각각 확인한다.
+게임 본체와 시뮬레이션 Worker, 매칭 Worker는 같은 [GameKit 고정 정보](../gamekit.lock.json)를 읽는다. [공식 v0.67.64](https://github.com/byh-playground/bloom-gamekit/tree/v0.67.64)의 배포 커밋과 매니페스트 해시를 기준으로 게임 모듈과 매칭 어댑터의 무결성을 각각 확인한다.
 
 GameKit 배포본이 바뀌면 이전 SDK와 연결할 수 없다. 게임 버전도 함께 올려 이전 판과 다른 매칭 대기열과 방을 사용한다. 두 플레이어 모두 최신 페이지를 열어야 하며, 기존 버전 전용 리플레이의 재생 조건은 그대로다.
+
+### 병력 표시와 HUD
+
+기본 10 TPS의 1대1 락스텝에서는 새 틱을 처리한 직후 식량·탄약·카드·미니맵을 갱신한다. 한 번에 여러 틱을 따라잡으면 마지막 상태를 한 번만 반영한다. 조작 명령은 병력 표시를 기다리지 않고 세션으로 보낸다. 화면용 병력 사본과 보간 여유가 모두 있을 때만 GameKit의 `PresentationStages`로 병력 보간 표본 게시를 다음 그리기 기회까지 나눈다. 투사체와 효과의 표시 시각은 그대로 유지한다. 다음 틱이 먼저 오거나 표시할 표본이 부족하면 즉시 완료하고, 복구와 시점 재설정 때는 대기 중인 표본을 버린다.
 
 ## 운영
 
