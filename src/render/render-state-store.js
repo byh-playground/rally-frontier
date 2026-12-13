@@ -25,6 +25,19 @@ export class RenderStateStore {
             harvestPickup: [],
             plumUnits: [],
         };
+        this.retiringUnits = [];
+        this.unitStages = new RallyGamekit.PresentationStages({
+            prepare: ({ packet, units }) => {
+                // StrategySim.snapshot maps units in simulation order, including retiring units.
+                let index = 0;
+                for (const unit of units) {
+                    if (unit.alive !== false || unit.impactMotion)
+                        packet.entities[index++].source.entity = unit;
+                }
+                return packet;
+            },
+            publish: (packet) => this.unitRuntime.capture(packet, this.clock),
+        });
         this.reset();
     }
     time(now) {
@@ -33,7 +46,9 @@ export class RenderStateStore {
     syncRate(now) {
         const rate = this.playbackRate();
         if (this.runtime && this.rate !== rate) {
+            this.unitStages.flush();
             this.runtime.setRate(rate, now);
+            this.unitRuntime?.setRate(rate, now);
             this.rate = rate;
             this.frameAt = NaN;
         }
@@ -42,29 +57,44 @@ export class RenderStateStore {
         const at = this.time(now);
         if (!this.runtime) return false;
         this.syncRate(at);
+        this.unitStages.flush();
+        this.unitRuntime?.finish({ tailMs }, at);
         const result = this.runtime.finish({ tailMs }, at);
         this.frameAt = NaN;
         return result;
     }
-    capture(source, now, snap, stepMs) {
+    // Only live peer lockstep supplies the fifth argument. null keeps the unit
+    // timeline but publishes synchronously when this tick has no detached copy.
+    capture(source, now, snap, stepMs, unitSnapshot) {
         const at = this.time(now),
             tick = Number(source.tick) || 0;
-        if (!this.runtime || this.stepMs !== stepMs) {
+        const split = unitSnapshot !== undefined;
+        const restart = !this.runtime || this.stepMs !== stepMs || split !== !!this.unitRuntime;
+        if (snap || restart) this.unitStages.cancel();
+        else this.unitStages.flush();
+        if (restart) {
             this.stepMs = stepMs;
             // Keep two fixed samples buffered, matching GameKit's 10 TPS / 200 ms frame example.
-            this.runtime = new RallyGamekit.PresentationRuntime({
+            const options = {
                 stepMs,
                 delayMs: stepMs * 2,
                 clock: 'bounded',
-            });
+            };
+            this.delayMs = options.delayMs;
+            this.runtime = new RallyGamekit.PresentationRuntime(options);
+            this.unitRuntime = split ? new RallyGamekit.PresentationRuntime(options) : null;
             this.rate = null;
             snap = true;
         }
         this.syncRate(at);
         // A reset rebases the timeline only. Live identities and their metadata copies
         // stay; re-cloning every entity here made an overloaded frame heavier still.
-        if (snap) this.revision++;
+        if (snap) {
+            this.unitFrame = null;
+            this.revision++;
+        }
         const entities = [],
+            unitEntities = split ? [] : entities,
             sequence = ++this.sequence;
         let lobLaunches = null;
         for (const event of source.renderEvents || source.events || [])
@@ -187,7 +217,7 @@ export class RenderStateStore {
                 };
                 packet.initialTimeMs = initialTick * stepMs;
             }
-            entities.push(packet);
+            (kind === 'unit' ? unitEntities : entities).push(packet);
         };
         for (const unit of source.units || [])
             if (unit.alive !== false || unit.impactMotion) add('unit', unit.id, unit);
@@ -265,16 +295,34 @@ export class RenderStateStore {
             if (source.flags[side]) add('flag', side, source.flags[side]);
         for (const record of this.records.values())
             if (record.seenSequence !== sequence) record.live = false;
-        this.runtime.capture(
-            {
-                revision: this.revision,
-                sequence,
-                timeMs: tick * stepMs,
-                mode: snap ? 'reset' : 'continuous',
-                entities,
-            },
-            at,
-        );
+        const packet = {
+            revision: this.revision,
+            sequence,
+            timeMs: tick * stepMs,
+            mode: snap ? 'reset' : 'continuous',
+            entities,
+        };
+        this.captureAt = at;
+        this.runtime.capture(packet, at);
+        if (split) {
+            const unitPacket = { ...packet, entities: unitEntities };
+            const deadline = this.unitFrame?.nextTickNeededAtMs;
+            // A bounded playhead can catch up when an incoming tick would evict
+            // the interval being shown. Both tracks must then capture before sampling.
+            const inHistory =
+                this.unitFrame && packet.timeMs - this.unitFrame.timeMs <= this.delayMs + stepMs;
+            if (
+                !snap &&
+                unitSnapshot &&
+                inHistory &&
+                deadline > at &&
+                this.rate === 1 &&
+                unitEntities.length
+            ) {
+                this.unitStages.enqueue({ packet: unitPacket, units: unitSnapshot });
+                this.unitStages.frame(at, deadline);
+            } else this.unitRuntime.capture(unitPacket, at);
+        }
         this.frameAt = NaN;
     }
     updateMetadata(snapshot) {
@@ -290,25 +338,45 @@ export class RenderStateStore {
             }
         }
     }
-    frame(now) {
+    frame(now, drawing = false) {
         const at = this.time(now);
         this.syncRate(at);
         if (this.frameAt === at) return this.currentFrame;
         this.frameAt = at;
         for (const list of Object.values(this.lists)) list.length = 0;
+        if (this.unitStages.pending)
+            this.unitStages.frame(at, this.unitFrame.nextTickNeededAtMs, {
+                // HUD queries can sample the clock but must not pull the work back into this tick.
+                advanced: !drawing || now <= this.captureAt,
+            });
         this.currentFrame = this.runtime?.frame(at);
+        this.unitFrame = this.unitRuntime?.frame(at);
         // A capture can invalidate the frame at the same timestamp. Count actual samples.
         const sample = ++this.sample;
-        this.currentFrame?.forEach((model, key) => {
+        // The runtime appends retiring tracks after live tracks on capture.
+        // Keep that order during the one frame still sampling the previous packet.
+        const retiring = this.retiringUnits;
+        retiring.length = 0;
+        const visit = (model, key) => {
             const record = this.records.get(key);
             if (record) {
                 record.lastSample = sample;
                 record.model = model;
+                if (this.unitStages.pending && record.kind === 'unit' && !record.live) {
+                    retiring.push(record);
+                    return;
+                }
                 this.lists[record.kind].push(record.entity);
                 if (record.kind === 'unit' && model.plumExpires?.length)
                     this.lists.plumUnits.push(record.entity);
             }
-        });
+        };
+        this.unitFrame?.forEach(visit);
+        for (const record of retiring) {
+            this.lists.unit.push(record.entity);
+            if (record.model.plumExpires?.length) this.lists.plumUnits.push(record.entity);
+        }
+        this.currentFrame?.forEach(visit);
         for (const record of this.records.values()) {
             if (record.lastSample !== sample) {
                 record.model = null;
@@ -349,6 +417,10 @@ export class RenderStateStore {
         this.sequence = 0;
         this.sample = 0;
         this.clock = 0;
+        this.unitStages.cancel();
+        this.retiringUnits.length = 0;
+        this.unitRuntime = null;
+        this.unitFrame = null;
         this.runtime = null;
         this.stepMs = null;
         this.rate = null;
