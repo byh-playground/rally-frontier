@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { serveSource, routePinnedSDK } = require('./netcode-qa-module.cjs');
+const { serveSource } = require('./netcode-qa-module.cjs');
 const { readGamekit } = require('./setup-gamekit.cjs');
 
 // Two isolated players use native friend controls, real public Nostr relays and
@@ -19,13 +19,13 @@ assert(['lockstep', 'rollback'].includes(mode));
 const output = path.join(root, '.qa', 'friend-match-' + mode);
 const observer = `window.__friend={ActiveViewState,MatchLifecycle,ReplayPresentation,ReplayPolicy,UiRuntimeState,PerformanceTelemetry,PRODUCT_VERSION,
   generatedCodes:[],originalCode:RoomCodeUtil.randomCode,
-  inspect(){const s=ActiveViewState.session;return {role:s?.role,room:s?.roomCode,screen:UiRuntimeState.value.screen,
+  async inspect(){const s=ActiveViewState.session, replay=await s?.replayPayload();return {role:s?.role,room:s?.roomCode,screen:UiRuntimeState.value.screen,
     single:!!MatchLifecycle.singleMatch,mode:s?.netcodeMode,tick:s?.sim?.tick,ready:s?.netcodeSession?.ready,
     state:ActiveViewState.transport?.room?.state,gameVersion:PRODUCT_VERSION,sdkVersion:RallyNetcode.VERSION,
     hashMismatches:s?.netcodeSession?.metrics?.hashMismatches,fatal:s?.simulationFatal,
     metrics:s?.netcodeSession?.metrics,simPerf:s?.sim?.perfStats,rendererPerf:ActiveViewState.renderer?.perfStats,connectionPerf:s?.performanceStats,
-    commands:s?.replayRecorder?.commands,result:s?.replayRecorder?.result,
-    armies:[0,1].map(side=>s?.sim?.units.filter(u=>u.alive&&u.side===side).length)}}};
+    commands:replay?.commands,result:replay?.result,
+    armies:[0,1].map(side=>ActiveViewState.snap?.units.filter(u=>u.alive&&u.side===side).length)}}};
 RoomCodeUtil.randomCode=()=>window.__friend.generatedCodes.shift()||window.__friend.originalCode();`;
 
 (async () => {
@@ -53,7 +53,6 @@ RoomCodeUtil.randomCode=()=>window.__friend.generatedCodes.shift()||window.__fri
             page.on('dialog', (dialog) => dialog.accept());
             page.on('pageerror', (error) => errors.push({ player: i, message: error.message }));
             page.on('websocket', (socket) => relays.push({ player: i, url: socket.url() }));
-            await routePinnedSDK(page);
             await page.goto(
                 server.url +
                     '?tps=20&netcode=' +
@@ -235,19 +234,19 @@ RoomCodeUtil.randomCode=()=>window.__friend.generatedCodes.shift()||window.__fri
             await page.mouse.move(point.x + 8, point.y - 24);
             await page.mouse.up();
         }
-        for (const page of pages)
-            await page.waitForFunction(
-                () => {
-                    const q = window.__friend.inspect();
-                    return (
-                        ['host', 'guest'].every((role) =>
-                            q.commands.some((c) => c.actor === role && c.action.type === 'LAUNCH'),
-                        ) && q.armies.every((n) => n > 0)
-                    );
-                },
-                null,
-                { timeout: 20000 },
-            );
+        for (const page of pages) {
+            let bothPlayed = false;
+            const deadline = Date.now() + 20000;
+            while (!bothPlayed && Date.now() < deadline) {
+                const q = await page.evaluate(() => window.__friend.inspect());
+                bothPlayed =
+                    ['host', 'guest'].every((role) =>
+                        q.commands?.some((c) => c.actor === role && c.action.type === 'LAUNCH'),
+                    ) && q.armies.every((n) => n > 0);
+                if (!bothPlayed) await page.waitForTimeout(500);
+            }
+            assert(bothPlayed, 'both real peers launched and produced live units');
+        }
         const playing = await Promise.all(
             pages.map((page) => page.evaluate(() => window.__friend.inspect())),
         );
@@ -276,9 +275,9 @@ RoomCodeUtil.randomCode=()=>window.__friend.generatedCodes.shift()||window.__fri
         assert.deepEqual(ended[0].result, ended[1].result);
         assert.equal(ended[0].result.winner, 'guest');
         assert.equal(ended[0].result.reason, 'surrender');
-        const replayFormats = await host.evaluate(() => {
+        const replayFormats = await host.evaluate(async () => {
             const q = window.__friend,
-                p = q.ReplayPresentation.currentReplayPayload();
+                p = await q.ReplayPresentation.currentReplayPayload();
             let oldRejected = false;
             try {
                 q.ReplayPolicy.validateReplayPayload({ ...p, protocol: 'rally-frontier-replay/1' });

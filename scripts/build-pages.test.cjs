@@ -15,6 +15,9 @@ function fixture(t) {
     });
     for (const asset of sourcePaths)
         fs.cpSync(path.join(root, asset), path.join(dir, asset), { recursive: true });
+    fs.cpSync(path.join(root, '.cache', 'gamekit'), path.join(dir, '.cache', 'gamekit'), {
+        recursive: true,
+    });
     execFileSync('git', ['init', '--quiet', dir]);
     execFileSync(
         'git',
@@ -35,7 +38,10 @@ function fixture(t) {
 }
 function compareTree(original, copied) {
     if (fs.statSync(original).isDirectory()) {
-        assert.deepEqual(fs.readdirSync(copied), fs.readdirSync(original));
+        assert.deepEqual(
+            fs.readdirSync(copied).filter((name) => name !== 'generated'),
+            fs.readdirSync(original),
+        );
         for (const name of fs.readdirSync(original))
             compareTree(path.join(original, name), path.join(copied, name));
     } else assert.deepEqual(fs.readFileSync(copied), fs.readFileSync(original), original);
@@ -59,6 +65,17 @@ test('Pages artifact preserves every source byte and records separate revision p
     });
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, '_site/build.json'))), metadata);
     assert(!fs.existsSync(path.join(dir, '_site/.cache')));
+    assert.deepEqual(
+        fs.readFileSync(
+            path.join(
+                dir,
+                '_site/src/generated/gamekit',
+                lock.distCommit,
+                'simulation-host-worker.js',
+            ),
+        ),
+        fs.readFileSync(path.join(dir, '.cache/gamekit/simulation-host-worker.js')),
+    );
     assert.equal(metadata.productVersion, require('./product-version.cjs').readProductVersion(dir));
     fs.writeFileSync(path.join(dir, '_site/stale.html'), 'old');
     buildPages(dir);
@@ -70,15 +87,6 @@ test('missing source entrypoint fails and removes stale artifact before verifica
     fs.writeFileSync(path.join(dir, 'index.html'), '<html>old executable</html>');
     assert.throws(() => buildPages(dir), /Original entrypoint/);
     assert(!fs.existsSync(path.join(dir, '_site')));
-});
-test('source SDK module map must exactly match validated lock provenance', (t) => {
-    const dir = fixture(t),
-        main = path.join(dir, 'src/core/gamekit.js');
-    fs.writeFileSync(
-        main,
-        fs.readFileSync(main, 'utf8').replace('"camera":"camera.js"', '"camera":"extra.js"'),
-    );
-    assert.throws(() => verifySource(dir), /module map mismatch: camera/);
 });
 test('source packaging rejects tampered original SVGs', (t) => {
     const dir = fixture(t),

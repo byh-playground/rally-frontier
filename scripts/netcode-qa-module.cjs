@@ -45,7 +45,7 @@ function withObserver(main, observer, scope) {
     const names = [...new Set(scope.flatMap(({ names }) => names))];
     return `${main}\n${imports}\n{const {${names.join(',')}}=Object.assign({},${scope.map((_, i) => '__qaScope' + i).join(',')});\n${observer}\n}\n`;
 }
-exports.serveSource = async function (htmlPath, { observer = '' } = {}) {
+exports.serveSource = async function (htmlPath, { observer = '', isolated = false } = {}) {
     const http = require('node:http');
     const root = path.dirname(path.resolve(htmlPath));
     const mime = {
@@ -68,7 +68,17 @@ exports.serveSource = async function (htmlPath, { observer = '' } = {}) {
                 response.end();
                 return;
             }
-            let bytes = fs.readFileSync(file);
+            let bytes;
+            if (fs.existsSync(file)) bytes = fs.readFileSync(file);
+            else if (pathname.startsWith('/src/generated/gamekit/')) {
+                const { lock, modules } = readGamekit(path.join(__dirname, '..'));
+                const hit = Object.entries(lock.modules).find(
+                    ([, entry]) =>
+                        pathname === '/src/generated/gamekit/' + lock.distCommit + '/' + entry.file,
+                );
+                if (!hit) throw Error('Pinned SDK module not found');
+                bytes = modules[hit[0]];
+            } else throw Error('Source resource missing');
             if (file === path.join(root, 'src/main.js') && observer)
                 bytes = Buffer.from(
                     withObserver(bytes.toString('utf8'), observer, observerScope(root)),
@@ -77,6 +87,10 @@ exports.serveSource = async function (htmlPath, { observer = '' } = {}) {
                 'content-type':
                     (mime[path.extname(file)] || 'application/octet-stream') + '; charset=utf-8',
                 'cache-control': 'no-store',
+                ...(isolated && {
+                    'cross-origin-opener-policy': 'same-origin',
+                    'cross-origin-embedder-policy': 'require-corp',
+                }),
             });
             response.end(bytes);
         } catch (_) {

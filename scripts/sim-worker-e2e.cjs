@@ -2,288 +2,176 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { serveSource, routePinnedSDK } = require('./netcode-qa-module.cjs');
+const { serveSource } = require('./netcode-qa-module.cjs');
 
-// An AI match started from the title's 대전 시작 button, with the AI hosted in src/sim-worker.js: the human session runs in the page,
-// the AI session in a Worker; the AI's real WebRTC transport stays in the page and
-// WorkerSessionProxy relays it. Checks connection, the
-// lockstep cores' own state-hash comparison, manual recovery while connected and
-// after the link is invalidated, balance telemetry from the Worker, and port traffic.
 const root = path.resolve(__dirname, '..');
-const output = path.join(root, '.qa', 'sim-worker');
-const observer = `window.__simWorkerE2E={MatchLifecycle,RecoveryTelemetry,AppLifecycle,PerformanceTelemetry,
-  state(){
-    const m=MatchLifecycle.singleMatch;
-    return Object.fromEntries(Object.entries(m?.sessions||{}).map(([role,s])=>[role,{kind:s.constructor.name,tick:s.sim?.tick??null,
-      connected:!!s.transportConnected,phase:s.recoveryPhase,ready:!!s.netcodeSession?.ready,
-      hashMismatches:s.netcodeSession?.metrics?.hashMismatches??null,stateHashes:s.netcodeSession?.metrics?.stateHashComputations??null,
-      traffic:s.traffic?{...s.traffic}:null}]));
-  }};`;
+const mode = process.env.QA_SIMULATION_MODE || 'transfer';
+assert(['shared', 'transfer', 'inline'].includes(mode));
+const output = path.join(root, '.qa', 'simulation-host-' + mode);
+// Read only: the page still enters through native controls and the actual host.
+const observer = `window.__simulationHostQA = {
+  state() {
+    const session=ActiveViewState.session,core=session?.netcodeSession;
+    return {mode:session?.host?.mode,tick:session?.sim?.tick,tps:session?.sim?.tps,
+      role:session?.role,phase:MatchLifecycle.singleStart.phase,
+      count:Object.keys(MatchLifecycle.singleMatch?.sessions||{}).length,
+      rtc:!!session?.transport,snapshot:ActiveViewState.snap?.tick,
+      ready:!!core?.ready,hashMismatches:core?.metrics?.hashMismatches,
+      result:session?.matchResult,simPerf:session?.sim?.perfStats};
+  },
+  rememberWorld() {
+    const { renderer, snap }=ActiveViewState;
+    this.world=renderer.world;
+    this.map=snap.mapDescriptor;
+    return snap.tick;
+  },
+  sameWorld() {
+    return ActiveViewState.renderer.world===this.world &&
+      ActiveViewState.snap.mapDescriptor===this.map;
+  },
+  payload:()=>ReplayPresentation.currentReplayPayload(),
+  replay() { const player=ReplayPresentation.replayPlayer; return player && {tick:player.sim.tick,checksum:player.sim.checksum()}; }
+};`;
 
-(async () => {
+async function eventually(page, fn, timeout = 20000) {
+    const deadline = Date.now() + timeout;
+    do {
+        const value = await page.evaluate(fn);
+        if (value) return value;
+        await page.waitForTimeout(300);
+    } while (Date.now() < deadline);
+    throw Error('조건에 맞는 경기 결과를 받지 못했습니다.');
+}
+
+async function main() {
     fs.mkdirSync(output, { recursive: true });
-    const server = await serveSource(path.join(root, 'index.html'), { observer });
-    const browser = await chromium.launch({
-        channel: process.env.QA_BROWSER_CHANNEL || 'msedge',
-        headless: process.env.QA_HEADED !== '1',
+    const server = await serveSource(path.join(root, 'index.html'), {
+        observer,
+        isolated: mode === 'shared',
     });
-    const steps = [];
+    let browser;
     try {
-        const context = await browser.newContext({
-            viewport: { width: 412, height: 915 },
-            deviceScaleFactor: 1,
-            acceptDownloads: true,
+        const executablePath = process.env.QA_BROWSER_PATH;
+        browser = await chromium.launch({
+            ...(executablePath
+                ? { executablePath }
+                : { channel: process.env.QA_BROWSER_CHANNEL || 'chrome' }),
+            headless: process.env.QA_HEADED !== '1',
+            args:
+                process.env.QA_SOFTWARE_GPU === '1'
+                    ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+                    : [],
         });
-        const page = await context.newPage(),
-            pageErrors = [],
-            workerErrors = [];
-        page.on('pageerror', (error) => pageErrors.push(error.message));
-        page.on('dialog', (dialog) => dialog.accept());
-        page.on('worker', (worker) =>
-            worker.on('console', (message) => {
-                if (message.type() === 'error') workerErrors.push(message.text());
+        const page = await browser.newPage({
+                locale: 'ko-KR',
+                viewport: { width: 412, height: 915 },
+                reducedMotion: 'reduce',
+                acceptDownloads: true,
             }),
-        );
-        await routePinnedSDK(page);
-        await page.goto(server.url, { waitUntil: 'domcontentloaded' });
-        await page.locator('#titleVersusBtn').click({ timeout: 60_000 });
-        await page.locator('#gameStartBtn').click({ timeout: 60_000 });
-        await page.waitForFunction(
-            () =>
-                Object.values(window.__simWorkerE2E?.state() || {}).filter((s) => s.tick > 0)
-                    .length === 2,
-            null,
-            { timeout: 60_000 },
-        );
-
-        const state = () => page.evaluate(() => window.__simWorkerE2E.state());
-        const advances = async (label, ms = 3000) => {
-            const before = await state();
-            await page.waitForTimeout(ms);
-            const after = await state();
-            steps.push({ label, before, after });
-            for (const role of ['host', 'guest']) {
-                assert.ok(after[role].tick > before[role].tick, `${label}: ${role} tick advances`);
-                assert.ok(
-                    after[role].connected && after[role].phase === 'idle',
-                    `${label}: ${role} connected and idle`,
-                );
-            }
-            return after;
-        };
-
-        const initial = await advances('start');
-        assert.equal(initial.host.kind, 'GameSession');
-        assert.equal(initial.guest.kind, 'WorkerSessionProxy', 'The AI session runs in a Worker');
-        const aiWorker = page
-            .workers()
-            .find((worker) => new URL(worker.url()).pathname.endsWith('/src/sim-worker.js'));
-        assert.ok(aiWorker, 'The dedicated AI worker entry is running');
-        const expectedBot = await page.evaluate(async () => {
-            const { GameSession } = await import('/src/session/game-session.js');
-            const { soloBotProfileForSeed } = await import('/src/ai/solo-bot-profiles.js');
-            const match = window.__simWorkerE2E.MatchLifecycle.singleMatch;
-            const profile = soloBotProfileForSeed(GameSession.matchSeed(match.roomCode));
-            return {
-                id: profile.id,
-                deck: profile.deck,
-                matchDeck: match.sessions.host.sim.decks[1],
-            };
+            workers = [],
+            errors = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        page.on('worker', (worker) => {
+            if (worker.url().endsWith('/simulation-host-worker.js')) workers.push(worker.url());
         });
-        const actualBot = await aiWorker.evaluate(async () => {
-            const { SimWorkerHost } = await import('/src/session/sim-worker-host.js');
-            return { id: SimWorkerHost.bot.profile?.id, deck: SimWorkerHost.session.sim.decks[1] };
-        });
-        assert.equal(actualBot.id, expectedBot.id, 'the Worker uses the selected solo profile');
-        assert.deepEqual(actualBot.deck, expectedBot.deck, 'the Worker uses the profile deck');
-        assert.deepEqual(
-            expectedBot.matchDeck,
-            expectedBot.deck,
-            'both peers see the same bot deck',
-        );
-
-        const workerBoot = await aiWorker.evaluate(() => ({
-            document: typeof globalThis.document,
-            storage: typeof globalThis.localStorage,
-            paths: performance
-                .getEntriesByType('resource')
-                .map(({ name }) => new URL(name).pathname),
-        }));
-        assert.equal(workerBoot.document, 'undefined');
-        assert.equal(workerBoot.storage, 'undefined');
-        assert.ok(
-            workerBoot.paths.some((entry) => entry.endsWith('/src/session/sim-worker-host.js')),
-        );
-        assert.ok(
-            workerBoot.paths.every(
-                (entry) => !/\/src\/(?:main\.js|ui\/|render\/|audio\/)|\/assets\//.test(entry),
-            ),
-        );
-        const workerSDKModules = workerBoot.paths
-            .filter((entry) => entry.includes('/byh-playground/bloom-gamekit@'))
-            .map((entry) => entry.split('/').at(-1))
-            .sort();
-        assert.deepEqual(workerSDKModules, [
-            'boot.js',
-            'contact-solver.js',
-            'deterministic.js',
-            'geometry.js',
-            'multiplayer.js',
-            'pathfield.js',
-            'presentation-events.js',
-            'rollback.js',
-            'simloop.js',
-            'spatial.js',
-            'vision.js',
-        ]);
-
-        const reopen = await page.evaluate(() => {
-            const live = window.__simWorkerE2E.MatchLifecycle.singleMatch.sessions.host;
-            const fake = Object.create(Object.getPrototypeOf(live));
-            Object.assign(fake, {
-                disposed: false,
-                everTransportOpened: true,
-                sim: { tick: 1 },
-                simEnded: false,
-                syncHold: true,
-                simpleRecoveryNeedsManual: true,
-                recoveryPhase: 'needs-manual',
-                disconnectGraceDeadlineAt: 12345,
-                netcodeLoop: null,
-                startHeartbeat() {},
-                onLog() {},
-                flushDeferredActions() {},
-                clearDisconnectGrace() {
-                    this.disconnectGraceDeadlineAt = 0;
-                },
+        page.on('dialog', (dialog) => dialog.accept());
+        if (mode === 'inline')
+            await page.addInitScript(() => {
+                const NativeWorker = globalThis.Worker;
+                globalThis.Worker = class extends NativeWorker {
+                    constructor(url, options) {
+                        if (String(url).endsWith('/simulation-host-worker.js'))
+                            throw Error('Worker unavailable in this compatibility scenario');
+                        super(url, options);
+                    }
+                };
             });
-            fake.onTransportOpen();
-            return {
-                deadline: fake.disconnectGraceDeadlineAt,
-                phase: fake.recoveryPhase,
-                hold: fake.syncHold,
-            };
+        await page.goto(server.url, { waitUntil: 'domcontentloaded' });
+        await page.locator('#titleVersusBtn').click({ timeout: 45000 });
+        await page.locator('#gameStartBtn').click({ timeout: 45000 });
+        const running = await eventually(page, () => {
+            const s = window.__simulationHostQA.state();
+            return s.tick > 1 && s.snapshot > 0 && s.phase === 'started' && s.ready && s;
         });
-        assert.deepEqual(
-            reopen,
-            { deadline: 12345, phase: 'needs-manual', hold: true },
-            'An opened channel without a valid peer packet keeps recovery active',
-        );
+        assert.equal(running.mode, mode);
+        assert.equal(running.count, 1);
+        assert.equal(running.rtc, false);
+        assert.equal(workers.length, mode === 'inline' ? 0 : 1);
+        assert.equal(running.hashMismatches, 0);
+        const worldTick = await page.evaluate(() => window.__simulationHostQA.rememberWorld());
 
-        assert.ok(
-            await page.evaluate(() =>
-                window.__simWorkerE2E.RecoveryTelemetry.requestManualRecovery(),
-            ),
-            'Manual recovery starts while connected',
-        );
-        await advances('recovery while connected');
+        await page.locator('[data-launch-card="rice"]').click();
+        const point = await page.locator('#glCanvas').evaluate((element) => {
+            const r = element.getBoundingClientRect();
+            for (const fy of [0.4, 0.5, 0.3])
+                for (const fx of [0.5, 0.6, 0.4]) {
+                    const x = r.left + r.width * fx,
+                        y = r.top + r.height * fy;
+                    if (document.elementFromPoint(x, y) === element) return { x, y };
+                }
+            throw Error('가려지지 않은 발사 입력 위치가 없습니다.');
+        });
+        await page.mouse.move(point.x, point.y);
+        await page.mouse.down();
+        await page.waitForTimeout(650);
+        await page.mouse.move(point.x + 8, point.y - 24);
+        await page.mouse.up();
 
-        await page.evaluate(() => document.dispatchEvent(new Event('freeze')));
-        await page.waitForFunction(
-            () =>
-                Object.values(window.__simWorkerE2E.state()).every(
-                    (s) => !s.connected && s.phase === 'needs-manual',
-                ),
-            null,
-            { timeout: 5000 },
+        const playing = await eventually(
+            page,
+            async () => {
+                const probe = window.__simulationHostQA;
+                const state = probe.state();
+                const payload = await probe.payload();
+                const actors = new Set(
+                    payload?.commands
+                        .filter(({ action }) => action.type === 'LAUNCH')
+                        .map((c) => c.actor),
+                );
+                return actors.size === 2 && { state, launches: [...actors].sort() };
+            },
+            30000,
         );
-        await page.waitForFunction(
-            () =>
-                window.__simWorkerE2E.MatchLifecycle.singleMatch.sessions.host
-                    .disconnectGraceDeadlineAt > Date.now(),
-            null,
-            { timeout: 5000 },
+        assert(playing.state.tick > worldTick);
+        assert(await page.evaluate(() => window.__simulationHostQA.sameWorld()));
+        await page.screenshot({ path: path.join(output, 'battle.png') });
+        await page.locator('#matchMenuBtnGame').click();
+        await page.locator('#matchMenuSurrenderBtn').click();
+        const result = await eventually(page, () => window.__simulationHostQA.state().result);
+        assert.equal(result.reason, 'surrender');
+        assert.equal(result.winner, running.role === 'host' ? 'guest' : 'host');
+        const replay = await eventually(page, () => window.__simulationHostQA.payload());
+        await page.locator('#replayWatchBtn').click();
+        await eventually(page, () => window.__simulationHostQA.replay());
+        await page.locator('#replayTimeInput').fill(String(replay.result.endTick / running.tps));
+        await page.locator('#replayTimeInput').press('Enter');
+        const end = await page.waitForFunction(
+            (tick) =>
+                window.__simulationHostQA.replay()?.tick === tick &&
+                window.__simulationHostQA.replay(),
+            replay.result.endTick,
         );
-        await page.locator('#disconnectGate').waitFor({ state: 'visible', timeout: 5000 });
-        assert.ok(
-            await page.evaluate(() =>
-                window.__simWorkerE2E.RecoveryTelemetry.requestManualRecovery(),
-            ),
-            'Manual recovery starts after invalidation',
-        );
-        await page.waitForFunction(
-            () =>
-                Object.values(window.__simWorkerE2E.state()).every(
-                    (s) => s.connected && s.phase === 'idle',
-                ),
-            null,
-            { timeout: 5000 },
-        );
-        const recovered = await advances('recovery after invalidation', 5000);
-
-        for (const role of ['host', 'guest']) {
-            assert.equal(
-                recovered[role].hashMismatches,
-                0,
-                `${role} lockstep core saw no state hash mismatch`,
-            );
-            assert.ok(
-                recovered[role].stateHashes > 0,
-                `${role} lockstep core compared state hashes`,
-            );
-        }
-        // Steady play only: the window before any recovery, which resends a snapshot.
-        const { before, after } = steps[0],
-            traffic = recovered.guest.traffic;
-        const bytes = (role) =>
-            after.guest.traffic[role + 'PacketBytes'] - before.guest.traffic[role + 'PacketBytes'];
-        const perTick =
-            (bytes('sent') + bytes('received')) / (after.guest.tick - before.guest.tick);
-        assert.ok(
-            perTick > 0 && perTick < 512,
-            `Relayed traffic stays small in steady play (${perTick.toFixed(1)} B/tick)`,
-        );
-
-        const [download] = await Promise.all([
-            page.waitForEvent('download', { timeout: 10_000 }),
-            page.evaluate(() =>
-                window.__simWorkerE2E.PerformanceTelemetry.exportBalanceTelemetry(),
-            ),
-        ]);
-        const balance = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
-        for (const role of ['host', 'guest'])
-            assert.ok(
-                Number.isFinite(balance.sessions[role]?.tick) &&
-                    typeof balance.sessions[role]?.checksum === 'string',
-                `${role} balance telemetry exported`,
-            );
-
-        assert.deepEqual(pageErrors, []);
-        assert.deepEqual(workerErrors, []);
-        const result = {
-            steps,
-            workerBoot,
-            workerSDKModules,
-            trafficPerTickBytes: +perTick.toFixed(1),
-            traffic,
-            balanceTicks: { host: balance.sessions.host.tick, guest: balance.sessions.guest.tick },
+        assert.equal((await end.jsonValue()).checksum, replay.result.checksum);
+        assert.equal(replay.result.endTick, result.tick);
+        assert.equal(replay.result.winner, result.winner);
+        assert.equal(replay.result.reason, result.reason);
+        assert(replay.checkpoints.length > 0);
+        assert.deepEqual(errors, []);
+        const summary = {
+            running,
+            playing,
+            result,
+            replay: replay.result,
+            workerCount: workers.length,
         };
-        fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify(result, null, 2));
-        await page.screenshot({ path: path.join(output, 'recovered.png') });
-        console.log(
-            JSON.stringify(
-                {
-                    pass: true,
-                    recovered: { host: recovered.host.tick, guest: recovered.guest.tick },
-                    trafficPerTickBytes: result.trafficPerTickBytes,
-                    balanceTicks: result.balanceTicks,
-                },
-                null,
-                2,
-            ),
-        );
-        await context.close();
-    } catch (error) {
-        fs.writeFileSync(
-            path.join(output, 'failure.json'),
-            JSON.stringify({ message: error.message, steps }, null, 2),
-        );
-        throw error;
+        fs.writeFileSync(path.join(output, 'summary.json'), JSON.stringify(summary, null, 2));
+        console.log(JSON.stringify(summary));
     } finally {
-        await browser.close();
+        await browser?.close();
         await server.close();
     }
-})().catch((error) => {
-    console.error(error.stack);
+}
+main().catch((error) => {
+    console.error(error);
     process.exitCode = 1;
 });

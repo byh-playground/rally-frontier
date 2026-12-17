@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { readLock } = require('./setup-gamekit.cjs');
+const { readGamekit, readLock } = require('./setup-gamekit.cjs');
 const { readVectorAssetManifest } = require('./vector-assets-manifest.cjs');
 const { readRiceSpriteManifest } = require('./rice-sprite-manifest.cjs');
 const { readBeanSpriteManifest } = require('./bean-sprite-manifest.cjs');
@@ -35,17 +35,6 @@ function verifySource(root = path.resolve(__dirname, '..')) {
     const main = fs.readFileSync(path.join(root, 'src/core/gamekit.js'), 'utf8');
     if (!html.includes('src="./src/main.js"') || !html.includes('href="./src/styles/game.css"'))
         throw Error('Original entrypoint missing');
-    const moduleMap = JSON.parse(
-        main.match(/const RALLY_GAMEKIT_MODULES=Object\.freeze\((\{[^\n]+\})\);/)?.[1] || 'null',
-    );
-    if (
-        !moduleMap ||
-        JSON.stringify(Object.keys(moduleMap).sort()) !==
-            JSON.stringify(Object.keys(lock.modules).sort())
-    )
-        throw Error('Pinned SDK module map mismatch');
-    for (const [name, entry] of Object.entries(lock.modules))
-        if (moduleMap[name] !== entry.file) throw Error('Pinned SDK module map mismatch: ' + name);
     // The lock resolves from the repository root next to src/, so the page and the simulation Worker read the same file.
     if (
         !main.includes("const RALLY_ASSET_ROOT=new URL('../../',import.meta.url);") ||
@@ -85,6 +74,7 @@ function buildPages(root = path.resolve(__dirname, '..')) {
         throw Error('Invalid output directory');
     fs.rmSync(out, { recursive: true, force: true });
     const lock = verifySource(root);
+    const { modules } = readGamekit(root);
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], {
         cwd: root,
         encoding: 'utf8',
@@ -105,6 +95,10 @@ function buildPages(root = path.resolve(__dirname, '..')) {
         fs.mkdirSync(out);
         for (const asset of sourcePaths)
             fs.cpSync(path.join(root, asset), path.join(out, asset), { recursive: true });
+        const sdk = path.join(out, 'src/generated/gamekit', lock.distCommit);
+        fs.mkdirSync(sdk, { recursive: true });
+        for (const [name, entry] of Object.entries(lock.modules))
+            fs.writeFileSync(path.join(sdk, entry.file), modules[name]);
         fs.writeFileSync(path.join(out, 'build.json'), JSON.stringify(metadata, null, 2) + '\n');
         fs.writeFileSync(path.join(out, '.nojekyll'), '');
     } catch (error) {
