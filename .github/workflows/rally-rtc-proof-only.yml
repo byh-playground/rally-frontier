@@ -1,0 +1,40 @@
+name: Temporary isolated RTC proof
+
+on:
+    pull_request:
+        branches: [main]
+
+permissions:
+    contents: read
+
+jobs:
+    proof:
+        if: github.head_ref == 'codex/rally-rtc-validation-only'
+        strategy:
+            fail-fast: false
+            matrix:
+                mode: [lockstep, rollback]
+        runs-on: ubuntu-latest
+        timeout-minutes: 12
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              with:
+                  node-version: '26'
+            - name: Install isolated test runtime
+              run: |
+                  npm ci
+                  npm run setup:gamekit
+                  npx playwright install --with-deps chromium
+            - name: Actual Chromium WebRTC and native game UI
+              env:
+                  QA_NETCODE_MODE: ${{ matrix.mode }}
+                  QA_BROWSER_CHANNEL: chromium
+                  QA_SOFTWARE_GPU: '1'
+                  QA_CHECK_SETUP: '0'
+              run: |
+                  node scripts/rice-isolate-friend.cjs . local
+                  timeout 180 node scripts/friend-match-e2e.cjs
+            - name: Report failures
+              if: failure()
+              run: cat .qa/friend-match-*/failure.json || true
