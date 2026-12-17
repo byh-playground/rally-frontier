@@ -30,6 +30,7 @@ import {
 import { recordRecovery } from '../diagnostics/recovery-flight-recorder.js';
 import { StableSerializationUtil } from '../net/lobby-codec.js';
 import { HashUtil } from '../sim/map-generation.js';
+import { MatchSeed } from './match-seed.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { UnitDefinition } from '../definitions/units.js';
 import { balanceTelemetrySnapshot, recordTiming } from '../diagnostics/simulation-stats.js';
@@ -103,6 +104,17 @@ class RallyCommandCodec {
         if (!(bytes instanceof Uint8Array) || bytes.byteLength > this.maxBytes)
             throw new Error('올바른 게임 command bytes가 필요합니다.');
         return this.validate(RallyStateCodec.decode(bytes));
+    }
+    static encodeLocal(actor, action) {
+        if (actor !== 'host' && actor !== 'guest')
+            throw new Error('올바른 로컬 진영이 필요합니다.');
+        return RallyStateCodec.encode({ actor, action: this.validate(action) });
+    }
+    static decodeLocal(bytes) {
+        const { actor, action } = RallyStateCodec.decode(bytes);
+        if (actor !== 'host' && actor !== 'guest')
+            throw new Error('올바른 로컬 진영이 필요합니다.');
+        return { actor, action: this.validate(action) };
     }
 }
 class RallySimulationAdapter {
@@ -478,14 +490,25 @@ class RallySimulationAdapter {
                     command.executeTick !== tick
                 )
                     throw new Error('SDK resolved command가 잘못되었습니다.');
+                const resolved = this.session.localMatch
+                    ? RallyCommandCodec.decodeLocal(command.payload)
+                    : { actor: input.playerId, action: RallyCommandCodec.decode(command.payload) };
                 commands.push({
                     tick: tick + 1,
                     seq: tick * RallySimulationAdapter.commandsPerFrame + commands.length + 1,
                     netcodeSequence: command.sequence,
-                    actor: input.playerId,
-                    action: RallyCommandCodec.decode(command.payload),
+                    actor: resolved.actor,
+                    action: resolved.action,
                 });
             }
+        }
+        // Peer Core orders the role frames by player id. A solo Core carries
+        // both logical roles in one frame and must use the same fixed ordering.
+        if (this.session.localMatch) {
+            commands.sort((a, b) => (a.actor === b.actor ? 0 : a.actor < b.actor ? -1 : 1));
+            commands.forEach((command, index) => {
+                command.seq = tick * RallySimulationAdapter.commandsPerFrame + index + 1;
+            });
         }
         for (const command of commands) sim.queueCommand(command);
         const winner = sim.step({ maintenance });
@@ -533,7 +556,7 @@ class RallySynctestDiagnostics {
                 decks: session.sim.decks,
                 campaignUpgrades: session.sim.campaignUpgrades,
             });
-            const adapter = new RallySimulationAdapter({ sim });
+            const adapter = new RallySimulationAdapter({ sim, localMatch: session.localMatch });
             adapter.load(replay.initialState);
             const result = await RallyNetcode.runSyncTestAsync({
                 adapter,
@@ -605,6 +628,7 @@ class GameSession {
         if (!['host', 'guest'].includes(role))
             throw new Error('경기 플레이어 역할이 잘못되었습니다.');
         this.role = role;
+        this.localMatch = false;
         this.transport = transport;
         this.roomCode = roomCode;
         this.deckSelection = normalizeDeckSelection(
@@ -715,6 +739,7 @@ class GameSession {
         this.onLog = () => {};
         this.onResult = () => {};
         this.onNetworkHealth = () => {};
+        this.onConfirmedPresentation = null;
         this.networkOpened = false;
         this.heartbeatTimer = 0;
         this.lastPingAt = 0;
@@ -884,6 +909,18 @@ class GameSession {
     balanceTelemetry() {
         return balanceTelemetrySnapshot(this.sim);
     }
+    replayPayload() {
+        const recorder = this.replayRecorder;
+        if (!recorder) return null;
+        if (!recorder.result && this.simEnded)
+            recorder.finalize(
+                this.matchResult?.winner || null,
+                this.sim,
+                this.matchResult?.reason || 'base-destroyed',
+            );
+        if (!recorder.result && this.sim) recorder.captureCheckpoint(this.sim, true);
+        return recorder.payload(this.simEnded ? null : this.sim);
+    }
     presentFrame(frame) {
         if (this.presentationDisplayConfigured && !this.disposed)
             this.presentationJournal.present(frame);
@@ -994,7 +1031,11 @@ class GameSession {
         );
     }
     command(action) {
+        return this.commandFor(this.role, action);
+    }
+    commandFor(actor, action) {
         if (
+            (!this.localMatch && actor !== this.role) ||
             !this.inputAvailable() ||
             !this.sim ||
             !this.netcodeSession ||
@@ -1004,10 +1045,13 @@ class GameSession {
             return false;
         try {
             this.netcodeNow = Math.max(this.netcodeNow, performance.now());
-            const sequence = this.netcodeSession.queueCommand(RallyCommandCodec.encode(action));
+            const payload = this.localMatch
+                ? RallyCommandCodec.encodeLocal(actor, action)
+                : RallyCommandCodec.encode(action);
+            const sequence = this.netcodeSession.queueCommand(payload);
             const ticket = {
                 sequence,
-                actor: this.role,
+                actor,
                 key: StableSerializationUtil.stableStringify(action),
                 submittedTick: this.sim.tick,
                 submittedAt: performance.now(),
@@ -1135,27 +1179,48 @@ class GameSession {
             else this.beginGame();
         }
     }
-    static matchSeed(roomCode) {
-        return HashUtil.hash(`${roomCode}|launch`);
-    }
-    sendGameStart() {
+    sendGameStart(waitForCarrier = false) {
         // One id per match for game metrics, shared with the guest so the server counts the match once.
         this.metricsMatchId ??= globalThis.crypto?.randomUUID?.() ?? null;
-        return this.transport.send({
+        const message = {
             type: 'GAME_START',
             matchId: this.metricsMatchId,
             gameVersion: PRODUCT_VERSION,
-            seed: this.roundRules.campaign?.seed ?? GameSession.matchSeed(this.roomCode),
+            seed: this.roundRules.campaign?.seed ?? MatchSeed.forRoom(this.roomCode),
             matchConfig: this.matchConfig,
             roundRules: this.roundRules,
             netcodeMode: this.netcodeMode,
             decks: this.matchDecks,
-        });
+        };
+        return waitForCarrier
+            ? this.transport.sendStartAndWait(message)
+            : this.transport.send(message);
     }
     beginGame() {
-        if (this.sim || !this.sendGameStart()) return false;
-        this.startSim(this.roundRules.campaign?.seed ?? GameSession.matchSeed(this.roomCode));
+        if (this.sim || this.pendingGameStart) return false;
+        this.pendingGameStart = true;
+        // Enqueueing a Window message is not proof of send: RTC can close before
+        // the Window receives it. Until it accepts START, retain the lobby for HELLO retry.
+        void this.sendGameStart(true)
+            .then((sent) => {
+                if (sent && !this.disposed && this.transportConnected && !this.sim)
+                    this.startSim(
+                        this.roundRules.campaign?.seed ?? MatchSeed.forRoom(this.roomCode),
+                    );
+            })
+            .catch((error) => this.enterSimulationFatal(error, { source: 'peer-game-start' }))
+            .finally(() => {
+                this.pendingGameStart = false;
+            });
         return true;
+    }
+    startLocal(seed, decks) {
+        if (this.disposed || this.sim) return false;
+        this.localMatch = true;
+        this.matchDecks = LaunchRules.normalizeDeckPair(decks);
+        this.netcodeMode = 'lockstep';
+        this.transportConnected = true;
+        return this.startSim(seed);
     }
     startSim(seed) {
         if (this.disposed || this.sim) return false;
@@ -1194,7 +1259,7 @@ class GameSession {
         };
         // Lobby negotiation determines TPS and mode. GameKit owns strict lockstep timing.
         const multiplayer =
-            this.netcodeMode === 'lockstep'
+            !this.localMatch && this.netcodeMode === 'lockstep'
                 ? new RallyNetcode.MultiplayerController({
                       protocol: PRODUCT_VERSION,
                       tickRate: this.sim.tps,
@@ -1215,41 +1280,44 @@ class GameSession {
             ? multiplayer.createPeerSession(sessionOptions)
             : RallyNetcode.createSession({
                   ...sessionOptions,
-                  players: ['host', 'guest'],
-                  authorityPlayerId: 'host',
+                  players: this.localMatch ? [this.role] : ['host', 'guest'],
+                  authorityPlayerId: this.localMatch ? this.role : 'host',
                   simulationVersion: PRODUCT_VERSION,
-                  profile: {
-                      ...RallyNetcode.profiles.rts,
-                      mode: 'rollback',
-                      // 20틱 체크섬 경계도 포함한다. 예측이나 기존 입력 재실행은 저장하지 않는다.
-                      confirmedSnapshotIntervalTicks: 5,
-                      tickRate: this.sim.tps,
-                      maxCatchupSteps: MAX_CATCHUP_STEPS_PER_PULSE,
-                      ...limits,
-                  },
+                  profile: this.localMatch
+                      ? { ...RallyNetcode.profiles.lockstep, tickRate: this.sim.tps, ...limits }
+                      : {
+                            ...RallyNetcode.profiles.rts,
+                            mode: 'rollback',
+                            // 20틱 체크섬 경계도 포함한다. 예측이나 기존 입력 재실행은 저장하지 않는다.
+                            confirmedSnapshotIntervalTicks: 5,
+                            tickRate: this.sim.tps,
+                            maxCatchupSteps: MAX_CATCHUP_STEPS_PER_PULSE,
+                            ...limits,
+                        },
               });
         const statusTransport = this.transport;
-        this.detachNetcodeTransport = this.netcodeSession.attachTransport(
-            this.role === 'host' ? 'guest' : 'host',
-            {
-                send: (bytes) => this.transport.sendNetcode(bytes),
-                // Stamp arrivals with the current time; the loop's frame clock may not have run yet.
-                subscribe: (listener) =>
-                    this.transport.subscribeNetcode((bytes) => {
-                        this.netcodeNow = Math.max(this.netcodeNow, performance.now());
-                        listener(bytes);
-                    }),
-                ...(typeof statusTransport.subscribeNetcodeStatus === 'function'
-                    ? {
-                          subscribeStatus: (listener) =>
-                              statusTransport.subscribeNetcodeStatus(listener),
-                          get state() {
-                              return statusTransport.netcodeState;
-                          },
-                      }
-                    : {}),
-            },
-        );
+        if (!this.localMatch)
+            this.detachNetcodeTransport = this.netcodeSession.attachTransport(
+                this.role === 'host' ? 'guest' : 'host',
+                {
+                    send: (bytes) => this.transport.sendNetcode(bytes),
+                    // Stamp arrivals with the current time; the loop's frame clock may not have run yet.
+                    subscribe: (listener) =>
+                        this.transport.subscribeNetcode((bytes) => {
+                            this.netcodeNow = Math.max(this.netcodeNow, performance.now());
+                            listener(bytes);
+                        }),
+                    ...(typeof statusTransport.subscribeNetcodeStatus === 'function'
+                        ? {
+                              subscribeStatus: (listener) =>
+                                  statusTransport.subscribeNetcodeStatus(listener),
+                              get state() {
+                                  return statusTransport.netcodeState;
+                              },
+                          }
+                        : {}),
+                },
+            );
         this.netcodeNow = performance.now();
         this.lastDriverPulseAt = this.netcodeNow;
         this.lastSnapshotEmitAt = this.netcodeNow;
@@ -1453,7 +1521,7 @@ class GameSession {
                     authorityTick: frame.frameTick,
                 });
                 this.runtimeSeq++;
-                if (command.actor === this.role) {
+                if (this.localMatch || command.actor === this.role) {
                     const ticket = this.pendingNetcodeCommands.get(command.netcodeSequence);
                     if (Number.isFinite(ticket?.submittedAt))
                         recordTiming(
@@ -1464,19 +1532,23 @@ class GameSession {
                     this.pendingNetcodeCommands.delete(command.netcodeSequence);
                 }
             }
-            this.presentationJournal.update(performance.now());
-            // Recovery may republish the authoritative journal, but already heard timeline
-            // intervals must stay silent even when corrected events have different identities.
-            if (tick > this.presentationJournal.confirmedTick) {
-                if (this.presentationView && this.localVisible)
-                    this.presentationPending.push({ tick, events: frame.presentationEvents });
-                else
-                    emitFramePresentationEvents(
-                        this.presentationJournal,
-                        this.presentationView,
-                        tick,
-                        frame.presentationEvents,
-                    );
+            if (this.onConfirmedPresentation)
+                this.onConfirmedPresentation(tick, frame.presentationEvents, this.localVisible);
+            else {
+                this.presentationJournal.update(performance.now());
+                // Recovery may republish the authoritative journal, but already heard timeline
+                // intervals must stay silent even when corrected events have different identities.
+                if (tick > this.presentationJournal.confirmedTick) {
+                    if (this.presentationView && this.localVisible)
+                        this.presentationPending.push({ tick, events: frame.presentationEvents });
+                    else
+                        emitFramePresentationEvents(
+                            this.presentationJournal,
+                            this.presentationView,
+                            tick,
+                            frame.presentationEvents,
+                        );
+                }
             }
             if (frame.snapshot) this.latestConfirmedSnapshot = frame.snapshot;
             this.publishedGameTick = tick;
@@ -1493,6 +1565,7 @@ class GameSession {
             this.replayRecorder?.captureCheckpoint(this.sim);
     }
     beginTerminalBarrier(frame) {
+        if (this.localMatch) return this.finishConfirmedOutcome(frame);
         // 이 ACK는 상대의 동일한 확정 판정 확인이다. 수신 메시지로 승자를 정하지 않는다.
         this.pendingTerminalFrame = frame;
         this.syncHold = true;

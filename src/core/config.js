@@ -6,8 +6,7 @@
 const FP = 100;
 // Local session policy, deliberately outside canonical gameplay/save rules.
 // A session captures this setting once; changing it only affects the next match.
-// single.botWorker runs the AI peer's whole session in src/sim-worker.js.
-const CONFIG = { netcode: { mode: 'lockstep' }, single: { botWorker: true } };
+const CONFIG = { netcode: { mode: 'lockstep' } };
 function netcodeMode(value = CONFIG.netcode.mode) {
     if (value !== 'lockstep' && value !== 'rollback')
         throw new Error('지원하지 않는 동기화 모드: ' + value);

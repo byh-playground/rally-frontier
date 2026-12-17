@@ -1,11 +1,6 @@
-// Background tick sessions, the active view and the network module loader.
+// The active view and the network module loader.
 import { LogUtil, UiController, UiRegistry } from '../main.js';
 import { msg, t } from '../i18n/locale.js';
-
-/* =========================
-   Background simulation ticker
-   ========================= */
-const BACKGROUND_TICK_SESSIONS = new Set();
 
 /* Mutable state ownership: each cohesive runtime/presentation concern owns its state. */
 
@@ -59,4 +54,4 @@ class NetworkModuleLoader {
     static networkLoaderStarted = false;
 }
 
-export { ActiveViewState, BACKGROUND_TICK_SESSIONS, NetworkModuleLoader };
+export { ActiveViewState, NetworkModuleLoader };

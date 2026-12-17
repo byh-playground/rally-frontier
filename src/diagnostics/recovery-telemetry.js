@@ -1,35 +1,9 @@
 // Browser recovery actions and correction log download.
 import { ActiveViewState } from '../session/runtime-state.js';
 import { BUILD_META } from '../core/build-info.js';
-import { ConnectionPresentation, LogUtil, MatchLifecycle, SinglePlayerModeUtil } from '../main.js';
+import { ConnectionPresentation, LogUtil, MatchLifecycle } from '../main.js';
 
 class RecoveryTelemetry {
-    static startSingleManualSnapshotRecovery(reason = 'manual-single-reconnect') {
-        const match = MatchLifecycle.singleMatch,
-            host = match?.sessions?.host,
-            guest = match?.sessions?.guest;
-        if (!host?.sim || !guest?.sim || host.simEnded || guest.simEnded) return false;
-        if (
-            host.transportConnected &&
-            guest.transportConnected &&
-            host.transport.isNetcodeOpen() &&
-            guest.transport.isNetcodeOpen()
-        )
-            return guest.startSimpleRecovery(reason);
-        const token = String(++host.simpleRecoverySeq);
-        guest.simpleRecoverySeq = host.simpleRecoverySeq;
-        host.prepareSimpleRecovery(token, reason);
-        guest.prepareSimpleRecovery(token, reason);
-        const ok =
-            !!host.transport.prepareRecoveryHost?.(reason) &&
-            !!guest.transport.rebuildRecoveryGuest?.(reason);
-        if (!ok) {
-            host.simpleRecoveryNeedsManual = true;
-            guest.simpleRecoveryNeedsManual = true;
-            host.recoveryPhase = guest.recoveryPhase = 'needs-manual';
-        }
-        return ok;
-    }
     static exportCorrectionFlightLog() {
         const events = correctionFlightRecorder.all(),
             active = MatchLifecycle.activeSession?.();
@@ -57,14 +31,12 @@ class RecoveryTelemetry {
     static requestManualRecovery() {
         const active = MatchLifecycle.activeSession?.();
 
-        if (!active?.sim || active.simEnded) {
+        if (!active?.sim || active.simEnded || !active.transport) {
             LogUtil.log('복구할 진행 중 게임이 없습니다.');
             return false;
         }
 
-        const started = SinglePlayerModeUtil.isSinglePlayer()
-            ? RecoveryTelemetry.startSingleManualSnapshotRecovery()
-            : active.startSimpleRecovery('manual-host-snapshot');
+        const started = active.startSimpleRecovery('manual-host-snapshot');
 
         if (started) {
             LogUtil.log('공통 코어 복구 시작 · 입력 이력 보존 · 검증한 과거 snapshot 재실행');
@@ -76,15 +48,6 @@ class RecoveryTelemetry {
     }
 
     static localRecoverySession() {
-        if (SinglePlayerModeUtil.isSinglePlayer()) {
-            return (
-                MatchLifecycle.singleMatch?.sessions?.[
-                    MatchLifecycle.singleMatch.humanRole || 'guest'
-                ] ||
-                ActiveViewState.session ||
-                null
-            );
-        }
         return ActiveViewState.session || null;
     }
 }

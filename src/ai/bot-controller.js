@@ -1,5 +1,5 @@
 // Single-player launch bot. It plays through the same GameSession command interface as a human,
-// whether it runs in the page or in src/sim-worker.js.
+// whether it is an opponent in a hosted solo game or a peer in a deterministic debug scene.
 import { RangeUtil, SIM_TPS } from '../core/game-rules.js';
 import { StateValue } from '../sim/components.js';
 import { LaunchRules } from '../sim/launch-rules.js';
@@ -155,7 +155,10 @@ class AiCommandExecutor {
     flush() {
         const session = this.bot.session;
         for (const entry of this.queue) {
-            if (session.command(entry.action) !== true) continue;
+            const submitted = session.localMatch
+                ? session.commandFor(this.bot.role, entry.action)
+                : session.command(entry.action);
+            if (submitted !== true) continue;
             const ticket = session.lastCommandTicket;
             if (
                 !ticket ||

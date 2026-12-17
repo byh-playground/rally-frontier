@@ -38,3 +38,5 @@ python -m http.server 8000
 - [개발 지침](AGENTS.md)
 - [이전 README 기록](docs/readme-archive.md)
 - [공통 개발 규칙](https://github.com/byh-playground/bloom-reference)
+
+로컬 배포물은 `npm ci && npm run build`로 준비한 `_site/`를 HTTP로 실행한다. 쌀콩팡은 같은 GameKit 런타임에서 싱글·AI·멀티를 처리한다. 일반 Pages에서는 Transferable Worker, 교차 출처 격리가 있는 환경에서는 SAB Worker를 사용한다.

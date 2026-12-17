@@ -1,12 +1,12 @@
 // Both realms load the pinned simulation and session SDK; the page also prepares its art.
 import { fetchAsset, requireAsset } from './required-asset.js';
-// prettier-ignore
-const RALLY_GAMEKIT_MODULES=Object.freeze({"multiplayer":"multiplayer.js","rollback":"rollback.js","deterministic":"deterministic.js","simloop":"simloop.js","transport":"transport.js","interpolation":"interpolation.js","input":"input.js","rendering":"rendering.js","vectorAssets":"vector-assets.js","camera":"camera.js","events":"presentation-events.js","hud":"hud.js","debug":"debug-tools.js","vectorAssetsLoader":"vector-assets-loader.js","navigation":"navigation.js","objectPool":"object-pool.js","geometry":"geometry.js","spatial":"spatial.js","face":"face.js","pathfield":"pathfield.js","vision":"vision.js","contactSolver":"contact-solver.js","scenario":"scenario.js","boot":"boot.js","metrics":"metrics.js","save":"save.js"});
+import { moduleFiles as gamekitModuleFiles, validateLock } from './gamekit-release.js';
 const SESSION_MODULE_NAMES = new Set([
     'multiplayer',
     'rollback',
     'deterministic',
     'simloop',
+    'simulationHost',
     'events',
     'geometry',
     'spatial',
@@ -21,6 +21,9 @@ const SIM_WORKER = typeof WorkerGlobalScope !== 'undefined';
 const RALLY_ASSET_ROOT=new URL('../../',import.meta.url);
 // prettier-ignore
 const RALLY_GAMEKIT_SOURCE=Object.freeze({lock:new URL('gamekit.lock.json',RALLY_ASSET_ROOT).href});
+const gamekitReleaseBase = ({ distCommit }) =>
+    new URL('src/generated/gamekit/' + distCommit + '/', RALLY_ASSET_ROOT).href;
+const simulationWorkerUrl = () => new URL(gamekitModuleFiles.simulationWorker, sdkBase);
 const RALLY_VECTOR_ASSET_MANIFEST_URL = new URL('assets/units/manifest.json', RALLY_ASSET_ROOT)
     .href;
 let RALLY_NETCODE_URL = RALLY_GAMEKIT_SOURCE.lock;
@@ -132,17 +135,7 @@ try {
         const response = await fetch(RALLY_GAMEKIT_SOURCE.lock, { cache: 'no-store' });
         if (!response.ok) throw new Error('HTTP ' + response.status);
         const lock = await response.json();
-        if (
-            lock?.repository !== 'byh-playground/bloom-gamekit' ||
-            !/^[a-f0-9]{40}$/.test(lock.sourceCommit || '') ||
-            !/^[a-f0-9]{40}$/.test(lock.distCommit || '')
-        )
-            throw new Error('Gamekit lock 출처가 올바르지 않습니다.');
-        for (const [name, file] of Object.entries(RALLY_GAMEKIT_MODULES)) {
-            const entry = lock.modules?.[name];
-            if (!entry || entry.file !== file || !/^[a-f0-9]{64}$/.test(entry.sha256 || ''))
-                throw new Error('Gamekit lock entry mismatch: ' + name);
-        }
+        validateLock(lock);
         return lock;
     });
     const gamekitSource = Object.freeze({
@@ -152,15 +145,10 @@ try {
     });
     RALLY_NETCODE_URL = 'gamekit:' + gamekitSource.distCommit;
     // Import only immutable official ESM bytes from the pinned dist; keep source files unchanged.
-    const moduleFiles = Object.entries(RALLY_GAMEKIT_MODULES).filter(
-        ([name]) => !SIM_WORKER || SESSION_MODULE_NAMES.has(name),
+    const moduleFiles = Object.entries(gamekitModuleFiles).filter(
+        ([name]) => name !== 'simulationWorker' && (!SIM_WORKER || SESSION_MODULE_NAMES.has(name)),
     );
-    const base = (sdkBase =
-        'https://cdn.jsdelivr.net/gh/' +
-        gamekitSource.repository +
-        '@' +
-        gamekitSource.distCommit +
-        '/');
+    const base = (sdkBase = gamekitReleaseBase(gamekitSource));
     const bootUrl = base + gamekitLock.modules.boot.file;
     const bootModule = await requireAsset(bootUrl, () =>
         importVerifiedModule(bootUrl, gamekitLock.modules.boot.sha256, 'boot'),
@@ -318,7 +306,7 @@ try {
     RallyBoot?.fail(error);
     const message = String(error?.message || error);
     const moduleName = /pinned module import failed[^:]*: ([^:]+):/.exec(message)?.[1];
-    const sdkFile = sdkBase && RALLY_GAMEKIT_MODULES[moduleName];
+    const sdkFile = sdkBase && gamekitModuleFiles[moduleName];
     const diagnostic = {
         kind: 'RALLY_NETCODE_LOAD_FAILED',
         url: RALLY_NETCODE_URL,
@@ -334,4 +322,4 @@ try {
     await new Promise(() => {});
 }
 
-export { RallyBoot, RallyBootMarks, RallyGamekit, RallyNetcode };
+export { RallyBoot, RallyBootMarks, RallyGamekit, RallyNetcode, simulationWorkerUrl };

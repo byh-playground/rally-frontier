@@ -8,24 +8,15 @@ import { RESOURCES, ResourceDisplay } from './ui/resource-display.js';
 import { campaignStage } from './definitions/campaign.js';
 import { PVP_MAP_POOL, RangeUtil, SIM_TPS } from './core/game-rules.js';
 import { SimulationTiming } from './core/simulation-timing.js';
-import {
-    createLocalPerfStats,
-    createLocalBalanceStats,
-    measureSessionPulse,
-} from './diagnostics/simulation-stats.js';
+import { createLocalPerfStats, createLocalBalanceStats } from './diagnostics/simulation-stats.js';
 import './sim/strategy-sim.js';
 import { TerrainQuery, VisibilityPolicy } from './sim/entities.js';
-import { BotController } from './ai/bot-controller.js';
 import { soloBotProfileForSeed } from './ai/solo-bot-profiles.js';
-import { GameSession, RallySynctestDiagnostics } from './session/game-session.js';
-import { WorkerSessionProxy } from './session/worker-session-proxy.js';
+import { HostedGameSession } from './session/hosted-game-session.js';
+import { MatchSeed } from './session/match-seed.js';
 import { ReplayPlayer } from './session/replay.js';
 import { ReplayPolicy } from './session/replay-recording.js';
-import {
-    ActiveViewState,
-    BACKGROUND_TICK_SESSIONS,
-    NetworkModuleLoader,
-} from './session/runtime-state.js';
+import { ActiveViewState, NetworkModuleLoader } from './session/runtime-state.js';
 import { LaunchRules } from './sim/launch-rules.js';
 import { StickyCling } from './sim/capabilities/sticky-cling.js';
 import { SustainedAttack } from './sim/capabilities/sustained-attack.js';
@@ -83,7 +74,6 @@ import {
     TerrainSurfaceAtlas,
     TerrainSurfaceProjection,
 } from './sim/terrain.js';
-import { BACKGROUND_TICK_PULSE_MS } from './core/session-timing.js';
 import { RenderStateStore } from './render/render-state-store.js';
 import { BuildingArt } from './render/building-art.js';
 import {
@@ -104,7 +94,6 @@ import { BowlingLook } from './render/bowling-look.js';
 import { PlumLook } from './render/plum-look.js';
 import { mapLookFor } from './render/map-look.js';
 import {
-    CONFIG,
     FP,
     LAUNCH_HOLD_ARM_MS,
     LAUNCH_HOLD_DRAG_PX,
@@ -10463,10 +10452,6 @@ class GLRenderer {
                 return;
             }
             const frameStarted = performance.now();
-            // Monotonic performance.now(), not the rAF timestamp: the ticker pulses the same
-            // deferred accumulator, whose timestamps must not regress.
-            if (!this.showcase && BACKGROUND_TICK_SESSIONS.size)
-                AppLifecycle.pulseBackgroundSessions(frameStarted, { frame: true });
             this._framePresentationAt = frameStarted;
             // Culling, bodies, shadows and VFX read the same interpolated pose in this frame.
             this.unitWorldPositions.clear();
@@ -11106,7 +11091,6 @@ UiRegistry.refs.dbgCoreRollback = DomUtil.byId('dbgCoreRollback');
 UiRegistry.refs.dbgCoreRecovery = DomUtil.byId('dbgCoreRecovery');
 UiRegistry.refs.dbgCoreBytes = DomUtil.byId('dbgCoreBytes');
 UiRegistry.refs.dbgPerfStep = DomUtil.byId('dbgPerfStep');
-UiRegistry.refs.dbgPerfPeerStep = DomUtil.byId('dbgPerfPeerStep');
 UiRegistry.refs.dbgPerfCore = DomUtil.byId('dbgPerfCore');
 UiRegistry.refs.dbgPerfCombat = DomUtil.byId('dbgPerfCombat');
 UiRegistry.refs.dbgPerfTail = DomUtil.byId('dbgPerfTail');
@@ -11489,7 +11473,7 @@ class ConnectionPresentation {
         }
         const core = active.netcodeSession,
             metrics = core.metrics,
-            report = RallySynctestDiagnostics.report(active),
+            report = active.synctestReport,
             sync = report?.metrics;
         const text = (id, value) => {
             UiRegistry.refs[id].textContent = value;
@@ -11552,17 +11536,10 @@ class ConnectionPresentation {
             report?.status === 'running' || core.resimulating || active.disposed;
         const perf = active.sim?.perfStats || createLocalPerfStats();
         const fmtMs = (v) => `${(Number(v) || 0).toFixed(2)}ms`;
-        const peerRole = active.role === 'host' ? 'guest' : 'host';
-        const peerPerf = SinglePlayerModeUtil.isSinglePlayer()
-            ? MatchLifecycle.singleMatch?.sessions?.[peerRole]?.sim?.perfStats
-            : null;
         const avgCandidates = perf.spatialQueries
             ? perf.spatialCandidates / perf.spatialQueries
             : 0;
         UiRegistry.refs.dbgPerfStep.textContent = `${fmtMs(perf.lastStepMs)} / ${fmtMs(perf.ewmaStepMs)} / ${fmtMs(perf.maxStepMs)}`;
-        UiRegistry.refs.dbgPerfPeerStep.textContent = peerPerf
-            ? `${peerRole} ${fmtMs(peerPerf.lastStepMs)} / EWMA ${fmtMs(peerPerf.ewmaStepMs)}`
-            : '-';
         UiRegistry.refs.dbgPerfCore.textContent = `${fmtMs(perf.indexMs)} / ${fmtMs(perf.worldMs)}`;
         UiRegistry.refs.dbgPerfCombat.textContent = `${fmtMs(perf.visionMs)} / ${fmtMs(perf.combatMs)}`;
         UiRegistry.refs.dbgPerfTail.textContent = `${fmtMs(perf.projectileMs)} / ${fmtMs(perf.collisionMs)} / ${fmtMs(perf.postMs)}`;
@@ -11686,20 +11663,18 @@ class ConnectionPresentation {
             ),
         );
         const activeTps = ActiveSimulationTiming.tps(),
-            allowanceMs = 1000 / activeTps,
-            isSingle = SinglePlayerModeUtil.isSinglePlayer();
+            allowanceMs = 1000 / activeTps;
         UiRegistry.refs.dbgPerfAllowanceLabel.textContent =
             activeTps + translate(' TPS 틱 허용시간');
         UiRegistry.refs.dbgPerfAllowance.textContent = fmtMs(allowanceMs);
-        UiRegistry.refs.dbgPerfUsedLabel.textContent = isSingle
-            ? translate('사용시간 · 싱글 두 세션 step EWMA')
-            : translate('사용시간 · 현재 세션 step EWMA');
-        const sampled = perf.stepSamples > 0 && (!isSingle || peerPerf?.stepSamples > 0);
+        UiRegistry.refs.dbgPerfUsedLabel.textContent =
+            translate('사용시간 · 현재 런타임 step EWMA');
+        const sampled = perf.stepSamples > 0;
         if (!sampled) {
             UiRegistry.refs.dbgPerfUsed.textContent = UiRegistry.refs.dbgPerfBudget.textContent =
                 translate('표본 수집 중');
         } else {
-            const usedMs = perf.ewmaStepMs + (isSingle ? peerPerf.ewmaStepMs : 0),
+            const usedMs = perf.ewmaStepMs,
                 remainingMs = Math.max(0, allowanceMs - usedMs),
                 overrunMs = Math.max(0, usedMs - allowanceMs);
             UiRegistry.refs.dbgPerfUsed.textContent =
@@ -11736,7 +11711,8 @@ class ConnectionPresentation {
             );
 
             // Recovery itself is restartable from zero with the same button.
-            UiRegistry.refs.manualRecoveryBtn.disabled = !active.sim || active.simEnded;
+            UiRegistry.refs.manualRecoveryBtn.disabled =
+                !active.sim || active.simEnded || !active.transport;
             UiRegistry.refs.manualRecoveryBtn.textContent = recovering
                 ? translate('복구 처음부터 다시 시작')
                 : active.simpleRecoveryNeedsManual || active.recoveryPhase === 'needs-manual'
@@ -11923,13 +11899,16 @@ UiRegistry.refs.balanceTelemetryExportBtn?.addEventListener('click', (e) => {
     e.preventDefault();
     PerformanceTelemetry.exportBalanceTelemetry();
 });
-UiRegistry.refs.synctestRunBtn?.addEventListener('click', () =>
-    RallySynctestDiagnostics.request(MatchLifecycle.activeSession(), () =>
-        ConnectionPresentation.renderLockstepDebugPanel(),
-    ),
-);
+UiRegistry.refs.synctestRunBtn?.addEventListener('click', async () => {
+    const session = MatchLifecycle.activeSession();
+    if (!session?.requestSynctest) return;
+    const report = session.requestSynctest();
+    ConnectionPresentation.renderLockstepDebugPanel();
+    await report;
+    ConnectionPresentation.renderLockstepDebugPanel();
+});
 UiRegistry.refs.lockstepDebugResetBtn?.addEventListener('click', () => {
-    RallySynctestDiagnostics.clear(MatchLifecycle.activeSession?.());
+    MatchLifecycle.activeSession()?.clearSynctest?.();
     ConnectionPresentation.renderLockstepDebugPanel();
 });
 UiRegistry.refs.performanceTimingExportBtn?.addEventListener('click', () =>
@@ -11981,18 +11960,11 @@ class ReplayPresentation {
         }
         return active?.replayRecorder ? active : null;
     }
-    static currentReplayPayload() {
+    static async currentReplayPayload() {
         const sess = ReplayPresentation.replaySourceSession();
         if (!sess?.replayRecorder) return null;
-        if (!sess.replayRecorder.result && sess.simEnded)
-            sess.replayRecorder.finalize(
-                sess.matchResult?.winner || null,
-                sess.sim,
-                sess.matchResult?.reason || 'base-destroyed',
-            );
-        if (!sess.replayRecorder.result && sess.sim)
-            sess.replayRecorder.captureCheckpoint(sess.sim, true);
-        const payload = sess.replayRecorder.payload(sess.simEnded ? null : sess.sim);
+        const payload = await sess.replayPayload();
+        if (!payload) return null;
         const saverRole = SinglePlayerModeUtil.isSinglePlayer()
             ? MatchLifecycle.singleMatch?.humanRole || ActiveViewState.role || 'host'
             : ActiveViewState.role || sess.role || 'host';
@@ -12297,12 +12269,9 @@ class SinglePlayerModeUtil {
 
 class MatchLifecycle {
     static singleWorkerTimeoutMs = 30000;
-    static singleStartTimeoutMs = 12000;
     static singleStart = { phase: 'idle' };
     static nextSingleStartPhase = Object.freeze({
-        preparing: 'openingHost',
-        openingHost: 'connecting',
-        connecting: 'syncing',
+        preparing: 'syncing',
         syncing: 'started',
     });
 
@@ -12334,8 +12303,6 @@ class MatchLifecycle {
         const dialog = DomUtil.byId('singleStartDialog');
         const message = {
             preparing: translate('상대 AI를 준비하고 있어요.'),
-            openingHost: translate('경기를 준비하고 있어요.'),
-            connecting: translate('상대 AI를 연결하고 있어요.'),
             syncing: translate('전장을 불러오고 있어요.'),
             failed: state.message,
         }[state.phase];
@@ -12363,7 +12330,7 @@ class MatchLifecycle {
     static retrySingleStart() {
         if (this.singleStart.phase !== 'failed') return;
         const { humanRole, stageId } = this.singleStart.intent;
-        this.startSinglePlayerWebRTC(humanRole, stageId);
+        this.startSinglePlayer(humanRole, stageId);
     }
 
     static completeSingleStart(attempt, snapshot, sess) {
@@ -12411,11 +12378,19 @@ class MatchLifecycle {
             campaignPace: stage ? roster.paceFor(stage) : null,
         };
     }
-    static createSession(role, transport, roomCode, config, deck, deckOptions) {
-        const session = new GameSession(role, transport, roomCode, config, deck, deckOptions);
-        session.onSimulationStarted = AppLifecycle.registerBackgroundSession;
-        session.onSimulationStopped = AppLifecycle.unregisterBackgroundSession;
+    static createSession(role, transport, roomCode, config, deck, deckOptions, options) {
+        const session = new HostedGameSession(
+            role,
+            transport,
+            roomCode,
+            config,
+            deck,
+            deckOptions,
+            options,
+        );
+        session.onSimulationStarted = () => PerformanceTelemetry.startRuntimeMonitor();
         session.onSimulationFatal = (info) => {
+            PerformanceTelemetry.stopRuntimeMonitor();
             const sim = session.sim;
             DiagnosticPresentation.presentFatalDiagnostic({
                 kind: 'SSALKONGPANG_SIMULATION_FATAL',
@@ -12523,6 +12498,7 @@ class MatchLifecycle {
             });
         };
         sess.onResult = (w, reason = 'base-destroyed') => {
+            PerformanceTelemetry.stopRuntimeMonitor();
             // Authoritative result must not depend on which role is currently displayed.
             if (isCurrent()) MatchLifecycle.presentMatchResult(w, reason, r);
             if (sess.leaveAfterResult)
@@ -12533,6 +12509,7 @@ class MatchLifecycle {
                 }, 0);
         };
 
+        if (!trans) return;
         trans.onPeerReady = () => {
             if (!isCurrent() || online) return;
             if (ActiveViewState.role !== r) return;
@@ -12683,7 +12660,7 @@ class MatchLifecycle {
         clearTimeout(attempt?.startTimer);
         if (attempt) ActiveViewState.roomCode = '';
         this.renderSingleStart();
-        attempt?.bot?.stop();
+        PerformanceTelemetry.stopRuntimeMonitor();
         const errors = [];
         for (const session of sessions) {
             try {
@@ -12692,10 +12669,6 @@ class MatchLifecycle {
                 errors.push(error);
             }
         }
-        // A partially constructed attempt may still own a transport without a session.
-        const owned = new Set([...sessions].map((session) => session.transport));
-        for (const transport of Object.values(attempt?.transports || {}))
-            if (!owned.has(transport)) transport.close();
         musicPlayer.setScreen(UiRuntimeState.value.screen);
         if (errors.length)
             throw new AggregateError(errors, '세션 종료 처리 중 오류가 발생했습니다.');
@@ -12749,6 +12722,7 @@ class MatchLifecycle {
             r === 'host' ? MatchLifecycle.currentMatchConfig() : null,
             mode === 'random' ? undefined : deck,
             { deckMode: mode },
+            { startHeld: !!online },
         );
         const session = ActiveViewState.session,
             transport = ActiveViewState.transport;
@@ -12757,8 +12731,11 @@ class MatchLifecycle {
             session.startupGate = online.advance;
         }
         MatchLifecycle.wireSessionForView(r, session, transport, null, online);
-        void transport.open().then((opened) => {
-            if (!opened && ActiveViewState.session === session) online?.failed();
+        void session.ready.then((ready) => {
+            if (!ready || ActiveViewState.session !== session) return;
+            return transport.open().then((opened) => {
+                if (!opened && ActiveViewState.session === session) online?.failed();
+            });
         });
     }
     static singleRoomToken() {
@@ -12768,7 +12745,7 @@ class MatchLifecycle {
         if (!this.singleMatch) return;
         MatchLifecycle.disposeMatches('single-stop');
     }
-    static startSinglePlayerWebRTC(humanRole = 'guest', stageId = this.selectedCampaign) {
+    static startSinglePlayer(humanRole = 'guest', stageId = this.selectedCampaign) {
         if (this.singleMatch) return;
         const stage = campaignStage(stageId);
         if (stageId && (!stage || !campaignProgress.canStart(stage))) return;
@@ -12782,9 +12759,7 @@ class MatchLifecycle {
             roomCode: token,
             humanRole,
             botRole,
-            transports: {},
             sessions: {},
-            bot: null,
         };
         this.singleStart = { phase: 'preparing', attempt };
         this.armSingleStart(attempt, this.singleWorkerTimeoutMs);
@@ -12808,106 +12783,37 @@ class MatchLifecycle {
     }
 
     static connectSingleAttempt(attempt, stage) {
-        const { roomCode: token, humanRole, botRole, transports, sessions } = attempt;
-        transports.host = new RoomTransport('host', token, { signalMode: 'local' });
-        transports.guest = new RoomTransport('guest', token, { signalMode: 'local' });
-        const { host, guest } = transports;
-        const humanTransport = transports[humanRole],
-            botTransport = transports[botRole];
-        const config = this.currentMatchConfig(stage);
-        const configFor = (role) => (role === 'host' ? config : undefined);
-        const humanSession = (sessions[humanRole] = this.createSession(
+        const { roomCode: token, humanRole, botRole, sessions } = attempt;
+        const profile = stage ? null : soloBotProfileForSeed(MatchSeed.forRoom(token));
+        const session = (sessions[humanRole] = this.createSession(
             humanRole,
-            humanTransport,
+            null,
             token,
-            configFor(humanRole),
+            this.currentMatchConfig(stage),
             stage ? CampaignDeck.deckOf(stage) : DeckEditor.getDeck(),
+            {},
+            {
+                solo: {
+                    botRole,
+                    botDeck: stage?.enemyDeck ?? profile?.deck,
+                    profileId: profile?.id,
+                },
+            },
         ));
-        const profile = stage ? null : soloBotProfileForSeed(GameSession.matchSeed(token));
-        const botDeck = stage?.enemyDeck ?? profile?.deck;
-        const botSession = (sessions[botRole] = CONFIG.single.botWorker
-            ? new WorkerSessionProxy(
-                  botRole,
-                  botTransport,
-                  token,
-                  configFor(botRole),
-                  botDeck,
-                  profile?.id,
-              )
-            : this.createSession(botRole, botTransport, token, configFor(botRole), botDeck));
-        if (botSession instanceof WorkerSessionProxy) {
-            botSession.onFatal = (event) => {
-                if (this.singleMatch !== attempt) return;
-                if (event?.error) console.error('AI Worker 오류 원인:', event.error);
-                if (this.singleStart.phase === 'started') {
-                    LogUtil.status('AI Worker 오류 · 경기가 중단됨');
-                    UiController.setUiScreen('lobby');
-                }
-                this.failSinglePlayer(attempt, event);
-            };
-        } else {
-            attempt.bot = BotController.attach(botSession, botRole, profile?.id);
-        }
-
-        ActiveViewState.session = humanSession;
-        ActiveViewState.transport = humanTransport;
-        this.wireSessionForView(humanRole, humanSession, humanTransport, attempt);
-        const showSimulationFatal = humanSession.onSimulationFatal;
-        humanSession.onSimulationFatal = (info) => {
+        ActiveViewState.session = session;
+        ActiveViewState.transport = null;
+        this.wireSessionForView(humanRole, session, null, attempt);
+        const showSimulationFatal = session.onSimulationFatal;
+        session.onSimulationFatal = (info) => {
             if (this.singleMatch !== attempt) return;
             if (this.singleStart.phase === 'started') showSimulationFatal(info);
             else this.failSinglePlayer(attempt, info);
         };
-        botTransport.onOpen = () => {
-            if (this.singleMatch !== attempt) return;
-            this.moveSingleStart(attempt, 'syncing');
-            botSession.localVisible = document.visibilityState === 'visible';
-            botSession.onTransportOpen();
+        void session.ready.then((ready) => {
+            if (!ready || !this.moveSingleStart(attempt, 'syncing')) return;
+            session.startSolo();
             AppLifecycle.requestScreenWakeLock();
-        };
-        botTransport.onError = (event) => {
-            if (this.singleMatch !== attempt) return;
-            if (event?.error) console.error('AI 연결 오류 원인:', event.error);
-            if (this.singleStart.phase !== 'started') {
-                if (!event?.nonFatal) this.failSinglePlayer(attempt, event);
-            } else if (event?.type === 'version-mismatch') {
-                ConnectionPresentation.showVersionMismatch(event, botRole);
-            } else {
-                UiRegistry.refs.singleStatus.textContent =
-                    translate('AI 연결 복구 필요 · ') +
-                    translate(event?.type || event?.message || '연결 오류');
-                UiController.setElementVisible(UiRegistry.refs.singleStatus, true);
-            }
-        };
-        botTransport.onClose = (event) => {
-            if (this.singleMatch !== attempt) return;
-            if (this.singleStart.phase === 'started') botSession.onTransportClosed();
-            else if (!event?.recovering) this.failSinglePlayer(attempt, event?.reason);
-        };
-
-        const open = (transport) => {
-            void transport
-                .open()
-                .then((opened) => {
-                    if (!opened && this.singleStart.phase !== 'started')
-                        this.failSinglePlayer(attempt, 'room-open-failed');
-                })
-                .catch((error) => this.failSinglePlayer(attempt, error));
-        };
-        host.onPeerReady = () => {
-            if (this.moveSingleStart(attempt, 'connecting')) open(guest);
-        };
-        const openHost = () => {
-            if (this.moveSingleStart(attempt, 'openingHost')) {
-                this.armSingleStart(attempt, this.singleStartTimeoutMs);
-                open(host);
-            }
-        };
-        if (botSession instanceof WorkerSessionProxy) {
-            void botSession.ready.then((ready) => {
-                if (ready) openHost();
-            });
-        } else openHost();
+        });
     }
     static beginCreateRoom(deckMode = this.onlineDeckMode ?? 'own') {
         if (this.singleMatch || ActiveViewState.session?.sim) return false;
@@ -12977,7 +12883,7 @@ class MatchLifecycle {
     static startCampaignStage(stage) {
         if (!stage || !campaignProgress.canStart(stage)) return;
         if (UiRuntimeState.value.screen === 'result') this.leaveMatch();
-        this.startSinglePlayerWebRTC('host', stage.id);
+        this.startSinglePlayer('host', stage.id);
     }
     static presentMatchResult(winner, reason = 'base-destroyed', sourceRole = null) {
         const humanRole = SinglePlayerModeUtil.isSinglePlayer()
@@ -13135,9 +13041,6 @@ class AppLifecycle {
 
     static screenWakeLock = null;
 
-    static backgroundTickWorker = null;
-    static backgroundTickFallback = 0;
-
     static sessionsForVisibility() {
         if (SinglePlayerModeUtil.isSinglePlayer()) {
             return Object.values(MatchLifecycle.singleMatch.sessions || {});
@@ -13145,44 +13048,6 @@ class AppLifecycle {
         return ActiveViewState.session ? [ActiveViewState.session] : [];
     }
 
-    // `frame` comes from the match renderer's rAF (GLRenderer.loop): simloop observes input, runs
-    // the due ticks and publishes before that frame draws. The ticker below only pulses.
-    static pulseBackgroundSessions(now = performance.now(), options) {
-        for (const sess of [...BACKGROUND_TICK_SESSIONS]) {
-            try {
-                measureSessionPulse(sess, now, options);
-            } catch (err) {
-                try {
-                    if (typeof sess?.enterSimulationFatal === 'function') {
-                        sess.enterSimulationFatal(err, { source: 'background-pulse' });
-                    } else {
-                        BACKGROUND_TICK_SESSIONS.delete(sess);
-                        console.error('simulation pulse fatal', err);
-                    }
-                } catch (fatalErr) {
-                    BACKGROUND_TICK_SESSIONS.delete(sess);
-                    console.error('simulation fatal handler', fatalErr, err);
-                }
-            }
-        }
-        if (BACKGROUND_TICK_SESSIONS.size === 0) {
-            AppLifecycle.stopBackgroundTicker();
-            PerformanceTelemetry.stopRuntimeMonitor();
-        }
-    }
-    static registerBackgroundSession(sess) {
-        if (!sess) return;
-        if (BACKGROUND_TICK_SESSIONS.size === 0) PerformanceTelemetry.startRuntimeMonitor();
-        BACKGROUND_TICK_SESSIONS.add(sess);
-        AppLifecycle.ensureBackgroundTicker();
-    }
-    static unregisterBackgroundSession(sess) {
-        BACKGROUND_TICK_SESSIONS.delete(sess);
-        if (BACKGROUND_TICK_SESSIONS.size === 0) {
-            AppLifecycle.stopBackgroundTicker();
-            PerformanceTelemetry.stopRuntimeMonitor();
-        }
-    }
     static applyPageVisibility() {
         const visible = document.visibilityState === 'visible';
         const allSessions = AppLifecycle.sessionsForVisibility();
@@ -13201,7 +13066,6 @@ class AppLifecycle {
 
         AppLifecycle.requestScreenWakeLock();
         AppLifecycle.pageHiddenAtWall = 0;
-        AppLifecycle.pulseBackgroundSessions(performance.now());
 
         const active = RecoveryTelemetry.localRecoverySession();
         if (active?.simpleRecoveryNeedsManual || active?.recoveryPhase === 'needs-manual') {
@@ -13222,7 +13086,7 @@ class AppLifecycle {
         const sessions = AppLifecycle.sessionsForVisibility();
         const seenTrans = new Set();
         for (const sess of sessions) {
-            if (!sess?.sim || sess.simEnded) continue;
+            if (!sess?.sim || sess.simEnded || !sess.transport) continue;
             recordRecovery('page.lifecycle-invalidates-connection', sess, sess.transport, {
                 reason,
             });
@@ -13341,132 +13205,6 @@ class AppLifecycle {
             window.__RALLY_STARTUP__.fail(error);
             console.error(error);
         }
-    }
-    static stopBackgroundTicker() {
-        const worker = AppLifecycle.backgroundTickWorker;
-        AppLifecycle.backgroundTickWorker = null;
-        if (worker) {
-            try {
-                worker.onmessage = null;
-                worker.onerror = null;
-                worker.onmessageerror = null;
-                worker.postMessage('stop');
-            } catch {}
-            try {
-                worker.terminate();
-            } catch {}
-        }
-        if (AppLifecycle.backgroundTickFallback) {
-            clearTimeout(AppLifecycle.backgroundTickFallback);
-            AppLifecycle.backgroundTickFallback = 0;
-        }
-    }
-    static backgroundWorkerSource() {
-        return `
-    let timer=0,running=false,pending=0,sequence=0,postedAt=0;
-    function arm(){
-      if(!running||timer||pending)return;
-      timer=setTimeout(()=>{
-        timer=0;if(!running||pending)return;
-        postedAt=performance.now();pending=++sequence;postMessage({type:"tick",sequence:pending});
-      },Math.max(1,${BACKGROUND_TICK_PULSE_MS}-(performance.now()-postedAt)));
-    }
-    onmessage=e=>{
-      if(e.data==="stop"){
-        running=false;pending=0;if(timer)clearTimeout(timer);timer=0;return;
-      }
-      if(e.data==="start"){if(!running)postedAt=performance.now();running=true;arm();return;}
-      if(e.data?.type==="ack"&&e.data.sequence===pending&&pending){pending=0;arm();}
-    };
-  `;
-    }
-    static startBackgroundTickFallback(delayMs = BACKGROUND_TICK_PULSE_MS) {
-        if (
-            !BACKGROUND_TICK_SESSIONS.size ||
-            AppLifecycle.backgroundTickWorker ||
-            AppLifecycle.backgroundTickFallback
-        )
-            return;
-        // A single timeout is armed only after the previous main-thread pulse returns.
-        // CPU work therefore never leaves a queue of overdue timer callbacks.
-        AppLifecycle.backgroundTickFallback = setTimeout(() => {
-            AppLifecycle.backgroundTickFallback = 0;
-            const started = performance.now();
-            try {
-                AppLifecycle.pulseBackgroundSessions(performance.now());
-            } finally {
-                AppLifecycle.startBackgroundTickFallback(
-                    Math.max(1, BACKGROUND_TICK_PULSE_MS - (performance.now() - started)),
-                );
-            }
-        }, delayMs);
-    }
-    static ensureBackgroundTicker() {
-        if (
-            !BACKGROUND_TICK_SESSIONS.size ||
-            AppLifecycle.backgroundTickWorker ||
-            AppLifecycle.backgroundTickFallback
-        )
-            return;
-
-        // Dedicated Worker timers are generally much less coupled to tab rendering
-        // than requestAnimationFrame. Some browsers/OSes may still suspend the whole
-        // page process; elapsed-time catch-up below handles that on wake.
-        if (
-            typeof Worker === 'function' &&
-            typeof Blob === 'function' &&
-            typeof URL !== 'undefined'
-        ) {
-            try {
-                const source = AppLifecycle.backgroundWorkerSource();
-                const blob = new Blob([source], { type: 'text/javascript' });
-                const url = URL.createObjectURL(blob);
-                let worker;
-                try {
-                    worker = new Worker(url);
-                } finally {
-                    URL.revokeObjectURL(url);
-                }
-                AppLifecycle.backgroundTickWorker = worker;
-                worker.onmessage = (e) => {
-                    if (
-                        AppLifecycle.backgroundTickWorker !== worker ||
-                        e.data?.type !== 'tick' ||
-                        !Number.isSafeInteger(e.data.sequence)
-                    )
-                        return;
-                    try {
-                        AppLifecycle.pulseBackgroundSessions(performance.now());
-                    } finally {
-                        if (AppLifecycle.backgroundTickWorker === worker)
-                            try {
-                                worker.postMessage({ type: 'ack', sequence: e.data.sequence });
-                            } catch {
-                                fallback();
-                            }
-                    }
-                };
-                const fallback = () => {
-                    if (AppLifecycle.backgroundTickWorker !== worker) return;
-                    try {
-                        worker.onmessage = null;
-                        worker.onerror = null;
-                        worker.onmessageerror = null;
-                        worker.terminate();
-                    } catch {}
-                    AppLifecycle.backgroundTickWorker = null;
-                    AppLifecycle.startBackgroundTickFallback();
-                };
-                worker.onerror = fallback;
-                worker.onmessageerror = fallback;
-                worker.postMessage('start');
-                return;
-            } catch {
-                AppLifecycle.stopBackgroundTicker();
-            }
-        }
-
-        AppLifecycle.startBackgroundTickFallback();
     }
 }
 
@@ -14808,8 +14546,8 @@ for (const dialog of [UiRegistry.refs.createDialog, UiRegistry.refs.joinDialog])
  * 4) Guest 권위 입력은 proposal → Host commit → ACK/수렴 경로만 사용한다.
  */
 
-UiRegistry.refs.matchMenuReplaySaveBtn?.addEventListener('click', () => {
-    const data = ReplayPresentation.currentReplayPayload();
+UiRegistry.refs.matchMenuReplaySaveBtn?.addEventListener('click', async () => {
+    const data = await ReplayPresentation.currentReplayPayload();
     if (data) ReplayPresentation.downloadReplay(data);
     else LogUtil.log('아직 저장할 전투 리플레이가 없습니다.');
 });
@@ -14840,16 +14578,16 @@ setInterval(() => {
         );
 }, 250);
 
-UiRegistry.refs.replaySaveBtn?.addEventListener('click', () => {
-    const data = ReplayPresentation.currentReplayPayload();
+UiRegistry.refs.replaySaveBtn?.addEventListener('click', async () => {
+    const data = await ReplayPresentation.currentReplayPayload();
     if (!data) {
         LogUtil.log('저장할 리플레이가 없습니다.');
         return;
     }
     ReplayPresentation.downloadReplay(data);
 });
-UiRegistry.refs.replayWatchBtn?.addEventListener('click', () => {
-    const data = ReplayPresentation.currentReplayPayload();
+UiRegistry.refs.replayWatchBtn?.addEventListener('click', async () => {
+    const data = await ReplayPresentation.currentReplayPayload();
     if (!data) {
         LogUtil.log('재생할 리플레이가 없습니다.');
         return;
@@ -15608,7 +15346,7 @@ async function startTitleApp() {
             hasResult: () => UiRuntimeState.value.screen === 'result',
             startAiMatch: () => {
                 leaveSetup();
-                MatchLifecycle.startSinglePlayerWebRTC(
+                MatchLifecycle.startSinglePlayer(
                     MatchLifecycle.selectedCampaign ? 'host' : dev.role || 'host',
                 );
             },
