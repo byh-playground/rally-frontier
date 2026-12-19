@@ -73,7 +73,7 @@ async function verifyQueue(gameCode) {
         mode: 'default',
     }).toString();
 
-    for (const origin of [MATCHMAKING_ORIGIN, ...embedOrigins, 'http://localhost:8080']) {
+    for (const origin of [MATCHMAKING_ORIGIN, ...embedOrigins]) {
         const response = await fetch(status, { headers: { Origin: origin } });
         assert.equal(response.status, 200);
         assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin);
@@ -81,7 +81,19 @@ async function verifyQueue(gameCode) {
         assert.equal(response.headers.get('Vary'), 'Origin');
         assert.equal(response.headers.get('Cache-Control'), 'no-store');
     }
-    for (const origin of [null, 'null', 'https://example.com/untrusted']) {
+    for (const origin of [
+        null,
+        'null',
+        'https://example.com',
+        'https://opengamesandbox.com',
+        'https://itch.zone',
+        'https://future-opengamesandbox.com',
+        'https://future.itch.zone.example.com',
+        'https://future..itch.zone',
+        'https://future.itch.zone:8443',
+        'http://future.itch.zone',
+        'https://future.itch.zone/path',
+    ]) {
         const response = await fetch(status, { headers: origin ? { Origin: origin } : {} });
         assert.equal(response.status, 403);
         assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
@@ -94,21 +106,15 @@ async function verifyQueue(gameCode) {
     );
     await new Promise((resolve, reject) => {
         const ws = new WebSocket(url, { origin: 'null', handshakeTimeout: 5000 });
-        ws.once('unexpected-response', (_request, response) => {
-            response.resume();
-            if (response.statusCode === 403) resolve();
-            else
-                reject(
-                    new Error(
-                        'Expected opaque websocket origin to be rejected: ' + response.statusCode,
-                    ),
-                );
-        });
         ws.once('open', () => {
             ws.close();
             reject(new Error('Opaque websocket origin unexpectedly connected'));
         });
-        ws.once('error', reject);
+        // Let ws abort its handshake itself rather than taking ownership of the HTTP socket.
+        ws.once('error', (error) => {
+            if (error.message === 'Unexpected server response: 403') resolve();
+            else reject(error);
+        });
     });
 
     const [a, b] = await Promise.all(
