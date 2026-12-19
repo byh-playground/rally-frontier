@@ -63,7 +63,66 @@ async function verifyQueue(gameCode) {
         await delay(200);
     }
 
-    const [a, b] = await Promise.all([findOneToOneRoom(queue), findOneToOneRoom(queue)]);
+    const embedOrigins = ['https://future.opengamesandbox.com', 'https://future.itch.zone'];
+    const status = new URL(url);
+    status.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+    status.pathname += '/status';
+    status.search = new URLSearchParams({
+        gameCode: queue.gameCode,
+        version: queue.version,
+        mode: 'default',
+    }).toString();
+
+    for (const origin of [MATCHMAKING_ORIGIN, ...embedOrigins, 'http://localhost:8080']) {
+        const response = await fetch(status, { headers: { Origin: origin } });
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin);
+        assert.equal(response.headers.get('Access-Control-Allow-Credentials'), null);
+        assert.equal(response.headers.get('Vary'), 'Origin');
+        assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    }
+    for (const origin of [null, 'null', 'https://example.com/untrusted']) {
+        const response = await fetch(status, { headers: origin ? { Origin: origin } : {} });
+        assert.equal(response.status, 403);
+        assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
+    }
+
+    // Status is a credential-free simple GET; no preflight contract is introduced.
+    assert.equal(
+        (await fetch(status, { method: 'OPTIONS', headers: { Origin: embedOrigins[0] } })).status,
+        405,
+    );
+    await new Promise((resolve, reject) => {
+        const ws = new WebSocket(url, { origin: 'null', handshakeTimeout: 5000 });
+        ws.once('unexpected-response', (_request, response) => {
+            response.resume();
+            if (response.statusCode === 403) resolve();
+            else
+                reject(
+                    new Error(
+                        'Expected opaque websocket origin to be rejected: ' + response.statusCode,
+                    ),
+                );
+        });
+        ws.once('open', () => {
+            ws.close();
+            reject(new Error('Opaque websocket origin unexpectedly connected'));
+        });
+        ws.once('error', reject);
+    });
+
+    const [a, b] = await Promise.all(
+        embedOrigins.map((origin) =>
+            findOneToOneRoom({
+                ...queue,
+                WebSocketImpl: class extends WebSocket {
+                    constructor(endpoint) {
+                        super(endpoint, { origin });
+                    }
+                },
+            }),
+        ),
+    );
     assert.equal(a.matchId, b.matchId);
     assert.equal(a.room, b.room);
     assert.deepEqual([a.role, b.role].sort(), ['host', 'join']);
