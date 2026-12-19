@@ -1,18 +1,30 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createCloudflareMatchmakingAdapter } from '../../.cache/matchmaking/game-server-cloudflare.mjs';
-import { MATCHMAKING_GAMES, MATCHMAKING_PROTOCOL } from '../../src/net/matchmaking-config.js';
+import {
+    MATCHMAKING_GAMES,
+    MATCHMAKING_ORIGIN,
+    MATCHMAKING_PROTOCOL,
+} from '../../src/net/matchmaking-config.js';
 
 // GameKit's pinned adapter only accepts an exact origin. This token is internal to
 // the Worker-to-Durable Object call, after checking the browser origin here.
 const ADAPTER_ORIGIN = 'https://matchmaker.internal';
 const QUEUE_PATH = '/matchmaking';
 const STATUS_PATH = QUEUE_PATH + '/status';
+const EMBED_HOST_SUFFIXES = ['.opengamesandbox.com', '.itch.zone'];
+const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 
 function publicWebOrigin(value) {
     if (!value) return null;
     try {
         const origin = new URL(value);
-        return ['https:', 'http:'].includes(origin.protocol) && origin.origin === value
+        if (origin.protocol !== 'https:' || origin.port || origin.origin !== value) return null;
+        if (value === MATCHMAKING_ORIGIN) return value;
+        const hostname = origin.hostname;
+        if (!hostname.split('.').every((label) => HOST_LABEL.test(label))) return null;
+        return EMBED_HOST_SUFFIXES.some(
+            (suffix) => hostname.length > suffix.length && hostname.endsWith(suffix),
+        )
             ? value
             : null;
     } catch {

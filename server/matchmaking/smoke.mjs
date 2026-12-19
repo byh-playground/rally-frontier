@@ -73,7 +73,7 @@ async function verifyQueue(gameCode) {
         mode: 'default',
     }).toString();
 
-    for (const origin of [MATCHMAKING_ORIGIN, ...embedOrigins, 'http://localhost:8080']) {
+    for (const origin of [MATCHMAKING_ORIGIN, ...embedOrigins]) {
         const response = await fetch(status, { headers: { Origin: origin } });
         assert.equal(response.status, 200);
         assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin);
@@ -81,7 +81,19 @@ async function verifyQueue(gameCode) {
         assert.equal(response.headers.get('Vary'), 'Origin');
         assert.equal(response.headers.get('Cache-Control'), 'no-store');
     }
-    for (const origin of [null, 'null', 'https://example.com/untrusted']) {
+    for (const origin of [
+        null,
+        'null',
+        'https://example.com',
+        'https://opengamesandbox.com',
+        'https://itch.zone',
+        'https://future-opengamesandbox.com',
+        'https://future.itch.zone.example.com',
+        'https://future..itch.zone',
+        'https://future.itch.zone:8443',
+        'http://future.itch.zone',
+        'https://future.itch.zone/path',
+    ]) {
         const response = await fetch(status, { headers: origin ? { Origin: origin } : {} });
         assert.equal(response.status, 403);
         assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
