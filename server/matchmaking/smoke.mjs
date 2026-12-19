@@ -94,21 +94,15 @@ async function verifyQueue(gameCode) {
     );
     await new Promise((resolve, reject) => {
         const ws = new WebSocket(url, { origin: 'null', handshakeTimeout: 5000 });
-        ws.once('unexpected-response', (_request, response) => {
-            response.resume();
-            if (response.statusCode === 403) resolve();
-            else
-                reject(
-                    new Error(
-                        'Expected opaque websocket origin to be rejected: ' + response.statusCode,
-                    ),
-                );
-        });
         ws.once('open', () => {
             ws.close();
             reject(new Error('Opaque websocket origin unexpectedly connected'));
         });
-        ws.once('error', reject);
+        // Let ws abort its handshake itself rather than taking ownership of the HTTP socket.
+        ws.once('error', (error) => {
+            if (error.message === 'Unexpected server response: 403') resolve();
+            else reject(error);
+        });
     });
 
     const [a, b] = await Promise.all(
