@@ -1,3 +1,4 @@
+import { fetchArt } from '../../core/required-asset.js';
 import { drawUnitQuads } from '../../render/dead-unit-look.js';
 import {
     bakeMuzzleWeapon,
@@ -93,7 +94,7 @@ function weaponPose(angle, recoilAgeMs) {
 }
 
 async function readAsset(name) {
-    const response = await fetch(new URL(name, ROOT), { cache: 'no-cache' });
+    const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
     if (!response.ok) throw new Error('해바라기씨 스프라이트를 불러오지 못했습니다: ' + name);
     return response;
 }

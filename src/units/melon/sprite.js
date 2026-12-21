@@ -1,3 +1,4 @@
+import { fetchArt } from '../../core/required-asset.js';
 // The melon's art: its SVG parts (assets/sprites/melon, verified against the manifest) on a small rig with the held
 // melon ball. Poses face +x; main.js mirrors the whole body toward the other side.
 import { BOWLING_BALLS } from '../../definitions/bowling-balls.js';
@@ -206,7 +207,7 @@ const RIG = {
 };
 
 async function readAsset(name) {
-    const response = await fetch(new URL(name, ROOT), { cache: 'no-cache' });
+    const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
     if (!response.ok) throw new Error(msg('멜론 스프라이트를 불러오지 못했습니다: {0}', name));
     return response;
 }

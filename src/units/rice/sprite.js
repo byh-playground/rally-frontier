@@ -1,3 +1,4 @@
+import { fetchArt } from '../../core/required-asset.js';
 import { GRAIN_RIG as RICE_RIG } from '../../render/grain-rig.js';
 import { drawUnitQuads } from '../../render/dead-unit-look.js';
 // Rice texture regions and motion use the approved part artwork.  Pose evaluation
@@ -110,7 +111,7 @@ const pieces = Object.freeze({
 });
 
 export async function loadRiceSpriteImages() {
-    const manifestResponse = await fetch(new URL('manifest.json', assetRoot), {
+    const manifestResponse = await fetchArt(new URL('manifest.json', assetRoot), {
         cache: 'no-store',
     });
     if (!manifestResponse.ok) throw new Error('쌀 스프라이트 목록을 불러오지 못했습니다.');
@@ -134,7 +135,7 @@ export async function loadRiceSpriteImages() {
                     !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
                 )
                     throw new Error(`쌀 스프라이트 정보가 잘못되었습니다: ${name}`);
-                const response = await fetch(new URL(file, assetRoot), { cache: 'no-cache' });
+                const response = await fetchArt(new URL(file, assetRoot), { cache: 'no-cache' });
                 if (!response.ok) throw new Error(`쌀 스프라이트를 불러오지 못했습니다: ${name}`);
                 const bytes = await response.arrayBuffer();
                 if (bytes.byteLength !== entry.bytes)

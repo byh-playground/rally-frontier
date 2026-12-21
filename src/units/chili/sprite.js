@@ -1,3 +1,4 @@
+import { fetchArt } from '../../core/required-asset.js';
 // The chili (assets/sprites/chili/parts.svg, approved final v5 body, docs/handoff/chili-art/v5; flame F-C). Art
 // units are rice's (standing height 343.5 = artScale 1); the origin is the ground between its two short feet. It lies
 // low on its side facing +x with its mouth on the flank; the whole figure mirrors to face left. The body never tilts
@@ -205,7 +206,7 @@ const emptyPose = () =>
     );
 
 async function readAsset(name) {
-    const response = await fetch(new URL(name, ROOT), { cache: 'no-cache' });
+    const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
     if (!response.ok) throw new Error('고추 스프라이트를 불러오지 못했습니다: ' + name);
     return response;
 }

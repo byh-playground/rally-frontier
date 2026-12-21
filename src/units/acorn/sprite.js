@@ -1,3 +1,4 @@
+import { fetchArt } from '../../core/required-asset.js';
 import { drawUnitQuads } from '../../render/dead-unit-look.js';
 // Approved acorn artwork and motion, prepared once for GameKit GPU poses.
 const ROOT = new URL('../../../assets/sprites/acorn/', import.meta.url);
@@ -171,7 +172,7 @@ export const ACORN_RIG = Object.freeze({
     },
 });
 export async function loadAcornSpriteCanvas() {
-    const response = await fetch(new URL('manifest.json', ROOT), { cache: 'no-store' });
+    const response = await fetchArt(new URL('manifest.json', ROOT), { cache: 'no-store' });
     if (!response.ok) throw new Error('도토리 스프라이트 목록을 불러오지 못했습니다.');
     const manifest = await response.json();
     if (
@@ -191,7 +192,7 @@ export async function loadAcornSpriteCanvas() {
                     !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
                 )
                     throw new Error('도토리 스프라이트 정보가 올바르지 않습니다: ' + file);
-                const imageResponse = await fetch(new URL(file, ROOT), { cache: 'no-cache' });
+                const imageResponse = await fetchArt(new URL(file, ROOT), { cache: 'no-cache' });
                 if (!imageResponse.ok)
                     throw new Error('도토리 스프라이트를 불러오지 못했습니다: ' + file);
                 const bytes = await imageResponse.arrayBuffer();

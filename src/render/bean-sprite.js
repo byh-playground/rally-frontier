@@ -1,3 +1,4 @@
+import { fetchArt } from '../core/required-asset.js';
 // Approved bean artwork is assembled once into a shared texture; poses are evaluated by GameKit.
 import { msg, t } from '../i18n/locale.js';
 import { GRAIN_RIG as RICE_RIG } from './grain-rig.js';
@@ -21,7 +22,7 @@ const slots = Object.freeze({
 });
 const cache = new WeakMap();
 export async function loadBeanSpriteCanvases() {
-    const response = await fetch(new URL('manifest.json', root), { cache: 'no-store' });
+    const response = await fetchArt(new URL('manifest.json', root), { cache: 'no-store' });
     if (!response.ok) throw new Error(t('콩·팥 스프라이트 목록을 불러오지 못했습니다.'));
     const manifest = await response.json();
     const expected = Object.keys(slots)
@@ -45,7 +46,7 @@ export async function loadBeanSpriteCanvases() {
                 !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
             )
                 throw new Error(msg('콩·팥 스프라이트 정보가 잘못되었습니다: {0}', name));
-            const result = await fetch(new URL(file, root), { cache: 'no-cache' });
+            const result = await fetchArt(new URL(file, root), { cache: 'no-cache' });
             if (!result.ok)
                 throw new Error(msg('콩·팥 스프라이트를 불러오지 못했습니다: {0}', name));
             const bytes = await result.arrayBuffer();
