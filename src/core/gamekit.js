@@ -1,5 +1,5 @@
 // Both realms load the pinned simulation and session SDK; the page also prepares its art.
-import { fetchAsset, requireAsset } from './required-asset.js';
+import { fetchArt, fetchAsset, requireAsset } from './required-asset.js';
 import { moduleFiles as gamekitModuleFiles, validateLock } from './gamekit-release.js';
 const SESSION_MODULE_NAMES = new Set([
     'multiplayer',
@@ -102,7 +102,10 @@ async function loadRallyVectorAssets(loaderModule, boot) {
     }
     if (typeof loaderModule?.createVectorAssetLoader !== 'function')
         throw new Error('Gamekit vector asset loader API가 없습니다.');
-    const loader = loaderModule.createVectorAssetLoader({ maxEntries: manifest.assets.length });
+    const loader = loaderModule.createVectorAssetLoader({
+        fetch: fetchArt,
+        maxEntries: manifest.assets.length,
+    });
     boot.begin('units', manifest.assets.length);
     // Preserve the pre-upgrade SVG geometry: curve16 and round-stroke arc12.
     const loaded = await Promise.all(

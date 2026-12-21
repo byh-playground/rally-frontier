@@ -10,8 +10,21 @@ export async function requireAsset(url, load) {
     }
 }
 
+// Retry only transient HTTP responses of immutable art reads. Callers still own
+// the original status message, parsing, dimensions and content checks.
+export async function fetchArt(url, options) {
+    for (const delay of [250, 750]) {
+        const response = await fetch(url, options);
+        if (![502, 503, 504].includes(response.status)) return response;
+        await response.body?.cancel();
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        options?.signal?.throwIfAborted();
+    }
+    return fetch(url, options);
+}
+
 export async function fetchAsset(url, options) {
-    const response = await fetch(url, options);
+    const response = await fetchArt(url, options);
     if (!response.ok) throw new Error('HTTP ' + response.status);
     return response;
 }

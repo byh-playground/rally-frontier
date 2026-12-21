@@ -1,3 +1,4 @@
+import { fetchArt } from '../../core/required-asset.js';
 // Approved popcorn character parts from the reviewed movement mockup.
 import { GRAIN_RIG as RICE_RIG } from '../../render/grain-rig.js';
 import { drawUnitQuads } from '../../render/dead-unit-look.js';
@@ -88,7 +89,7 @@ const POPCORN_PARTS = [
 export const POPCORN_RIG = Object.freeze({ parts: POPCORN_PARTS, clips: RICE_RIG.clips });
 
 export async function loadPopcornSpriteCanvas() {
-    const response = await fetch(new URL('manifest.json', ROOT), { cache: 'no-store' });
+    const response = await fetchArt(new URL('manifest.json', ROOT), { cache: 'no-store' });
     if (!response.ok) throw new Error('팝콘 스프라이트 목록을 불러오지 못했습니다.');
     const manifest = await response.json();
     if (
@@ -109,7 +110,7 @@ export async function loadPopcornSpriteCanvas() {
                     !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
                 )
                     throw new Error('팝콘 스프라이트 정보가 잘못되었습니다: ' + file);
-                const res = await fetch(new URL(file, ROOT), { cache: 'no-cache' });
+                const res = await fetchArt(new URL(file, ROOT), { cache: 'no-cache' });
                 if (!res.ok) throw new Error('팝콘 스프라이트를 불러오지 못했습니다: ' + file);
                 const bytes = await res.arrayBuffer();
                 const hash = Array.from(

@@ -1,3 +1,4 @@
+import { fetchArt } from '../../core/required-asset.js';
 // The buckwheat (assets/sprites/buckwheat/parts.svg, approved sheet BB2, docs/handoff/sesame-buckwheat-art). A
 // rice-family figure in the sticky rice's format: the ground between its feet is the origin, its height (body top to
 // the feet's ground contact, 174 sheet units) is 0.96 of rice's 343.5 at its own body size. Idle, walk and hurt follow
@@ -112,7 +113,7 @@ const rig = {
 };
 
 async function readAsset(name) {
-    const response = await fetch(new URL(name, ROOT), { cache: 'no-cache' });
+    const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
     if (!response.ok) throw new Error('메밀 스프라이트를 불러오지 못했습니다: ' + name);
     return response;
 }

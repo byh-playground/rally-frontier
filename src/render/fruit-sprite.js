@@ -1,3 +1,4 @@
+import { fetchArt } from '../core/required-asset.js';
 import { msg, t } from '../i18n/locale.js';
 import { createHeroBasicAttackClip } from './hero-basic-motion.js';
 import { drawUnitQuads } from './dead-unit-look.js';
@@ -85,7 +86,7 @@ function fruitRig(layers, armId) {
 }
 
 async function readAsset(root, name) {
-    const response = await fetch(new URL(name, root), { cache: 'no-cache' });
+    const response = await fetchArt(new URL(name, root), { cache: 'no-cache' });
     if (!response.ok) throw new Error(msg('과일 영웅 스프라이트를 불러오지 못했습니다: {0}', name));
     return response;
 }
