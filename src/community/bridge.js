@@ -1,3 +1,4 @@
+import { createCommunityDuel } from './community.generated.js';
 // One document advertises its capabilities before any game action runs.
 // A boot ID belongs to the document; each activation gets its own launch ID.
 export const sdkVersion = 3;
@@ -238,6 +239,9 @@ function createActivation(data, send, release) {
     }
     const signals = new Set();
     const connection = {
+        duel() {
+            return createCommunityDuel(connection);
+        },
         sendSignal(packet) {
             if (controller.signal.aborted || data.party?.size !== 2) return false;
             notify('game-signal', { packet });
@@ -385,4 +389,22 @@ export function joinCommunity({ actions, prepare, activate }) {
         })),
     });
     return { dispose };
+}
+
+// Single-use full-screen games defer startup until the pad is activated.
+// Panels that share a document use joinCommunity directly.
+export async function bootCommunityGame({ actions, load }) {
+    if (typeof load !== 'function') throw TypeError('Expected a game loader');
+    if (!wantsCommunity()) return load(null);
+    if (!Array.isArray(actions) || actions.some((action) => action.surface !== 'game'))
+        throw Error('Game activations only');
+    let started = false;
+    return joinCommunity({
+        actions,
+        async activate(connection) {
+            if (started) throw Error('This game document has already started');
+            started = true;
+            await load(connection);
+        },
+    });
 }

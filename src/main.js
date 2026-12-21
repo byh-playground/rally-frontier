@@ -12718,6 +12718,7 @@ class MatchLifecycle {
         ActiveViewState.transport = new RoomTransport(r, c, {
             matchNamespace: invite?.namespace,
             signalerFactory: invite?.signalerFactory,
+            collisionCheckMs: invite?.collisionCheckMs,
         });
         const deck = online ? online.deck : DeckEditor.getDeck(),
             mode = deckMode === 'random' || !deck.length ? 'random' : 'own';
