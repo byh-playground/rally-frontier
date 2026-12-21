@@ -18,6 +18,7 @@ const sourcePaths = [
     'src',
     'assets',
     'icons',
+    'community',
 ];
 
 function verifySource(root = path.resolve(__dirname, '..')) {
@@ -30,10 +31,27 @@ function verifySource(root = path.resolve(__dirname, '..')) {
     readCornSpriteManifest(root);
     readChestnutSpriteManifest(root);
     readMilletSpriteManifest(root);
+    const catalog = JSON.parse(fs.readFileSync(path.join(root, 'community/hd.json'), 'utf8'));
+    const room = JSON.parse(
+        fs.readFileSync(path.join(root, 'community', catalog.interior), 'utf8'),
+    );
+    const pads = new Set(room.pads.map((pad) => pad.id));
+    const building = JSON.parse(
+        fs.readFileSync(path.join(root, 'community', catalog.building), 'utf8'),
+    );
+    if (
+        !pads.has('exit') ||
+        !catalog.rooms.every((profile) => profile.actions.every((id) => pads.has(id)))
+    )
+        throw Error('Missing Community pad');
+    for (const asset of [building.texture, room.floor, room.texture, room.icons]) {
+        if (!fs.statSync(path.join(root, 'community', asset)).size)
+            throw Error('Missing Community art');
+    }
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     // GameKit provenance lives in the bootstrap module that loads the pinned dist.
     const main = fs.readFileSync(path.join(root, 'src/core/gamekit.js'), 'utf8');
-    if (!html.includes('src="./src/main.js"') || !html.includes('href="./src/styles/game.css"'))
+    if (!html.includes('src="./src/entry.js"') || !html.includes('href="./src/styles/game.css"'))
         throw Error('Original entrypoint missing');
     // The lock resolves from the repository root next to src/, so the page and the simulation Worker read the same file.
     if (

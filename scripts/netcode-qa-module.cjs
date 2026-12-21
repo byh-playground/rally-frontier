@@ -58,7 +58,7 @@ exports.serveSource = async function (htmlPath, { observer = '', isolated = fals
         '.png': 'image/png',
     };
     const html = fs.readFileSync(htmlPath, 'utf8');
-    if (!html.includes('src="./src/main.js"')) throw Error('Expected source ESM entrypoint.');
+    if (!html.includes('src="./src/entry.js"')) throw Error('Expected source ESM entrypoint.');
     const server = http.createServer((request, response) => {
         try {
             const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);

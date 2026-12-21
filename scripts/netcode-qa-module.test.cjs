@@ -21,7 +21,7 @@ test('current ESM server serves real dependencies and appends the observer to ma
     t.after(() => server.close());
     assert(server.url.startsWith('http://127.0.0.1:'));
     const html = await (await fetch(server.url)).text();
-    assert(html.includes('src="./src/main.js"'));
+    assert(html.includes('src="./src/entry.js"'));
     assert(!html.includes(observer));
     const main = await (await fetch(server.url + 'src/main.js')).text();
     const original = fs.readFileSync(path.join(root, 'src/main.js'), 'utf8'),

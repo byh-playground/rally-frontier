@@ -4,6 +4,15 @@
 
 **[바로 플레이](https://byh-playground.github.io/rally-frontier/)** · [BLOOM PLAYGROUND](https://byh-playground.github.io/bloom-world/playground/)
 
+## BLOOM Community 연동
+
+[별빛 광장](https://byh-playground.github.io/bloom-community/)에서 대포가 달린 쌀콩팡 요새를 누르면 입장합니다. 혼자 들어가면 캠페인·AI 대전·온라인 대전 중 하나를 선택합니다. 캠페인은 기존 기기의 진행 기록을 사용하고 온라인 대전은 기존 공개 매칭을 사용합니다.
+
+손잡은 두 명이 함께 들어가면 준비 장판이 나타납니다. 둘 다 준비하면 서로 대전합니다. 광장 서버는 이 두 자리 사이에서만 연결 신호를 전달합니다. 실제 대전은 기존 GameKit WebRTC와 경기 로직을 사용하며 연결 실패 시 공개 대전으로 넘어가지 않습니다. 결과 화면의 **대기방으로**를 누르면 각자 같은 방에 돌아갑니다. 3명 이상은 입장할 수 없습니다.
+
+- `src/entry.js`에서 독립 실행과 SDK v3 입장을 구분합니다. 건물에 접근했을 때는 게임을 실행하지 않고 등록된 동작만 알립니다. 장판을 선택하거나 함께 준비를 마친 뒤 `src/main.js`를 불러옵니다.
+- `community/hd.json`은 인원별 장판을 선언합니다. `node scripts/build-community.mjs`로 건물과 경기장 그래픽을 다시 만듭니다. `npm run build`는 원본과 고정 GameKit 파일을 `_site`로 복사합니다.
+
 ## 플레이 화면
 
 ![쌀콩팡 실제 플레이](docs/media/gameplay.gif)

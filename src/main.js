@@ -1,3 +1,5 @@
+import { community } from './community/launch.js';
+import { startCommunityDuel } from './net/community-duel.js';
 import { FieldLighting } from './render/field-lighting.js';
 import { FieldFxShader } from './render/field-fx-shader.js';
 import { WorldMaterials } from './render/world-materials.js';
@@ -12325,6 +12327,7 @@ class MatchLifecycle {
     static cancelSingleStart() {
         if (['idle', 'started'].includes(this.singleStart.phase)) return;
         this.disposeMatches('single-start-cancelled');
+        if (community) void community.requestReturn();
     }
 
     static retrySingleStart() {
@@ -12712,7 +12715,10 @@ class MatchLifecycle {
         ActiveViewState.role = r;
         ActiveViewState.roomCode = c;
         LogUtil.status('연결 중…');
-        ActiveViewState.transport = new RoomTransport(r, c, { matchNamespace: invite?.namespace });
+        ActiveViewState.transport = new RoomTransport(r, c, {
+            matchNamespace: invite?.namespace,
+            signalerFactory: invite?.signalerFactory,
+        });
         const deck = online ? online.deck : DeckEditor.getDeck(),
             mode = deckMode === 'random' || !deck.length ? 'random' : 'own';
         ActiveViewState.session = MatchLifecycle.createSession(
@@ -12906,7 +12912,7 @@ class MatchLifecycle {
         const sunshineToken = (MatchLifecycle.sunshineToken = {});
         LaunchScreens.renderCampaignSunshine(null);
         if (cleared && stage.act && campaignProgress.records)
-            void roster
+            sunshineToken.saved = roster
                 .recordClear(
                     clearRecord(stage, {
                         cleared: true,
@@ -12978,6 +12984,7 @@ class MatchLifecycle {
         const replayReady = !!ReplayPresentation.replaySourceSession()?.replayRecorder?.result;
         if (UiRegistry.refs.replaySaveBtn) UiRegistry.refs.replaySaveBtn.disabled = !replayReady;
         if (UiRegistry.refs.replayWatchBtn) UiRegistry.refs.replayWatchBtn.disabled = !replayReady;
+        if (community?.party) UiRegistry.refs.rematch.hidden = true;
         UiController.setUiScreen('result');
         UiRegistry.refs.result.scrollTop = 0;
         requestAnimationFrame(() => UiRegistry.refs.result?.focus?.({ preventScroll: true }));
@@ -13145,8 +13152,9 @@ class AppLifecycle {
             await LaunchScreens.prepareTitleBattle({ underBootGate: true });
             RallyBoot.finish('title');
             AppLifecycle.finishBootGate();
-            NetworkModuleLoader.ensureReady();
+            await NetworkModuleLoader.ensureReady();
         } catch (error) {
+            community?.fail('게임을 준비하지 못했어요.');
             RallyBoot.fail(error);
             window.__RALLY_STARTUP__.fail(error);
             console.error(error);
@@ -14766,6 +14774,7 @@ window.addEventListener('hashchange', () => {
 });
 
 UiController.bindImmediateButton(UiRegistry.refs.rematch, () => {
+    if (community?.party) return void community.requestReturn();
     const stage = campaignStage(MatchLifecycle.selectedCampaign);
     if (stage) MatchLifecycle.startCampaignStage(stage);
     else if (MatchLifecycle.singleMatch) {
@@ -15118,7 +15127,12 @@ if (debugAddress) {
     // Check screens have no switch for the music, so they stay without it.
     musicPlayer.setEnabled(false);
     void AppLifecycle.openDebugScene(createShowcaseRenderer);
-} else void startTitleApp();
+} else if (community)
+    void startTitleApp().catch((error) => {
+        console.error(error);
+        community.fail('쌀콩팡을 시작하지 못했어요.');
+    });
+else void startTitleApp();
 
 async function startTitleApp() {
     if (window.__RALLY_STARTUP__.phase === 'failed') return;
@@ -15303,6 +15317,7 @@ async function startTitleApp() {
         presence.setActive(false);
         online.cancel();
     });
+    let communityActive = false;
     LaunchScreens.install({
         createNavigation: RallyGamekit.createNavigation,
         showcaseSurface,
@@ -15334,6 +15349,10 @@ async function startTitleApp() {
                 MatchLifecycle.selectedCampaign = id;
             },
             onScreen: (screen) => {
+                if (communityActive && (!screen || screen === 'main' || screen === 'versus')) {
+                    void community.requestReturn();
+                    return;
+                }
                 syncPresence();
                 if (screen === 'versus') {
                     renderGuestProfile();
@@ -15406,12 +15425,45 @@ async function startTitleApp() {
                 MatchLifecycle.submitJoinRoom(deckMode);
             },
             leaveToTitle: () => {
+                if (community) return void community.requestReturn();
                 MatchLifecycle.leaveMatch();
                 LaunchScreens.replace('');
             },
         },
     });
-    void AppLifecycle.runBootAndStartApp();
+    if (community) {
+        community.onDeactivate(async () => {
+            communityActive = false;
+            presence.setActive(false);
+            online.cancel();
+            MatchLifecycle.disposeMatches('community-return');
+            LaunchScreens.closeTitleBattle();
+            await MatchLifecycle.sunshineToken?.saved;
+            for (const record of Object.values(playerSaves)) record.dispose();
+        });
+        DomUtil.byId('resultTitleBtn').textContent =
+            locale === 'en' ? 'Return to hall' : '대기방으로';
+    }
+    await AppLifecycle.runBootAndStartApp();
+    if (!community || community.signal.aborted || window.__RALLY_STARTUP__.phase === 'failed')
+        return;
+    communityActive = true;
+    if (community.party) {
+        const deck = DeckEditor.savedOnlineDeck() ?? LaunchRules.starterDeck;
+        startCommunityDuel({
+            connection: community,
+            deck,
+            connect: MatchLifecycle.connect.bind(MatchLifecycle),
+        });
+        return;
+    }
+    if (community.action === 'campaign') LaunchScreens.openTitleCampaign();
+    else if (community.action === 'ai') LaunchScreens.replace('play');
+    else {
+        LaunchScreens.replace('online');
+        LaunchScreens.actions.startOnlineMatch();
+    }
+    community.ready();
 }
 
 export {
