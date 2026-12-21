@@ -38,12 +38,17 @@ function localRoomCode(token) {
 }
 
 class RoomTransport {
-    constructor(role, roomCode, { signalMode = 'nostr', matchNamespace, signalerFactory } = {}) {
+    constructor(
+        role,
+        roomCode,
+        { signalMode = 'nostr', matchNamespace, signalerFactory, collisionCheckMs } = {},
+    ) {
         this.role = role;
         this.roomCode = roomCode;
         this.signalMode = signalerFactory ? 'community' : signalMode;
         this.matchNamespace = matchNamespace;
         this.signalerFactory = signalerFactory;
+        this.collisionCheckMs = collisionCheckMs;
         this.room = null;
         this.unsubscribers = [];
         this.openController = null;
@@ -104,7 +109,7 @@ class RoomTransport {
                 disconnectGraceMs: DISCONNECT_GRACE_MS,
                 retryMs: SIGNAL_RETRY_MS,
                 // Local pairs and authenticated hall pairs do not share public discovery.
-                collisionCheckMs: local || this.signalerFactory ? 0 : undefined,
+                collisionCheckMs: local ? 0 : this.collisionCheckMs,
             });
         } catch (error) {
             if (!controller.signal.aborted && !this.intentionalClose)
