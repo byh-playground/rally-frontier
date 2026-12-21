@@ -2,9 +2,9 @@ import { bootCommunityGame } from './community/bridge.js';
 import { actions, activateCommunity } from './community/launch.js';
 
 // The hidden building advertises its capabilities without opening saves, a GPU or a match.
-async function boot() {
+async function boot(importGame) {
     try {
-        await import('./main.js');
+        await importGame();
     } catch (error) {
         window.__RALLY_STARTUP__.fail(error);
         throw error;
@@ -32,8 +32,8 @@ void bootCommunityGame({
         ready: (win) => win.document.documentElement.dataset.battlePreview === 'playing',
         start: (win) => () => win.stopBattlePreview?.(),
     },
-    load(connection) {
-        if (!connection) return boot();
+    load(connection, importGame) {
+        if (!connection) return boot(importGame);
         activateCommunity(connection);
         // The standalone boot gate can stay open for a manual reload. A hall
         // must cancel the joint launch as soon as that gate reports failure.
@@ -45,6 +45,6 @@ void bootCommunityGame({
         });
         watch.observe(gate, { attributes: true, attributeFilter: ['data-boot-state'] });
         connection.signal.addEventListener('abort', () => watch.disconnect(), { once: true });
-        return boot();
+        return boot(importGame);
     },
 });

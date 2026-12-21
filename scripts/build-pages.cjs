@@ -53,6 +53,14 @@ function verifySource(root = path.resolve(__dirname, '..')) {
     const main = fs.readFileSync(path.join(root, 'src/core/gamekit.js'), 'utf8');
     if (!html.includes('src="./src/entry.js"') || !html.includes('href="./src/styles/game.css"'))
         throw Error('Original entrypoint missing');
+    const entries = html.match(/<link\b[^>]*\bdata-community-entry\b[^>]*>/gi) ?? [];
+    if (
+        entries.length !== 1 ||
+        !entries[0].includes('rel="modulepreload"') ||
+        !entries[0].includes('href="./src/main.js"') ||
+        !fs.existsSync(path.join(root, 'src/main.js'))
+    )
+        throw Error('Missing Community modulepreload entry');
     // The lock resolves from the repository root next to src/, so the page and the simulation Worker read the same file.
     if (
         !main.includes("const RALLY_ASSET_ROOT=new URL('../../',import.meta.url);") ||

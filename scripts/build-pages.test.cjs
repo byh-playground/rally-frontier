@@ -164,3 +164,20 @@ test('native source provenance reads only the canonical dependency lock', (t) =>
     );
     assert.throws(() => verifySource(dir), /lock descriptor mismatch/);
 });
+
+test('rejects a missing or duplicate Community preload and missing game source', (t) => {
+    const dir = fixture(t);
+    const file = path.join(dir, 'index.html');
+    const html = fs.readFileSync(file, 'utf8');
+    for (const invalid of [
+        html.replace('data-community-entry', ''),
+        html.replace('</head>', '<link data-community-entry /></head>'),
+        html.replace('rel="modulepreload"', 'rel="prefetch"'),
+    ]) {
+        fs.writeFileSync(file, invalid);
+        assert.throws(() => verifySource(dir), /Community modulepreload/);
+    }
+    fs.writeFileSync(file, html);
+    fs.unlinkSync(path.join(dir, 'src/main.js'));
+    assert.throws(() => verifySource(dir), /Community modulepreload/);
+});
