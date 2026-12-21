@@ -1,0 +1,39 @@
+{
+    "version": 3,
+    "sdk": 3,
+    "id": "rally",
+    "name": "쌀콩팡!",
+    "building": "building.json",
+    "interior": "interior.json",
+    "actions": [
+        {
+            "id": "campaign",
+            "name": "캠페인",
+            "surface": "game"
+        },
+        {
+            "id": "ai",
+            "name": "AI 대전",
+            "surface": "game"
+        },
+        {
+            "id": "online",
+            "name": "온라인 대전",
+            "surface": "game",
+            "party": true
+        }
+    ],
+    "rooms": [
+        {
+            "minPlayers": 1,
+            "maxPlayers": 1,
+            "actions": ["campaign", "ai", "online"]
+        },
+        {
+            "minPlayers": 2,
+            "maxPlayers": 2,
+            "actions": ["ready"],
+            "startAction": "online"
+        }
+    ]
+}

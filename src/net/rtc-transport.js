@@ -38,11 +38,12 @@ function localRoomCode(token) {
 }
 
 class RoomTransport {
-    constructor(role, roomCode, { signalMode = 'nostr', matchNamespace } = {}) {
+    constructor(role, roomCode, { signalMode = 'nostr', matchNamespace, signalerFactory } = {}) {
         this.role = role;
         this.roomCode = roomCode;
-        this.signalMode = signalMode;
+        this.signalMode = signalerFactory ? 'community' : signalMode;
         this.matchNamespace = matchNamespace;
+        this.signalerFactory = signalerFactory;
         this.room = null;
         this.unsubscribers = [];
         this.openController = null;
@@ -94,16 +95,16 @@ class RoomTransport {
                 room: local ? localRoomCode(this.roomCode) : String(this.roomCode),
                 namespace: this.matchNamespace ?? RALLY_NOSTR_NAMESPACE,
                 version: PRODUCT_VERSION,
-                relays: RALLY_NOSTR_RELAYS,
+                relays: this.signalerFactory ? [] : RALLY_NOSTR_RELAYS,
                 rtcConfig: { iceServers: local ? [] : RALLY_ICE_SERVERS },
-                signalerFactory: local ? netcode.createLocalSignaler : undefined,
+                signalerFactory: local ? netcode.createLocalSignaler : this.signalerFactory,
                 timeoutMs: this.role === 'host' ? HOST_WAIT_MS : GUEST_FIND_MS,
                 reconnectTimeoutMs: RECONNECT_BUDGET_MS,
                 peerTimeoutMs: P2P_CONNECT_ATTEMPT_TIMEOUT_MS,
                 disconnectGraceMs: DISCONNECT_GRACE_MS,
                 retryMs: SIGNAL_RETRY_MS,
-                // Two rooms in one page cannot collide on a code, so a local host need not listen for one.
-                collisionCheckMs: local ? 0 : undefined,
+                // Local pairs and authenticated hall pairs do not share public discovery.
+                collisionCheckMs: local || this.signalerFactory ? 0 : undefined,
             });
         } catch (error) {
             if (!controller.signal.aborted && !this.intentionalClose)
