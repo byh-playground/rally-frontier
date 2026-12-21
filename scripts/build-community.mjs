@@ -1,5 +1,7 @@
 // Editable pixel materials and world-space geometry for the granary arena.
 // Run from the game root with Node 22.13+; no browser rasterization or fonts.
+// 아이콘 재생성에는 인접한 bloom-community 체크아웃과 해당 폴더의 npm ci가 필요합니다.
+import { writeHallIcons } from '../../bloom-community/tools/hall-art.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { format, resolveConfig } from 'prettier';
 import { crc32, deflateSync } from 'node:zlib';
@@ -450,83 +452,21 @@ image(
     },
     2,
 );
-const symbols = [
-    [
-        '......ww..',
-        '..wwwwww..',
-        '..wyywwww.',
-        '..wyyyyww.',
-        '..wyywww..',
-        '..wwww....',
-        '..w.......',
-        '..w.......',
-        '.www......',
-        'wwwww.....',
-    ],
-    [
-        '...wwww...',
-        '..wyyyyw..',
-        '.wwwwwwww.',
-        'wyywwwwyyw',
-        'wyyw..wyyw',
-        'wyyw..wyyw',
-        'wwwwwwwwww',
-        '..wyyyyw..',
-        '..wwwwww..',
-        '...w..w...',
-    ],
-    [
-        'ww......ww',
-        'www....www',
-        '.www..www.',
-        '..wwwwww..',
-        '...wwww...',
-        '..ywwwwy..',
-        '.yww..wwy.',
-        'yywy..ywyy',
-        '.y..yy..y.',
-        'y........y',
-    ],
-    [
-        'wwwww.....',
-        'wyyyw..w..',
-        'wyyw...ww.',
-        'wyyw....ww',
-        'wyywwwwwww',
-        'wyywwwwwww',
-        'wyyw....ww',
-        'wyyw...ww.',
-        'wyyyw..w..',
-        'wwwww.....',
-    ],
-];
-image(
-    'icons',
-    48,
-    12,
-    (put) =>
-        symbols.forEach((symbol, i) =>
-            symbol.forEach((line, y) =>
-                [...line].forEach((color, x) =>
-                    put(i * 12 + x + 1, y + 1, color === 'w' ? white : color === 'y' ? gold : null),
-                ),
-            ),
-        ),
-    2,
-);
+writeHallIcons();
 const pads = [
-    ['campaign', 480, 188, '#ffcb62'],
+    ['campaign', 558, 188, '#ffcb62'],
     ['ai', 380, 278, '#71daff'],
     ['online', 580, 278, '#ff946f'],
     ['exit', 480, 430, '#ffdb94'],
     ['ready', 480, 270, '#72ffc0'],
-].map(([id, x, y, color], i) => ({
+    ['showcase', 402, 188, '#e2a7ff', 6],
+].map(([id, x, y, color, index], i) => ({
     id,
     x,
     y,
     color,
     radius: 31,
-    ...(id === 'ready' ? {} : { icon: [i * 24, 0, 24, 24] }),
+    ...(id === 'ready' ? {} : { icon: [(index ?? i) * 24, 0, 24, 24] }),
 }));
 await save('interior', {
     version: 1,

@@ -14861,7 +14861,8 @@ window.addEventListener('blur', () => {
 });
 
 // 페이지가 실제로 사용자에게 보여지는 동안 화면 자동 꺼짐을 최대한 방지한다.
-AppLifecycle.requestScreenWakeLock();
+const battlePreview = new URLSearchParams(location.search).get('showcaseDemo') === '1';
+if (!battlePreview) AppLifecycle.requestScreenWakeLock();
 
 /* Title-screen procedural scene. Pure presentation: fixed local paths, no StrategySim state. */
 (function initTitleScene() {
@@ -15093,8 +15094,10 @@ AppLifecycle.requestScreenWakeLock();
 
 // Deployment metadata is optional diagnostics. Its fetch never gates game startup.
 
-BuildMetadataPresentation.renderBuildMetadata();
-void BUILD_META.load().then(() => BuildMetadataPresentation.renderBuildMetadata());
+if (!battlePreview) {
+    BuildMetadataPresentation.renderBuildMetadata();
+    void BUILD_META.load().then(() => BuildMetadataPresentation.renderBuildMetadata());
+}
 
 const createShowcaseRenderer = (canvas, fxCanvas) => {
     const renderer = new GLRenderer(canvas, { deferLoop: true, showcase: true, fxCanvas });
@@ -15108,9 +15111,11 @@ let usageMetrics = null;
 // A debug address (`?debug=1&scene=…`) opens one scene of src/debug-scenes.js instead of the title and match flow.
 // It and automated tests (navigator.webdriver) keep the player saves in memory, so they never touch the real ones.
 const debugAddress = new URLSearchParams(location.search).has('debug');
-const playerSaves = openPlayerSaves(RallyGamekit, {
-    isolated: debugAddress || navigator.webdriver === true,
-});
+const playerSaves = battlePreview
+    ? null
+    : openPlayerSaves(RallyGamekit, {
+          isolated: debugAddress || navigator.webdriver === true,
+      });
 let guestProfileStore;
 function rallyGuestProfile() {
     return (guestProfileStore ??= RallyNetcode.createGuestProfile({
@@ -15124,7 +15129,10 @@ function guestProfileLabel(profile, fallback) {
     return `${profile.nickname}${tag ?? ''}`;
 }
 
-if (debugAddress) {
+if (battlePreview) {
+    musicPlayer.setEnabled(false);
+    void playBattlePreview();
+} else if (debugAddress) {
     // Check screens have no switch for the music, so they stay without it.
     musicPlayer.setEnabled(false);
     void AppLifecycle.openDebugScene(createShowcaseRenderer);
@@ -15134,6 +15142,47 @@ if (debugAddress) {
         community.fail('쌀콩팡을 시작하지 못했어요.');
     });
 else void startTitleApp();
+
+// The showcase document owns one looping title scenario and no player session.
+async function playBattlePreview() {
+    if (!window.__RALLY_STARTUP__.begin()) return;
+    const root = document.documentElement;
+    root.dataset.battlePreview = 'loading';
+    const stage = document.getElementById('titleBattle');
+    document.body.append(stage);
+    const surface = createShowcaseHost(createShowcaseRenderer);
+    const lifetime = new AbortController();
+    function close() {
+        if (lifetime.signal.aborted) return;
+        lifetime.abort();
+        surface.dispose();
+        root.dataset.battlePreview = 'closed';
+    }
+    function fail(error) {
+        if (lifetime.signal.aborted) return;
+        close();
+        window.__RALLY_STARTUP__.fail(error);
+    }
+    window.stopBattlePreview = close;
+    window.addEventListener('pagehide', close, { once: true, signal: lifetime.signal });
+    try {
+        const mount = surface.mount({
+            container: stage,
+            scene: { kind: 'title', onError: fail },
+            active: true,
+        });
+        document.addEventListener('visibilitychange', () => mount.setActive(!document.hidden), {
+            signal: lifetime.signal,
+        });
+        if (!(await mount.ready)) return;
+        await mount.presented;
+        if (lifetime.signal.aborted) return;
+        AppLifecycle.finishBootGate();
+        root.dataset.battlePreview = 'playing';
+    } catch (error) {
+        fail(error);
+    }
+}
 
 async function startTitleApp() {
     if (window.__RALLY_STARTUP__.phase === 'failed') return;

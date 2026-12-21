@@ -224,6 +224,17 @@ button:disabled {
     aspect-ratio: 1;
     transform: translateX(-50%);
 }
+html[data-battle-preview='playing'] #bootGate,
+html[data-battle-preview] body > :not(#titleBattle, #bootGate) {
+    display: none !important;
+}
+html[data-battle-preview] body > #titleBattle {
+    position: fixed;
+    inset: 0;
+    background: #a5bd80;
+    overflow: hidden;
+    pointer-events: none;
+}
 .game-title {
     position: absolute;
     left: 12px;
