@@ -4932,7 +4932,7 @@
     "pads": [
         {
             "id": "campaign",
-            "x": 480,
+            "x": 558,
             "y": 188,
             "color": "#ffcb62",
             "radius": 31,
@@ -4962,6 +4962,14 @@
             "radius": 31,
             "icon": [72, 0, 24, 24]
         },
-        { "id": "ready", "x": 480, "y": 270, "color": "#72ffc0", "radius": 31 }
+        { "id": "ready", "x": 480, "y": 270, "color": "#72ffc0", "radius": 31 },
+        {
+            "id": "showcase",
+            "x": 402,
+            "y": 188,
+            "color": "#e2a7ff",
+            "radius": 31,
+            "icon": [144, 0, 24, 24]
+        }
     ]
 }

@@ -7,6 +7,11 @@
     "interior": "interior.json",
     "actions": [
         {
+            "id": "showcase",
+            "name": "쇼케이스",
+            "surface": "panel"
+        },
+        {
             "id": "campaign",
             "name": "캠페인",
             "surface": "game"
@@ -27,12 +32,12 @@
         {
             "minPlayers": 1,
             "maxPlayers": 1,
-            "actions": ["campaign", "ai", "online"]
+            "actions": ["showcase", "campaign", "ai", "online"]
         },
         {
             "minPlayers": 2,
             "maxPlayers": 2,
-            "actions": ["ready"],
+            "actions": ["showcase", "ready"],
             "startAction": "online"
         }
     ]
