@@ -1,3 +1,4 @@
+import { bindShowcasePause } from './community/bridge.js';
 import { community } from './community/launch.js';
 import { startCommunityDuel } from './net/community-duel.js';
 import { FieldLighting } from './render/field-lighting.js';
@@ -15152,9 +15153,11 @@ async function playBattlePreview() {
     document.body.append(stage);
     const surface = createShowcaseHost(createShowcaseRenderer);
     const lifetime = new AbortController();
+    let unbindShowcasePause = null;
     function close() {
         if (lifetime.signal.aborted) return;
         lifetime.abort();
+        unbindShowcasePause?.();
         surface.dispose();
         root.dataset.battlePreview = 'closed';
         delete root.dataset.showcaseReady;
@@ -15164,7 +15167,6 @@ async function playBattlePreview() {
         close();
         window.__RALLY_STARTUP__.fail(error);
     }
-    window.stopBattlePreview = close;
     window.addEventListener('pagehide', close, { once: true, signal: lifetime.signal });
     try {
         const mount = surface.mount({
@@ -15172,15 +15174,39 @@ async function playBattlePreview() {
             scene: { kind: 'title', onError: fail },
             active: true,
         });
-        document.addEventListener('visibilitychange', () => mount.setActive(!document.hidden), {
+        // The hall keeps this demo document alive while the panel is closed,
+        // so closing pauses instead of disposing and reopening resumes the
+        // same scene: setActive(false) stops the battle simulation and the
+        // render loop together, and the scenario clock resets on resume.
+        // Until the first frame is presented the demo keeps running even
+        // when paused, because readiness needs that frame; syncPlayback
+        // applies a pending pause as soon as it lands.
+        let showcasePaused = false;
+        let presented = false;
+        const syncPlayback = () => {
+            mount.setActive(!document.hidden && (!showcasePaused || !presented));
+            if (presented) root.dataset.battlePreview = showcasePaused ? 'paused' : 'playing';
+        };
+        document.addEventListener('visibilitychange', syncPlayback, {
             signal: lifetime.signal,
+        });
+        unbindShowcasePause = bindShowcasePause({
+            pause() {
+                showcasePaused = true;
+                syncPlayback();
+            },
+            resume() {
+                showcasePaused = false;
+                syncPlayback();
+            },
         });
         if (!(await mount.ready)) return;
         await mount.presented;
         if (lifetime.signal.aborted) return;
+        presented = true;
         AppLifecycle.finishBootGate();
-        root.dataset.battlePreview = 'playing';
         root.dataset.showcaseReady = '1';
+        syncPlayback();
     } catch (error) {
         fail(error);
     }

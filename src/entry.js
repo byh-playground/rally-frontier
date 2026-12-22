@@ -28,7 +28,9 @@ void bootCommunityGame({
                 en: 'Extend your range and attack the enemy base!',
             },
         ],
-        start: (win) => () => win.stopBattlePreview?.(),
+        // No start cleanup: the demo binds the showcase pause convention
+        // itself, so closing the panel pauses it and reopening resumes the
+        // same scene instead of disposing it.
     },
     load(connection, importGame) {
         if (!connection) return boot(importGame);
