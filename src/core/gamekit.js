@@ -248,6 +248,8 @@ try {
             'PresentationStages',
             'RenderObject',
             'WebGLDevice',
+            'PostProcess2D',
+            'resolvePostProcessPreset',
             'estimateTextureAtlasLayers',
             'createDOMInput',
             'CameraViewport',

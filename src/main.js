@@ -1,6 +1,7 @@
 import { community } from './community/launch.js';
 import { startCommunityDuel } from './net/community-duel.js';
 import { FieldLighting } from './render/field-lighting.js';
+import { RallyPostProcess } from './render/post-process.js';
 import { FieldFxShader } from './render/field-fx-shader.js';
 import { WorldMaterials } from './render/world-materials.js';
 import { GROUND_GPU_FLOATS, SurfaceMaterial, WORLD_CEL_GLSL } from './render/world-cel.js';
@@ -345,6 +346,7 @@ class RenderPassProfiler {
             'world',
             'overlay',
             'ui-fx',
+            'post',
             'camera-compose',
             'minimap',
         ];
@@ -1017,6 +1019,12 @@ class GLRenderer {
             RallyGamekit,
             !debugMaterials.has('debug') || debugMaterials.get('materials') !== '0',
         );
+        // Visual-floor med preset; a debug scene can A/B it with post=0.
+        this.postProcess = new RallyPostProcess(
+            this.device,
+            RallyGamekit,
+            !debugMaterials.has('debug') || debugMaterials.get('post') !== '0',
+        );
         this.grainTeamRings = Object.fromEntries(
             ['friendly', 'enemy', 'neutral'].map((relation) => [
                 relation,
@@ -1448,6 +1456,7 @@ class GLRenderer {
             this.frameComposition.texture = null;
             this.frameComposition.width = this.frameComposition.height = 0;
         }
+        this.postProcess?.dispose();
         this.fxCanvas.style.transform = '';
         this.canvas.width = this.canvas.height = 1;
         this.fxCanvas.width = this.fxCanvas.height = 1;
@@ -1477,6 +1486,7 @@ class GLRenderer {
             this.fxCanvas.width = w;
             this.fxCanvas.height = h;
         }
+        this.postProcess?.resize(w, h, cssW, cssH);
     }
 
     prepareWorldMaterials() {
@@ -10535,6 +10545,7 @@ class GLRenderer {
             if (!this.showcase || !this.replayObserverAll)
                 this.passProfiler.measure('overlay', () => this.renderOverlayPass());
             this.passProfiler.measure('ui-fx', () => this.renderUiFxPass());
+            this.passProfiler.measure('post', () => this.postProcess.render());
             this.passProfiler.measure('camera-compose', () => this.renderCameraShakePass());
             if (!this.showcase)
                 this.passProfiler.measure('minimap', () => this.renderMinimapPass());
