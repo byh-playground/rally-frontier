@@ -85,7 +85,7 @@ jobs:
 
     relay:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        needs: prepare
+        needs: [prepare, deploy]
         uses: byh-playground/bloom-reference/.github/workflows/game-worker.yml@212d73f6567e203e78a9d83fd6e366d74000365d
         with:
             publish: true
@@ -105,8 +105,8 @@ jobs:
             CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
     deploy:
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (needs.relay.outputs.result == 'deployed' || needs.relay.outputs.result == 'reused')
-        needs: [prepare, relay]
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        needs: prepare
         runs-on: ubuntu-latest
         permissions:
             contents: read
