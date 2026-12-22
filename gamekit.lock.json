@@ -1,15 +1,15 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "sourceCommit": "92f8d7907baf11fd66f280fa56eb73f1ec9c5617",
-    "distCommit": "2e01f216b3bfac6ccd545fba0064d79e7280635e",
+    "sourceCommit": "06bc6d575283cb7b6e2caf57d538ec94d6f42e75",
+    "distCommit": "6692583cea439f497e643048c2ad9b4aa9848b5d",
     "modules": {
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "d1cc3f20879b92f8013ced2027cdfc5af7d48daa80d8e96b86fc8035331a659f"
+            "sha256": "9b9fe125dc282515fc2e1081730c4d209da00382ecd5e3ed2f4cbb47998d6c94"
         },
         "rollback": {
             "file": "rollback.js",
-            "sha256": "342d3735cfb59fd3fa4126a295634183fe05eeb2838341a80afb8f4bc26ad7b2"
+            "sha256": "92642d91b714da5f9a99ba062c4eff8cfb46d64819a63f3b9e0df6fc767cf941"
         },
         "deterministic": {
             "file": "deterministic.js",
@@ -21,7 +21,7 @@
         },
         "transport": {
             "file": "transport.js",
-            "sha256": "f9a50846ff8d4f2010ac6d5151632fd9a7676f8a2b6961e997815a6179e3f074"
+            "sha256": "47e23087f4171e1b12e43cba0fb0abc961fd169f5114f9adacdd6865f7b7aa5f"
         },
         "interpolation": {
             "file": "interpolation.js",
@@ -33,7 +33,7 @@
         },
         "rendering": {
             "file": "rendering.js",
-            "sha256": "8a3e7e614f6be4206d15a4b04e0557f3625ef7f2e28d303087bb9fe71bb76066"
+            "sha256": "d82a50136274f76ccbbea69fa20427b45fb93dc262c2b0def64b5828e65ec467"
         },
         "vectorAssets": {
             "file": "vector-assets.js",
@@ -109,12 +109,12 @@
         },
         "simulationHost": {
             "file": "simulation-host.js",
-            "sha256": "a8cfd1a14676dc494356338ba107eda504b0d1464176bd122f8c27d576a70bf1"
+            "sha256": "3612e936976a9e49d3efefca4659e1fb22c4c558e23b6ccc4004c59f67b23f1b"
         },
         "simulationWorker": {
             "file": "simulation-host-worker.js",
             "sha256": "3c02962c933f83d21c74cb93a35757b6e3c1b9f2da65604569458e2ce60668d3"
         }
     },
-    "distManifestSha256": "ff1837538ec372bbbee0f51b1837022cd7132e13a1b162b2c53145ab6e18b9b7"
+    "distManifestSha256": "04924cb275635b82fa2a084f27cb23992fed9779141a55ffaf32d995ab6ae811"
 }
