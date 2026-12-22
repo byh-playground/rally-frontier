@@ -108,5 +108,4 @@ export const Coconut = defineUnit({
             ],
         },
     ],
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

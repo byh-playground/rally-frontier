@@ -54,5 +54,4 @@ export const Pea = defineUnit({
         fire: '단발 · 중심 강타',
         notes: ['좁은 착탄점에 큰 피해를 주고 전열을 잡아요.'],
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

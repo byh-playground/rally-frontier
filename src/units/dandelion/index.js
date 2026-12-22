@@ -42,5 +42,4 @@ export const Dandelion = defineUnit({
             '비행 중엔 공격하지 않고, 투입탄을 쏘는 대공 병종과 포탑에만 맞아요.',
         ],
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

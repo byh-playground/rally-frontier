@@ -74,5 +74,4 @@ export const Chili = defineUnit({
             '지상 적만 태우며, 공중 적과 포탄에는 닿지 않아요. 건물에는 피해가 절반만 들어가요.',
         ],
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

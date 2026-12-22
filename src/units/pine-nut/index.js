@@ -63,5 +63,4 @@ export const PineNut = defineUnit({
             ],
         },
     ],
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

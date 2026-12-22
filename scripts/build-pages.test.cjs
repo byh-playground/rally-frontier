@@ -53,10 +53,18 @@ test('Pages artifact bundles both executable entries and preserves assets and re
     const html = fs.readFileSync(path.join(output, 'index.html'), 'utf8');
     const graph = JSON.parse(fs.readFileSync(path.join(output, 'gamekit-release.json')));
     for (const source of ['src/main.js', 'src/entry.js', 'src/session/session-runtime.js']) {
-        assert.ok(graph.entries[source] && html.includes(graph.entries[source]));
+        assert.ok(graph.entries[source]);
         assert.ok(fs.existsSync(path.join(output, graph.entries[source])));
         assert.ok(!html.includes('./' + source + '"'));
     }
+    // Document entries are preloaded; the session runtime is a lazy entry
+    // resolved from the manifest when a match starts.
+    for (const source of ['src/main.js', 'src/entry.js']) {
+        assert.ok(html.includes(graph.entries[source]));
+        assert.ok(graph.preloads.includes(graph.entries[source]));
+    }
+    assert.ok(!html.includes(graph.entries['src/session/session-runtime.js']));
+    assert.ok(!graph.preloads.includes(graph.entries['src/session/session-runtime.js']));
     for (const asset of sourcePaths.filter((asset) => asset !== 'index.html'))
         compareTree(path.join(dir, asset), path.join(dir, '_site', asset));
     assert.equal(metadata.format, 'gamekit-browser');
@@ -84,6 +92,28 @@ test('Pages artifact bundles both executable entries and preserves assets and re
         ),
         fs.readFileSync(path.join(dir, '.cache/gamekit/simulation-host-worker.js')),
     );
+    // Pinned modules ship as one combined file per realm, not one fetch per
+    // module; only the simulation Worker script stays a separate file.
+    const sdkDir = path.join(dir, '_site/src/generated/gamekit', lock.distCommit);
+    assert.deepEqual(fs.readdirSync(sdkDir).sort(), [
+        'modules.bin',
+        'session-modules.bin',
+        'simulation-host-worker.js',
+    ]);
+    const { decodeGamekitBundle, moduleFiles } = require('../src/core/gamekit-release.js');
+    const bundle = decodeGamekitBundle(fs.readFileSync(path.join(sdkDir, 'modules.bin')));
+    assert.deepEqual(
+        [...bundle.keys()].sort(),
+        Object.keys(moduleFiles)
+            .filter((name) => name !== 'simulationWorker')
+            .sort(),
+    );
+    for (const [name, entry] of bundle)
+        assert.deepEqual(
+            Buffer.from(entry.bytes),
+            fs.readFileSync(path.join(dir, '.cache/gamekit', entry.file)),
+            name,
+        );
     assert.equal(metadata.productVersion, require('./product-version.cjs').readProductVersion(dir));
     fs.writeFileSync(path.join(dir, '_site/stale.html'), 'old');
     buildPages(dir);

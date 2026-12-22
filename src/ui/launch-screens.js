@@ -22,6 +22,20 @@ const SUNSHINE_LABELS = Object.freeze({
 // Routes: #/ title, #/versus, #/settings, #/friend, #/online, #/help, #/play, #/play/menu, #/play/help, #/play/<grain> card detail, #/result, and
 // and the campaign: #/campaign/intro, #/campaign, #/campaign/<chapter>?stage=<id> (CampaignScreen).
 // The game owns matches; this module owns which screen and sheet the address shows, and asks the game through `actions`.
+// Campaign styles are not boot-critical: neither the title nor the showcase
+// demo needs them, so they load on first campaign/match entry instead of
+// competing with the entry graph in index.html.
+let campaignStylesLoaded = false;
+function useCampaignStyles() {
+    if (campaignStylesLoaded) return;
+    campaignStylesLoaded = true;
+    for (const file of ['campaign-presentation.css', 'campaign-screen.css']) {
+        const style = document.createElement('link');
+        style.rel = 'stylesheet';
+        style.href = new URL('../styles/' + file, import.meta.url).href;
+        document.head.append(style);
+    }
+}
 const SCREENS = new Set([
     'main',
     'versus',
@@ -200,6 +214,7 @@ export class LaunchScreens {
         }
         this.renderSoundButtons();
         const CAMPAIGN = SCREEN === 'campaign';
+        if (CAMPAIGN || SCREEN === 'play') useCampaignStyles();
         if (CAMPAIGN && !CampaignScreen.render(ITEM, route.query)) {
             this.replace('campaign');
             return;
@@ -263,6 +278,7 @@ export class LaunchScreens {
     }
 
     static openTitleCampaign() {
+        useCampaignStyles();
         const { roster, campaignProgress } = this.actions;
         if (campaignProgress.needsIntroduction) {
             this.go('campaign', CampaignScreen.introRoute);

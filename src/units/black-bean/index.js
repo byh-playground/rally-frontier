@@ -83,5 +83,4 @@ export const BlackBean = defineUnit({
             ],
         },
     ],
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

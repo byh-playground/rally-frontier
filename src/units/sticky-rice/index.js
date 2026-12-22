@@ -74,5 +74,4 @@ export const StickyRice = defineUnit({
             ],
         },
     ],
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

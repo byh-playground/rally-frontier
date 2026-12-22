@@ -83,8 +83,9 @@
 //   card     deck card and card detail copy
 //   help     optional in-game help entries { section, summary, paragraphs }; section names a
 //            [data-unit-help] slot in index.html (hero, construction)
-//   sprite   () => Promise of the art contract (./<id>/sprite.js SPRITE), a lazy import so the
-//            simulation Worker never loads art. Fields:
+//   sprite   the art contract (./<id>/sprite.js SPRITE), imported statically by
+//            src/render/grain-sprite-registry.js in UNITS order; the simulation
+//            Worker reads UNITS but never the registry, so it never loads art. Fields:
 //              load, renderer, portrait, groundY, art?, artScale?, heroBasic?, fruitAttack?
 //              shell?      { draw, turn?, flight?: 'ear'|'cone'|'soldier', sheet?,
 //                          particleTrail?, aimFallback?, depthTest? }; without it the cannon
@@ -641,7 +642,6 @@ export function defineUnit({ id, hero = false, versusOnly = false, help = [], ..
     for (const key of REQUIRED)
         if (!parts[key] || typeof parts[key] !== 'object')
             throw new Error(`병종 ${id}에 ${key}가 없습니다.`);
-    if (typeof parts.sprite !== 'function') throw new Error(`병종 ${id}에 sprite 로더가 없습니다.`);
     const unit = { ...parts.unit };
     if (unit.poise !== undefined) ImpactPoise.validateDefinition(id, unit.poise);
     // A flight (UnitFlight) is a walking soldier's one way of moving: it takes the ordinary melee path once landed.
@@ -855,6 +855,5 @@ export function defineUnit({ id, hero = false, versusOnly = false, help = [], ..
         visual: Object.freeze({ ...parts.visual }),
         card: Object.freeze({ ...parts.card }),
         help: Object.freeze(help.map((entry) => Object.freeze({ ...entry }))),
-        sprite: parts.sprite,
     });
 }
