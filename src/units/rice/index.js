@@ -47,5 +47,4 @@ export const Rice = defineUnit({
         fire: '5갈래 산탄',
         notes: ['산탄 5발로 좌우 전열을 훑어요.'],
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

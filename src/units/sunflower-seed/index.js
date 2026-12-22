@@ -62,5 +62,4 @@ export const SunflowerSeed = defineUnit({
         notes: [],
         airNote: '적 투입탄과 공중 적을 먼저 연사하고, 공중에 적이 없으면 지상을 쏴요.',
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

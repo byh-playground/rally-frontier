@@ -61,5 +61,4 @@ export const Popcorn = defineUnit({
             '닿기 전에 쓰러져도 절반 피해로 폭발해요.',
         ],
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

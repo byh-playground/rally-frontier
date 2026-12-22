@@ -13,7 +13,6 @@ async function boot(importGame) {
 void bootCommunityGame({
     actions,
     showcase: {
-        src: './?showcaseDemo=1',
         title: { ko: '쌀콩팡!', en: 'Rice, Beans & Boom!' },
         tips: [
             {
@@ -29,22 +28,11 @@ void bootCommunityGame({
                 en: 'Extend your range and attack the enemy base!',
             },
         ],
-        ready: (win) => win.document.documentElement.dataset.battlePreview === 'playing',
         start: (win) => () => win.stopBattlePreview?.(),
     },
     load(connection, importGame) {
         if (!connection) return boot(importGame);
         activateCommunity(connection);
-        // The standalone boot gate can stay open for a manual reload. A hall
-        // must cancel the joint launch as soon as that gate reports failure.
-        const gate = document.documentElement;
-        const watch = new MutationObserver(() => {
-            if (gate.dataset.bootState === 'failed')
-                connection.fail('쌀콩팡 리소스를 불러오지 못했어요.');
-            if (['failed', 'ready'].includes(gate.dataset.bootState)) watch.disconnect();
-        });
-        watch.observe(gate, { attributes: true, attributeFilter: ['data-boot-state'] });
-        connection.signal.addEventListener('abort', () => watch.disconnect(), { once: true });
         return boot(importGame);
     },
 });

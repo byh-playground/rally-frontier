@@ -86,5 +86,4 @@ export const Ginkgo = defineUnit({
             ],
         },
     ],
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

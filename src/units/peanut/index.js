@@ -62,5 +62,4 @@ export const Peanut = defineUnit({
             '적 병사가 길을 막으면 아군의 엄호가 필요해요.',
         ],
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

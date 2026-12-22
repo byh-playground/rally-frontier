@@ -1,1 +1,4 @@
-{ "community": true }
+{
+    "community": true,
+    "entries": ["src/session/session-runtime.js"]
+}

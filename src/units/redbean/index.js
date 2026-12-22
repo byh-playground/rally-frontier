@@ -68,5 +68,4 @@ export const Redbean = defineUnit({
         fire: '적진 깊숙이 3연사',
         notes: ['시간차로 투입되어 적에게 뛰어들어 내려찍어요.'],
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

@@ -70,5 +70,4 @@ export const Cotton = defineUnit({
             '체력이 약해 쓰러지면 번개가 끊겨요. 건물에는 피해가 절반만 들어가요.',
         ],
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

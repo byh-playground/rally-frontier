@@ -160,5 +160,4 @@ export const Watermelon = defineUnit({
             ],
         },
     ],
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

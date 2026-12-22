@@ -66,5 +66,4 @@ export const Chestnut = defineUnit({
             '착지점에서 흩어져 거리를 두고 가시를 쏴요. 가시가 느려 움직이는 적은 자주 빗나가요.',
         ],
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

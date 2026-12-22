@@ -89,5 +89,4 @@ export const Acorn = defineUnit({
             '1초 동안 0.2초마다 주변 적을 최대 세 명씩 때리고, 마지막 타격에서만 밀어내요.',
         ],
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

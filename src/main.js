@@ -15157,6 +15157,7 @@ async function playBattlePreview() {
         lifetime.abort();
         surface.dispose();
         root.dataset.battlePreview = 'closed';
+        delete root.dataset.showcaseReady;
     }
     function fail(error) {
         if (lifetime.signal.aborted) return;
@@ -15179,6 +15180,7 @@ async function playBattlePreview() {
         if (lifetime.signal.aborted) return;
         AppLifecycle.finishBootGate();
         root.dataset.battlePreview = 'playing';
+        root.dataset.showcaseReady = '1';
     } catch (error) {
         fail(error);
     }

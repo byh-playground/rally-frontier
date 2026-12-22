@@ -68,5 +68,4 @@ export const Buckwheat = defineUnit({
             '체력이 약하고 공중 적은 맞히지 못해요.',
         ],
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

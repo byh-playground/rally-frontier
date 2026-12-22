@@ -77,5 +77,4 @@ export const Corn = defineUnit({
         fire: '고각 융단 3연사',
         notes: ['높은 곡사탄이 전방으로 차례로 떨어지고, 병사들은 알을 던져 잠시 후 폭발시켜요.'],
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

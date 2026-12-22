@@ -30,6 +30,91 @@ export const moduleFiles = Object.freeze({
     save: 'save.js',
 });
 
+// The pinned modules ship as one combined file instead of one fetch per
+// module. The container is a magic line, a header byte length, a JSON
+// header of { name: [file, offset, length] }, then the module bytes back to
+// back. Integrity is unchanged: the runtime verifies every module's
+// SHA-256 against the lock before importing it from a blob URL. The
+// simulation Worker script stays a separate file because its URL is handed
+// to the Worker constructor.
+export const GAMEKIT_BUNDLE_FILE = 'modules.bin';
+export const GAMEKIT_SESSION_BUNDLE_FILE = 'session-modules.bin';
+// The simulation Worker realm loads only the session subset, as its own
+// combined file, so it never downloads the presentation modules.
+export const SESSION_MODULE_NAMES = Object.freeze([
+    'multiplayer',
+    'rollback',
+    'deterministic',
+    'simloop',
+    'simulationHost',
+    'events',
+    'geometry',
+    'spatial',
+    'pathfield',
+    'vision',
+    'contactSolver',
+    'boot',
+]);
+const BUNDLE_MAGIC = 'BLOOM-GK-BUNDLE-1\n';
+
+export function encodeGamekitBundle(entries) {
+    const header = {};
+    let offset = 0;
+    for (const { name, file, bytes } of entries) {
+        if (header[name] || !(bytes instanceof Uint8Array) || !bytes.length)
+            throw Error('Invalid Gamekit bundle entry: ' + name);
+        header[name] = [file, offset, bytes.length];
+        offset += bytes.length;
+    }
+    const headerBytes = new TextEncoder().encode(JSON.stringify(header));
+    const prefix = new TextEncoder().encode(BUNDLE_MAGIC + headerBytes.length + '\n');
+    const bundle = new Uint8Array(prefix.length + headerBytes.length + offset);
+    bundle.set(prefix, 0);
+    bundle.set(headerBytes, prefix.length);
+    let cursor = prefix.length + headerBytes.length;
+    for (const { bytes } of entries) {
+        bundle.set(bytes, cursor);
+        cursor += bytes.length;
+    }
+    return bundle;
+}
+
+export function decodeGamekitBundle(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const magic = new TextEncoder().encode(BUNDLE_MAGIC);
+    if (bytes.length < magic.length || !magic.every((byte, index) => bytes[index] === byte))
+        throw Error('Invalid Gamekit bundle');
+    const lengthEnd = bytes.indexOf(0x0a, magic.length);
+    if (lengthEnd < 0) throw Error('Invalid Gamekit bundle header');
+    const headerLength = Number(new TextDecoder().decode(bytes.subarray(magic.length, lengthEnd)));
+    const headerStart = lengthEnd + 1;
+    const payloadStart = headerStart + headerLength;
+    if (!Number.isSafeInteger(headerLength) || headerLength < 2 || payloadStart > bytes.length)
+        throw Error('Invalid Gamekit bundle header');
+    const header = JSON.parse(new TextDecoder().decode(bytes.subarray(headerStart, payloadStart)));
+    const modules = new Map();
+    let expectedOffset = 0;
+    for (const [name, entry] of Object.entries(header ?? {})) {
+        const [file, offset, length] = Array.isArray(entry) ? entry : [];
+        if (
+            typeof file !== 'string' ||
+            offset !== expectedOffset ||
+            !Number.isSafeInteger(length) ||
+            length < 1 ||
+            payloadStart + offset + length > bytes.length
+        )
+            throw Error('Invalid Gamekit bundle entry: ' + name);
+        modules.set(name, {
+            file,
+            bytes: bytes.subarray(payloadStart + offset, payloadStart + offset + length),
+        });
+        expectedOffset += length;
+    }
+    if (!modules.size || payloadStart + expectedOffset !== bytes.length)
+        throw Error('Invalid Gamekit bundle size');
+    return modules;
+}
+
 export function validateLock(lock) {
     if (!lock || lock.repository !== 'byh-playground/bloom-gamekit')
         throw Error('Invalid Gamekit lock repository');

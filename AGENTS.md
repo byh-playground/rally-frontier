@@ -14,7 +14,7 @@ USE CODEX NATIVE SUBAGENTS FOR INDEPENDENT PARALLEL SUBTASKS WHEN THAT IMPROVES 
 ## 저장소와 개발 계약
 
 - 저장소는 `byh-playground/rally-frontier`, 통합·PR 대상은 `main`, 작업 브랜치는 `codex/` 접두사다. 커밋 형식은 공통 PM-007을 따른다.
-- 현재 제품은 쌀·콩·팥을 대포로 투입하고 거점을 건설·점령하는 게임이다. 제품 조작·수치는 인게임 도움말과 Definition, 프로젝트별 구조 계약은 `index.html` 상단 Development Contract가 담당한다. 실행 원본은 `index.html`·`src/`·원본 자산이며 PM-016에 따라 GameKit 공통 도구로 게시 폴더에서만 브라우저와 세션 Worker 모듈을 묶고 검증한다.
+- 현재 제품은 쌀·콩·팥을 대포로 투입하고 거점을 건설·점령하는 게임이다. 제품 조작·수치는 인게임 도움말과 Definition, 프로젝트별 구조 계약은 `docs/development-contract.md`가 담당한다. 실행 원본은 `index.html`·`src/`·원본 자산이며 PM-016에 따라 GameKit 공통 도구로 게시 폴더에서만 브라우저와 세션 Worker 모듈을 묶고 검증한다.
 - 사용자 지시에 따라 게임 버전은 `src/core/product-version.js`의 SemVer `PRODUCT_VERSION` 한 곳을 SSOT로 사용한다. 화면·배포 기록·방 발견·세션·snapshot·리플레이의 게임 버전이 모두 이 원본을 직접 읽고 정확한 문자열 일치로 호환성을 판정한다. 별도 시뮬레이션 버전 정수나 동의어 상수를 만들지 않는다. `build.json`의 Git 커밋·복사 시각은 버전이 아닌 배포 출처다.
 - 제품 세대 전환은 MAJOR, 비호환 변경은 MINOR, 호환되는 의미 있는 기능·표현 수정은 PATCH, 외부 동작이 같은 내부 정리·문서 정리는 버전을 유지한다. 하드코딩된 유닛·발사 수치 변경도 동일 입력의 시뮬레이션 결과나 과거 리플레이 해석을 바꾸면 호환 변경으로 간주하지 않는다. 그때는 게임 MINOR를 올려 모든 게임 호환 소비자에 같은 버전이 반영되게 한다.
 - 최초 제품 버전 `0.1.0`은 기존 SemVer가 없던 저장소의 기준선이다. 과거 내부 카운터에서 제품 이력을 역산하지 않는다. `0.2.0`은 게임 규칙과 호환 계약의 비호환 변경, `0.3.0`은 방 발견 및 리플레이 식별자 변경을 반영한다. 버전 변경이 정식 출시나 Stable 승격을 뜻하지 않는다.

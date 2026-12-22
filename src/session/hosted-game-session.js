@@ -8,6 +8,22 @@ import {
 } from '../core/presentation-frame-event.js';
 import { SessionViewFrame } from './session-view-frame.js';
 
+// The session runtime is a lazy bundle entry (scripts/browser.json): it is
+// not preloaded with the document, and its chunk URL comes from the release
+// manifest when a match actually starts. Source checkouts have no manifest
+// and load the module directly.
+let sessionRuntimeUrl = null;
+function resolveSessionRuntimeUrl() {
+    sessionRuntimeUrl ??= fetch(new URL('../../gamekit-release.json', import.meta.url))
+        .then(async (response) => {
+            const manifest = response.ok ? await response.json() : null;
+            const chunk = manifest?.entries?.['src/session/session-runtime.js'];
+            return new URL(chunk ? '../../' + chunk : './session-runtime.js', import.meta.url);
+        })
+        .catch(() => new URL('./session-runtime.js', import.meta.url));
+    return sessionRuntimeUrl;
+}
+
 // Live session view on the window: no worker creation or simulation state.
 // The same domain factory runs for the player and AI, in any GameKit mode.
 export class HostedGameSession {
@@ -78,7 +94,7 @@ export class HostedGameSession {
 
     async open(config, deck, deckOptions, { solo = null, startHeld = false } = {}) {
         const host = await RallyGamekit.createSimulationHost({
-            runtimeModuleUrl: new URL(document.getElementById('session-runtime').href),
+            runtimeModuleUrl: await resolveSessionRuntimeUrl(),
             workerUrl: simulationWorkerUrl(),
             frameBytes: SessionViewFrame.frameBytes,
             startupTimeoutMs: 20_000,

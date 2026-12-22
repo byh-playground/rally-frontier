@@ -50,5 +50,4 @@ export const Millet = defineUnit({
         fire: '전진 4연사',
         notes: ['가장 가까운 탄부터 앞으로 네 번 떨어지고, 병사들이 달려 몸으로 연달아 부딪쳐요.'],
     },
-    sprite: () => import('./sprite.js').then((art) => art.SPRITE),
 });

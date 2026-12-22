@@ -1,20 +1,13 @@
 // Both realms load the pinned simulation and session SDK; the page also prepares its art.
 import { fetchArt, fetchAsset, requireAsset } from './required-asset.js';
-import { moduleFiles as gamekitModuleFiles, validateLock } from './gamekit-release.js';
-const SESSION_MODULE_NAMES = new Set([
-    'multiplayer',
-    'rollback',
-    'deterministic',
-    'simloop',
-    'simulationHost',
-    'events',
-    'geometry',
-    'spatial',
-    'pathfield',
-    'vision',
-    'contactSolver',
-    'boot',
-]);
+import {
+    GAMEKIT_BUNDLE_FILE,
+    GAMEKIT_SESSION_BUNDLE_FILE,
+    SESSION_MODULE_NAMES,
+    decodeGamekitBundle,
+    moduleFiles as gamekitModuleFiles,
+    validateLock,
+} from './gamekit-release.js';
 const SIM_WORKER = typeof WorkerGlobalScope !== 'undefined';
 // Resolve from this module so the page and the Worker realm load the same files.
 // prettier-ignore
@@ -49,12 +42,9 @@ const RALLY_BOOT_LABELS = Object.freeze({
     graphics: bootCopy('그래픽 준비 중', 'Preparing graphics'),
     title: bootCopy('타이틀 장면 준비 중', 'Preparing the title screen'),
 });
-// boot.js itself has to arrive before it can report anything: verify and import this one file here.
-async function importVerifiedModule(url, sha256, name) {
-    const response = await fetch(url);
-    if (!response.ok)
-        throw new Error('Gamekit module load failed: ' + name + ' HTTP ' + response.status);
-    const bytes = await response.arrayBuffer();
+// Modules arrive in one combined file (see gamekit-release.js); each one is
+// still verified against its lock SHA-256 before its bytes execute.
+async function importVerifiedBytes(bytes, sha256, name) {
     const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
         b.toString(16).padStart(2, '0'),
     ).join('');
@@ -149,12 +139,25 @@ try {
     RALLY_NETCODE_URL = 'gamekit:' + gamekitSource.distCommit;
     // Import only immutable official ESM bytes from the pinned dist; keep source files unchanged.
     const moduleFiles = Object.entries(gamekitModuleFiles).filter(
-        ([name]) => name !== 'simulationWorker' && (!SIM_WORKER || SESSION_MODULE_NAMES.has(name)),
+        ([name]) =>
+            name !== 'simulationWorker' && (!SIM_WORKER || SESSION_MODULE_NAMES.includes(name)),
     );
     const base = (sdkBase = gamekitReleaseBase(gamekitSource));
-    const bootUrl = base + gamekitLock.modules.boot.file;
-    const bootModule = await requireAsset(bootUrl, () =>
-        importVerifiedModule(bootUrl, gamekitLock.modules.boot.sha256, 'boot'),
+    const bundleUrl = base + (SIM_WORKER ? GAMEKIT_SESSION_BUNDLE_FILE : GAMEKIT_BUNDLE_FILE);
+    const bundle = await requireAsset(bundleUrl, async () => {
+        const response = await fetch(bundleUrl);
+        if (!response.ok) throw new Error('Gamekit bundle load failed: HTTP ' + response.status);
+        return decodeGamekitBundle(await response.arrayBuffer());
+    });
+    for (const [name, entry] of moduleFiles) {
+        const bundled = bundle.get(name);
+        if (!bundled || bundled.file !== entry)
+            throw new Error('Gamekit bundle is missing module: ' + name);
+    }
+    const bootModule = await importVerifiedBytes(
+        bundle.get('boot').bytes,
+        gamekitLock.modules.boot.sha256,
+        'boot',
     );
     // The Worker realm only loads the session SDK; the page owns the visible bar and the art stages.
     RallyBoot = bootModule.createBoot({
@@ -177,36 +180,50 @@ try {
             done: bootCopy('준비 완료', 'Ready'),
         });
     }
-    // boot receives, verifies (SHA-256) and imports the rest, advancing once per module.
-    const namespaces = {
-        boot: bootModule,
-        ...(await RallyBoot.importPinnedModules(
-            {
-                base,
-                modules: Object.fromEntries(
-                    moduleFiles
-                        .filter(([name]) => name !== 'boot')
-                        .map(([name]) => [name, gamekitLock.modules[name]]),
-                ),
-            },
-            { stage: 'sdk' },
-        )),
-    };
+    // Verify (SHA-256) and import the rest from the same bundle, advancing
+    // the boot stage once per module.
+    const rest = moduleFiles.filter(([name]) => name !== 'boot');
+    RallyBoot.begin('sdk', rest.length + 1);
+    RallyBoot.advance('sdk');
+    const failures = [];
+    const loaded = await Promise.all(
+        rest.map(async ([name]) => {
+            try {
+                const namespace = await importVerifiedBytes(
+                    bundle.get(name).bytes,
+                    gamekitLock.modules[name].sha256,
+                    name,
+                );
+                RallyBoot.advance('sdk');
+                return [name, namespace];
+            } catch (error) {
+                failures.push(`${name}: ${error?.message ?? error}`);
+                return null;
+            }
+        }),
+    );
+    if (failures.length > 0)
+        throw new Error(
+            `pinned module import failed (${failures.length}/${rest.length}): ${failures[0]}`,
+        );
+    const namespaces = { boot: bootModule, ...Object.fromEntries(loaded) };
     const modules = moduleFiles.map(([name]) => [name, namespaces[name]]);
     if (!SIM_WORKER) {
         const loaded = await requireAsset(RALLY_VECTOR_ASSET_MANIFEST_URL, () =>
             loadRallyVectorAssets(namespaces.vectorAssetsLoader, RallyBoot),
         );
-        const { loadGrainSpriteCanvases } = await import('../render/grain-sprite-registry.js');
+        const {
+            loadBlackFogImage,
+            loadBowlingBallImage,
+            loadGrainSpriteCanvases,
+            loadPaintedShellImage,
+        } = await import('../render/grain-sprite-registry.js');
         globalThis.RallyVectorAssets = loaded.assets;
         globalThis.RallyVectorAssetLoader = loaded.loader;
         // Registry order matches atlas allocation order; shared canvases count once.
         globalThis.RallySpriteCanvases = await loadGrainSpriteCanvases(RallyBoot);
-        const { loadPaintedShellImage } = await import('../render/painted-shells.js');
         globalThis.RallyShellImage = await loadPaintedShellImage();
-        const { loadBlackFogImage } = await import('../render/black-fog-look.js');
         globalThis.RallyBlackFogImage = await loadBlackFogImage();
-        const { loadBowlingBallImage } = await import('../render/bowling-ball-image.js');
         globalThis.RallyBowlingBallImage = await loadBowlingBallImage();
     }
     RallyNetcode = Object.freeze({

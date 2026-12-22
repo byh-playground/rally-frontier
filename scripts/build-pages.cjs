@@ -10,6 +10,13 @@ const { readCornSpriteManifest } = require('./corn-sprite-manifest.cjs');
 const { readChestnutSpriteManifest } = require('./chestnut-sprite-manifest.cjs');
 const { readMilletSpriteManifest } = require('./millet-sprite-manifest.cjs');
 const { readProductVersion } = require('./product-version.cjs');
+const {
+    GAMEKIT_BUNDLE_FILE,
+    GAMEKIT_SESSION_BUNDLE_FILE,
+    SESSION_MODULE_NAMES,
+    encodeGamekitBundle,
+    moduleFiles,
+} = require('../src/core/gamekit-release.js');
 const sourcePaths = [
     'index.html',
     'gamekit.lock.json',
@@ -157,8 +164,28 @@ function buildPages(root = path.resolve(__dirname, '..')) {
             fs.cpSync(path.join(root, asset), path.join(out, asset), { recursive: true });
         const sdk = path.join(out, 'src/generated/gamekit', lock.distCommit);
         fs.mkdirSync(sdk, { recursive: true });
-        for (const [name, entry] of Object.entries(lock.modules))
-            fs.writeFileSync(path.join(sdk, entry.file), modules[name]);
+        // One combined file per realm instead of one fetch per module. The
+        // simulation Worker script stays separate: its URL is handed to the
+        // Worker constructor.
+        const bundleEntries = (names) =>
+            names.map((name) => ({
+                name,
+                file: moduleFiles[name],
+                bytes: new Uint8Array(modules[name]),
+            }));
+        fs.writeFileSync(
+            path.join(sdk, GAMEKIT_BUNDLE_FILE),
+            encodeGamekitBundle(
+                bundleEntries(
+                    Object.keys(moduleFiles).filter((name) => name !== 'simulationWorker'),
+                ),
+            ),
+        );
+        fs.writeFileSync(
+            path.join(sdk, GAMEKIT_SESSION_BUNDLE_FILE),
+            encodeGamekitBundle(bundleEntries(SESSION_MODULE_NAMES)),
+        );
+        fs.writeFileSync(path.join(sdk, moduleFiles.simulationWorker), modules.simulationWorker);
         bundleBrowser(out);
         fs.writeFileSync(path.join(out, 'build.json'), JSON.stringify(metadata, null, 2) + '\n');
         fs.writeFileSync(path.join(out, '.nojekyll'), '');
