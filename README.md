@@ -12,7 +12,7 @@
 
 - **쇼케이스**에서는 기존 타이틀 전투가 반복됩니다. 시연 문서는 계정 저장 기록을 열거나 대전 상대를 찾지 않으며, 패널을 닫으면 시연 화면과 자원을 정리합니다.
 - `src/entry.js`는 SDK v3의 `bootCommunityGame`으로 독립 실행과 대기방 입장을 구분합니다. 두 명이 입장할 때는 `connection.duel()`이 지정한 역할과 방, 신호 전달자를 기존 대전 경로에 연결합니다. 건물에 접근하면 `index.html`의 `data-community-entry` 링크로 게임 모듈을 미리 받습니다. 게임 장판을 선택하거나 함께 준비를 마치면 SDK가 같은 링크의 모듈을 실행합니다.
-- `community/hd.json`은 인원별 장판을 선언합니다. `node scripts/build-community.mjs`로 건물과 경기장 그래픽을 다시 만듭니다. `npm run build`는 원본과 고정 GameKit 파일을 `_site`로 복사합니다.
+- `community/hd.json`은 인원별 장판을 선언합니다. `node scripts/build-community.mjs`로 건물과 경기장 그래픽을 다시 만듭니다. `npm ci` 후 `npm run build`를 실행하면 `scripts/browser.lock.json`으로 고정한 GameKit 빌드 도구가 `_site`의 진입 모듈과 세션 Worker를 묶고 사전 로딩 주소와 파일 무결성을 검사합니다. 세션 판정은 기존 Worker에서 실행합니다.
 
 ## 플레이 화면
 

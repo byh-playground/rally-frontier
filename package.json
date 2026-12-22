@@ -24,6 +24,7 @@
         "node": ">=22"
     },
     "devDependencies": {
+        "esbuild": "0.28.2",
         "playwright": "1.63.0",
         "prettier": "3.9.10",
         "ws": "8.23.2"

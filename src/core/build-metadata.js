@@ -40,7 +40,7 @@ class BuildMetadata {
                 const record = await response.json();
                 if (
                     !record ||
-                    record.format !== 'source-esm' ||
+                    record.format !== 'gamekit-browser' ||
                     record.productVersion !== PRODUCT_VERSION ||
                     typeof record.commit !== 'string' ||
                     !/^[a-f0-9]{40}$/.test(record.commit) ||
