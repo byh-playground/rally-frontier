@@ -35,6 +35,9 @@ jobs:
                   while IFS= read -r -d '' file; do node --check "$file"; done < <(git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.js' '*.cjs' '*.mjs')
                   mapfile -d '' files < <(git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.js' '*.cjs' '*.mjs' '*.html' '*.css' '*.json' '*.md')
                   if (( ${#files[@]} )); then npx --no-install prettier --check --ignore-unknown "${files[@]}"; fi
+            - name: Verify staged browser release
+              if: github.event_name == 'pull_request'
+              run: npm run build
     prepare:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         needs: verify
@@ -49,7 +52,8 @@ jobs:
               with:
                   node-version: '26'
                   check-latest: true
-            - name: Prepare Pages source
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - name: Prepare Pages release
               run: npm run build
             - name: Read the published client's matchmaking endpoint
               id: matcher
