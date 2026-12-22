@@ -57,8 +57,28 @@ exports.serveSource = async function (htmlPath, { observer = '', isolated = fals
         '.svg': 'image/svg+xml',
         '.png': 'image/png',
     };
-    const html = fs.readFileSync(htmlPath, 'utf8');
-    if (!html.includes('src="./src/entry.js"')) throw Error('Expected source ESM entrypoint.');
+    let html = fs.readFileSync(htmlPath, 'utf8');
+    const manifest = path.join(root, 'gamekit-release.json');
+    const release = fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, 'utf8')) : null;
+    const entry = release ? release.entries['src/entry.js'] : 'src/entry.js';
+    if (!entry || !html.includes('src="./' + entry + '"'))
+        throw Error('Expected source ESM entrypoint.');
+    // Instrument only this in-memory QA response. Validate the staged bytes before
+    // adding the renderer observer, then bind its own integrity to the test page.
+    let observed, observedBytes;
+    if (release && observer) {
+        const main = release.entries['src/main.js'];
+        if (!/^gamekit-app\/main-[a-zA-Z0-9]+\.js$/.test(main))
+            throw Error('Missing staged game entry');
+        observed = path.join(root, main);
+        const bytes = fs.readFileSync(observed);
+        const integrity = (data) =>
+            'sha256-' + require('node:crypto').createHash('sha256').update(data).digest('base64');
+        if (release.files[main] !== integrity(bytes) || !html.includes(release.files[main]))
+            throw Error('Invalid game entry digest');
+        observedBytes = Buffer.concat([bytes, Buffer.from('\n' + observer + '\n')]);
+        html = html.replaceAll(release.files[main], integrity(observedBytes));
+    }
     const server = http.createServer((request, response) => {
         try {
             const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -79,7 +99,9 @@ exports.serveSource = async function (htmlPath, { observer = '', isolated = fals
                 if (!hit) throw Error('Pinned SDK module not found');
                 bytes = modules[hit[0]];
             } else throw Error('Source resource missing');
-            if (file === path.join(root, 'src/main.js') && observer)
+            if (file === path.resolve(htmlPath)) bytes = Buffer.from(html);
+            else if (file === observed) bytes = observedBytes;
+            else if (file === path.join(root, 'src/main.js') && observer)
                 bytes = Buffer.from(
                     withObserver(bytes.toString('utf8'), observer, observerScope(root)),
                 );

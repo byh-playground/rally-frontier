@@ -78,9 +78,19 @@ function verifySource(root = path.resolve(__dirname, '..')) {
         .readdirSync(path.join(root, 'src'), { recursive: true })
         .filter((file) => file.endsWith('.js'))
         .map((file) => path.join('src', file));
-    for (const file of modules) {
-        execFileSync(process.execPath, ['--check', path.join(root, file)], { stdio: 'pipe' });
-    }
+    // Parse every ESM file without evaluating game code or starting one Node process per file.
+    execFileSync(
+        process.execPath,
+        [
+            '--experimental-vm-modules',
+            '--no-warnings',
+            '-e',
+            `const fs = require('node:fs'), { SourceTextModule } = require('node:vm');
+             for (const file of JSON.parse(fs.readFileSync(0, 'utf8')))
+                 new SourceTextModule(fs.readFileSync(file, 'utf8'), { identifier: file });`,
+        ],
+        { cwd: root, input: JSON.stringify(modules), stdio: ['pipe', 'inherit', 'inherit'] },
+    );
     for (const file of [
         'src/styles/game.css',
         'icons/ssalkongpang-180.png',
@@ -90,6 +100,30 @@ function verifySource(root = path.resolve(__dirname, '..')) {
     ])
         if (!fs.statSync(path.join(root, file)).size) throw Error('Missing source asset: ' + file);
     return lock;
+}
+
+function bundleBrowser(out) {
+    const { createHash } = require('node:crypto');
+    const lock = require('./browser.lock.json');
+    const vendor = path.join(__dirname, 'vendor');
+    function verify(file, name) {
+        if (createHash('sha256').update(fs.readFileSync(file)).digest('hex') !== lock.files[name])
+            throw Error('GameKit browser dependency mismatch: ' + name);
+    }
+    for (const name of ['browser-build.mjs', 'browser-loader.js'])
+        verify(path.join(vendor, name), name);
+    verify(path.join(out, 'src/community/browser-loader.js'), 'browser-loader.js');
+    for (const command of ['stage', 'verify'])
+        execFileSync(
+            process.execPath,
+            [
+                path.join(vendor, 'browser-build.mjs'),
+                command,
+                out,
+                path.join(__dirname, 'browser.json'),
+            ],
+            { stdio: 'inherit' },
+        );
 }
 
 function buildPages(root = path.resolve(__dirname, '..')) {
@@ -107,7 +141,7 @@ function buildPages(root = path.resolve(__dirname, '..')) {
     }).trim();
     if (!/^[a-f0-9]{40}$/.test(commit)) throw Error('Invalid source commit');
     const metadata = {
-        format: 'source-esm',
+        format: 'gamekit-browser',
         productVersion: readProductVersion(root),
         commit,
         builtAt: new Date().toISOString(),
@@ -125,6 +159,7 @@ function buildPages(root = path.resolve(__dirname, '..')) {
         fs.mkdirSync(sdk, { recursive: true });
         for (const [name, entry] of Object.entries(lock.modules))
             fs.writeFileSync(path.join(sdk, entry.file), modules[name]);
+        bundleBrowser(out);
         fs.writeFileSync(path.join(out, 'build.json'), JSON.stringify(metadata, null, 2) + '\n');
         fs.writeFileSync(path.join(out, '.nojekyll'), '');
     } catch (error) {

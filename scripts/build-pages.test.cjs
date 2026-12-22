@@ -46,12 +46,20 @@ function compareTree(original, copied) {
             compareTree(path.join(original, name), path.join(copied, name));
     } else assert.deepEqual(fs.readFileSync(copied), fs.readFileSync(original), original);
 }
-test('Pages artifact preserves every source byte and records separate revision provenance', (t) => {
+test('Pages artifact bundles both executable entries and preserves assets and records separate revision provenance', (t) => {
     const dir = fixture(t),
         metadata = buildPages(dir);
-    for (const asset of sourcePaths)
+    const output = path.join(dir, '_site');
+    const html = fs.readFileSync(path.join(output, 'index.html'), 'utf8');
+    const graph = JSON.parse(fs.readFileSync(path.join(output, 'gamekit-release.json')));
+    for (const source of ['src/main.js', 'src/entry.js', 'src/session/session-runtime.js']) {
+        assert.ok(graph.entries[source] && html.includes(graph.entries[source]));
+        assert.ok(fs.existsSync(path.join(output, graph.entries[source])));
+        assert.ok(!html.includes('./' + source + '"'));
+    }
+    for (const asset of sourcePaths.filter((asset) => asset !== 'index.html'))
         compareTree(path.join(dir, asset), path.join(dir, '_site', asset));
-    assert.equal(metadata.format, 'source-esm');
+    assert.equal(metadata.format, 'gamekit-browser');
     assert.equal(
         metadata.commit,
         execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim(),

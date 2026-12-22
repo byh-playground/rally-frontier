@@ -13,7 +13,7 @@ PM-001~PM-014(버전·PR·검사·배포)을 이곳에 복제하지 않는다. �
 
 1. SOURCE AND STATE OWNERSHIP
 - 실행 원본은 index.html·src/·원본 SVG·스프라이트 이미지 및 manifest다. src/main.js는 표현·UI, src/sim/은 판정,
-  src/session/은 경기 조정, src/definitions/는 게임 설정을 소유한다. 배포용 번들을 만들지 않는다.
+  src/session/은 경기 조정, src/definitions/는 게임 설정을 소유한다. PM-016에 따라 GameKit 공통 도구로 게시 폴더에서만 브라우저와 세션 Worker 모듈을 묶고 검증한다.
 - 공통 엔진 원본은 bloom-gamekit에 두고 gamekit.lock.json의 source/dist 커밋·SHA-256으로
   고정한 공식 ESM bytes만 로드한다. 다른 버전·CDN·내장 대체 Core fallback은 없다.
 - 실제 제품 최초 부팅은 고정 CDN 접근이 필요하다. setup:gamekit의 검증한 QA cache 응답과
@@ -576,6 +576,7 @@ END OF DEVELOPMENT CONTRACT
 ================================================================================
 -->
         <meta charset="utf-8" />
+        <script data-gamekit-source src="./src/community/browser-loader.js"></script>
         <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
         <meta name="theme-color" content="#56735e" />
         <meta name="application-name" content="쌀콩팡!" />
@@ -785,6 +786,7 @@ END OF DEVELOPMENT CONTRACT
                             ),
                         });
                         transition({ phase: 'failed', diagnostic });
+                        window.BloomGameLoader.reportFailure(error);
                         window.__RALLY_SOURCE_PROGRESS__?.disconnect();
                         const show = () => {
                             const { diagnostic } = startup;
@@ -815,6 +817,7 @@ END OF DEVELOPMENT CONTRACT
                     (e) => {
                         if (e.target !== window) {
                             const node = e.target;
+                            if (node?.hasAttribute?.('data-gamekit-boot')) return;
                             if (node?.hasAttribute?.('data-boot-required')) {
                                 const module = node.localName === 'script';
                                 const requested = module ? node.src : node.href;
@@ -968,6 +971,7 @@ END OF DEVELOPMENT CONTRACT
         <link rel="apple-touch-icon" href="./icons/ssalkongpang-180.png?v=17b3d3cd" />
 
         <link rel="modulepreload" data-community-entry href="./src/main.js" />
+        <link rel="modulepreload" id="session-runtime" href="./src/session/session-runtime.js" />
         <link rel="stylesheet" data-boot-required href="./src/styles/game.css" />
         <link rel="stylesheet" data-boot-required href="./src/styles/deck.css" />
         <link rel="stylesheet" data-boot-required href="./src/styles/campaign-presentation.css" />

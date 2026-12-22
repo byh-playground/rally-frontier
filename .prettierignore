@@ -3,6 +3,7 @@ dist/
 build/
 coverage/
 vendor/
+src/community/browser-loader.js
 third_party/
 *.min.js
 *.min.css

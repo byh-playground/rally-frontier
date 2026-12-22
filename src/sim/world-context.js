@@ -38,7 +38,11 @@ class WorldContext {
     static forState(state) {
         return state?.world || this.fromMap(state?.mapDescriptor || state?.rules?.map);
     }
-    static standard = new WorldContext(GameRuleDefinition.defaults.map);
+    // The shared terrain and navigation modules can initialize in either order.
+    static #standard;
+    static get standard() {
+        return (this.#standard ??= new WorldContext(GameRuleDefinition.defaults.map));
+    }
 }
 
 export { WorldContext };

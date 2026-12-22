@@ -277,8 +277,11 @@ async function main(htmlPath = path.resolve(process.argv[2] || '_site/index.html
             );
         if (result.moduleAPI !== 'function')
             throw new Error('Pinned GameKit loader API is missing from the runtime');
-        if (!relativeRequests.some((url) => new URL(url).pathname === '/src/main.js'))
-            throw new Error('Original source entrypoint was not requested');
+        const execution = await page
+            .locator('[data-community-entry]')
+            .evaluate((entry) => entry.href);
+        if (!relativeRequests.includes(execution))
+            throw new Error('Preloaded entrypoint was not requested');
         if (
             !relativeRequests.some((url) => new URL(url).pathname === '/assets/units/manifest.json')
         )
@@ -314,7 +317,7 @@ async function main(htmlPath = path.resolve(process.argv[2] || '_site/index.html
             server,
             routePinnedSDK,
             expectedBuild || {
-                format: 'source-esm',
+                format: 'gamekit-browser',
                 productVersion,
                 commit: 'a'.repeat(40),
                 builtAt: '2026-11-02T00:00:00.000Z',

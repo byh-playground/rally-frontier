@@ -78,7 +78,7 @@ export class HostedGameSession {
 
     async open(config, deck, deckOptions, { solo = null, startHeld = false } = {}) {
         const host = await RallyGamekit.createSimulationHost({
-            runtimeModuleUrl: new URL('./session-runtime.js', import.meta.url),
+            runtimeModuleUrl: new URL(document.getElementById('session-runtime').href),
             workerUrl: simulationWorkerUrl(),
             frameBytes: SessionViewFrame.frameBytes,
             startupTimeoutMs: 20_000,
