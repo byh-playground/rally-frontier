@@ -1,7 +1,7 @@
 {
-    "tag": "v0.69.17",
+    "tag": "v0.71.0",
     "files": {
         "browser-build.mjs": "f9956035f57acd96e9df4af19487e93d3189faa1906289bc43be1d0f3f92b9b3",
-        "browser-loader.js": "540affc4451baf3f5722852902dc31390dd172005f57ecab62bf6c7dd3195794"
+        "browser-loader.js": "2a9ad0639e3a0eb1a13d9a46f31467281bbb33ffb3be025151279f36852045ed"
     }
 }
