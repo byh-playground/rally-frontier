@@ -51,7 +51,7 @@ export class RallyPostProcess {
         if (!this.enabled) return;
         if (this.post && this.width === width && this.height === height) return;
         if (this.device.active || this.device.state !== 'ready') return;
-        this.preset = this.gamekit.resolvePostProcessPreset(this.device, {
+        this.preset = this.gamekit.resolveVisualFloorPreset(this.device, {
             tier: 'med',
             width: cssWidth,
             height: cssHeight,

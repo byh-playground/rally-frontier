@@ -109,6 +109,26 @@ function verifySource(root = path.resolve(__dirname, '..')) {
     return lock;
 }
 
+// 게시와 로컬 QA는 같은 페이지·세션 번들과 별도 Worker 엔트리를 제공한다.
+function gamekitArtifacts(modules) {
+    const bundle = (names) =>
+        encodeGamekitBundle(
+            names.map((name) => ({
+                name,
+                file: moduleFiles[name],
+                bytes: new Uint8Array(modules[name]),
+            })),
+        );
+    return new Map([
+        [
+            GAMEKIT_BUNDLE_FILE,
+            bundle(Object.keys(moduleFiles).filter((name) => name !== 'simulationWorker')),
+        ],
+        [GAMEKIT_SESSION_BUNDLE_FILE, bundle(SESSION_MODULE_NAMES)],
+        [moduleFiles.simulationWorker, modules.simulationWorker],
+    ]);
+}
+
 function bundleBrowser(out) {
     const { createHash } = require('node:crypto');
     const lock = require('./browser.lock.json');
@@ -164,28 +184,8 @@ function buildPages(root = path.resolve(__dirname, '..')) {
             fs.cpSync(path.join(root, asset), path.join(out, asset), { recursive: true });
         const sdk = path.join(out, 'src/generated/gamekit', lock.distCommit);
         fs.mkdirSync(sdk, { recursive: true });
-        // One combined file per realm instead of one fetch per module. The
-        // simulation Worker script stays separate: its URL is handed to the
-        // Worker constructor.
-        const bundleEntries = (names) =>
-            names.map((name) => ({
-                name,
-                file: moduleFiles[name],
-                bytes: new Uint8Array(modules[name]),
-            }));
-        fs.writeFileSync(
-            path.join(sdk, GAMEKIT_BUNDLE_FILE),
-            encodeGamekitBundle(
-                bundleEntries(
-                    Object.keys(moduleFiles).filter((name) => name !== 'simulationWorker'),
-                ),
-            ),
-        );
-        fs.writeFileSync(
-            path.join(sdk, GAMEKIT_SESSION_BUNDLE_FILE),
-            encodeGamekitBundle(bundleEntries(SESSION_MODULE_NAMES)),
-        );
-        fs.writeFileSync(path.join(sdk, moduleFiles.simulationWorker), modules.simulationWorker);
+        for (const [file, bytes] of gamekitArtifacts(modules))
+            fs.writeFileSync(path.join(sdk, file), bytes);
         bundleBrowser(out);
         fs.writeFileSync(path.join(out, 'build.json'), JSON.stringify(metadata, null, 2) + '\n');
         fs.writeFileSync(path.join(out, '.nojekyll'), '');
@@ -195,5 +195,5 @@ function buildPages(root = path.resolve(__dirname, '..')) {
     }
     return metadata;
 }
-module.exports = { verifySource, buildPages, sourcePaths };
+module.exports = { verifySource, buildPages, sourcePaths, gamekitArtifacts };
 if (require.main === module) console.log(JSON.stringify(buildPages(), null, 2));

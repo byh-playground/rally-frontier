@@ -79,6 +79,7 @@ exports.serveSource = async function (htmlPath, { observer = '', isolated = fals
         observedBytes = Buffer.concat([bytes, Buffer.from('\n' + observer + '\n')]);
         html = html.replaceAll(release.files[main], integrity(observedBytes));
     }
+    let artifacts;
     const server = http.createServer((request, response) => {
         try {
             const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -91,13 +92,20 @@ exports.serveSource = async function (htmlPath, { observer = '', isolated = fals
             let bytes;
             if (fs.existsSync(file)) bytes = fs.readFileSync(file);
             else if (pathname.startsWith('/src/generated/gamekit/')) {
-                const { lock, modules } = readGamekit(path.join(__dirname, '..'));
-                const hit = Object.entries(lock.modules).find(
-                    ([, entry]) =>
-                        pathname === '/src/generated/gamekit/' + lock.distCommit + '/' + entry.file,
-                );
-                if (!hit) throw Error('Pinned SDK module not found');
-                bytes = modules[hit[0]];
+                if (release) throw Error('Missing staged SDK artifact');
+                if (!artifacts) {
+                    const { lock, modules } = readGamekit(root);
+                    artifacts = new Map();
+                    for (const [name, body] of require('./build-pages.cjs').gamekitArtifacts(
+                        modules,
+                    ))
+                        artifacts.set(
+                            '/src/generated/gamekit/' + lock.distCommit + '/' + name,
+                            body,
+                        );
+                }
+                bytes = artifacts.get(pathname);
+                if (!bytes) throw Error('Pinned SDK artifact not found');
             } else throw Error('Source resource missing');
             if (file === path.resolve(htmlPath)) bytes = Buffer.from(html);
             else if (file === observed) bytes = observedBytes;

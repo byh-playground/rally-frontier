@@ -241,7 +241,7 @@ try {
         ),
     );
     globalThis.RallyGamekit = RallyGamekit;
-    const requiredGameKit = ['PresentationEventQueue'];
+    const requiredGameKit = ['PresentationEventQueue', 'angleDelta'];
     if (!SIM_WORKER)
         requiredGameKit.push(
             'PresentationRuntime',
@@ -249,7 +249,7 @@ try {
             'RenderObject',
             'WebGLDevice',
             'PostProcess2D',
-            'resolvePostProcessPreset',
+            'resolveVisualFloorPreset',
             'estimateTextureAtlasLayers',
             'createDOMInput',
             'CameraViewport',
