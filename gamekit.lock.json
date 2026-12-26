@@ -1,15 +1,15 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "sourceCommit": "06bc6d575283cb7b6e2caf57d538ec94d6f42e75",
-    "distCommit": "6692583cea439f497e643048c2ad9b4aa9848b5d",
+    "sourceCommit": "cd5e14a04cde77d4adb49ee746455aab949da198",
+    "distCommit": "3f44007cd696ad207b4f31e05f2bb0e53efbe5a3",
     "modules": {
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "9b9fe125dc282515fc2e1081730c4d209da00382ecd5e3ed2f4cbb47998d6c94"
+            "sha256": "89e8f228d133b268493d36be41a2b29c619486a24c837c2d30f1a604ce3436f6"
         },
         "rollback": {
             "file": "rollback.js",
-            "sha256": "92642d91b714da5f9a99ba062c4eff8cfb46d64819a63f3b9e0df6fc767cf941"
+            "sha256": "c7fb596b94043a56cbef1b23e759c5ebfd399ad2cc64d5c2b5ade9cc18597cf8"
         },
         "deterministic": {
             "file": "deterministic.js",
@@ -29,15 +29,15 @@
         },
         "input": {
             "file": "input.js",
-            "sha256": "53bbd42847f98041c2a1ca5ca07f943a46b7a08d854df4c87eef6875d24f3eaa"
+            "sha256": "7cc493422795042cf504b4a30004d947c4ef972040645b3b1660242aedcb4e76"
         },
         "rendering": {
             "file": "rendering.js",
-            "sha256": "d82a50136274f76ccbbea69fa20427b45fb93dc262c2b0def64b5828e65ec467"
+            "sha256": "840030928337215d54fe20886dcdabbce7fabd301e4052010f77aa5086d45d98"
         },
         "vectorAssets": {
             "file": "vector-assets.js",
-            "sha256": "fe9dd1ad1774d30778a10cb16f4c0a00d7c2a04c328e237e0fb8c1e82e36407e"
+            "sha256": "dcbda61c5e8373ee7a6c0c6c9b104aef86c638f9e0fc72b3053bb2292dc45afb"
         },
         "vectorAssetsLoader": {
             "file": "vector-assets-loader.js",
@@ -116,5 +116,5 @@
             "sha256": "3c02962c933f83d21c74cb93a35757b6e3c1b9f2da65604569458e2ce60668d3"
         }
     },
-    "distManifestSha256": "04924cb275635b82fa2a084f27cb23992fed9779141a55ffaf32d995ab6ae811"
+    "distManifestSha256": "63691a1392a0747053bd6cd6ab00c811f756e71ce542dd091dfb1eef4743b634"
 }

@@ -46,6 +46,7 @@ export const SESSION_MODULE_NAMES = Object.freeze([
     'rollback',
     'deterministic',
     'simloop',
+    'input',
     'simulationHost',
     'events',
     'geometry',

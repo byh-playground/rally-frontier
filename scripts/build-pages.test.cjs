@@ -102,6 +102,8 @@ test('Pages artifact bundles both executable entries and preserves assets and re
     ]);
     const { decodeGamekitBundle, moduleFiles } = require('../src/core/gamekit-release.js');
     const bundle = decodeGamekitBundle(fs.readFileSync(path.join(sdkDir, 'modules.bin')));
+    const session = decodeGamekitBundle(fs.readFileSync(path.join(sdkDir, 'session-modules.bin')));
+    assert.deepEqual(session.get('input').bytes, bundle.get('input').bytes);
     assert.deepEqual(
         [...bundle.keys()].sort(),
         Object.keys(moduleFiles)
@@ -210,7 +212,9 @@ test('rejects a missing or duplicate Community preload and missing game source',
     for (const invalid of [
         html.replace('data-community-entry', ''),
         html.replace('</head>', '<link data-community-entry /></head>'),
-        html.replace('rel="modulepreload"', 'rel="prefetch"'),
+        html.replace(/<link\b[^>]*\bdata-community-entry\b[^>]*>/i, (link) =>
+            link.replace('rel="modulepreload"', 'rel="prefetch"'),
+        ),
     ]) {
         fs.writeFileSync(file, invalid);
         assert.throws(() => verifySource(dir), /Community modulepreload/);

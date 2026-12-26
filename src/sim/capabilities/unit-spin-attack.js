@@ -12,6 +12,7 @@
 //   (spinAttack.windupMs·activeMs·recoverMs)과 Unit.spinAttack 상태를 쓴다. 진행 횟수와 회전 상태는
 //   저장·복원·리플레이에 포함한다.
 import { FP } from '../../core/config.js';
+import { RallyGamekit } from '../../core/gamekit.js';
 import { KnockbackRules } from '../../definitions/knockback-rules.js';
 import { UnitDefinition } from '../../definitions/units.js';
 import { HeroGrowth } from '../hero-growth.js';
@@ -351,7 +352,7 @@ export class UnitSpinAttack {
                 angle = Math.atan2(dy, dx) - midpoint;
             const padding = distance <= radius ? Math.PI : Math.asin(radius / distance);
             // Doubling folds both opposing arm angles onto the same interval.
-            const offset = Math.abs(Math.atan2(Math.sin(2 * angle), Math.cos(2 * angle))) / 2;
+            const offset = Math.abs(RallyGamekit.angleDelta(2 * angle, 0)) / 2;
             if (offset > halfArc + padding) continue;
             spin.hitIds[target.id] = true;
             this.hitUnit(sim, unit, target, spec, damage);
