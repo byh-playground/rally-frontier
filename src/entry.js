@@ -1,5 +1,5 @@
 import { bootCommunityGame } from './community/bridge.js';
-import { actions, activateCommunity } from './community/launch.js';
+import { actions, communityLaunch } from './community/launch.js';
 
 // The hidden building advertises its capabilities without opening saves, a GPU or a match.
 async function boot(importGame) {
@@ -34,7 +34,7 @@ void bootCommunityGame({
     },
     load(connection, importGame) {
         if (!connection) return boot(importGame);
-        activateCommunity(connection);
+        communityLaunch.activate(connection);
         return boot(importGame);
     },
 });
