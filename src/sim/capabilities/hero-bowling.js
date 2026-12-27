@@ -380,7 +380,7 @@ export const WithBowlingAttack = (Base) =>
             else {
                 // The automatic strike's recharge starts as its ball leaves (HeroUltimate spinBall).
                 const { cooldownMs } = HeroGrowth.unlocked(this, 'ultimate');
-                this.heroUltimate.readyTick = sim.tick + sim.time.ceilTicks(cooldownMs);
+                this.heroUltimate.recharge(sim.tick + sim.time.ceilTicks(cooldownMs));
             }
             return true;
         }

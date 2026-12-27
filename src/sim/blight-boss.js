@@ -57,7 +57,6 @@ import { IndexList } from './index-list.js';
 import { LaunchRules } from './launch-rules.js';
 import { SporeSac } from './spore-sac.js';
 import { CannonRider } from './capabilities/cannon-rider.js';
-import { UnitSpinAttack } from './capabilities/unit-spin-attack.js';
 
 const SIDE = Blight.ENEMY_SIDE,
     // The enemy main base, which fires the boss.
@@ -162,11 +161,7 @@ export class BlightBoss {
                 towerId: null,
             }),
         };
-        if (!this.field(boss.type))
-            sim.heroGrowth[SIDE][boss.type] = {
-                kills: HERO_LEVEL_KILLS[boss.level - 1],
-                level: boss.level,
-            };
+        if (!this.field(boss.type)) sim.seedHeroLevel(SIDE, boss.type, boss.level);
         if (!CampaignPractice.declared(sim)) this.start(sim);
     }
 

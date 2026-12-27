@@ -1,5 +1,6 @@
 import { WithHeroRoll } from './capabilities/hero-roll-attack.js';
 import { WithSpinAttack } from './capabilities/unit-spin-attack.js';
+import { HeroGrowth } from './hero-growth.js';
 import { ImpactMotion } from './impact-motion.js';
 import { WithLeapAttack } from './capabilities/unit-leap-attack.js';
 import { fixedMath } from '../core/simulation-math.js';
@@ -94,20 +95,15 @@ class Unit {
             data.heroGrowth = null;
         // What a hero level unlocks keeps its own state on the body: the passive's (HeroPassive) and the ally aura's
         // targets (HeroAllyAura).
-        const passive = HeroPassive.initialState(data.type);
-        if (passive && !Object.hasOwn(data, 'heroPassive')) data.heroPassive = passive;
-        if (HeroAllyAura.declared(data.type) && !Object.hasOwn(data, 'heroAura'))
-            data.heroAura = HeroAllyAura.initialState();
+        const passive = HeroPassive.component(data.type, data.heroPassive);
+        if (passive) data.heroPassive = passive;
+        if (HeroAllyAura.declared(data.type)) data.heroAura = new HeroAllyAura(data.heroAura);
         // A bowling hero's gauge, delivery or dash, and the ball it may pick up (HeroBowling).
         if (UnitDefinition.get(data.type)?.bowlingAttack && !Object.hasOwn(data, 'heroBowl'))
             data.heroBowl = HeroBowling.initialState();
         // The level-5 automatic strike's recharge, trigger checks and a berry rain (HeroUltimate).
-        if (HeroUltimate.declared(data.type) && !Object.hasOwn(data, 'heroUltimate'))
-            data.heroUltimate = HeroUltimate.initialState();
-        // StateContract copies wire DTOs. Rehydrate a fresh timer per old puddle,
-        // never call instance methods on structured-cloned playback snapshots.
-        for (const puddle of data.heroPassive?.puddles ?? [])
-            puddle.sustain = new SustainedAttack(puddle.sustain);
+        if (HeroUltimate.declared(data.type))
+            data.heroUltimate = new HeroUltimate(data.heroUltimate);
         this.status = new StatusComponent(data.status || {});
         delete data.status;
         this.movement = new MovementComponent(data.movement || {});
@@ -115,6 +111,7 @@ class Unit {
         this.combat = new CombatComponent(data.combat || {});
         delete data.combat;
         Object.assign(this, data);
+        if (this.heroGrowth) this.heroGrowth = new HeroGrowth(this.heroGrowth);
         if (this.impactMotion) this.restoreImpact(this.impactMotion);
     }
     revealTerrainTo(side, until) {
@@ -154,6 +151,15 @@ class Unit {
     initializeScenarioHealth(hp) {
         this.hp = hp;
     }
+    acceptHeroGrowth(record) {
+        this.heroGrowth = record;
+    }
+    releaseHeroGrowth() {
+        const record = this.heroGrowth;
+        this.heroGrowth = null;
+        return record;
+    }
+
     restoreHeroLandingHealth(maxHp, hp) {
         this.maxHp = maxHp;
         this.hp = hp;

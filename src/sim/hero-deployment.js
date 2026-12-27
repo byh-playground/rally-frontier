@@ -1,11 +1,5 @@
 import { fixedMath } from '../core/simulation-math.js';
 import { BlightBoss } from './blight-boss.js';
-import { HeroRollAttack } from './capabilities/hero-roll-attack.js';
-import { FruitHeroAttack } from './capabilities/fruit-hero-attack.js';
-import { HeroAllyAura } from './capabilities/hero-ally-aura.js';
-import { HeroPassive } from './capabilities/hero-passive.js';
-import { HeroUltimate } from './capabilities/hero-ultimate.js';
-import { HeroBowling } from './capabilities/hero-bowling.js';
 import { HeroGrowth } from './hero-growth.js';
 import { LaunchRules } from './launch-rules.js';
 import { NavigationGoal, UnitMotion } from './navigation.js';
@@ -236,8 +230,7 @@ export class HeroDeployment {
         sim.heroRecovery[side][type] = null;
         hero.unitId = unit.id;
         // The growth record goes with the hero onto the field.
-        unit.heroGrowth = sim.heroGrowth[side][type];
-        sim.heroGrowth[side][type] = null;
+        unit.acceptHeroGrowth(sim.takeHeroGrowth(side, type));
         return true;
     }
 
@@ -264,7 +257,7 @@ export class HeroDeployment {
     // The hero body leaves the field (fallen or recovered): its attacks stop and it holds no growth record.
     static endSortie(unit) {
         this.stopAbilities(unit);
-        unit.heroGrowth = null;
+        unit.releaseHeroGrowth();
     }
 
     // Every hero ability the body has running stops (its roll, shots, passive, automatic strike, ally aura); the
@@ -274,9 +267,9 @@ export class HeroDeployment {
         if (unit.fruitAttack) unit.endFruitSortie?.();
         unit.cancelHeroRoll?.();
         unit.endBowlingSortie?.();
-        HeroPassive.endSortie(unit);
-        HeroUltimate.endSortie(unit);
-        HeroAllyAura.endSortie(unit);
+        unit.heroPassive?.reset();
+        unit.heroUltimate?.reset();
+        unit.heroAura?.reset();
     }
 
     static returnSites(sim, unit) {
@@ -424,8 +417,8 @@ export class HeroDeployment {
         const site = this.returnSites(sim, unit).find(({ arrived }) => arrived);
         if (!site) return;
 
-        sim.heroGrowth[side][type] = unit.heroGrowth;
-        this.endSortie(unit);
+        sim.reserveHeroGrowth(side, type, unit.releaseHeroGrowth());
+        this.stopAbilities(unit);
         this.dock(sim, side, type, unit.hp);
         unit.retireForTransport();
         sim.syncUnitSpatial(unit);

@@ -11,7 +11,7 @@
         "build": "node scripts/check-coplanar.mjs && node scripts/check-community-actions.mjs && node scripts/verify-community-sdk.mjs && node scripts/build-pages.cjs && node scripts/replay/build.mjs",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
-        "test:build": "npm run setup:gamekit && node --test scripts/setup-gamekit.test.cjs scripts/build-pages.test.cjs scripts/netcode-qa-module.test.cjs scripts/vector-assets-loader-regression.cjs scripts/unit-health-combat.test.mjs scripts/unit-capability-profiles.test.mjs scripts/unit-matchup-parity.test.mjs",
+        "test:build": "npm run setup:gamekit && node --test scripts/setup-gamekit.test.cjs scripts/build-pages.test.cjs scripts/netcode-qa-module.test.cjs scripts/vector-assets-loader-regression.cjs scripts/unit-health-combat.test.mjs scripts/unit-capability-profiles.test.mjs scripts/unit-matchup-parity.test.mjs scripts/hero-lifecycle.test.mjs",
         "test:ui": "npm run setup:gamekit && node scripts/sim-worker-e2e.cjs",
         "test:replay": "npm run build && npm run test:worker && node scripts/replay/session-check.mjs && node scripts/replay/verify.mjs && node scripts/replay/verify.mjs .qa/replay/campaign.json && node scripts/replay/verify.mjs .qa/replay/friend.json",
         "test:friend": "npm run setup:gamekit && node scripts/friend-match-e2e.cjs",

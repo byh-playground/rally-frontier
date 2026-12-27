@@ -6,17 +6,12 @@ import { PlumAcid } from './capabilities/plum-acid.js';
 import { GameRuleDefinition, RangeUtil, SIM_TPS } from '../core/game-rules.js';
 import { HeroDeployment } from './hero-deployment.js';
 import { CardAmmo } from './card-ammo.js';
-import { HeroRollAttack } from './capabilities/hero-roll-attack.js';
 import { HeroGrowth } from './hero-growth.js';
 import { HeroKillEffect } from './capabilities/hero-kill-effect.js';
-import { HeroPassive } from './capabilities/hero-passive.js';
 import { HeroAllyAura } from './capabilities/hero-ally-aura.js';
-import { HeroUltimate } from './capabilities/hero-ultimate.js';
 import { FruitHeroAttack } from './capabilities/fruit-hero-attack.js';
-import { UnitSpinAttack } from './capabilities/unit-spin-attack.js';
 import { BasicSplash } from './capabilities/basic-splash.js';
 import { UnitSelfDestructAttack } from './capabilities/unit-self-destruct-attack.js';
-import { UnitLeapAttack } from './capabilities/unit-leap-attack.js';
 import { StickyCling } from './capabilities/sticky-cling.js';
 import { ContactMelee } from './capabilities/contact-melee.js';
 import { UpgradeChainCharge } from './capabilities/upgrade-chain-charge.js';
@@ -29,7 +24,6 @@ import { UpgradeHeavyThorn } from './capabilities/upgrade-heavy-thorn.js';
 import { UpgradeShellShards } from './capabilities/upgrade-shell-shards.js';
 import { UpgradeHitBlock } from './capabilities/upgrade-hit-block.js';
 import { ForwardCannon } from './capabilities/forward-cannon.js';
-import { CannonRider } from './capabilities/cannon-rider.js';
 import { RollingBody } from './capabilities/rolling-body.js';
 import { BowlingBall } from './capabilities/bowling-ball.js';
 import { HeroBowling } from './capabilities/hero-bowling.js';
@@ -2237,7 +2231,7 @@ class StrategySim {
                 dealt,
             );
         setCapture(dealt, false, damageClass);
-        if (!isBuilding && target.heroPassive) HeroPassive.onDamaged(this, target, dealt);
+        if (!isBuilding && target.heroPassive) target.heroPassive.onDamaged?.(this, target, dealt);
         // A campaign upgrade that counts the damage taken (UpgradeShellShards).
         if (!isBuilding && target.campaignUpgrade)
             UpgradeShellShards.onDamaged(this, target, dealt);
@@ -3267,11 +3261,11 @@ class StrategySim {
                 // A subdued boss uses no ability (BlightBoss).
                 if (unit && BlightBoss.subdued(unit)) continue;
                 // The level-5 automatic strike checks its trigger and starts before the roll and shots advance.
-                if (unit?.heroUltimate) HeroUltimate.update(this, unit, hero);
+                if (unit?.heroUltimate) unit.heroUltimate.advance(this, unit, hero);
                 if (unit?.heroRoll) unit.advanceHeroRoll(this);
                 if (unit?.fruitAttack) unit.advanceFruitShots(this);
                 if (unit?.heroBowl) unit.advanceBowling(this, hero);
-                if (unit?.alive && unit.heroPassive) HeroPassive.update(this, unit);
+                if (unit?.alive && unit.heroPassive) unit.heroPassive.advance?.(this, unit);
             }
         winner = this.updateProjectiles() || winner;
         // Bowling balls and the soldiers they flung (BowlingBall): only in a match where one was thrown.
@@ -3392,6 +3386,18 @@ class StrategySim {
         state.projectiles = this.projectiles.map((p) => p.toState('save'));
         return state;
     }
+    takeHeroGrowth(side, type) {
+        const record = this.heroGrowth[side][type];
+        this.heroGrowth[side][type] = null;
+        return record;
+    }
+    reserveHeroGrowth(side, type, growth) {
+        this.heroGrowth[side][type] = growth;
+    }
+    seedHeroLevel(side, type, level) {
+        this.reserveHeroGrowth(side, type, HeroGrowth.atLevel(level));
+    }
+
     importState(s, { rollback = false, maintenance = false } = {}) {
         UnitResultStats.validate(s.unitResultStats);
         GinkgoCloud.validate(s);
@@ -3439,6 +3445,7 @@ class StrategySim {
                 key !== 'scheduled'
             )
                 delete this[key];
+        if (copy.heroGrowth) HeroGrowth.restoreSlots(copy.heroGrowth);
         Object.assign(this, copy);
         if (!copy.campaignMission) delete this.campaignMission;
         StateValue.freeze(this.decks);
