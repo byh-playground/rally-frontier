@@ -17,9 +17,12 @@ const BOOT_STAGE_PROPS = Object.freeze({
     graphics: 'gfx',
     title: 'title',
 });
-const round100 = (ms) => Math.max(0, Math.round(ms / 100) * 100);
 
 export class RallyUsageMetrics {
+    static round100(ms) {
+        return Math.max(0, Math.round(ms / 100) * 100);
+    }
+
     // gamekit: RallyGamekit (createMetrics·HttpAdapter·MemoryAdapter), version: PRODUCT_VERSION.
     constructor({ gamekit, version, isolated, locale = 'ko' }) {
         this.metrics = gamekit.createMetrics({
@@ -47,9 +50,13 @@ export class RallyUsageMetrics {
     bootReady(marks, readyAt = performance.now()) {
         if (this.bootSent) return;
         this.bootSent = true;
-        const props = { loadMs: round100(readyAt), pre: round100(marks.sdk?.begin ?? readyAt) };
+        const props = {
+            loadMs: RallyUsageMetrics.round100(readyAt),
+            pre: RallyUsageMetrics.round100(marks.sdk?.begin ?? readyAt),
+        };
         for (const [stage, key] of Object.entries(BOOT_STAGE_PROPS))
-            if (marks[stage]) props[key] = round100(marks[stage].end - marks[stage].begin);
+            if (marks[stage])
+                props[key] = RallyUsageMetrics.round100(marks[stage].end - marks[stage].begin);
         this.safely(() => this.metrics.track('boot', 'ready', 'done', props));
     }
     // The match on screen started its simulation. mode: campaign | ai | friend.

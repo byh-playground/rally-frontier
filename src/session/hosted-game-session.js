@@ -1,3 +1,4 @@
+import { SessionPerformance } from '../diagnostics/simulation-stats.js';
 import { RallyGamekit, simulationWorkerUrl } from '../core/gamekit.js';
 import { sessionNetcode } from '../core/config.js';
 import {
@@ -41,15 +42,7 @@ export class HostedGameSession {
         this.synctestReport = null;
         this.netcodeSession = null;
         this.sim = null; // Diagnostic projection only; never a StrategySim or a mutation API.
-        this.performanceStats = {
-            timings: {},
-            lastPulseAt: null,
-            icePending: false,
-            iceRequestedAt: -1000,
-            iceRttMs: null,
-            iceFetchedAt: null,
-            iceError: null,
-        };
+        this.performanceStats = new SessionPerformance();
         this.simEnded = false;
         this.disposed = false;
         this.syncHold = true;
@@ -341,7 +334,7 @@ export class HostedGameSession {
         } = status;
         Object.assign(this, lifecycle);
         this.roundRules = { simulation: { tps: roundTps } };
-        this.performanceStats.timings = timings;
+        this.performanceStats.replacePublishedTimings(timings);
         this.netcodeSession = netcode;
         this.replayRecorder = replayReady ? { result: replayResult } : null;
         this.inputReady = inputAvailable;

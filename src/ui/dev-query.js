@@ -1,3 +1,25 @@
+export class DevQuery {
+    static readDevQuery(search) {
+        const PARAMS = new URLSearchParams(search);
+        const pick = (name) => {
+            if (!PARAMS.has(name)) {
+                return null;
+            }
+            const VALUE = PARAMS.get(name);
+            if (!CHOICES[name].includes(VALUE)) {
+                throw new Error(`?${name} must be one of ${CHOICES[name].join('|')}: ${VALUE}`);
+            }
+            return VALUE;
+        };
+        const TPS = pick('tps');
+        return {
+            tps: TPS && Number(TPS),
+            netcode: pick('netcode'),
+            role: pick('role'),
+            unlockAll: pick('unlock') === 'all',
+        };
+    }
+}
 // Test-only match settings read from the address (D-202). They replace the old start dialog's advanced settings.
 // A wrong value throws instead of falling back, so a test address never silently runs something else.
 //
@@ -11,24 +33,3 @@ const CHOICES = Object.freeze({
     role: ['host', 'guest'],
     unlock: ['all'],
 });
-
-export function readDevQuery(search) {
-    const PARAMS = new URLSearchParams(search);
-    const pick = (name) => {
-        if (!PARAMS.has(name)) {
-            return null;
-        }
-        const VALUE = PARAMS.get(name);
-        if (!CHOICES[name].includes(VALUE)) {
-            throw new Error(`?${name} must be one of ${CHOICES[name].join('|')}: ${VALUE}`);
-        }
-        return VALUE;
-    };
-    const TPS = pick('tps');
-    return {
-        tps: TPS && Number(TPS),
-        netcode: pick('netcode'),
-        role: pick('role'),
-        unlockAll: pick('unlock') === 'all',
-    };
-}

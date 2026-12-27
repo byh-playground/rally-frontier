@@ -5,7 +5,7 @@ import { fetchArt } from '../../core/required-asset.js';
 // toward the aim (it lies too low): only the mouth flame (muzzle) turns up or down, at most 35°, and the flame
 // (drawFlame) leaves the muzzle's tip along the simulation's aim itself.
 // The fists are separate parts with their own pose values (HANDS) so their placement can be swapped on its own.
-import { drawUnitQuads } from '../../render/dead-unit-look.js';
+import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
 const ROOT = new URL('../../../assets/sprites/chili/', import.meta.url);
 const SHEET_WIDTH = 760;
@@ -529,7 +529,7 @@ export class ChiliSpriteRenderer {
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
         this.context.depth = depth;
-        drawUnitQuads(this.context, this.paint, {
+        DeadUnitLook.drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
             filter: this.region.filter,
             ...data,

@@ -21,6 +21,20 @@ const DEAD_UNIT_LOOK = Object.freeze({
 });
 
 class DeadUnitLook {
+    // Draws one sprite renderer's quads with a unit paint (null: as authored). The renderer's `paint` is set by
+    // main.js only around a corpse's draw. The options record is the caller's own and is reused for the wash pass.
+    static drawUnitQuads(context, paint, options) {
+        if (paint) {
+            const alpha = options.alpha ?? 1;
+            options.alpha = alpha * paint.alpha;
+            context.drawQuads(options);
+            options.color = paint.wash;
+            options.alpha = alpha * paint.washAlpha;
+            options.forceColor = true;
+        }
+        context.drawQuads(options);
+    }
+
     // A dead unit the simulation still moves.
     static flying(unit) {
         return unit?.alive === false && !!unit.impactMotion;
@@ -52,18 +66,4 @@ class DeadUnitLook {
     }
 }
 
-// Draws one sprite renderer's quads with a unit paint (null: as authored). The renderer's `paint` is set by
-// main.js only around a corpse's draw. The options record is the caller's own and is reused for the wash pass.
-function drawUnitQuads(context, paint, options) {
-    if (paint) {
-        const alpha = options.alpha ?? 1;
-        options.alpha = alpha * paint.alpha;
-        context.drawQuads(options);
-        options.color = paint.wash;
-        options.alpha = alpha * paint.washAlpha;
-        options.forceColor = true;
-    }
-    context.drawQuads(options);
-}
-
-export { DEAD_UNIT_LOOK, DeadUnitLook, drawUnitQuads };
+export { DEAD_UNIT_LOOK, DeadUnitLook };

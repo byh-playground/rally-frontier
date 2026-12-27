@@ -1,32 +1,40 @@
 import { CAMPAIGN_ACT_STAGES, CAMPAIGN_REGIONS } from '../definitions/campaign.js';
 
-// Which stage of the new campaign is open, computed from the stage declarations (campaign.js CAMPAIGN_ACT_STAGES)
-// and the stages the player has cleared (Roster.clearedStages). Nothing is listed ahead of time:
-//   act 1                 in order
-//   act 2 (each region)   all three regions open together once act 1 is cleared; in order inside a region
-//   act 3                 once every region's last stage (its boss) is cleared, in order (the interlude first)
-// A chapter is one act, or one region of act 2; only a region with stages is a chapter.
-const stagesWhere = (pick) => CAMPAIGN_ACT_STAGES.filter(pick);
 const CHAPTERS = Object.freeze(
     [
-        { id: 'act1', act: 1, title: '1막 · 출현과 대응', stages: stagesWhere((s) => s.act === 1) },
+        {
+            id: 'act1',
+            act: 1,
+            title: '1막 · 출현과 대응',
+            stages: CampaignActs.stagesWhere((s) => s.act === 1),
+        },
         ...CAMPAIGN_REGIONS.map((region) => ({
             id: region.id,
             act: 2,
             title: region.title,
             region,
-            stages: stagesWhere((s) => s.region === region.id),
+            stages: CampaignActs.stagesWhere((s) => s.region === region.id),
         })),
         {
             id: 'act3',
             act: 3,
             title: '3막 · 검은 안개와 결전',
-            stages: stagesWhere((s) => s.act === 3),
+            stages: CampaignActs.stagesWhere((s) => s.act === 3),
         },
     ].filter((chapter) => chapter.stages.length),
 );
 
 export class CampaignActs {
+    // Which stage of the new campaign is open, computed from the stage declarations (campaign.js CAMPAIGN_ACT_STAGES)
+    // and the stages the player has cleared (Roster.clearedStages). Nothing is listed ahead of time:
+    //   act 1                 in order
+    //   act 2 (each region)   all three regions open together once act 1 is cleared; in order inside a region
+    //   act 3                 once every region's last stage (its boss) is cleared, in order (the interlude first)
+    // A chapter is one act, or one region of act 2; only a region with stages is a chapter.
+    static stagesWhere(pick) {
+        return CAMPAIGN_ACT_STAGES.filter(pick);
+    }
+
     static chapters = CHAPTERS;
     // `?unlock=all` (dev-query.js): every chapter and stage is open, whatever was cleared. Testing only.
     static unlockAll = false;

@@ -7,12 +7,12 @@
 import { MAP_THEMES } from '../definitions/map-themes.js';
 import { BattlefieldProjection } from '../sim/terrain.js';
 import { LandscapeLayout } from './map-look-layout.js';
-import { buildGroundMesh } from './map-look-ground.js';
-import { mapMaterialAtlasSource } from './map-material-atlas.js';
+import { GroundMesh } from './map-look-ground.js';
+import { MapMaterialAtlas } from './map-material-atlas.js';
 import { GROUND_GPU_FLOATS } from './world-cel.js';
 import { MapPropMaterials } from './map-prop-materials.js';
-import { buildMapProps } from './map-look-props.js';
-import { buildPaddyAtlas, paddyReliefAtlas } from './paddy-atlas.js';
+import { MapPropLayout } from './map-look-props.js';
+import { PaddyArt } from './paddy-atlas.js';
 
 // The fog beyond the map reaches farther than any camera shows, at a depth between the baked ground (0.97) and
 // everything standing on it.
@@ -20,22 +20,26 @@ const OUTSIDE_FOG_REACH = 100000;
 const OUTSIDE_FOG_DEPTH = 0.96;
 
 // The renderer before any map has arrived: nothing to draw.
-const NO_MAP = Object.freeze({
-    cameraMargin: 0,
-    fogReach: 0,
-    unseenFogMask: () => 0,
-    drawGround() {},
-    drawGroundMarks() {},
-    drawProps() {},
-    drawOutsideFog() {},
-    dispose() {},
-});
-
-export function mapLookFor(r, descriptor) {
-    return descriptor ? new MapLook(r, descriptor) : NO_MAP;
+// The no-map presentation implements the same renderer contract without allocating a world.
+class EmptyMapLook {
+    cameraMargin = 0;
+    fogReach = 0;
+    unseenFogMask() {
+        return 0;
+    }
+    drawGround() {}
+    drawGroundMarks() {}
+    drawProps() {}
+    drawOutsideFog() {}
+    dispose() {}
 }
+const NO_MAP = Object.freeze(new EmptyMapLook());
 
 class MapLook {
+    static mapLookFor(r, descriptor) {
+        return descriptor ? new MapLook(r, descriptor) : NO_MAP;
+    }
+
     constructor(r, descriptor) {
         const theme = MAP_THEMES[descriptor.theme];
         if (!theme) throw new Error(`Unknown map theme: ${descriptor.theme}`);
@@ -52,15 +56,15 @@ class MapLook {
         this.outsideFog = theme.outside.fog;
         this.width = look.width;
         this.height = look.height;
-        this.props = buildMapProps(look, theme, BattlefieldProjection, seed);
+        this.props = MapPropLayout.buildMapProps(look, theme, BattlefieldProjection, seed);
         // The ground mesh stays in memory: the GPU copy is lost with the context and uploaded again from here.
-        const { canvas, regions } = buildPaddyAtlas(theme);
+        const { canvas, regions } = PaddyArt.buildPaddyAtlas(theme);
         const params = new URLSearchParams(location.search);
         const useRelief =
             r.worldMaterials?.mapTextures &&
             (!params.has('debug') || params.get('paddy-relief') !== '0');
         const usePaddyHeight = params.has('debug') && params.get('paddy-height') === '1';
-        const { vertices, exterior } = buildGroundMesh(
+        const { vertices, exterior } = GroundMesh.buildGroundMesh(
             look,
             theme,
             BattlefieldProjection,
@@ -73,10 +77,12 @@ class MapLook {
         this.exterior = exterior;
         this.paddyTexture = r.device.createTexture(canvas);
         this.materialTexture = r.worldMaterials
-            ? r.device.createTexture(mapMaterialAtlasSource())
+            ? r.device.createTexture(MapMaterialAtlas.resources.mapMaterialAtlasSource())
             : null;
         this.paddyNormalTexture =
-            useRelief && !usePaddyHeight ? r.device.createTexture(paddyReliefAtlas()) : null;
+            useRelief && !usePaddyHeight
+                ? r.device.createTexture(PaddyArt.resources.paddyReliefAtlas())
+                : null;
         this.groundTextures = [
             this.paddyTexture,
             this.materialTexture ?? this.paddyTexture,
@@ -329,3 +335,5 @@ class MapLook {
         this.propMaterialPass?.dispose();
     }
 }
+
+export { MapLook };

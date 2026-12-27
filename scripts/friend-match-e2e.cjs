@@ -17,7 +17,7 @@ assert(sdkVersion, 'pinned SDK declares its version');
 const mode = process.env.QA_NETCODE_MODE || 'lockstep';
 assert(['lockstep', 'rollback'].includes(mode));
 const output = path.join(root, '.qa', 'friend-match-' + mode);
-const observer = `window.__friend={ActiveViewState,MatchLifecycle,ReplayPresentation,ReplayPolicy,UiRuntimeState,PerformanceTelemetry,PRODUCT_VERSION,
+const observer = `window.__friend={ActiveViewState,MatchLifecycle,ReplayPresentation,ReplayPolicy,UiRuntimeState,PRODUCT_VERSION,
   generatedCodes:[],originalCode:RoomCodeUtil.randomCode,
   async inspect(){const s=ActiveViewState.session, replay=await s?.replayPayload();return {role:s?.role,room:s?.roomCode,screen:UiRuntimeState.value.screen,
     single:!!MatchLifecycle.singleMatch,mode:s?.netcodeMode,tick:s?.sim?.tick,ready:s?.netcodeSession?.ready,
@@ -185,9 +185,9 @@ RoomCodeUtil.randomCode=()=>window.__friend.generatedCodes.shift()||window.__fri
             assert.equal(state.sdkVersion, sdkVersion);
             assert.equal(state.fatal, false);
             const ice = await page.evaluate(async () => {
-                const { ActiveViewState, PerformanceTelemetry } = window.__friend;
+                const { ActiveViewState } = window.__friend;
                 const s = ActiveViewState.session;
-                await PerformanceTelemetry.sampleConnection(s);
+                await s.performanceStats.sampleConnection(s);
                 return {
                     fetched: s.performanceStats.iceFetchedAt,
                     error: s.performanceStats.iceError,

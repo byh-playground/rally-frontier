@@ -1,12 +1,12 @@
 import { BattlefieldProjection } from './sim/terrain.js';
-import { buildMapProps } from './render/map-look-props.js';
+import { MapPropLayout } from './render/map-look-props.js';
 import { LandscapeLayout } from './render/map-look-layout.js';
 /**
  * 주소로 여는 확인·측정용 장면(`?debug=1&scene=이름&tick=N&…`, GameKit debug-tools installDebugHost).
  * 일반 실행에서는 불러오지 않는다. 호스트는 debug·scene·tick만 읽고 나머지는 문자열 그대로 넘기므로
  * 값의 형식은 각 장면이 정하고, 틀리면 그대로 실패한다. 장면 목록·예시 주소는 AGENTS.md "디버그 장면"에 있다.
  *
- * 모든 장면은 카드 시연과 같은 경로(src/ui/sim-scene.js prepareSimScene: GameKit scenario + 경기 렌더러 + 경기
+ * 모든 장면은 카드 시연과 같은 경로(src/ui/sim-scene.js SimScene: GameKit scenario + 경기 렌더러 + 경기
  * 연출)로 돈다. 표시는 가상 시계로 틱에서만 시간을 읽어 같은 주소가 같은 그림을 만들고, 시뮬레이션 틱
  * 시간은 실제 시계로 잰다(StrategySim.step의 기존 계측).
  */
@@ -41,18 +41,9 @@ import { UnitBreathAttack } from './sim/capabilities/unit-breath-attack.js';
 import { UnitChainAttack } from './sim/capabilities/unit-chain-attack.js';
 import { Knockback } from './sim/knockback.js';
 import { StrategySim } from './sim/strategy-sim.js';
-import { createShowcaseSurface } from './ui/showcase-host.js';
-import {
-    baseAxis,
-    battleFocus,
-    blockSpacing,
-    buildOutpost,
-    centerCamera,
-    placeBlock,
-    prepareSimScene,
-    queueLaunch,
-} from './ui/sim-scene.js';
-import { prepareTitleScenes } from './ui/title-scenes.js';
+import { ShowcaseSurface } from './ui/showcase-host.js';
+import { SimScene } from './ui/sim-scene.js';
+import { TitleSceneDirection } from './ui/title-scenes.js';
 import { prepareUnitShowcase } from './ui/unit-showcase.js';
 
 // The virtual clock starts here, so absolute-time animation is the same on every open. A page must open its
@@ -919,7 +910,7 @@ function createUpgradeProbe(sim) {
 
 // Every neutral site gets a completed outpost of the side whose main base is nearer.
 function completeOutposts(sim) {
-    const { host, guest } = baseAxis(sim);
+    const { host, guest } = SimScene.baseAxis(sim);
     for (const point of sim.capturePoints) {
         if (point.fixed) continue;
         const side =
@@ -927,7 +918,7 @@ function completeOutposts(sim) {
             Math.hypot(point.x - guest.x, point.y - guest.y)
                 ? 0
                 : 1;
-        buildOutpost(sim, point, side);
+        SimScene.buildOutpost(sim, point, side);
     }
 }
 
@@ -1005,21 +996,21 @@ const AI_MATCH_FIXTURES = Object.freeze({
 // Keep the map and all gameplay rules. Only the initial positions, capture points and guest's oil differ.
 function prepareAiMatchFixture(sim, name, fixture) {
     const [x, y] = fixture.cannon;
-    const cannon = buildOutpost(sim, { id: 'fixture-cannon', x, y }, 1);
+    const cannon = SimScene.buildOutpost(sim, { id: 'fixture-cannon', x, y }, 1);
     if (fixture.relayRear) {
         const [rearX, rearY] = fixture.relayRear;
-        buildOutpost(sim, { id: 'fixture-rear', x: rearX, y: rearY }, 1);
+        SimScene.buildOutpost(sim, { id: 'fixture-rear', x: rearX, y: rearY }, 1);
     }
     const target = sim.capturePoints.find((point) => point.id === fixture.target);
-    if (target && name !== 'empty-outpost') buildOutpost(sim, target, 0);
+    if (target && name !== 'empty-outpost') SimScene.buildOutpost(sim, target, 0);
     for (const point of sim.capturePoints)
         if (!point.fixed && point !== target) point.enabled = false;
     sim.premiumWallet[1] = LaunchRules.premiumWalletCap;
     if (fixture.guard) {
         const [guardX, guardY, count] = fixture.guard;
-        const { dir } = baseAxis(sim);
+        const { dir } = SimScene.baseAxis(sim);
         const first = sim.units.length;
-        placeBlock(sim, 0, ['rice', 'pea'], count, { x: guardX, y: guardY }, dir);
+        SimScene.placeBlock(sim, 0, ['rice', 'pea'], count, { x: guardX, y: guardY }, dir);
         for (let i = first; i < sim.units.length; i++) {
             const guard = sim.units[i];
             guard.holdPost = { x: guard.x, y: guard.y };
@@ -1894,7 +1885,7 @@ function placeLine(sim, side, type, count, center, dir, spacing) {
         RollingBody.aim(unit, dir.x, dir.y);
         UnitBreathAttack.aim(unit, dir.x, dir.y);
     }
-    return blockSpacing(sim, [type]);
+    return SimScene.blockSpacing(sim, [type]);
 }
 
 // Outposts being built (`unit` and `ai-match` scenes), read by `state().outposts`: for each capture point the tick its
@@ -3007,7 +2998,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
         document.body.append(container);
         let surface;
         try {
-            surface = createShowcaseSurface(createRenderer);
+            surface = new ShowcaseSurface(createRenderer);
             container.append(surface.element);
             surface.renderer.prepareGameResources();
             surface.renderer.resize();
@@ -3123,7 +3114,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
         };
     }
 
-    // The debug-host handle of one scene. `open(advanceTick, onError)` builds the prepareSimScene handle.
+    // The debug-host handle of one scene. `open(advanceTick, onError)` builds the SimScene handle.
     function host(stage, name, params, open, extra = () => ({}), freeable = () => true) {
         const log = createTickLog();
         const times = flag(name, 'times', params.times);
@@ -3223,7 +3214,12 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
         const camera = () => {
             const { x, y } = focus(),
                 r = stage.renderer;
-            centerCamera(r, r.viewX(x), r.viewY(y), sim.world.terrain.surfaces.heightAt(x, y));
+            SimScene.centerCamera(
+                r,
+                r.viewX(x),
+                r.viewY(y),
+                sim.world.terrain.surfaces.heightAt(x, y),
+            );
         };
         stage.renderer.replayZoom = zoom;
         return host(
@@ -3231,7 +3227,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
             name,
             params,
             (advanceTick, onError) =>
-                prepareSimScene({
+                new SimScene({
                     renderer: stage.renderer,
                     createScenario,
                     FramePresentationView,
@@ -3277,9 +3273,9 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
         const types = String(params.mix)
             .split(',')
             .map((type) => unitType(scene, 'mix', type));
-        const { center, dir } = baseAxis(sim);
+        const { center, dir } = SimScene.baseAxis(sim);
         const back = { x: -dir.x, y: -dir.y };
-        const depth = placeBlock(
+        const depth = SimScene.placeBlock(
             sim,
             0,
             types,
@@ -3287,7 +3283,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
             { x: center.x - dir.x * 250, y: center.y - dir.y * 250 },
             dir,
         );
-        placeBlock(
+        SimScene.placeBlock(
             sim,
             1,
             types,
@@ -3357,7 +3353,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 : integer(scene, 'kinds', params.kinds);
         if (kinds < 1 || kinds > MIX_POOL.length)
             throw new Error(`${scene} needs kinds between 1 and ${MIX_POOL.length}: ${kinds}`);
-        const { center, dir } = baseAxis(sim);
+        const { center, dir } = SimScene.baseAxis(sim);
         const back = { x: -dir.x, y: -dir.y };
         // Each side: `kinds` cards drawn from the pool (Fisher-Yates on the seeded hash), the budget split evenly,
         // and each share turned into whole soldiers at the card's resources per soldier (food + oil) / count.
@@ -3393,10 +3389,10 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 .map((entry) => entry.type);
             if (!order.length) throw new Error(`${scene} budget ${budget} buys no soldier`);
             const columns = Math.ceil(Math.sqrt(order.length)),
-                depth = Math.ceil(order.length / columns) * blockSpacing(sim, order),
+                depth = Math.ceil(order.length / columns) * SimScene.blockSpacing(sim, order),
                 gap = 75 + depth / 2;
             const before = sim.units.length;
-            placeBlock(
+            SimScene.placeBlock(
                 sim,
                 side,
                 order,
@@ -3753,7 +3749,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 const theme = MAP_THEMES[themeId];
                 const seed = descriptor.topology + ':' + themeId;
                 const geometry = LandscapeLayout.mapGeometry({ ...descriptor, theme: themeId });
-                const props = buildMapProps(
+                const props = MapPropLayout.buildMapProps(
                     LandscapeLayout.buildMapLook(geometry, theme, seed),
                     theme,
                     BattlefieldProjection,
@@ -3809,9 +3805,9 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
         march(params) {
             const scene = 'march';
             const sim = createMatchSim(scene, params.map, params.seed);
-            const { host: base, dir } = baseAxis(sim);
+            const { host: base, dir } = SimScene.baseAxis(sim);
             const start = { x: base.x + dir.x * 300, y: base.y + dir.y * 300 };
-            placeBlock(
+            SimScene.placeBlock(
                 sim,
                 0,
                 [unitType(scene, 'unit', params.unit)],
@@ -3896,7 +3892,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                     params.bossNow,
                 );
             const sac = createSporeSacProbe(scene, sim);
-            const { guest } = baseAxis(sim);
+            const { guest } = SimScene.baseAxis(sim);
             const at = { x: integer(scene, 'x', params.x), y: integer(scene, 'y', params.y) };
             const length = Math.hypot(guest.x - at.x, guest.y - at.y);
             const dir = { x: (guest.x - at.x) / length, y: (guest.y - at.y) / length };
@@ -3923,7 +3919,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 params.point !== undefined
                     ? 0
                     : params.line === undefined
-                      ? placeBlock(sim, 0, group, count, at, dir)
+                      ? SimScene.placeBlock(sim, 0, group, count, at, dir)
                       : placeLine(
                             sim,
                             0,
@@ -3939,8 +3935,10 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                     frontCount = integer(scene, 'frontCount', params.frontCount),
                     columns = Math.ceil(Math.sqrt(frontCount)),
                     ahead =
-                        (depth + Math.ceil(frontCount / columns) * blockSpacing(sim, types)) / 2;
-                placeBlock(
+                        (depth +
+                            Math.ceil(frontCount / columns) * SimScene.blockSpacing(sim, types)) /
+                        2;
+                SimScene.placeBlock(
                     sim,
                     0,
                     types,
@@ -3959,7 +3957,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                     center = { x: at.x + dir.x * gap * toward, y: at.y + dir.y * gap * toward };
                 // enemyLine=N: the enemies stand in one row across, N apart (edge checks against still targets).
                 if (params.enemyLine === undefined)
-                    placeBlock(sim, 1, [enemy], enemyCount, center, facing);
+                    SimScene.placeBlock(sim, 1, [enemy], enemyCount, center, facing);
                 else
                     placeLine(
                         sim,
@@ -3980,7 +3978,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
             // support=<type>&supportCount=N: a second enemy block 100 behind the first (anti-air escorts behind a front).
             if (params.support !== undefined || params.supportCount !== undefined) {
                 const behind = (gap + 100) * toward;
-                placeBlock(
+                SimScene.placeBlock(
                     sim,
                     1,
                     [unitType(scene, 'support', params.support)],
@@ -4101,7 +4099,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 },
             );
             const sac = createSporeSacProbe(scene, sim);
-            const { host, center, dir } = baseAxis(sim);
+            const { host, center, dir } = SimScene.baseAxis(sim);
             const across =
                 params.across === undefined ? 400 : integer(scene, 'across', params.across);
             const distance =
@@ -4118,7 +4116,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                           x: (host.x - target.x) / Math.hypot(host.x - target.x, host.y - target.y),
                           y: (host.y - target.y) / Math.hypot(host.x - target.x, host.y - target.y),
                       };
-            const cannon = buildOutpost(
+            const cannon = SimScene.buildOutpost(
                 sim,
                 { id: 'launch', x: target.x + back.x * distance, y: target.y + back.y * distance },
                 0,
@@ -4130,7 +4128,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
             const angle = Math.atan2(back.y, back.x);
             for (let i = 1; i < cannons; i++) {
                 const bearing = angle + (i === 1 ? -0.4 : 0.4);
-                buildOutpost(
+                SimScene.buildOutpost(
                     sim,
                     {
                         id: `launch-${i}`,
@@ -4173,7 +4171,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
             sim.wallet[0] = Math.max(sim.wallet[0], grain.cost);
             sim.premiumWallet[0] = Math.max(sim.premiumWallet[0], grain.premiumCost || 0);
             const placeEnemies = () =>
-                placeBlock(
+                SimScene.placeBlock(
                     sim,
                     1,
                     [enemy],
@@ -4196,7 +4194,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
             // `ally`·`allyCount`: a friendly block where the hero retreats to (120 back from the landing point toward
             // home, or `allyX`·`allyY`), for its ally aura (HeroAllyAura).
             if (params.ally !== undefined)
-                placeBlock(
+                SimScene.placeBlock(
                     sim,
                     0,
                     [unitType(scene, 'ally', params.ally)],
@@ -4227,7 +4225,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                     startedAtTick: null,
                 };
             }
-            queueLaunch(sim, {
+            SimScene.queueLaunch(sim, {
                 tick: launchTick,
                 seq: 1,
                 side: 0,
@@ -4331,7 +4329,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                             action: { type: 'TOGGLE_HERO', sortieId: slot.sortieId },
                         });
                     if (sim.events.some((e) => e.type === 'heroRecovered' && e.heroType === type))
-                        queueLaunch(sim, {
+                        SimScene.queueLaunch(sim, {
                             tick: sim.tick + 1,
                             seq: 3,
                             side: 0,
@@ -4447,7 +4445,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 chain = chainProbe(sim, sim.decks.flat());
             return matchScene('ai-match', params, sim, {
                 zoom: 1,
-                focus: () => setup?.focus ?? battleFocus(sim),
+                focus: () => setup?.focus ?? SimScene.battleFocus(sim),
                 beforeStep: () => {
                     ammo.observe();
                     probe.observe();
@@ -4574,7 +4572,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
             // follow=<type>: the camera stays on that kind of soldier instead of the battle (where it was last seen).
             const follow =
                 params.follow &&
-                followUnits(sim, battleFocus(sim), (unit) => unit.type === params.follow);
+                followUnits(sim, SimScene.battleFocus(sim), (unit) => unit.type === params.follow);
             // look=<x>,<y>: the camera stays on that place.
             const look = params.look?.split(',').map(Number);
             if (look && !(look.length === 2 && look.every(Number.isFinite)))
@@ -4583,7 +4581,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 zoom: params.zoom === undefined ? 1 : positive('campaign', 'zoom', params.zoom),
                 focus: look
                     ? () => ({ x: look[0], y: look[1] })
-                    : follow || (() => battleFocus(sim)),
+                    : follow || (() => SimScene.battleFocus(sim)),
                 beforeStep: () => {
                     ammo.observe();
                     bots();
@@ -4638,7 +4636,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 undefined,
                 '1',
             );
-            const { center, dir } = baseAxis(sim);
+            const { center, dir } = SimScene.baseAxis(sim);
             const types = (params.mix ?? 'rice,pea,chestnut,walnut,corn,dandelion')
                 .split(',')
                 .map((type) => unitType(scene, 'mix', type));
@@ -4682,7 +4680,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
             const focus = { x: at.x - 4, y: at.y + (params.focusY ? Number(params.focusY) : 0) };
             const stage = openStage(params.fog, undefined, params.theme);
             const camera = () =>
-                centerCamera(
+                SimScene.centerCamera(
                     stage.renderer,
                     focus.x,
                     focus.y,
@@ -4695,7 +4693,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 scene,
                 params,
                 (advanceTick, onError) =>
-                    prepareSimScene({
+                    new SimScene({
                         renderer: stage.renderer,
                         createScenario,
                         FramePresentationView,
@@ -4724,7 +4722,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
         bowling(params) {
             const scene = 'bowling';
             const sim = createMatchSim(scene, params.map, params.seed);
-            const { dir } = baseAxis(sim);
+            const { dir } = SimScene.baseAxis(sim);
             const number = (name, text) => {
                 if (!/^-?(\d+|\d*\.\d+)$/.test(text ?? ''))
                     throw new Error(`${scene} needs a number ${name}: ${text}`);
@@ -4734,7 +4732,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
             const groups = (name, text, side, facing) => {
                 for (const group of text === undefined ? [] : String(text).split(';')) {
                     const [type, count, x, y] = group.split(',');
-                    placeBlock(
+                    SimScene.placeBlock(
                         sim,
                         side,
                         [unitType(scene, name, type)],
@@ -4853,7 +4851,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 'title',
                 params,
                 (advanceTick, onError) =>
-                    prepareTitleScenes({
+                    TitleSceneDirection.prepareTitleScenes({
                         renderer: stage.renderer,
                         createScenario,
                         FramePresentationView,

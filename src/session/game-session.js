@@ -22,18 +22,14 @@ import { LaunchRules } from '../sim/launch-rules.js';
 import { LaunchShellPattern } from '../sim/capabilities/launch-shell-pattern.js';
 import { StateValue } from '../sim/components.js';
 import { ReplayRecorder } from './replay-recording.js';
-import {
-    matchesDeckSelection,
-    normalizeDeckSelection,
-    resolveDeckSelection,
-} from './friend-decks.js';
-import { recordRecovery } from '../diagnostics/recovery-flight-recorder.js';
+import { FriendMatchDeck } from './friend-decks.js';
+import { recoveryFlight } from '../diagnostics/recovery-flight-recorder.js';
 import { StableSerializationUtil } from '../net/lobby-codec.js';
 import { HashUtil } from '../sim/map-generation.js';
 import { MatchSeed } from './match-seed.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { UnitDefinition } from '../definitions/units.js';
-import { balanceTelemetrySnapshot, recordTiming } from '../diagnostics/simulation-stats.js';
+import { SimulationTelemetry, SessionPerformance } from '../diagnostics/simulation-stats.js';
 import {
     DISCONNECT_GRACE_MS,
     MAX_CATCHUP_STEPS_PER_PULSE,
@@ -183,11 +179,7 @@ class RallySimulationAdapter {
             RallyStateCodec.encodeInto(this.saveValue(), out);
         } finally {
             if (this.session.performanceStats)
-                recordTiming(
-                    this.session.performanceStats.timings,
-                    'save',
-                    performance.now() - started,
-                );
+                this.session.performanceStats.timings.record('save', performance.now() - started);
         }
     }
     readSnapshot(bytes, { tick } = {}) {
@@ -628,7 +620,7 @@ class GameSession {
         this.localMatch = false;
         this.transport = transport;
         this.roomCode = roomCode;
-        this.deckSelection = normalizeDeckSelection(
+        this.deckSelection = FriendMatchDeck.normalizeDeckSelection(
             deckMode,
             deckMode === 'own' && localDeck === undefined ? LaunchRules.starterDeck : localDeck,
         );
@@ -694,15 +686,7 @@ class GameSession {
         this.lastSnapshotEmitAt = 0;
         this.lastRenderedSimulationTick = -1;
         this.presentationStartPending = true;
-        this.performanceStats = {
-            timings: {},
-            lastPulseAt: null,
-            icePending: false,
-            iceRequestedAt: -1000,
-            iceRttMs: null,
-            iceFetchedAt: null,
-            iceError: null,
-        };
+        this.performanceStats = new SessionPerformance();
         this.presentationEventBuffer = [];
         this.presentationPending = [];
         this.presentationEventsBuffered = 0;
@@ -868,7 +852,7 @@ class GameSession {
         this.simpleRecoveryNeedsManual = true;
         this.recoveryPhase = 'needs-manual';
         this.stopHeartbeat(true);
-        recordRecovery('netcode.connection-lost', this, this.transport, {
+        recoveryFlight.record('netcode.connection-lost', this, this.transport, {
             reason,
         });
         return true;
@@ -907,7 +891,7 @@ class GameSession {
         return !!ok;
     }
     balanceTelemetry() {
-        return balanceTelemetrySnapshot(this.sim);
+        return SimulationTelemetry.snapshot(this.sim);
     }
     replayPayload() {
         const recorder = this.replayRecorder;
@@ -975,7 +959,7 @@ class GameSession {
             this.transportConnected &&
             this.sim?.tick > 0 &&
             this.confirmedGameTick > 0;
-        recordRecovery('simulation.backlog-drop', this, this.transport, {
+        recoveryFlight.record('simulation.backlog-drop', this, this.transport, {
             elapsedMs,
             droppedMs,
             droppedTicks,
@@ -1141,7 +1125,7 @@ class GameSession {
             } catch {
                 return;
             }
-            if (!matchesDeckSelection(this.deckSelection, decks[1])) return;
+            if (!FriendMatchDeck.matchesDeckSelection(this.deckSelection, decks[1])) return;
             this.matchDecks = decks;
             if (m.matchConfig) this.applyMatchConfig(m.matchConfig, { authoritative: true });
             if (m.roundRules && typeof m.roundRules === 'object') {
@@ -1161,19 +1145,19 @@ class GameSession {
         if (m.type === 'HELLO' && this.role === 'host') {
             let guestSelection;
             try {
-                guestSelection = normalizeDeckSelection(m.deckMode, m.deck);
+                guestSelection = FriendMatchDeck.normalizeDeckSelection(m.deckMode, m.deck);
             } catch {
                 return;
             }
             if (!this.matchDecks) {
                 this.matchDecks = [
-                    resolveDeckSelection(this.deckSelection),
-                    resolveDeckSelection(guestSelection),
+                    FriendMatchDeck.resolveDeckSelection(this.deckSelection),
+                    FriendMatchDeck.resolveDeckSelection(guestSelection),
                 ];
                 this.guestDeckMode = guestSelection.deckMode;
             } else if (
                 guestSelection.deckMode !== this.guestDeckMode ||
-                !matchesDeckSelection(guestSelection, this.matchDecks[1])
+                !FriendMatchDeck.matchesDeckSelection(guestSelection, this.matchDecks[1])
             )
                 return;
             // Resolve once so an interrupted START or a reconnect receives the same decks.
@@ -1525,8 +1509,7 @@ class GameSession {
                 if (this.localMatch || command.actor === this.role) {
                     const ticket = this.pendingNetcodeCommands.get(command.netcodeSequence);
                     if (Number.isFinite(ticket?.submittedAt))
-                        recordTiming(
-                            this.performanceStats.timings,
+                        this.performanceStats.timings.record(
                             'commandConfirm',
                             performance.now() - ticket.submittedAt,
                         );
@@ -1685,7 +1668,7 @@ class GameSession {
             // Presentation batches are consumed at most once, not persistent world state.
             // The renderer, audio and HUD synchronously consume them in onSnapshot.
             snapshot.events = [];
-            recordTiming(this.performanceStats.timings, 'snapshotUi', performance.now() - started);
+            this.performanceStats.timings.record('snapshotUi', performance.now() - started);
         }
     }
     emitRenderTargets(sim, snap, unitSnapshot) {
@@ -1693,11 +1676,7 @@ class GameSession {
         try {
             return this.onRenderTargets(sim, snap, unitSnapshot);
         } finally {
-            recordTiming(
-                this.performanceStats.timings,
-                'renderTargets',
-                performance.now() - started,
-            );
+            this.performanceStats.timings.record('renderTargets', performance.now() - started);
         }
     }
     publishNetcodeSnapshot(now = this.netcodeNow) {
@@ -1799,7 +1778,7 @@ class GameSession {
         this.stopHeartbeat(false);
         this.onSimulationStopped?.(this);
 
-        recordRecovery('simulation.fatal', this, this.transport, {
+        recoveryFlight.record('simulation.fatal', this, this.transport, {
             fatal: { ...info, stack: undefined },
             error: { message, stack },
         });

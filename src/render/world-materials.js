@@ -12,8 +12,7 @@ export const SPRITE_SUN = [
     },
 ];
 const MAX_UNIT_SHEET = 384;
-const boundary = (value, scale) => Math.round(value * scale);
-const unitData = new WeakMap();
+
 export const BUILDING_MATERIALS = Object.freeze({
     base: [SurfaceMaterial.timber, SurfaceMaterial.metal],
     outpost: [SurfaceMaterial.timber, SurfaceMaterial.metal],
@@ -23,157 +22,164 @@ export const BUILDING_MATERIALS = Object.freeze({
     'blight-root': [],
 });
 const FOG_KEYS = ['root', 'normal', 'small'];
-const fogData = new WeakMap();
-export function fogMaterialPlanes(sheet, key) {
-    let maps = fogData.get(sheet);
-    if (!maps) fogData.set(sheet, (maps = new Map()));
-    if (!maps.has(key)) {
-        const [x, y, w, h] = BLACK_FOG_SLOTS[key];
-        const source = document.createElement('canvas');
-        source.width = w;
-        source.height = h;
-        source.getContext('2d').drawImage(sheet, x, y, w, h, 0, 0, w, h);
-        maps.set(key, spriteMaterialPlanes(source, [[0, 0, w, h]]));
-    }
-    return maps.get(key);
-}
 
-function spriteRegion(sprite) {
-    return sprite.region ?? sprite.atlas?.region;
-}
-
-function frameOf(rects, i, { atlas, x, y }) {
-    return [
-        Math.round(rects[i] * atlas.width - x),
-        Math.round(rects[i + 1] * atlas.height - y),
-        Math.round(rects[i + 2] * atlas.width),
-        Math.round(rects[i + 3] * atlas.height),
-    ];
-}
-
-// Read the normal idle/body renderer's real art binding. No cards, screenshots, or separate crop manifest.
-export function collectUnitMaterial(type, sprite, sheet) {
-    let byType = unitData.get(sheet);
-    if (!byType) unitData.set(sheet, (byType = new Map()));
-    if (byType.has(type)) return byType.get(type);
-    const region = spriteRegion(sprite);
-    if (!region) throw new Error('World material has no sprite region: ' + type);
-    const context = sprite.context;
-    const original = context.drawQuads;
-    const frames = new Map();
-    context.drawQuads = (options) => {
-        if (options.layer !== region.layer) return;
-        for (let i = 0; i < options.uvRects.length; i += 4) {
-            const frame = frameOf(options.uvRects, i, region);
-            frames.set(frame.join(','), frame);
+class BakedWorldMaps {
+    #unitData = new WeakMap();
+    #fogData = new WeakMap();
+    fogMaterialPlanes(sheet, key) {
+        let maps = this.#fogData.get(sheet);
+        if (!maps) this.#fogData.set(sheet, (maps = new Map()));
+        if (!maps.has(key)) {
+            const [x, y, w, h] = BLACK_FOG_SLOTS[key];
+            const source = document.createElement('canvas');
+            source.width = w;
+            source.height = h;
+            source.getContext('2d').drawImage(sheet, x, y, w, h, 0, 0, w, h);
+            maps.set(key, spriteMaterialPlanes(source, [[0, 0, w, h]]));
         }
-    };
-    let actor;
-    try {
-        actor = sprite.createActor();
-        actor.seek(0);
-        actor.preparePose();
-        sprite.drawBody(actor, [1, 0, 0, 1, 0, 0], 0);
-        // Alternate body frames (e.g. watermelon rolling) use the same atlas.
-        for (const data of [
-            sprite.rollBody,
-            sprite.body,
-            ...(Array.isArray(sprite.body) ? sprite.body : []),
-            ...Object.values(sprite.atlas?.back ?? {}),
-            ...Object.values(sprite.stages ?? {}).map((stage) => stage.body),
-            ...Array.from(sprite.variants?.values?.() ?? [], (look) => look.body),
-        ]) {
-            for (let i = 0; i < (data?.uvRects?.length ?? 0); i += 4) {
-                const frame = frameOf(data.uvRects, i, region);
+        return maps.get(key);
+    }
+    collectUnitMaterial(type, sprite, sheet) {
+        let byType = this.#unitData.get(sheet);
+        if (!byType) this.#unitData.set(sheet, (byType = new Map()));
+        if (byType.has(type)) return byType.get(type);
+        const region = WorldMaterials.spriteRegion(sprite);
+        if (!region) throw new Error('World material has no sprite region: ' + type);
+        const context = sprite.context;
+        const original = context.drawQuads;
+        const frames = new Map();
+        context.drawQuads = (options) => {
+            if (options.layer !== region.layer) return;
+            for (let i = 0; i < options.uvRects.length; i += 4) {
+                const frame = WorldMaterials.frameOf(options.uvRects, i, region);
                 frames.set(frame.join(','), frame);
             }
-        }
-    } finally {
-        context.drawQuads = original;
-        actor?.dispose();
-    }
-    if (!frames.size) throw new Error('World material has no drawable body: ' + type);
-    const crops = [...frames]
-        .map(([key, [x, y, w, h]]) => {
-            const scale = Math.min(1, MAX_UNIT_SHEET / Math.max(w, h));
-            return {
-                key,
-                x,
-                y,
-                w,
-                h,
-                width: Math.max(1, boundary(w, scale)),
-                height: Math.max(1, boundary(h, scale)),
-            };
-        })
-        .sort((a, b) => b.height - a.height);
-    let best = null;
-    for (const shelfWidth of [128, 192, 256, 384, 512, 640, 768, 1020]) {
-        if (crops.some((c) => c.width + 2 > shelfWidth)) continue;
-        const placements = [];
-        let x = 1,
-            y = 1,
-            row = 0,
-            width = 0;
-        for (const crop of crops) {
-            if (x + crop.width + 1 > shelfWidth) {
-                x = 1;
-                y += row + 2;
-                row = 0;
+        };
+        let actor;
+        try {
+            actor = sprite.createActor();
+            actor.seek(0);
+            actor.preparePose();
+            sprite.drawBody(actor, [1, 0, 0, 1, 0, 0], 0);
+            // Alternate body frames (e.g. watermelon rolling) use the same atlas.
+            for (const data of [
+                sprite.rollBody,
+                sprite.body,
+                ...(Array.isArray(sprite.body) ? sprite.body : []),
+                ...Object.values(sprite.atlas?.back ?? {}),
+                ...Object.values(sprite.stages ?? {}).map((stage) => stage.body),
+                ...Array.from(sprite.variants?.values?.() ?? [], (look) => look.body),
+            ]) {
+                for (let i = 0; i < (data?.uvRects?.length ?? 0); i += 4) {
+                    const frame = WorldMaterials.frameOf(data.uvRects, i, region);
+                    frames.set(frame.join(','), frame);
+                }
             }
-            placements.push([crop, [x, y, crop.width, crop.height]]);
-            row = Math.max(row, crop.height);
-            width = Math.max(width, x + crop.width + 1);
-            x += crop.width + 2;
+        } finally {
+            context.drawQuads = original;
+            actor?.dispose();
         }
-        const height = y + row + 1;
-        if (height <= 1020 && (!best || width * height < best.width * best.height))
-            best = { width, height, placements };
+        if (!frames.size) throw new Error('World material has no drawable body: ' + type);
+        const crops = [...frames]
+            .map(([key, [x, y, w, h]]) => {
+                const scale = Math.min(1, MAX_UNIT_SHEET / Math.max(w, h));
+                return {
+                    key,
+                    x,
+                    y,
+                    w,
+                    h,
+                    width: Math.max(1, WorldMaterials.boundary(w, scale)),
+                    height: Math.max(1, WorldMaterials.boundary(h, scale)),
+                };
+            })
+            .sort((a, b) => b.height - a.height);
+        let best = null;
+        for (const shelfWidth of [128, 192, 256, 384, 512, 640, 768, 1020]) {
+            if (crops.some((c) => c.width + 2 > shelfWidth)) continue;
+            const placements = [];
+            let x = 1,
+                y = 1,
+                row = 0,
+                width = 0;
+            for (const crop of crops) {
+                if (x + crop.width + 1 > shelfWidth) {
+                    x = 1;
+                    y += row + 2;
+                    row = 0;
+                }
+                placements.push([crop, [x, y, crop.width, crop.height]]);
+                row = Math.max(row, crop.height);
+                width = Math.max(width, x + crop.width + 1);
+                x += crop.width + 2;
+            }
+            const height = y + row + 1;
+            if (height <= 1020 && (!best || width * height < best.width * best.height))
+                best = { width, height, placements };
+        }
+        if (!best) throw new Error('Unit material atlas does not fit: ' + type);
+        const source = document.createElement('canvas');
+        source.width = best.width;
+        source.height = best.height;
+        const pixels = source.getContext('2d');
+        for (const [crop, placed] of best.placements) {
+            pixels.drawImage(sheet, crop.x, crop.y, crop.w, crop.h, ...placed);
+        }
+        const mapped = new Map(best.placements.map(([crop, placed]) => [crop.key, placed]));
+        const swatches = [...mapped.values()];
+        const profile = sprite.materialLobes;
+        const lobes = new Map();
+        if (profile) {
+            const frame = mapped.get(profile.frame);
+            if (!frame) throw new Error('Sprite normal profile has no body frame: ' + type);
+            const [, , w, h] = profile.frame.split(',').map(Number);
+            const sx = frame[2] / w,
+                sy = frame[3] / h;
+            lobes.set(
+                frame,
+                profile.ellipses.map(([x, y, rx, ry]) => [x * sx, y * sy, rx * sx, ry * sy]),
+            );
+        }
+        const value = {
+            frames: swatches,
+            planes: spriteMaterialPlanes(source, swatches, lobes),
+            mapped,
+        };
+        byType.set(type, value);
+        return value;
     }
-    if (!best) throw new Error('Unit material atlas does not fit: ' + type);
-    const source = document.createElement('canvas');
-    source.width = best.width;
-    source.height = best.height;
-    const pixels = source.getContext('2d');
-    for (const [crop, placed] of best.placements) {
-        pixels.drawImage(sheet, crop.x, crop.y, crop.w, crop.h, ...placed);
-    }
-    const mapped = new Map(best.placements.map(([crop, placed]) => [crop.key, placed]));
-    const swatches = [...mapped.values()];
-    const profile = sprite.materialLobes;
-    const lobes = new Map();
-    if (profile) {
-        const frame = mapped.get(profile.frame);
-        if (!frame) throw new Error('Sprite normal profile has no body frame: ' + type);
-        const [, , w, h] = profile.frame.split(',').map(Number);
-        const sx = frame[2] / w,
-            sy = frame[3] / h;
-        lobes.set(
-            frame,
-            profile.ellipses.map(([x, y, rx, ry]) => [x * sx, y * sy, rx * sx, ry * sy]),
-        );
-    }
-    const value = {
-        frames: swatches,
-        planes: spriteMaterialPlanes(source, swatches, lobes),
-        mapped,
-    };
-    byType.set(type, value);
-    return value;
-}
-
-// PBR static instances map a unit square. Posed instances already take art-space localRect.
-function spriteMatrix(out, matrix, rect) {
-    const [x, y, w, h] = rect;
-    out[0] = matrix[0] * w;
-    out[1] = matrix[1] * w;
-    out[2] = matrix[2] * h;
-    out[3] = matrix[3] * h;
-    out[4] = matrix[0] * x + matrix[2] * y + matrix[4];
-    out[5] = matrix[1] * x + matrix[3] * y + matrix[5];
 }
 
 export class WorldMaterials {
+    static resources = new BakedWorldMaps();
+    static boundary(value, scale) {
+        return Math.round(value * scale);
+    }
+
+    static spriteRegion(sprite) {
+        return sprite.region ?? sprite.atlas?.region;
+    }
+    static frameOf(rects, i, { atlas, x, y }) {
+        return [
+            Math.round(rects[i] * atlas.width - x),
+            Math.round(rects[i + 1] * atlas.height - y),
+            Math.round(rects[i + 2] * atlas.width),
+            Math.round(rects[i + 3] * atlas.height),
+        ];
+    }
+    // Read the normal idle/body renderer's real art binding. No cards, screenshots, or separate crop manifest.
+
+    // PBR static instances map a unit square. Posed instances already take art-space localRect.
+    static spriteMatrix(out, matrix, rect) {
+        const [x, y, w, h] = rect;
+        out[0] = matrix[0] * w;
+        out[1] = matrix[1] * w;
+        out[2] = matrix[2] * h;
+        out[3] = matrix[3] * h;
+        out[4] = matrix[0] * x + matrix[2] * y + matrix[4];
+        out[5] = matrix[1] * x + matrix[3] * y + matrix[5];
+    }
+
     constructor(device, gamekit, enabled) {
         this.device = device;
         this.gamekit = gamekit;
@@ -201,9 +207,16 @@ export class WorldMaterials {
         const entries = Object.keys(specs).map((type) => ({
             type,
             sprite: sprites[type],
-            material: collectUnitMaterial(type, sprites[type], sheets[type]),
+            material: WorldMaterials.resources.collectUnitMaterial(
+                type,
+                sprites[type],
+                sheets[type],
+            ),
         }));
-        const special = FOG_KEYS.map((key) => [key, fogMaterialPlanes(fogSheet, key)]);
+        const special = FOG_KEYS.map((key) => [
+            key,
+            WorldMaterials.resources.fogMaterialPlanes(fogSheet, key),
+        ]);
         const registrations = [
             ...entries,
             ...special.map(([type, planes]) => ({ type, material: { planes } })),
@@ -252,7 +265,7 @@ export class WorldMaterials {
             else
                 this.sprites.set(sprite, {
                     type,
-                    region: spriteRegion(sprite),
+                    region: WorldMaterials.spriteRegion(sprite),
                     material: handle,
                     frames: material.mapped,
                     quads: new WeakMap(),
@@ -281,7 +294,7 @@ export class WorldMaterials {
                 quads = [];
                 for (let i = 0; i < options.uvRects.length; i += 4) {
                     const frame = entry.frames.get(
-                        frameOf(options.uvRects, i, entry.region).join(','),
+                        WorldMaterials.frameOf(options.uvRects, i, entry.region).join(','),
                     );
                     if (!frame) {
                         quads = null;
@@ -318,7 +331,7 @@ export class WorldMaterials {
                     instance.matrix = poseMatrix;
                 } else {
                     instance.matrix = instance.transform ??= new Float32Array(6);
-                    spriteMatrix(instance.matrix, options.matrix, quad.localRect);
+                    WorldMaterials.spriteMatrix(instance.matrix, options.matrix, quad.localRect);
                 }
                 instance.z = context.depth;
                 this.instances.push(instance);
@@ -373,7 +386,7 @@ export class WorldMaterials {
         quad.matrix[4] = x;
         quad.matrix[5] = y;
         instance.localRect = quad.localRects;
-        spriteMatrix(instance.matrix, quad.matrix, quad.localRects);
+        WorldMaterials.spriteMatrix(instance.matrix, quad.matrix, quad.localRects);
         instance.z = depth;
         instance.material = this.special[key];
         this.projection[0] = 2 / canvas.width;

@@ -4,7 +4,7 @@ import { StrategySim } from '../sim/strategy-sim.js';
 import { GameRuleDefinition } from '../core/game-rules.js';
 import { MapGeneration } from '../sim/map-generation.js';
 import { WorldContext } from '../sim/world-context.js';
-import { buildOutpost, centerCamera, prepareSimScene, queueLaunch } from './sim-scene.js';
+import { SimScene } from './sim-scene.js';
 
 const SEED = 12345;
 const DURATION_SECONDS = 7;
@@ -179,7 +179,7 @@ function createArena(unitType, interception) {
     }
     if (interception) sim.launchRangeLevel[1] = interception.rangeLevel;
     if (wrapsOutpost) {
-        const outpost = buildOutpost(sim, { id: 'showcase', ...guest }, 1);
+        const outpost = SimScene.buildOutpost(sim, { id: 'showcase', ...guest }, 1);
         outpost.cooldownUntil = sim.time.ceilTicks(Math.round(DURATION_SECONDS * 1000));
     }
     sim.creditResources(0, LaunchRules.premiumWalletCap, 'premium');
@@ -187,7 +187,7 @@ function createArena(unitType, interception) {
         sim.creditResources(1, LaunchRules.premiumWalletCap, 'premium');
         for (const [dx, dy] of interception.formation) sim.spawnUnit(0, unitType, x + dx, y + dy);
     } else if (rider) {
-        const outpost = buildOutpost(
+        const outpost = SimScene.buildOutpost(
             sim,
             { id: 'showcase', x: host.x + rider.outpostDistance, y },
             0,
@@ -283,13 +283,18 @@ function prepareVolleyShowcase({
             : rider
               ? host.x + rider.cameraOffset
               : x + fromX + (toX - fromX) * progress * progress * (3 - 2 * progress);
-        centerCamera(renderer, focusX, y, framed?.height ?? interception?.cameraHeight ?? 0);
+        SimScene.centerCamera(
+            renderer,
+            focusX,
+            y,
+            framed?.height ?? interception?.cameraHeight ?? 0,
+        );
     };
 
     renderer.role = 'host';
     renderer.replayObserverAll = true;
     renderer.replayZoom = interception?.zoom ?? roller?.zoom ?? 4;
-    const scene = prepareSimScene({
+    const scene = new SimScene({
         renderer,
         createScenario,
         FramePresentationView,
@@ -300,7 +305,7 @@ function prepareVolleyShowcase({
         advanceTick,
         start() {
             frameCamera(0);
-            queueLaunch(sim, {
+            SimScene.queueLaunch(sim, {
                 tick: launchTick,
                 seq: 1,
                 side,

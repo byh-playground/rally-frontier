@@ -5,7 +5,7 @@ import { fetchArt } from '../../core/required-asset.js';
 // (ground contact at the origin, sheet units, mirrored toward the travel direction).
 import { GRAIN_SIZE } from '../baseline.js';
 import { Walnut } from './index.js';
-import { drawUnitQuads } from '../../render/dead-unit-look.js';
+import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
 const ROOT = new URL('../../../assets/sprites/walnut/', import.meta.url);
 const SHEET_SIZE = [900, 800];
@@ -242,7 +242,7 @@ export class WalnutSpriteRenderer {
 
     draw(name, matrix, depth, alpha = 1, depthWriteAlphaThreshold = 0) {
         this.context.depth = depth;
-        drawUnitQuads(this.context, this.paint, {
+        DeadUnitLook.drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
             filter: this.region.filter,
             ...this.cells[name],

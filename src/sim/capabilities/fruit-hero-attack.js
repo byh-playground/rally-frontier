@@ -25,49 +25,47 @@ const MAX_SHOTS = 16 + MAX_BOUNCES + MAX_ULTIMATE;
 const MAX_HITS = 1024;
 const MAX_POSITION = 1_000_000;
 
-function validId(id) {
-    return typeof id === 'string' && id.length > 0 && id.length <= 256;
-}
-
-function validPoint(point) {
-    return (
-        point &&
-        Object.keys(point).sort().join(',') === 'x,y,z' &&
-        [point.x, point.y, point.z].every((n) => Number.isFinite(n) && Math.abs(n) < MAX_POSITION)
-    );
-}
-
-function validHits(ids) {
-    return (
-        Array.isArray(ids) &&
-        ids.length <= MAX_HITS &&
-        ids.every(validId) &&
-        new Set(ids).size === ids.length
-    );
-}
-
-function worldPoint(sim, entity, isBuilding = false) {
-    const radius = isBuilding
-        ? BuildingDefinition.get(entity.type)?.size || 30
-        : sim.unitRadius(entity);
-    const bottom = isBuilding
-        ? sim.world.terrain.surfaces.heightAt(entity.x, entity.y)
-        : UnitMotion.bottom(sim, entity);
-    return {
-        x: entity.x,
-        y: entity.y,
-        z: bottom + radius,
-    };
-}
-
-function impactPoint(sim, x, y) {
-    const { width, height, terrain } = sim.world;
-    const px = Math.max(0, Math.min(width, Math.round(x * FP) / FP));
-    const py = Math.max(0, Math.min(height, Math.round(y * FP) / FP));
-    return { x: px, y: py, z: terrain.surfaces.heightAt(px, py) };
-}
-
 export class FruitHeroAttack {
+    static validId(id) {
+        return typeof id === 'string' && id.length > 0 && id.length <= 256;
+    }
+    static validPoint(point) {
+        return (
+            point &&
+            Object.keys(point).sort().join(',') === 'x,y,z' &&
+            [point.x, point.y, point.z].every(
+                (n) => Number.isFinite(n) && Math.abs(n) < MAX_POSITION,
+            )
+        );
+    }
+    static validHits(ids) {
+        return (
+            Array.isArray(ids) &&
+            ids.length <= MAX_HITS &&
+            ids.every(FruitHeroAttack.validId) &&
+            new Set(ids).size === ids.length
+        );
+    }
+    static worldPoint(sim, entity, isBuilding = false) {
+        const radius = isBuilding
+            ? BuildingDefinition.get(entity.type)?.size || 30
+            : sim.unitRadius(entity);
+        const bottom = isBuilding
+            ? sim.world.terrain.surfaces.heightAt(entity.x, entity.y)
+            : UnitMotion.bottom(sim, entity);
+        return {
+            x: entity.x,
+            y: entity.y,
+            z: bottom + radius,
+        };
+    }
+    static impactPoint(sim, x, y) {
+        const { width, height, terrain } = sim.world;
+        const px = Math.max(0, Math.min(width, Math.round(x * FP) / FP));
+        const py = Math.max(0, Math.min(height, Math.round(y * FP) / FP));
+        return { x: px, y: py, z: terrain.surfaces.heightAt(px, py) };
+    }
+
     static initialState() {
         return { combo: 0, projectiles: [] };
     }
@@ -123,7 +121,7 @@ export class FruitHeroAttack {
         const fruit = unit.fruitAttack;
         const startTick = sim.tick;
         const impactTick = startTick + sim.time.ceilTicks(spec.basicMs);
-        const from = worldPoint(sim, unit);
+        const from = FruitHeroAttack.worldPoint(sim, unit);
         fruit.combo = (fruit.combo + 1) % spec.every;
         const proc = fruit.combo === 0;
         const boomerang = spec.kind === 'boomerang';
@@ -139,7 +137,7 @@ export class FruitHeroAttack {
                           spec.passiveFollowThrough,
                   ),
               )
-            : worldPoint(sim, target, isBuilding);
+            : FruitHeroAttack.worldPoint(sim, target, isBuilding);
         // An awakened banana's nth boomerang flies as two, one curving to each side (`twinCurve`).
         const curves = piercing && spec.twinCurve ? [-spec.twinCurve, spec.twinCurve] : null;
         for (const [index, curve] of (curves ?? [boomerang ? spec.radius : 0]).entries())
@@ -167,7 +165,11 @@ export class FruitHeroAttack {
             const dx = fixedMath.cos(heading) * spec.lob.radius;
             const dy = fixedMath.sin(heading) * spec.lob.radius;
             for (const offset of [-1, 0, 1]) {
-                const impact = impactPoint(sim, target.x + dx * offset, target.y + dy * offset);
+                const impact = FruitHeroAttack.impactPoint(
+                    sim,
+                    target.x + dx * offset,
+                    target.y + dy * offset,
+                );
                 fruit.projectiles.push(
                     this.lobBerry(sim, unit, from, impact, spec, 'passive', offset + 1),
                 );
@@ -201,7 +203,7 @@ export class FruitHeroAttack {
     // to where it was thrown, `travelMs` each way, through every enemy on its band.
     static ultimateBoomerang(sim, unit, target, spec) {
         const travel = Math.max(1, sim.time.ceilTicks(spec.travelMs));
-        const from = worldPoint(sim, unit);
+        const from = FruitHeroAttack.worldPoint(sim, unit);
         unit.fruitAttack.projectiles.push(
             this.makeShot({
                 unit,
@@ -224,7 +226,7 @@ export class FruitHeroAttack {
         const fruit = unit.fruitAttack;
         if (fruit.projectiles.filter((shot) => shot.mode === 'ultimate').length >= MAX_ULTIMATE)
             return;
-        const to = impactPoint(sim, x, y);
+        const to = FruitHeroAttack.impactPoint(sim, x, y);
         fruit.projectiles.push(
             this.makeShot({
                 unit,
@@ -272,8 +274,8 @@ export class FruitHeroAttack {
                 kind: 'berry',
                 mode: 'bounce',
                 index,
-                from: worldPoint(sim, fallen),
-                to: worldPoint(sim, target),
+                from: FruitHeroAttack.worldPoint(sim, fallen),
+                to: FruitHeroAttack.worldPoint(sim, target),
                 startTick: sim.tick,
                 endTick: sim.tick + sim.time.ceilTicks(spec.lob.durationMs),
                 radius: spec.radius,
@@ -287,7 +289,7 @@ export class FruitHeroAttack {
     // A bounce berry in flight: it follows its target, and hits it alone (no kill effect) when it comes down.
     static advanceBounce(sim, unit, shot) {
         const target = sim.liveEntityRefById(shot.targetId, 'unit')?.entity;
-        if (target) shot.to = worldPoint(sim, target);
+        if (target) shot.to = FruitHeroAttack.worldPoint(sim, target);
         if (sim.tick < shot.endTick) return true;
         const bounce = HeroGrowth.unlocked(unit, 'killEffect')?.bounce;
         if (!target || !bounce) return false;
@@ -360,7 +362,7 @@ export class FruitHeroAttack {
         const from = FruitHeroTrajectory.fruitProjectilePosition(shot, sim.tick - 1);
         const returning = shot.turnTick !== null && sim.tick > shot.turnTick;
         // The big boomerang comes back to where it was thrown; the others follow the hero home.
-        if (returning && !ultimate) shot.returnTo = worldPoint(sim, unit);
+        if (returning && !ultimate) shot.returnTo = FruitHeroAttack.worldPoint(sim, unit);
         const to = FruitHeroTrajectory.fruitProjectilePosition(shot, sim.tick);
         if (shot.mode !== 'basic')
             this.sweep(
@@ -584,16 +586,16 @@ export class FruitHeroAttack {
         if (
             !shot ||
             Object.keys(shot).sort().join(',') !== SHOT_KEYS ||
-            !validId(shot.id) ||
-            !validPoint(shot.from) ||
-            !validPoint(shot.to) ||
+            !FruitHeroAttack.validId(shot.id) ||
+            !FruitHeroAttack.validPoint(shot.from) ||
+            !FruitHeroAttack.validPoint(shot.to) ||
             !Number.isSafeInteger(shot.startTick) ||
             shot.startTick < 0 ||
             shot.startTick > tick ||
             !Number.isSafeInteger(shot.endTick) ||
             shot.endTick <= tick ||
-            !validHits(shot.outHitIds) ||
-            !validHits(shot.backHitIds) ||
+            !FruitHeroAttack.validHits(shot.outHitIds) ||
+            !FruitHeroAttack.validHits(shot.backHitIds) ||
             typeof shot.targetIsBuilding !== 'boolean'
         )
             return false;
@@ -608,7 +610,7 @@ export class FruitHeroAttack {
                 shot.turnTick === null &&
                 shot.endTick ===
                     shot.startTick + SimulationTiming.time(tps).ceilTicks(spec.lob.durationMs) &&
-                validId(shot.targetId) &&
+                FruitHeroAttack.validId(shot.targetId) &&
                 !shot.targetIsBuilding &&
                 shot.returnTo === null &&
                 !shot.outHitIds.length &&
@@ -634,10 +636,10 @@ export class FruitHeroAttack {
             shot.endTick === shot.startTick + outbound + returning &&
             (lob
                 ? shot.targetId === null && !shot.targetIsBuilding && !shot.outHitIds.length
-                : validId(shot.targetId) &&
+                : FruitHeroAttack.validId(shot.targetId) &&
                   (shot.mode === 'passive' || shot.outHitIds.length <= 1)) &&
             (shot.returnTo === null ||
-                (boomerang && tick > shot.turnTick && validPoint(shot.returnTo))) &&
+                (boomerang && tick > shot.turnTick && FruitHeroAttack.validPoint(shot.returnTo))) &&
             (tick > shot.startTick || !shot.outHitIds.length) &&
             (!shot.backHitIds.length ||
                 (boomerang &&

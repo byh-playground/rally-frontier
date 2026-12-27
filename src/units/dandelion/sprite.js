@@ -4,7 +4,7 @@ import { fetchArt } from '../../core/required-asset.js';
 // stalk stub. It leaves the shell bare; its stalk and fluff (canopy) open as it takes off and, while flying, it hangs
 // under the fluff's hub and sways. When it lands the fluff tears off with the stalk, rises and fades while bits of fluff
 // scatter, and the body drops and squashes. The torn-off fluff is presentation only (actor.setFlight clocks).
-import { drawUnitQuads } from '../../render/dead-unit-look.js';
+import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
 const ROOT = new URL('../../../assets/sprites/dandelion/', import.meta.url);
 const SHEET_WIDTH = 760;
@@ -635,7 +635,7 @@ export class DandelionSpriteRenderer {
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
         this.context.depth = depth;
-        drawUnitQuads(this.context, this.paint, {
+        DeadUnitLook.drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
             filter: this.region.filter,
             ...data,

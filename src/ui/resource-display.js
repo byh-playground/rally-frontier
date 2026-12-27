@@ -12,21 +12,21 @@ export const RESOURCES = Object.freeze([
 const INCOME_WINDOW_MS = 5000;
 const incomeByHost = new WeakMap();
 
-function translatePointLabel(label) {
-    const numbered = /^(.+) (\d+)$/.exec(label);
-    return numbered ? `${t(numbered[1])} ${numbered[2]}` : t(label);
-}
-
 export class ResourceDisplay {
+    static translatePointLabel(label) {
+        const numbered = /^(.+) (\d+)$/.exec(label);
+        return numbered ? `${t(numbered[1])} ${numbered[2]}` : t(label);
+    }
+
     static pointLabel(point) {
-        return translatePointLabel(point.label || point.lane);
+        return ResourceDisplay.translatePointLabel(point.label || point.lane);
     }
 
     static depositName(point, kind) {
         // Map descriptors are part of match identity, so translate their stored names at display time.
         const label = point.label || point.lane;
         const name = kind.key === 'basic' ? label.replace(/보급(?= 거점$)/, kind.name) : label;
-        const display = translatePointLabel(name);
+        const display = ResourceDisplay.translatePointLabel(name);
         if (name.includes(kind.name)) return display;
         return locale === 'en' && / 거점(?: \d+)?$/.test(name)
             ? `${display} · ${t(kind.name)}`

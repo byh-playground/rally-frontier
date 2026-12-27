@@ -21,17 +21,17 @@ const GROUND_ARC = Array.from({ length: CIRCLE_SEGMENTS + 1 }, (_, step) => {
     return [Math.cos(angle), Math.sin(angle)];
 });
 
-function groundPoint(renderer, x, z, y) {
-    const world = { x, y, z, groundY: y },
-        point = renderer.projectRenderWorldPosition(world);
-    // Bridge decks sit on their own occluding layer, including the row depth of objects on them.
-    point.depth = renderer.spriteDepthForWorld(world, SURFACE_BIAS);
-    return point;
-}
-
 // The footprint comes from authoritative clouds, while the pulp and pit are a short cosmetic impact.
 // Keep expired samples until the delayed render clock reaches their expiry, including in replays.
 export class GinkgoLook {
+    static groundPoint(renderer, x, z, y) {
+        const world = { x, y, z, groundY: y },
+            point = renderer.projectRenderWorldPosition(world);
+        // Bridge decks sit on their own occluding layer, including the row depth of objects on them.
+        point.depth = renderer.spriteDepthForWorld(world, SURFACE_BIAS);
+        return point;
+    }
+
     #clouds = new Map();
     #visible = [];
     #impacts = [];
@@ -96,7 +96,7 @@ export class GinkgoLook {
                 continue;
             const t = age / IMPACT_RING_MS,
                 height = surfaces.heightAt(hit.x, hit.y),
-                point = groundPoint(renderer, hit.x, hit.y, height);
+                point = GinkgoLook.groundPoint(renderer, hit.x, hit.y, height);
             renderer.setRenderDepth(point.depth);
             renderer.drawGroundCircle(hit.x, hit.y, hit.radius * (0.45 + 0.55 * Math.sqrt(t)), {
                 elevation: height,
@@ -128,7 +128,7 @@ export class GinkgoLook {
                 atX <= renderer.world.width &&
                 atY <= renderer.world.height &&
                 (level == null || surfaces.levelAt(atX, atY) === level),
-            place = (atX, atY, height) => groundPoint(renderer, atX, atY, height),
+            place = (atX, atY, height) => GinkgoLook.groundPoint(renderer, atX, atY, height),
             center = place(x, y, elevation),
             width = Math.max(1, 1.8 * renderer.sc());
         let previous = null;

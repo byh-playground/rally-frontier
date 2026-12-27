@@ -18,9 +18,6 @@ import { GinkgoCloud } from './ginkgo-cloud.js';
 import { PlumAcid } from './plum-acid.js';
 
 const EXPLOSION_BUILDING_QUERY = new IndexList();
-// A blocked shot pair is retried once either shot changes: both revisions as one number. A revision counts the
-// events one shot handled this tick (well below 2^20), so rev · 2^20 + rev stays below 2^40.
-const revisionPair = (a, b) => a.rev * 0x100000 + b.rev;
 
 const {
     CONTACT_POLYGON,
@@ -42,6 +39,12 @@ const WALL_HIT = new ContactHit(),
 
 // Projectile state is independent of artillery/deployment and remains authoritative after the shooter dies.
 export class UnitLobAttack {
+    // A blocked shot pair is retried once either shot changes: both revisions as one number. A revision counts the
+    // events one shot handled this tick (well below 2^20), so rev · 2^20 + rev stays below 2^40.
+    static revisionPair(a, b) {
+        return a.rev * 0x100000 + b.rev;
+    }
+
     static previous = new WeakMap();
     static groundedSpecs = new WeakMap();
     static physicsSpec(shot) {
@@ -696,7 +699,8 @@ export class UnitLobAttack {
                     const base = Math.max(A.time, B.time),
                         left = slice - base,
                         key = ai * n + bi;
-                    if (left <= 1e-9 || blockedPairs.get(key) === revisionPair(A, B)) continue;
+                    if (left <= 1e-9 || blockedPairs.get(key) === UnitLobAttack.revisionPair(A, B))
+                        continue;
                     const ax = p.x + (p.vxFP / FP) * (base - A.time),
                         ay = p.y + (p.vyFP / FP) * (base - A.time),
                         bx = q.x + (q.vxFP / FP) * (base - B.time),
@@ -875,7 +879,7 @@ export class UnitLobAttack {
                     if (b.frozen) other.vxFP = other.vyFP = 0;
                     a.rev++;
                     b.rev++;
-                    if (!pairApplied) blockedPairs.set(key, revisionPair(a, b));
+                    if (!pairApplied) blockedPairs.set(key, UnitLobAttack.revisionPair(a, b));
                     enqueueWorld(e.i);
                     enqueueWorld(e.j);
                     rebuildGrid();

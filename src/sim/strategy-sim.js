@@ -87,7 +87,7 @@ import {
     DEFAULT_RANGED_MOVE_RECOVERY_MS,
     SPAWN_UNIT_GAP,
 } from '../definitions/combat-rules.js';
-import { createLocalPerfStats, createLocalBalanceStats } from '../diagnostics/simulation-stats.js';
+import { SimulationTelemetry } from '../diagnostics/simulation-stats.js';
 import {
     BALANCE_HISTORY_EVERY_MS,
     BALANCE_HISTORY_MAX,
@@ -121,24 +121,24 @@ const CONSTRUCTION_QUERY = new IndexList(),
 import { SimulationTiming } from '../core/simulation-timing.js';
 import { IndexList } from './index-list.js';
 
-function createCapturePoint({ miningPerSecond, ...point }, building = null) {
-    const resourceType = point.resourceType ?? 'basic';
-    return {
-        ...point,
-        owner: building?.side ?? (point.owner === 0 || point.owner === 1 ? point.owner : null),
-        enabled: point.enabled !== false,
-        outpostId: building?.id ?? null,
-        resourceType,
-        extractedResources: 0,
-        harvest: building ? OutpostHarvest.create() : null,
-        production: LaunchRules.productionChannels(
-            miningPerSecond ?? LaunchRules.outpostIncomeFor(resourceType),
-            resourceType,
-        ),
-    };
-}
-
 class StrategySim {
+    static createCapturePoint({ miningPerSecond, ...point }, building = null) {
+        const resourceType = point.resourceType ?? 'basic';
+        return {
+            ...point,
+            owner: building?.side ?? (point.owner === 0 || point.owner === 1 ? point.owner : null),
+            enabled: point.enabled !== false,
+            outpostId: building?.id ?? null,
+            resourceType,
+            extractedResources: 0,
+            harvest: building ? OutpostHarvest.create() : null,
+            production: LaunchRules.productionChannels(
+                miningPerSecond ?? LaunchRules.outpostIncomeFor(resourceType),
+                resourceType,
+            ),
+        };
+    }
+
     #resetCollision() {
         // Where each unit stood when this tick's contact motion began (index = this.units order, FP), and the
         // farthest any unit has moved from it so far. Reach checks of attacks that run after the contact solve
@@ -194,7 +194,7 @@ class StrategySim {
         // 저장 경계 재구성은 같은 타임라인에 남는다. AI가 이미 본 명령 영수증도 유지한다.
         if (!maintenance) {
             this.runtimeEpoch = (this.runtimeEpoch || 0) + 1;
-            this.perfStats = createLocalPerfStats();
+            this.perfStats = SimulationTelemetry.emptyPerformance();
             this.commandReceipts = [];
         }
         this.#resetCollision();
@@ -202,7 +202,7 @@ class StrategySim {
         this.#resetVisibility();
         this.navigation = new TerrainNavigation(this);
         this._perfCollect = null;
-        if (newMatch || !this.balanceStats) this.balanceStats = createLocalBalanceStats();
+        if (newMatch || !this.balanceStats) this.balanceStats = SimulationTelemetry.emptyBalance();
     }
 
     // Root extensions authored by trusted missions are authoritative by default.
@@ -307,7 +307,7 @@ class StrategySim {
         this.launchStats = { launches: [0, 0], sent: [0, 0], kills: [0, 0] };
         this.unitResultStats = UnitResultStats.create();
         this.capturePoints = this.mapDescriptor.capturePoints.map((point) =>
-            createCapturePoint(point),
+            StrategySim.createCapturePoint(point),
         );
 
         this.#resetRuntime({ newMatch: true });
@@ -1102,7 +1102,7 @@ class StrategySim {
             new Building({ id: 'base' + side, type, side, x: bp.x, y: bp.y, hp, maxHp: hp }),
         );
         const rateScale = side === 1 ? (this.rules.campaign?.pace?.incomeScale ?? 1) : 1;
-        const site = createCapturePoint(
+        const site = StrategySim.createCapturePoint(
             {
                 id: 'base-' + side,
                 x: bp.x,
@@ -3128,7 +3128,7 @@ class StrategySim {
     }
 
     updateBalanceTelemetry(winner = null) {
-        const b = this.balanceStats || (this.balanceStats = createLocalBalanceStats());
+        const b = this.balanceStats || (this.balanceStats = SimulationTelemetry.emptyBalance());
 
         // Events are presentation/runtime data, not exported authoritative state. Consume them
         // once here to build local match diagnostics without influencing any gameplay decision.

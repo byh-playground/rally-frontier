@@ -181,6 +181,16 @@ class AiCommandExecutor {
 const DECISION_INTERVAL_MS = 1_000;
 
 class BotController {
+    static BOT_NEAREST_SHOT(...args) {
+        return BotController.nearestShot(...args);
+    }
+    static BOT_ADVANCE_SHOT(...args) {
+        return BotController.advanceShot(...args);
+    }
+    static BOT_MAX_REACH_OF(type, level) {
+        return LaunchRules.maxReachOf(type, level);
+    }
+
     static attach(session, role, profileId = null) {
         const bot = new BotController(session, { role, profileId });
         session.publishConfirmedSnapshots = true;
@@ -451,8 +461,8 @@ class BotController {
             const action = rule.shot({
                 ...context,
                 units,
-                nearestShot: BOT_NEAREST_SHOT,
-                maxReachOf: BOT_MAX_REACH_OF,
+                nearestShot: BotController.BOT_NEAREST_SHOT,
+                maxReachOf: BotController.BOT_MAX_REACH_OF,
             });
             if (action) {
                 this.fire(action.shot, action.unit, context.level, context.state.tick, true);
@@ -515,8 +525,8 @@ class BotController {
                 enemies,
                 enemyBase,
                 level,
-                nearestShot: BOT_NEAREST_SHOT,
-                advanceShot: BOT_ADVANCE_SHOT,
+                nearestShot: BotController.BOT_NEAREST_SHOT,
+                advanceShot: BotController.BOT_ADVANCE_SHOT,
             })
         )
             return;
@@ -700,9 +710,5 @@ class BotController {
         if (unit) this.fire(shot, unit, level, state.tick);
     }
 }
-
-const BOT_NEAREST_SHOT = (...args) => BotController.nearestShot(...args);
-const BOT_ADVANCE_SHOT = (...args) => BotController.advanceShot(...args);
-const BOT_MAX_REACH_OF = (type, level) => LaunchRules.maxReachOf(type, level);
 
 export { BotController };

@@ -5,7 +5,7 @@ import { fetchArt } from '../../core/required-asset.js';
 // the sticky rice's poses. Its throw (pose 'thorn-thrower': main.js times it like the chestnut's, the windup is 0..550 ms
 // of the fire clip and the release is at 550) raises the right arm with a seed (the sheet's tool cell) at the
 // fingertips and swings it forward; the seed shows only while it is held. The thrown seed is the same cell (drawThorn).
-import { drawUnitQuads } from '../../render/dead-unit-look.js';
+import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
 const ROOT = new URL('../../../assets/sprites/buckwheat/', import.meta.url);
 const SHEET_SIZE = [560, 262];
@@ -306,7 +306,7 @@ export class BuckwheatSpriteRenderer {
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
         this.context.depth = depth;
-        drawUnitQuads(this.context, this.paint, {
+        DeadUnitLook.drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
             filter: this.region.filter,
             ...data,

@@ -6,10 +6,15 @@
 const FONT = 'system-ui,-apple-system,"Segoe UI",sans-serif';
 // How far above its ground position each kind starts, in sc() units.
 const ANCHOR = Object.freeze({ damage: 22, heal: 34, dodge: 30, level: 46 });
-const outBack = (t) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
-const eased = (t) => 1 - (1 - t) ** 2;
 
 export class NumberLook {
+    static outBack(t) {
+        return 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
+    }
+    static eased(t) {
+        return 1 - (1 - t) ** 2;
+    }
+
     // The lifetime of a damage number that killed (the others are FloatingTextPresentationDefinition's).
     static killLifeMs = 850;
     // The most large (killing) numbers on screen at once.
@@ -36,7 +41,7 @@ export class NumberLook {
         const grow = quiet
             ? 0.75
             : t < 0.18
-              ? 0.5 + outBack(t / 0.18) * 0.9
+              ? 0.5 + NumberLook.outBack(t / 0.18) * 0.9
               : Math.max(1, 1.4 - (t - 0.18) * 1.6);
         return {
             x: x + (f.dir * 70 * s + f.spread * (40 * s + (burst ? 70 : 0))) * sc,
@@ -102,15 +107,15 @@ export class NumberLook {
                 ctx,
                 f.text,
                 x,
-                base - 34 * eased(t) * sc,
-                size(t < 0.18 ? outBack(t / 0.18) : 1),
+                base - 34 * NumberLook.eased(t) * sc,
+                size(t < 0.18 ? NumberLook.outBack(t / 0.18) : 1),
                 '#a6ff9c',
                 '#0f4515',
                 t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3,
                 4 * Math.max(0.7, sc),
             );
         } else if (f.kind === 'heroLevelUp') {
-            const pop = t < 0.16 ? outBack(t / 0.16) : 1,
+            const pop = t < 0.16 ? NumberLook.outBack(t / 0.16) : 1,
                 alpha = t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25,
                 unit = size(1) / preset.baseSize;
             ctx.translate(x, y - (ANCHOR.level + 14 * t) * sc);

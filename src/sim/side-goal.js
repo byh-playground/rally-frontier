@@ -29,42 +29,12 @@ import { SporeSac } from './spore-sac.js';
 
 const PLAYER = 0;
 
-// The building a `keepAlive` goal watches now: the player's main base, or the outpost on its capture point (null
-// once it is gone or the point is lost). Loops only: it runs every tick.
-function keptBuilding(sim, goal) {
-    let id = null;
-    if (goal.point !== undefined) {
-        const point = CampaignMission.point(sim, goal.point);
-        if (point.owner !== PLAYER || !point.outpostId) return null;
-        id = point.outpostId;
-    }
-    for (const building of sim.buildings) {
-        if (building.alive === false || building.side !== PLAYER) continue;
-        if (id === null ? BuildingDefinition.isMainBase(building.type) : building.id === id)
-            return building;
-    }
-    return null;
-}
-
-// How many captives the stage's spore sacs hold in all, and how many of them are free now (no longer bound).
-function captiveTotal(sim) {
-    let total = 0;
-    for (const sac of SporeSac.declared(sim))
-        for (const group of sac.captives) total += group.count;
-    return total;
-}
-function freedCaptives(sim) {
-    let bound = 0;
-    for (const unit of sim.units) if (SporeSac.bound(unit)) bound++;
-    return captiveTotal(sim) - bound;
-}
-
 // Each kind: `check(sim, goal)` throws on a declaration it cannot judge; `judge(sim, goal, won)` returns 'met',
 // 'missed' or null (still open) for one tick; `progress(sim, goal)` is what the battle screen shows.
 const KINDS = Object.freeze({
     freeCaptives: {
         check(sim, goal) {
-            const total = captiveTotal(sim);
+            const total = SideGoal.captiveTotal(sim);
             if (!total)
                 throw new Error(
                     '포로 구하기 보조 목표는 포자 주머니(sporeSacs)를 선언한 판에만 둘 수 있습니다.',
@@ -78,10 +48,12 @@ const KINDS = Object.freeze({
                 );
         },
         judge: (sim, goal) =>
-            freedCaptives(sim) >= (goal.count ?? captiveTotal(sim)) ? 'met' : null,
+            SideGoal.freedCaptives(sim) >= (goal.count ?? SideGoal.captiveTotal(sim))
+                ? 'met'
+                : null,
         progress: (sim, goal) => ({
-            freed: freedCaptives(sim),
-            need: goal.count ?? captiveTotal(sim),
+            freed: SideGoal.freedCaptives(sim),
+            need: goal.count ?? SideGoal.captiveTotal(sim),
         }),
     },
     breakRoots: {
@@ -146,24 +118,53 @@ const KINDS = Object.freeze({
                 throw new Error(
                     `지키기 보조 목표의 hpRatio는 0보다 크고 1 이하여야 합니다: ${goal.hpRatio}`,
                 );
-            if (!keptBuilding(sim, goal))
+            if (!SideGoal.keptBuilding(sim, goal))
                 throw new Error(
                     `지키기 보조 목표의 건물은 아군 시작 거점이어야 합니다: ${goal.point}`,
                 );
         },
         judge(sim, goal, won) {
-            const building = keptBuilding(sim, goal);
+            const building = SideGoal.keptBuilding(sim, goal);
             if (!building || building.hp < building.maxHp * goal.hpRatio) return 'missed';
             return won ? 'met' : null;
         },
         progress(sim, goal) {
-            const building = keptBuilding(sim, goal);
+            const building = SideGoal.keptBuilding(sim, goal);
             return { hpNow: building ? building.hp / building.maxHp : 0 };
         },
     },
 });
 
 export class SideGoal {
+    // The building a `keepAlive` goal watches now: the player's main base, or the outpost on its capture point (null
+    // once it is gone or the point is lost). Loops only: it runs every tick.
+    static keptBuilding(sim, goal) {
+        let id = null;
+        if (goal.point !== undefined) {
+            const point = CampaignMission.point(sim, goal.point);
+            if (point.owner !== PLAYER || !point.outpostId) return null;
+            id = point.outpostId;
+        }
+        for (const building of sim.buildings) {
+            if (building.alive === false || building.side !== PLAYER) continue;
+            if (id === null ? BuildingDefinition.isMainBase(building.type) : building.id === id)
+                return building;
+        }
+        return null;
+    }
+    // How many captives the stage's spore sacs hold in all, and how many of them are free now (no longer bound).
+    static captiveTotal(sim) {
+        let total = 0;
+        for (const sac of SporeSac.declared(sim))
+            for (const group of sac.captives) total += group.count;
+        return total;
+    }
+    static freedCaptives(sim) {
+        let bound = 0;
+        for (const unit of sim.units) if (SporeSac.bound(unit)) bound++;
+        return SideGoal.captiveTotal(sim) - bound;
+    }
+
     static KINDS = Object.keys(KINDS);
 
     // The stage's declared side goal, checked, or null.

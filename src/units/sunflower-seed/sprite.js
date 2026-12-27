@@ -1,10 +1,6 @@
 import { fetchArt } from '../../core/required-asset.js';
-import { drawUnitQuads } from '../../render/dead-unit-look.js';
-import {
-    bakeMuzzleWeapon,
-    muzzleEmissionAlpha,
-    muzzleEmissionMap,
-} from '../../render/muzzle-emission.js';
+import { DeadUnitLook } from '../../render/dead-unit-look.js';
+import { MuzzleEmission } from '../../render/muzzle-emission.js';
 const ROOT = new URL('../../../assets/sprites/sunflower-seed/', import.meta.url);
 const SHEET_WIDTH = 624;
 const SHEET_HEIGHT = 282;
@@ -133,7 +129,12 @@ export async function loadSunflowerSeedSpriteCanvas() {
         canvas.width = SHEET_WIDTH;
         canvas.height = SHEET_HEIGHT;
         canvas.getContext('2d').drawImage(image, 0, 0);
-        bakeMuzzleWeapon(canvas, CELL.weapon.slot, CELL.weaponEmitting.slot, [150.5, 13.5, 5, 14]);
+        MuzzleEmission.resources.bakeMuzzleWeapon(
+            canvas,
+            CELL.weapon.slot,
+            CELL.weaponEmitting.slot,
+            [150.5, 13.5, 5, 14],
+        );
         loadedBelt.set(canvas, links);
         return canvas;
     } finally {
@@ -308,7 +309,7 @@ export class SunflowerSeedSpriteRenderer {
                 this.aimAngle = Number.isFinite(aimAngle) ? aimAngle : null;
                 this.shotsSpent = Math.max(0, Math.min(owner.links.length, Math.floor(shotsSpent)));
                 this.recoilAgeMs = Math.max(0, recoilAgeMs);
-                this.muzzleEmissionAlpha = muzzleEmissionAlpha(recoilAgeMs);
+                this.muzzleEmissionAlpha = MuzzleEmission.muzzleEmissionAlpha(recoilAgeMs);
             },
             preparePose() {
                 const { x, y, rotation } = weaponPose(this.aimAngle, this.recoilAgeMs);
@@ -368,7 +369,7 @@ export class SunflowerSeedSpriteRenderer {
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
         this.context.depth = depth;
-        drawUnitQuads(this.context, this.paint, {
+        DeadUnitLook.drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
             filter: this.region.filter,
             ...data,
@@ -418,7 +419,7 @@ export const SPRITE = Object.freeze({
     load: loadSunflowerSeedSpriteCanvas,
     renderer: SunflowerSeedSpriteRenderer,
     portrait: sunflowerSeedSpritePortrait,
-    muzzleEmissionMap,
+    muzzleEmissionMap: () => MuzzleEmission.resources.muzzleEmissionMap(),
     shell: { draw: 'drawAmmo', depthTest: true },
     groundY: SUNFLOWER_SEED_GROUND_Y,
     artScale: SUNFLOWER_SEED_ART_SCALE,

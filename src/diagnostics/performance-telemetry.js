@@ -1,16 +1,16 @@
 // Browser runtime sampling and downloads.
-import { recordTiming } from './simulation-stats.js';
+import { TimingLedger } from './simulation-stats.js';
 import { ActiveViewState } from '../session/runtime-state.js';
 import { PRODUCT_VERSION } from '../core/product-version.js';
 import { BUILD_META } from '../core/build-info.js';
 import { LogUtil, MatchLifecycle, SinglePlayerModeUtil } from '../main.js';
 
-class PerformanceTelemetry {
-    static runtimeMonitor = null;
-    static startRuntimeMonitor() {
+class TelemetryMonitor {
+    runtimeMonitor = null;
+    startRuntimeMonitor() {
         if (this.runtimeMonitor) return;
         const m = (this.runtimeMonitor = {
-            timings: {},
+            timings: new TimingLedger(),
             longTasks: 0,
             longTaskMs: 0,
             maxLongTaskMs: 0,
@@ -21,7 +21,7 @@ class PerformanceTelemetry {
         let expectedAt = performance.now() + 250;
         m.timer = setInterval(() => {
             const now = performance.now();
-            recordTiming(m.timings, 'eventLoop', now - expectedAt);
+            m.timings.record('eventLoop', now - expectedAt);
             expectedAt = now + 250;
         }, 250);
         if (globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask')) {
@@ -36,66 +36,14 @@ class PerformanceTelemetry {
             m.observer.observe({ type: 'longtask', buffered: false });
         }
     }
-    static stopRuntimeMonitor() {
+    stopRuntimeMonitor() {
         const m = this.runtimeMonitor;
         if (!m) return;
         clearInterval(m.timer);
         m.observer?.disconnect();
         this.runtimeMonitor = null;
     }
-    static async sampleConnection(session) {
-        const stats = session.performanceStats,
-            pc = session.transport?.room?.peerConnection,
-            now = performance.now();
-        if (session.performanceIceConnection !== pc) {
-            session.performanceIceConnection = pc;
-            stats.iceRttMs = null;
-            stats.iceFetchedAt = null;
-            stats.iceError = null;
-            stats.iceRequestedAt = -1000;
-        }
-        if (
-            !pc?.getStats ||
-            stats.icePending ||
-            now - stats.iceRequestedAt < 1000 ||
-            session.disposed
-        )
-            return;
-        stats.iceRequestedAt = now;
-        stats.icePending = true;
-        try {
-            const report = await pc.getStats();
-            if (session.disposed || session.transport?.room?.peerConnection !== pc) return;
-            let pair = null;
-            for (const row of report.values())
-                if (row.type === 'transport' && row.selectedCandidatePairId)
-                    pair = report.get(row.selectedCandidatePairId) || pair;
-            if (!pair)
-                for (const row of report.values())
-                    if (
-                        row.type === 'candidate-pair' &&
-                        row.state === 'succeeded' &&
-                        row.nominated
-                    ) {
-                        pair = row;
-                        break;
-                    }
-            stats.iceRttMs = Number.isFinite(pair?.currentRoundTripTime)
-                ? pair.currentRoundTripTime * 1000
-                : null;
-            stats.iceFetchedAt = performance.now();
-            stats.iceError = null;
-        } catch (error) {
-            if (!session.disposed && session.transport?.room?.peerConnection === pc) {
-                stats.iceRttMs = null;
-                stats.iceFetchedAt = performance.now();
-                stats.iceError = String(error.message || error);
-            }
-        } finally {
-            stats.icePending = false;
-        }
-    }
-    static exportTimingTelemetry() {
+    exportTimingTelemetry() {
         const active = MatchLifecycle.activeSession?.();
         if (!active?.sim) return;
         const sessions = SinglePlayerModeUtil.isSinglePlayer()
@@ -142,7 +90,7 @@ class PerformanceTelemetry {
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
-    static async exportBalanceTelemetry() {
+    async exportBalanceTelemetry() {
         const active = MatchLifecycle.activeSession?.();
         if (!active?.sim) return;
         const sessions = {};
@@ -178,4 +126,4 @@ class PerformanceTelemetry {
     }
 }
 
-export { PerformanceTelemetry };
+export const performanceTelemetry = new TelemetryMonitor();

@@ -48,9 +48,11 @@ const HARD_SPINS = Object.freeze([1, -1]);
 // A ball is picked up this far beyond the two bodies touching.
 const PICKUP_GAP = 6;
 
-const ticks = (sim, ms) => Math.max(1, sim.time.ceilTicks(ms));
-
 export class HeroBowling {
+    static ticks(sim, ms) {
+        return Math.max(1, sim.time.ceilTicks(ms));
+    }
+
     static declared(type) {
         return UnitDefinition.get(type)?.bowlingAttack ?? null;
     }
@@ -159,7 +161,7 @@ export class HeroBowling {
         unit.heroBowl.action = {
             phase,
             startTick: sim.tick,
-            endTick: sim.tick + ticks(sim, ms),
+            endTick: sim.tick + HeroBowling.ticks(sim, ms),
             ball,
             chain,
             dx,
@@ -188,7 +190,7 @@ export class HeroBowling {
     static next(sim, action, phase, ms) {
         action.phase = phase;
         action.startTick = sim.tick;
-        action.endTick = sim.tick + ticks(sim, ms);
+        action.endTick = sim.tick + HeroBowling.ticks(sim, ms);
     }
 
     // Once per tick for the deployed hero, before the balls move.
@@ -249,7 +251,7 @@ export class HeroBowling {
                 if (ball)
                     ball.endTick = Math.max(
                         ball.endTick,
-                        sim.tick + ticks(sim, BowlingBall.spec(ball.kind).restMs),
+                        sim.tick + HeroBowling.ticks(sim, BowlingBall.spec(ball.kind).restMs),
                     );
             }
             state.action = null;
@@ -407,7 +409,10 @@ export class HeroBowling {
             return;
         }
         // The claimed ball waits for its thrower.
-        ball.endTick = Math.max(ball.endTick, sim.tick + ticks(sim, spec.dashMs + spec.restMs) + 1);
+        ball.endTick = Math.max(
+            ball.endTick,
+            sim.tick + HeroBowling.ticks(sim, spec.dashMs + spec.restMs) + 1,
+        );
         if (action.phase === 'dashRest') {
             if (sim.tick < action.endTick) return;
             if (action.bursts >= MAX_BURSTS) {

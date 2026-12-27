@@ -1,5 +1,5 @@
 import { fetchArt } from '../../core/required-asset.js';
-import { drawUnitQuads } from '../../render/dead-unit-look.js';
+import { DeadUnitLook } from '../../render/dead-unit-look.js';
 // Approved acorn artwork and motion, prepared once for GameKit GPU poses.
 const ROOT = new URL('../../../assets/sprites/acorn/', import.meta.url);
 const FILES = Object.freeze(['parts.png']);
@@ -371,7 +371,7 @@ export class AcornSpriteRenderer {
     draw(data, actor, matrix, depth, threshold = 0) {
         const c = this.context;
         c.depth = depth;
-        drawUnitQuads(c, this.paint, {
+        DeadUnitLook.drawUnitQuads(c, this.paint, {
             layer: this.atlas.region.layer,
             filter: this.atlas.region.filter,
             ...data,

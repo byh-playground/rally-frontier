@@ -2,7 +2,6 @@ import { BotController } from '../ai/bot-controller.js';
 import { SessionNetcodePreference, sessionNetcode } from '../core/config.js';
 import { RallyGamekit } from '../core/gamekit.js';
 import { BACKGROUND_TICK_PULSE_MS } from '../core/session-timing.js';
-import { measureSessionPulse } from '../diagnostics/simulation-stats.js';
 import { GameSession, RallySynctestDiagnostics } from './game-session.js';
 import { SessionViewFrame } from './session-view-frame.js';
 import { MatchSeed } from './match-seed.js';
@@ -307,7 +306,7 @@ class SessionRuntime {
             if (this.closed) return;
             const began = performance.now();
             try {
-                measureSessionPulse(this.session, began);
+                this.session.performanceStats.pulse(this.session, began);
                 this.flushFrame();
             } catch (error) {
                 this.session.enterSimulationFatal(error, { source: 'session-transport-pulse' });
