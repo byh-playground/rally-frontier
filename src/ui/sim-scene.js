@@ -1,3 +1,4 @@
+import { CaptureSite } from '../sim/outpost-field.js';
 import {
     FramePresentationEvent,
     FramePresentationJournal,
@@ -60,7 +61,9 @@ export class SimScene {
     }
     // A finished, full-health outpost of `side` on `point` (a capture point, or any { id, x, y }).
     static buildOutpost(sim, point, side) {
-        const outpost = sim.spawnOutpost(point, side);
+        // Title/showcase layouts use a detached placement DTO; match-owned sites retain identity.
+        const site = point instanceof CaptureSite ? point : new CaptureSite(point);
+        const outpost = sim.spawnOutpost(site, side);
         sim.completeConstruction(outpost);
         outpost.initializeScenarioHealth(outpost.maxHp);
         return outpost;
