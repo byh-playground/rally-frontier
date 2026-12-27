@@ -2077,6 +2077,10 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkMod
         console.log('Authoritative capture/economy cases passed:', result.rows.length);
         // Test purchase/receipt over real peer connections and Workers, not the separate public
         // discovery service. Only the production invite signaler interface is supplied locally.
+        // The deterministic fixtures intentionally install global clocks/rule overrides.
+        // Start both independent clients cold instead of borrowing that instrumented JS realm.
+        await page.reload();
+        await page.waitForFunction(() => window.__economyE2E?.ready && window.RallyGamekit);
         const guest = await context.newPage();
         guest.on('pageerror', (error) => pageErrors.push(error.message));
         await routePinnedSDK(guest);
@@ -2123,11 +2127,36 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkMod
                 i === 0 ? 'host' : 'guest',
             );
         }
-        for (const peer of peers)
-            await peer.waitForFunction(() => {
-                const s = window.__economyE2E.ActiveViewState.session;
-                return s?.netcodeSession?.ready && s.sim.tick >= 4;
-            });
+        try {
+            await Promise.all(
+                peers.map((peer) =>
+                    peer.waitForFunction(() => {
+                        const s = window.__economyE2E.ActiveViewState.session;
+                        return s?.netcodeSession?.ready && s.sim.tick >= 4;
+                    }),
+                ),
+            );
+        } catch (error) {
+            for (const peer of peers)
+                console.error(
+                    'RTC/startup',
+                    await peer.evaluate(() => {
+                        const { session: s, transport } = window.__economyE2E.ActiveViewState;
+                        return {
+                            role: s?.role,
+                            tick: s?.sim?.tick,
+                            ready: s?.netcodeSession?.ready,
+                            room: transport?.room?.state,
+                            failure: transport?.room?.failure?.reason,
+                            connection: transport?.room?.peerConnection?.connectionState,
+                            ice: transport?.room?.peerConnection?.iceConnectionState,
+                            fatal: s?.simulationFatal,
+                        };
+                    }),
+                    pageErrors,
+                );
+            throw error;
+        }
         await page.locator('#launchRangeBtn').click();
         for (const peer of peers)
             await peer.waitForFunction(
