@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 // The walnut's ball sheet: a shell, an upright shade and faces, plus the rolling art (dust, wind, spin arcs,
 // impact star) the coconut shares: the renderer and cells are common, each unit loads its own sheet.
@@ -166,11 +167,12 @@ const FACE_ALIAS = { attack: 'rush' };
 
 export const loadWalnutSpriteCanvas = BallSpriteAssets.createLoader(ROOT, '호두');
 
-class WalnutSpriteActor {
+class WalnutSpriteActor extends SpriteActor {
     #owner;
     #rollingMotion = null;
 
     constructor(owner) {
+        super();
         this.#owner = owner;
         this.currentClip = 'idle';
         this.startedAt = 0;
@@ -208,11 +210,6 @@ class WalnutSpriteActor {
         this.currentClip = name;
         this.startedAt = 0;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {

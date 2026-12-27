@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
@@ -275,11 +276,12 @@ export const ACORN_RIG = Object.freeze({
     },
 });
 
-class AcornSpriteActor {
+class AcornSpriteActor extends SpriteActor {
     #owner;
     #instance;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         this.#owner = owner;
         this.#instance = instance;
@@ -294,11 +296,6 @@ class AcornSpriteActor {
         this.currentClip = clip;
         this.startedAt = clip === 'idle' || clip === 'walk' ? 0 : null;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {

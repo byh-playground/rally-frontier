@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 // The dandelion seed (assets/sprites/dandelion/parts.svg, approved variant B). Art units are rice's (standing
 // height 343.5 = artScale 1); the body's origin is the ground between its feet. On the ground it is a seed with a
@@ -368,7 +369,7 @@ const LOOSE_BITS = [
     ],
 ];
 
-class DandelionSpriteActor {
+class DandelionSpriteActor extends SpriteActor {
     #owner;
     #instance;
     #basePoses;
@@ -377,6 +378,7 @@ class DandelionSpriteActor {
     #ground;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         const basePoses = RIG.parts.map(() => ({
             x: 0,
@@ -416,11 +418,6 @@ class DandelionSpriteActor {
         this.currentClip = name in RIG.clips ? name : 'idle';
         this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {

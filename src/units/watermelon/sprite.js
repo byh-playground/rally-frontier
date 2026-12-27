@@ -1,3 +1,4 @@
+import { SpriteActor, WithDashTrail } from '../../render/sprite-actor.js';
 import { HeroBasicMotion } from '../../render/hero-basic-motion.js';
 import { HeroDashMotion } from '../../render/hero-dash-look.js';
 
@@ -216,12 +217,13 @@ const RIG = {
 
 // The original SVG is sampled once into the shared sprite atlas. The same pieces
 // serve the battlefield, card portrait and artillery shell.
-class WatermelonSpriteActor {
+class WatermelonSpriteActor extends WithDashTrail(SpriteActor) {
     #owner;
     #instance;
     #basePoses;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         const basePoses = PARTS.map(() => ({
             x: 0,
@@ -243,17 +245,6 @@ class WatermelonSpriteActor {
         this.disposed = false;
     }
 
-    clearGhost() {
-        this.ghost = null;
-    }
-
-    setGhostOffset(x, y) {
-        const step = (this.ghostStep ??= [0, 0]);
-        step[0] = x;
-        step[1] = y;
-        this.ghost = step;
-    }
-
     setRollTuck(value) {
         this.rollTuck = value;
     }
@@ -262,11 +253,6 @@ class WatermelonSpriteActor {
         this.currentClip = name in RIG.clips ? name : 'idle';
         this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {

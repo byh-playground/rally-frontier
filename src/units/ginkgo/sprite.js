@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 // The ginkgo's standing pose shares the rice family's split body and expression passes.
 // The sling reuses the lob presentation clock: the pouch opens at the visual release (620 ms).
 import { fetchAsset, requireAsset } from '../../core/required-asset.js';
@@ -212,7 +213,7 @@ const rig = {
     },
 };
 
-class GinkgoSpriteActor {
+class GinkgoSpriteActor extends SpriteActor {
     #owner;
     #instance;
     #basePoses;
@@ -221,6 +222,7 @@ class GinkgoSpriteActor {
     #visible;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         const basePoses = parts.map(({ rotation = 0, scale = 1, flip = false }) => ({
             x: 0,
@@ -250,11 +252,6 @@ class GinkgoSpriteActor {
         this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
         this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {

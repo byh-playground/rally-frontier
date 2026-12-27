@@ -1,3 +1,4 @@
+import { SpriteActor, WithDashTrail } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 // The melon's art: its SVG parts (assets/sprites/melon, verified against the manifest) on a small rig with the held
 // melon ball. Poses face +x; main.js mirrors the whole body toward the other side.
@@ -345,13 +346,14 @@ const RIG = {
     },
 };
 
-class MelonSpriteActor {
+class MelonSpriteActor extends WithDashTrail(SpriteActor) {
     #owner;
     #instance;
     #basePoses;
     #visible;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         const basePoses = IDS.map((id) => ({
             x: 0,
@@ -376,26 +378,10 @@ class MelonSpriteActor {
         this.disposed = false;
     }
 
-    clearGhost() {
-        this.ghost = null;
-    }
-
-    setGhostOffset(x, y) {
-        const step = (this.ghostStep ??= [0, 0]);
-        step[0] = x;
-        step[1] = y;
-        this.ghost = step;
-    }
-
     play(name) {
         this.currentClip = name in RIG.clips ? name : 'idle';
         this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {

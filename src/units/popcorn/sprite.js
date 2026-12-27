@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 // Approved popcorn character parts from the reviewed movement mockup.
 import { GRAIN_RIG as RICE_RIG } from '../../render/grain-rig.js';
@@ -157,11 +158,12 @@ const POPCORN_PARTS = [
 ];
 export const POPCORN_RIG = Object.freeze({ parts: POPCORN_PARTS, clips: RICE_RIG.clips });
 
-class PopcornSpriteActor {
+class PopcornSpriteActor extends SpriteActor {
     #owner;
     #instance;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         this.#owner = owner;
         this.#instance = instance;
@@ -176,11 +178,6 @@ class PopcornSpriteActor {
         this.currentClip = clip;
         this.startedAt = clip === 'idle' || clip === 'walk' ? 0 : null;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {

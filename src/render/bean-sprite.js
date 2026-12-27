@@ -1,3 +1,4 @@
+import { SpriteActor } from './sprite-actor.js';
 import { fetchArt } from '../core/required-asset.js';
 // Approved bean artwork is assembled once into a shared texture; poses are evaluated by GameKit.
 import { msg, t } from '../i18n/locale.js';
@@ -136,7 +137,7 @@ const slots = Object.freeze({
     'face-angry': [451, 280, 148, 72],
 });
 
-class BeanSpriteActor {
+class BeanSpriteActor extends SpriteActor {
     #owner;
     #instance;
     currentClip = 'idle';
@@ -145,6 +146,7 @@ class BeanSpriteActor {
     pose = null;
     disposed = false;
     constructor(owner, instance) {
+        super();
         this.#owner = owner;
         this.#instance = instance;
     }
@@ -175,10 +177,6 @@ class BeanSpriteActor {
         this.disposed = true;
         this.#owner.actors.delete(this);
         return this.#owner.mesh.deletePoseInstance(this.#instance);
-    }
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 }
 

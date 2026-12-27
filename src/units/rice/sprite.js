@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 import { GRAIN_RIG as RICE_RIG } from '../../render/grain-rig.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
@@ -262,11 +263,12 @@ const pieces = Object.freeze({
 
 // GPU pose handles are prepared for all visible characters before any quads are
 // submitted. One shared atlas and pose source serve every instance.
-class RiceSpriteActor {
+class RiceSpriteActor extends SpriteActor {
     #owner;
     #instance;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         this.#owner = owner;
         this.#instance = instance;
@@ -285,10 +287,6 @@ class RiceSpriteActor {
 
     // attackFlash is published at contact, so start at the authored contact
     // key instead of inventing a windup after damage has already happened.
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
-    }
 
     seek(time) {
         if (this.startedAt === null)

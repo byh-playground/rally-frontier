@@ -1,3 +1,4 @@
+import { SpriteActor, WithDashTrail } from './sprite-actor.js';
 import { fetchArt } from '../core/required-asset.js';
 import { msg, t } from '../i18n/locale.js';
 import { HeroBasicMotion } from './hero-basic-motion.js';
@@ -185,7 +186,7 @@ const ROOT = new URL('../../assets/sprites/', import.meta.url);
 
 const THROW_STRIKE = Object.freeze({ x: 23, y: -59, rotation: -0.2 });
 
-class FruitSpriteActor {
+class FruitSpriteActor extends WithDashTrail(SpriteActor) {
     #owner;
     #instance;
     #basePoses;
@@ -197,6 +198,7 @@ class FruitSpriteActor {
     weaponAway = false;
     disposed = false;
     constructor(owner, instance, basePoses, visible) {
+        super();
         this.#owner = owner;
         this.#instance = instance;
         this.#basePoses = basePoses;
@@ -233,21 +235,9 @@ class FruitSpriteActor {
         this.#owner.actors.delete(this);
         return this.#owner.mesh.deletePoseInstance(this.#instance);
     }
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
-    }
+
     setWeaponAway(value) {
         this.weaponAway = value;
-    }
-    clearGhost() {
-        this.ghost = null;
-    }
-    setGhostOffset(x, y) {
-        const step = (this.ghostStep ??= [0, 0]);
-        step[0] = x;
-        step[1] = y;
-        this.ghost = step;
     }
 }
 

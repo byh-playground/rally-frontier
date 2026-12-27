@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 // The chili (assets/sprites/chili/parts.svg, approved final v5 body, docs/handoff/chili-art/v5; flame F-C). Art
 // units are rice's (standing height 343.5 = artScale 1); the origin is the ground between its two short feet. It lies
@@ -713,7 +714,7 @@ const SHAKE = 2;
 const SHAKE_MS = 70;
 const MUZZLE_FLICKER_MS = 90;
 
-class ChiliSpriteActor {
+class ChiliSpriteActor extends SpriteActor {
     #owner;
     #instance;
     #basePoses;
@@ -722,6 +723,7 @@ class ChiliSpriteActor {
     #ground;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         const basePoses = RIG.parts.map(() => ({
             x: 0,
@@ -759,11 +761,6 @@ class ChiliSpriteActor {
         this.currentClip = name in RIG.clips ? name : 'idle';
         this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {

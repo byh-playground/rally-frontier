@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
 import { MuzzleEmission } from '../../render/muzzle-emission.js';
@@ -218,13 +219,14 @@ const planted = {
     rightFoot: { x: 7, rotation: -8 * DEGREE },
 };
 
-class SunflowerSeedSpriteActor {
+class SunflowerSeedSpriteActor extends SpriteActor {
     #owner;
     #instance;
     #basePoses;
     #visible;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         const basePoses = owner.rig.parts.map(() => ({
             x: 0,
@@ -268,11 +270,6 @@ class SunflowerSeedSpriteActor {
         this.currentClip = name in this.#owner.rig.clips ? name : 'idle';
         this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {

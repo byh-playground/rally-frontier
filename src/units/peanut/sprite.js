@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
@@ -137,13 +138,14 @@ const rig = {
     },
 };
 
-class PeanutSpriteActor {
+class PeanutSpriteActor extends SpriteActor {
     #owner;
     #instance;
     #basePoses;
     #visible;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         const basePoses = parts.map(({ mirror }) => ({
             x: 0,
@@ -169,11 +171,6 @@ class PeanutSpriteActor {
         this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
         this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {

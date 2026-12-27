@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 // The sesame (assets/sprites/sesame/parts.svg, approved sheet SB2, docs/handoff/sesame-buckwheat-art). A rice-family
 // figure in the sticky rice's format holding a small hammer: the ground between its feet is the origin, its height
@@ -173,13 +174,14 @@ const rig = {
     },
 };
 
-class SesameSpriteActor {
+class SesameSpriteActor extends SpriteActor {
     #owner;
     #instance;
     #basePoses;
     #visible;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         const basePoses = parts.map(({ rotation = 0, scaleX = 1, scaleY = 1 }) => ({
             x: 0,
@@ -205,11 +207,6 @@ class SesameSpriteActor {
         this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
         this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {

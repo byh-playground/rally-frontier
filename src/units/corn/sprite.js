@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 // Approved corn character, kernel and popcorn remain separate components in one GPU atlas.
 import { GRAIN_RIG as RICE_RIG } from '../../render/grain-rig.js';
@@ -234,11 +235,12 @@ export const CORN_RIG = Object.freeze({
     ),
 });
 
-class CornSpriteActor {
+class CornSpriteActor extends SpriteActor {
     #owner;
     #instance;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         this.#owner = owner;
         this.#instance = instance;
@@ -253,11 +255,6 @@ class CornSpriteActor {
         this.currentClip = clip;
         this.startedAt = clip === 'idle' || clip === 'walk' ? 0 : null;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {

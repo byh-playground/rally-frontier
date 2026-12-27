@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
@@ -347,13 +348,14 @@ const rig = {
     },
 };
 
-class PotatoSpriteActor {
+class PotatoSpriteActor extends SpriteActor {
     #owner;
     #instance;
     #basePoses;
     #visible;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         const basePoses = stagePoses.standing.map((pose) => ({ ...pose, opacity: 1 }));
         const visible = channels.map(() => true);
@@ -387,11 +389,6 @@ class PotatoSpriteActor {
         this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
         this.startedAt = this.currentClip === 'idle' ? 0 : null;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {

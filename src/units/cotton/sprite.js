@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 // The cotton (assets/sprites/cotton/parts.svg, approved sheet G1, docs/handoff/cotton-art). A rice-family figure in
 // the sticky rice's format: the ground between its feet is the origin, its height (stem tip to ground, 203.4 sheet
@@ -542,13 +543,14 @@ const CHANNEL_SWELL = 0.06;
 const TELEGRAPH_SWELL = 0.04;
 const SWELL_MS = 90;
 
-class CottonSpriteActor {
+class CottonSpriteActor extends SpriteActor {
     #owner;
     #instance;
     #basePoses;
     #visible;
 
     constructor(owner) {
+        super();
         const instance = owner.mesh.createPoseInstance(owner.source);
         const basePoses = parts.map(({ rotation = 0, scaleX = 1, scaleY = 1 }) => ({
             x: 0,
@@ -578,11 +580,6 @@ class CottonSpriteActor {
         this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
         this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
         return this;
-    }
-
-    seekFrom(startedAt, time) {
-        this.startedAt = startedAt;
-        return this.seek(time);
     }
 
     seek(time) {
