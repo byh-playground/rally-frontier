@@ -24,9 +24,6 @@ export class UnitWhisper {
     // Reusable scratch, never serialized: one synchronous resolver operates at a time.
     static #heard = new Int32Array(256);
     // A unit created now (StrategySim.spawnUnit).
-    static created(sim, definition) {
-        if (definition.whisper) sim.whispering = true;
-    }
 
     static canHear(unit) {
         return (

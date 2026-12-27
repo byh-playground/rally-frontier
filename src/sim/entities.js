@@ -165,7 +165,7 @@ class Unit {
         this.campaignUpgrade = new SoldierUpgrade(state);
     }
     initializeBehavior() {
-        this.behaviorState ??= {};
+        if (!this.behaviorState) this.behaviorState = {};
     }
     releaseSideAssignments() {
         delete this.holdPost;

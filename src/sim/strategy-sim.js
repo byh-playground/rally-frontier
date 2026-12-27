@@ -325,7 +325,8 @@ class StrategySim {
         // A new card's practice targets (CampaignPractice): only in a stage that declares a practice.
         CampaignPractice.initialize(this);
         // The stage's side goal (SideGoal), after every device it reads: only in a stage that declares one.
-        SideGoal.initialize(this);
+        const sideGoal = SideGoal.initialize(this);
+        if (sideGoal) this.sideGoal = sideGoal;
         if (startingBaseRice) for (const site of baseSites) OutpostHarvest.seedBaseRice(this, site);
         // Loading: every radius bucket's chunk and portal structure, before the first tick asks for a field.
         if (prepareNavigation) this.navigation.prepare();
@@ -1083,7 +1084,7 @@ class StrategySim {
         this.giveCampaignUpgrade(u);
         // A blighted stage's enemy is created blighted (Blight): only in a stage that declares it.
         Blight.mark(this, u);
-        UnitWhisper.created(this, d);
+        if (d.whisper) this.whispering = true;
         if (d.rooting) this.rooting = true;
         this.units.push(u);
         this.ensureCollisionBuffers(this.units.length);
@@ -3324,6 +3325,7 @@ class StrategySim {
         if (copy.heroGrowth) HeroGrowth.restoreSlots(copy.heroGrowth);
         Object.assign(this, copy);
         HeroSortie.restore(this.heroes);
+        if (this.sideGoal) this.sideGoal = new SideGoal(this.sideGoal);
         this.capturePoints = this.capturePoints.map((point) => new CaptureSite(point));
         this.unitLobProjectiles = this.unitLobProjectiles.map((shot) => new LobShot(shot));
         this.unitThornProjectiles = this.unitThornProjectiles.map((shot) => new ThornShot(shot));

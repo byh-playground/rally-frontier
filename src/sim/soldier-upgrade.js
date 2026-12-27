@@ -24,7 +24,7 @@ export class SoldierUpgrade {
         this.taken += amount;
     }
     dischargeShard(step) {
-        if (this.taken < step) return false;
+        if (!(this.taken >= step)) return false;
         this.taken -= step;
         return true;
     }
