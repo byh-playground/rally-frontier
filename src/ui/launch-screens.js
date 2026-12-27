@@ -8,7 +8,7 @@ import { CampaignPresentation } from './campaign-presentation.js';
 import { CampaignScreen } from './campaign-screen.js';
 import { UnitCardStats } from './unit-card-stats.js';
 import './grain-portrait.js';
-import { UNITS, unitCard } from '../units/index.js';
+import { UNITS, UnitCatalog } from '../units/index.js';
 import { DEFAULT_LIVE_ZOOM, MAX_VIEW_ZOOM, ViewZoom } from '../render/view-zoom.js';
 
 // The result line's name of each sunshine item (definitions/roster.js SUNSHINE).
@@ -93,7 +93,15 @@ export class LaunchScreens {
     }
 
     static grainInfo(type) {
-        return unitCard(type)?.card || { role: '병사', feature: '', land: '', fire: '', notes: [] };
+        return (
+            UnitCatalog.card(type)?.card || {
+                role: '병사',
+                feature: '',
+                land: '',
+                fire: '',
+                notes: [],
+            }
+        );
     }
     // actions: { onScreen(screen), inMatch(), hasResult(), startAiMatch(), openMenu(), closeMenu(), grains(), grainName(type), grainStats(type),
     //           portraitSource(type), toggleMusic(), musicOn(), toggleEffects(), effectsOn(), createRoom(), joinRoom(code), leaveToTitle() }
@@ -898,7 +906,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
     }
 
     static landingLabel(type) {
-        return RallyLocale.t(unitCard(type)?.card.land || '');
+        return RallyLocale.t(UnitCatalog.card(type)?.card.land || '');
     }
     // Top HUD: both main bases' health and the elapsed match time. enemyDirection is null while the base is on screen.
     static renderHud({ myHpPct, enemyHpPct, elapsedMs, enemyDirection }) {
@@ -1007,7 +1015,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
                 : [TEXT, LOADS, HINT, CUE].filter(Boolean).join(' · ');
         if (LABEL.textContent !== line) LABEL.textContent = line;
         LABEL.title =
-            RallyLocale.t(unitCard(type)?.card.fire || this.landingLabel(type)) +
+            RallyLocale.t(UnitCatalog.card(type)?.card.fire || this.landingLabel(type)) +
             ' · ' +
             RallyLocale.msg('최대 사거리 {0}', LaunchScreens.formatNumber(maxReach));
         // A single compact badge, clamped within the existing battlefield, not a HUD row.

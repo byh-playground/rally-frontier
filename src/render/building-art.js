@@ -17,8 +17,6 @@ const ASSETS = Object.freeze({
         barrel: ['wear-1', 'wear-2'],
     }),
 });
-const exclusions = new Map(),
-    shownWear = new WeakMap();
 
 const TEAM = Object.freeze({
     team: [48 / 255, 122 / 255, 240 / 255],
@@ -46,8 +44,10 @@ const FLASH_WHITE = Object.freeze([1, 1, 1, 1]);
 // Shaft direction and reach match the simulation's physical muzzle origin.
 // A near-facing shaft shows its bore, a far-facing shaft shows its closed rear cap instead.
 class BuildingArt {
+    static #exclusions = new Map();
+    static #shownWear = new WeakMap();
     static excludeFor(assetId, asset) {
-        let table = exclusions.get(assetId);
+        let table = BuildingArt.#exclusions.get(assetId);
         if (table) return table;
         const all = asset.metadata.parts.map(({ id }) => id),
             extras = ASSETS[assetId];
@@ -57,7 +57,7 @@ class BuildingArt {
                 return [part, new Set(all.filter((id) => !own.has(id)))];
             }),
         );
-        exclusions.set(assetId, table);
+        BuildingArt.#exclusions.set(assetId, table);
         return table;
     }
     static assetFor(type) {
@@ -300,9 +300,9 @@ class BuildingArt {
             )
                 continue;
             const actor = actors[part];
-            if (shownWear.get(actor) !== expression) {
+            if (BuildingArt.#shownWear.get(actor) !== expression) {
                 actor.setExpression(expression);
-                shownWear.set(actor, expression);
+                BuildingArt.#shownWear.set(actor, expression);
             }
             if (actor.currentClip !== clip) actor.play(clip, 0);
             actor.seek(firing ? options.fireAgeMs : 0);
