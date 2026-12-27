@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (moved from the index.html Development Contract):
 // - 검은콩(Unit Definition cannonRider)은 한 번에 10알을 싣는 묶음 투입탄이다. 착지(spawnUnit)할 때
 //   Unit.cannonRide.readyTick(대포를 다시 고를 틱)을 정한다. 적(유닛·건물)을 노리고 떨어졌거나 플레이어가 쏜
@@ -308,13 +309,13 @@ class CannonRider {
         const muzzle = LaunchRules.muzzleReach(cannon) + MIN_FLIGHT;
         let dx = target.x - cannon.x,
             dy = target.y - cannon.y,
-            length = Math.hypot(dx, dy);
+            length = fixedMath.hypot(dx, dy);
         if (length >= muzzle) return { x: Math.round(target.x), y: Math.round(target.y) };
         if (length < 1) {
             const toward = this.enemyBase(sim, unit.side) || sim.flags[unit.side];
             dx = toward.x - cannon.x;
             dy = toward.y - cannon.y;
-            length = Math.hypot(dx, dy) || 1;
+            length = fixedMath.hypot(dx, dy) || 1;
         }
         return {
             x: Math.round(cannon.x + (dx / length) * muzzle),
@@ -327,18 +328,18 @@ class CannonRider {
     static hopLanding(sim, unit, from, to, base) {
         let dx = to.x - base.x,
             dy = to.y - base.y,
-            length = Math.hypot(dx, dy);
+            length = fixedMath.hypot(dx, dy);
         if (length < 1) {
             dx = from.x - to.x;
             dy = from.y - to.y;
-            length = Math.hypot(dx, dy) || 1;
+            length = fixedMath.hypot(dx, dy) || 1;
         }
         const spread = ((HashUtil.hash(unit.id + '|hop') % 1001) / 500 - 1) * HOP_SPREAD,
-            angle = Math.atan2(dy, dx) + spread,
+            angle = fixedMath.atan2(dy, dx) + spread,
             gap = sim.buildingClearanceDistance(unit, to) + BOARD_PADDING;
         return {
-            x: Math.round(to.x + Math.cos(angle) * gap),
-            y: Math.round(to.y + Math.sin(angle) * gap),
+            x: Math.round(to.x + fixedMath.cos(angle) * gap),
+            y: Math.round(to.y + fixedMath.sin(angle) * gap),
         };
     }
 
@@ -362,7 +363,7 @@ class CannonRider {
             level = sim.launchRangeLevel[unit.side],
             holdMs = Math.round(
                 LaunchRules.holdFor(
-                    Math.hypot(ride.aimX - cannon.x, ride.aimY - cannon.y),
+                    fixedMath.hypot(ride.aimX - cannon.x, ride.aimY - cannon.y),
                     unit.type,
                     level,
                 ),

@@ -28,6 +28,8 @@ export const moduleFiles = Object.freeze({
     boot: 'boot.js',
     metrics: 'metrics.js',
     save: 'save.js',
+    replay: 'replay.js',
+    replayBuild: 'replay-build.mjs',
 });
 
 // The pinned modules ship as one combined file instead of one fetch per
@@ -39,6 +41,11 @@ export const moduleFiles = Object.freeze({
 // to the Worker constructor.
 export const GAMEKIT_BUNDLE_FILE = 'modules.bin';
 export const GAMEKIT_SESSION_BUNDLE_FILE = 'session-modules.bin';
+export const BROWSER_MODULE_NAMES = Object.freeze(
+    Object.keys(moduleFiles).filter(
+        (name) => !['simulationWorker', 'replay', 'replayBuild'].includes(name),
+    ),
+);
 // The simulation Worker realm loads only the session subset, as its own
 // combined file, so it never downloads the presentation modules.
 export const SESSION_MODULE_NAMES = Object.freeze([

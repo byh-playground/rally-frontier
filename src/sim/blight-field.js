@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // The blight root and its field (감염 밭): a root is an enemy building (BuildingDefinition 'blight-root') and the
 // ground around it is blighted. A blighted stage declares the roots that stand from the start (campaign.js
 // `blightRoots: [{ x, y }]`); a soldier with the `rooting` capability (the black fog) plants more as it walks.
@@ -257,19 +258,19 @@ export class BlightField {
                 const patch = patches[i];
                 if (patch.broken) continue;
                 if (patch.by === unit.id) own++;
-                if (Math.hypot(unit.x - patch.x, unit.y - patch.y) < rootSpacing) return false;
+                if (fixedMath.hypot(unit.x - patch.x, unit.y - patch.y) < rootSpacing) return false;
             }
         if (own >= maxRoots) return false;
         for (let i = 0; i < sim.capturePoints.length; i++) {
             const point = sim.capturePoints[i];
             if (point.fixed) continue;
-            if (Math.hypot(unit.x - point.x, unit.y - point.y) < captureSpacing) return false;
+            if (fixedMath.hypot(unit.x - point.x, unit.y - point.y) < captureSpacing) return false;
         }
         for (let i = 0; i < sim.buildings.length; i++) {
             const building = sim.buildings[i];
             if (building.alive === false) continue;
             const clear = BuildingDefinition.get(building.type).size + size + buildingGap;
-            if (Math.hypot(unit.x - building.x, unit.y - building.y) < clear) return false;
+            if (fixedMath.hypot(unit.x - building.x, unit.y - building.y) < clear) return false;
         }
         sim.navigation.sync();
         return sim.navigation.field.pointClear(unit.x, unit.y, size);

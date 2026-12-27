@@ -14,6 +14,7 @@ const {
     GAMEKIT_BUNDLE_FILE,
     GAMEKIT_SESSION_BUNDLE_FILE,
     SESSION_MODULE_NAMES,
+    BROWSER_MODULE_NAMES,
     encodeGamekitBundle,
     moduleFiles,
 } = require('../src/core/gamekit-release.js');
@@ -120,10 +121,7 @@ function gamekitArtifacts(modules) {
             })),
         );
     return new Map([
-        [
-            GAMEKIT_BUNDLE_FILE,
-            bundle(Object.keys(moduleFiles).filter((name) => name !== 'simulationWorker')),
-        ],
+        [GAMEKIT_BUNDLE_FILE, bundle(BROWSER_MODULE_NAMES)],
         [GAMEKIT_SESSION_BUNDLE_FILE, bundle(SESSION_MODULE_NAMES)],
         [moduleFiles.simulationWorker, modules.simulationWorker],
     ]);

@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // The blight's spore sac (포자 주머니): an enemy building (BuildingDefinition 'spore-sac', health 100) that does
 // not attack. A blighted stage declares its sacs (campaign.js `sporeSacs: [{ x, y, captives: [{ type, count }] }]`)
 // and each stands from the first tick with its captives around it: blighted soldiers bound to that sac.
@@ -181,8 +182,8 @@ export class SporeSac {
                     sim.spawnUnit(
                         sac.side,
                         type,
-                        x + Math.cos(angle) * radius,
-                        y + Math.sin(angle) * radius,
+                        x + fixedMath.cos(angle) * radius,
+                        y + fixedMath.sin(angle) * radius,
                     ),
                 );
                 inRing++;

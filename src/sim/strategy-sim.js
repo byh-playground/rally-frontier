@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 import { UnitLobAttack } from './capabilities/unit-lob-attack.js';
 import { GinkgoCloud } from './capabilities/ginkgo-cloud.js';
 import { PlumAcid } from './capabilities/plum-acid.js';
@@ -471,7 +472,7 @@ class StrategySim {
         if (index < this.collisionStartCount)
             this.collisionMaxStepMovementFP = Math.max(
                 this.collisionMaxStepMovementFP,
-                Math.hypot(
+                fixedMath.hypot(
                     u.fx - this.collisionStartFx[index],
                     u.fy - this.collisionStartFy[index],
                 ),
@@ -737,7 +738,7 @@ class StrategySim {
         for (const u of this.units) {
             if (!u.alive || UnitFlight.airborne(u)) continue;
             const radius = this.unitRadius(u);
-            if (Math.hypot(u.x - building.x, u.y - building.y) >= radius + reach) continue;
+            if (fixedMath.hypot(u.x - building.x, u.y - building.y) >= radius + reach) continue;
             navigation.sync();
             if (navigation.field.pointClear(u.x, u.y, radius)) continue;
             if (navigation.field.nearestExterior(u.x, u.y, radius, null, RELEASE_SPOT))
@@ -776,7 +777,7 @@ class StrategySim {
                     !u?.alive ||
                     SporeSac.bound(u) ||
                     !UnitDefinition.get(u.type)?.construction ||
-                    Math.hypot(u.x - b.x, u.y - b.y) > CAPTURE_RADIUS
+                    fixedMath.hypot(u.x - b.x, u.y - b.y) > CAPTURE_RADIUS
                 )
                     continue;
                 const current =
@@ -804,7 +805,7 @@ class StrategySim {
             site.alive === false ||
             (!site.construction && work.phase !== 'recover') ||
             site.side !== u.side ||
-            Math.hypot(u.x - site.x, u.y - site.y) > CAPTURE_RADIUS
+            fixedMath.hypot(u.x - site.x, u.y - site.y) > CAPTURE_RADIUS
         )
             return null;
         return site;
@@ -820,7 +821,7 @@ class StrategySim {
         return (
             this.constructionWorkerAvailable(u) &&
             this.terrainLevelAt(u.x, u.y) === this.terrainLevelAt(b.x, b.y) &&
-            Math.hypot(u.x - b.x, u.y - b.y) <=
+            fixedMath.hypot(u.x - b.x, u.y - b.y) <=
                 this.interactionDistance(u, b, 'construction', range)
         );
     }
@@ -837,7 +838,7 @@ class StrategySim {
     beginConstructionRecovery(u, b, work) {
         const dx = u.x - b.x,
             dy = u.y - b.y,
-            length = Math.hypot(dx, dy) || 1;
+            length = fixedMath.hypot(dx, dy) || 1;
         work.retreatX = u.x + (dx / length) * ConstructionRules.retreatDistance;
         work.retreatY = u.y + (dy / length) * ConstructionRules.retreatDistance;
         this.setConstructionPhase(
@@ -884,7 +885,7 @@ class StrategySim {
         const clearance = this.buildingClearanceDistance(u, b),
             dx = u.x - b.x,
             dy = u.y - b.y,
-            distance = Math.hypot(dx, dy),
+            distance = fixedMath.hypot(dx, dy),
             nx = distance > 0 ? dx / distance : 1,
             ny = distance > 0 ? dy / distance : 0;
         if (work.phase === 'recover') {
@@ -996,11 +997,11 @@ class StrategySim {
                 )
                     continue;
                 if (!ability || !this.constructionContact(u, b, ability.range)) continue;
-                const beforeDistance = Math.hypot(
+                const beforeDistance = fixedMath.hypot(
                         work.strikeFromFx / FP - b.x,
                         work.strikeFromFy / FP - b.y,
                     ),
-                    afterDistance = Math.hypot(u.x - b.x, u.y - b.y);
+                    afterDistance = fixedMath.hypot(u.x - b.x, u.y - b.y);
                 if (beforeDistance - afterDistance < 1 / FP) continue;
                 // Before its cooldown the worker keeps striking until it touches the wall. Once a hit is due,
                 // the reach test above is the contact rule: a packed crowd can leave every worker pressed a
@@ -1039,7 +1040,7 @@ class StrategySim {
                 this.beginConstructionRecovery(u, b, work);
                 const dx = u.x - b.x,
                     dy = u.y - b.y,
-                    distance = Math.hypot(dx, dy) || 1,
+                    distance = fixedMath.hypot(dx, dy) || 1,
                     radius = BuildingDefinition.get(b.type).size;
                 this.events.push({
                     type: 'constructionHit',
@@ -1078,7 +1079,7 @@ class StrategySim {
                 SporeSac.bound(u)
             )
                 continue;
-            if (Math.hypot(u.x - x, u.y - y) > CAPTURE_RADIUS) continue;
+            if (fixedMath.hypot(u.x - x, u.y - y) > CAPTURE_RADIUS) continue;
             if (!this.world.terrain.field.polygonSegmentClear(u.x, u.y, x, y, 0)) continue;
             if (u.side === 0) hostPresence++;
             else guestPresence++;
@@ -1375,7 +1376,7 @@ class StrategySim {
                 this.buildingClearanceDistance(type, b),
                 ur + br + SPAWN_UNIT_GAP,
             );
-            if (Math.hypot(x - b.x, y - b.y) < clearance) return false;
+            if (fixedMath.hypot(x - b.x, y - b.y) < clearance) return false;
         }
 
         if (this.runtimeIndexTick === this.tick) {
@@ -1390,19 +1391,19 @@ class StrategySim {
                 const u = this.units[SPAWN_QUERY.items[k]];
                 if (!u?.alive || UnitFlight.airborne(u)) continue;
                 const other = this.unitRadius(u);
-                if (Math.hypot(x - u.x, y - u.y) < ur + other + SPAWN_UNIT_GAP) return false;
+                if (fixedMath.hypot(x - u.x, y - u.y) < ur + other + SPAWN_UNIT_GAP) return false;
             }
         } else {
             for (const u of this.units) {
                 if (!u.alive || UnitFlight.airborne(u)) continue;
                 const other = this.unitRadius(u);
-                if (Math.hypot(x - u.x, y - u.y) < ur + other + SPAWN_UNIT_GAP) return false;
+                if (fixedMath.hypot(x - u.x, y - u.y) < ur + other + SPAWN_UNIT_GAP) return false;
             }
         }
 
         for (const p of reserved || []) {
             const other = this.unitRadius(p.type || type);
-            if (Math.hypot(x - p.x, y - p.y) < ur + other + SPAWN_UNIT_GAP) return false;
+            if (fixedMath.hypot(x - p.x, y - p.y) < ur + other + SPAWN_UNIT_GAP) return false;
         }
 
         return true;
@@ -1434,12 +1435,12 @@ class StrategySim {
             for (let k = 0; k < slots; k++) {
                 const a = phase + (k * Math.PI * 2) / slots,
                     x = RangeUtil.clamp(
-                        anchor.x + Math.cos(a) * rr,
+                        anchor.x + fixedMath.cos(a) * rr,
                         ur + 8,
                         this.world.width - ur - 8,
                     ),
                     y = RangeUtil.clamp(
-                        anchor.y + Math.sin(a) * rr,
+                        anchor.y + fixedMath.sin(a) * rr,
                         ur + 8,
                         this.world.height - ur - 8,
                     );
@@ -1544,7 +1545,7 @@ class StrategySim {
                 mode === 'split'
                     ? Math.max(
                           1,
-                          Math.hypot(aim.x - launcher.x, aim.y - launcher.y) -
+                          fixedMath.hypot(aim.x - launcher.x, aim.y - launcher.y) -
                               LaunchRules.muzzleReach(launcher),
                       )
                     : null;
@@ -1606,7 +1607,7 @@ class StrategySim {
             muzzleReach = LaunchRules.muzzleReach(cannon);
         const dx = x - cannon.x,
             dy = y - cannon.y,
-            length = Math.hypot(dx, dy) || 1;
+            length = fixedMath.hypot(dx, dy) || 1;
         this.spawnProjectile({
             id,
             owner: cannonId,
@@ -1679,7 +1680,7 @@ class StrategySim {
                 mode === 'split'
                     ? Math.max(
                           1,
-                          Math.hypot(aim.x - cannon.x, aim.y - cannon.y) -
+                          fixedMath.hypot(aim.x - cannon.x, aim.y - cannon.y) -
                               LaunchRules.muzzleReach(cannon),
                       )
                     : null;
@@ -1775,7 +1776,7 @@ class StrategySim {
         if (!waypoint) return false;
         const dx = waypoint.x - u.x,
             dy = waypoint.y - u.y,
-            dist = Math.hypot(dx, dy);
+            dist = fixedMath.hypot(dx, dy);
         if (dist < 0.001) return false;
         const rawStep = Math.min(speed / this.tps, dist);
         speed *= this.terrainMovementMultiplier(
@@ -1892,7 +1893,7 @@ class StrategySim {
             !this.canSeeCombatTarget(u.side, entity, visibleSources)
         )
             return null;
-        const dist = Math.hypot(entity.x - u.x, entity.y - u.y);
+        const dist = fixedMath.hypot(entity.x - u.x, entity.y - u.y);
         if (
             dist > this.combatTargetAggroRange(u) &&
             dist > this.interactionDistance(u, entity, 'attack', this.basicAttackRange(u))
@@ -1906,13 +1907,14 @@ class StrategySim {
     }
     constructionDefenseContactAllowed(d, site, target) {
         return (
-            !d.contactMelee || Math.hypot(site.x - target.x, site.y - target.y) <= CAPTURE_RADIUS
+            !d.contactMelee ||
+            fixedMath.hypot(site.x - target.x, site.y - target.y) <= CAPTURE_RADIUS
         );
     }
     constructionDefenseInReach(u, site, target) {
         const d = UnitDefinition.get(u.type);
         if (!this.constructionDefenseContactAllowed(d, site, target)) return false;
-        const distance = Math.hypot(u.x - target.x, u.y - target.y);
+        const distance = fixedMath.hypot(u.x - target.x, u.y - target.y);
         const min = d.minRange
             ? this.interactionDistance(u, target, 'combat-contact') + d.minRange
             : 0;
@@ -1964,7 +1966,7 @@ class StrategySim {
         const consider = (entity, isBuilding, def, d2) => {
             if (defensiveSite && !this.constructionDefenseContactAllowed(d, defensiveSite, entity))
                 return;
-            const dist = Math.sqrt(d2);
+            const dist = fixedMath.sqrt(d2);
             // Outside reach a blocked line and a clear line both mean chase only.
             // Keep the visibility and minimum-range checks in their original order.
             const reach =
@@ -2036,7 +2038,8 @@ class StrategySim {
                 if (d2 <= minD2 || d2 > maxD2) continue;
                 // Once a chase target exists, a farther unit outside all attack reach
                 // cannot win. Ties and the current target still need the sticky-target rules.
-                if (d2 > acquireD2 && e.id !== u.target && Math.sqrt(d2) > maxUnitReach) continue;
+                if (d2 > acquireD2 && e.id !== u.target && fixedMath.sqrt(d2) > maxUnitReach)
+                    continue;
                 if (!this.isHostileCombatUnit(u.side, e) || !this.canSoldierTarget(u, e)) continue;
                 if (!this.canSeeCombatTarget(u.side, e, visibleSources)) {
                     if (this._perfCollect) this._perfCollect.targetVisibilityRejects++;
@@ -2379,7 +2382,7 @@ class StrategySim {
                     impactHeightFP === undefined
                         ? null
                         : LaunchImpact.distanceToBody(this, e, x, y, impactHeightFP);
-                const d = body ? body.falloffDistance : Math.hypot(e.x - x, e.y - y);
+                const d = body ? body.falloffDistance : fixedMath.hypot(e.x - x, e.y - y);
                 if (body ? body.surfaceDistance > radius : d > radius + this.unitRadius(e))
                     continue;
                 const mult = strikePeak > 1 ? LaunchRules.strike(d, radius, strikePeak) : 1;
@@ -2474,7 +2477,7 @@ class StrategySim {
         const d = UnitDefinition.get(u.type),
             t = found.entity;
         const range = attackRange ?? this.basicAttackRange(u),
-            dist = Math.hypot(t.x - u.x, t.y - u.y);
+            dist = fixedMath.hypot(t.x - u.x, t.y - u.y);
         const max = this.interactionDistance(u, t, 'attack', range),
             min = this.interactionDistance(u, t, 'combat-contact') + (d.minRange || 0);
         return dist <= max && (!d.minRange || dist >= min);
@@ -2579,7 +2582,7 @@ class StrategySim {
     fireMortar(cannon, target, spec) {
         const dx = target.x - cannon.x,
             dy = target.y - cannon.y,
-            distance = Math.hypot(dx, dy),
+            distance = fixedMath.hypot(dx, dy),
             muzzleReach = Math.min(LaunchImpactRules.muzzleReach, distance / 2),
             muzzleFraction = distance ? muzzleReach / distance : 0,
             arcDistance = Math.max(1, distance - muzzleReach),
@@ -2851,7 +2854,7 @@ class StrategySim {
             u.combat.cancelWindup();
             return UnitSpinAttack.update(this, u, d).winner;
         }
-        const dist = Math.hypot(t.x - u.x, t.y - u.y) || 1;
+        const dist = fixedMath.hypot(t.x - u.x, t.y - u.y) || 1;
         const max = this.interactionDistance(u, t, 'attack', attackRange);
         const min = d.minRange ? this.interactionDistance(u, t, 'combat-contact') + d.minRange : 0;
         if (dist > max || dist < min) {
@@ -3035,7 +3038,7 @@ class StrategySim {
                 aimY = Number(p.lockedAimY) || p.y;
             const dx = aimX - p.x,
                 dy = aimY - p.y,
-                dist = Math.hypot(dx, dy),
+                dist = fixedMath.hypot(dx, dy),
                 step = p.speed / this.tps;
             const travel = Math.min(step, dist),
                 toX = p.x + (dx / (dist || 1)) * travel,
@@ -3093,10 +3096,10 @@ class StrategySim {
                     impactHeightFP,
                     dirX:
                         (p.lockedAimX - p.launchX) /
-                        (Math.hypot(p.lockedAimX - p.launchX, p.lockedAimY - p.launchY) || 1),
+                        (fixedMath.hypot(p.lockedAimX - p.launchX, p.lockedAimY - p.launchY) || 1),
                     dirY:
                         (p.lockedAimY - p.launchY) /
-                        (Math.hypot(p.lockedAimX - p.launchX, p.lockedAimY - p.launchY) || 1),
+                        (fixedMath.hypot(p.lockedAimX - p.launchX, p.lockedAimY - p.launchY) || 1),
                 };
                 if (blast.impactProfile) impact.impactProfile = blast.impactProfile;
                 if (blast.heavy) impact.heavy = true;

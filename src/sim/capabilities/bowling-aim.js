@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // The thrower's own choice of direction and hook (BowlingBall): a handful of candidates are rolled ahead with the
 // ball's own step (hook, reflections, drag, speed lost to the bodies in the way) against where the enemies stand now,
 // each from the point that throw would leave the hand, and the one that strikes the most of them wins; with none,
@@ -122,7 +123,7 @@ class BowlingAim {
         for (let i = 0; i < ANCHORS; i++) {
             const dx = points[i * 2] - x,
                 dy = points[i * 2 + 1] - y,
-                length = Math.sqrt(dx * dx + dy * dy);
+                length = fixedMath.sqrt(dx * dx + dy * dy);
             if (!(length > 1e-6)) continue;
             anchors[count * 2] = dx / length;
             anchors[count * 2 + 1] = dy / length;
@@ -161,11 +162,14 @@ class BowlingAim {
                 if (px * px + py * py >= reach * reach) continue;
                 // The contact normal is the one where the ball first touches, not at the closest approach.
                 const off = rx * rx + ry * ry - along * along * length2,
-                    back = length2 > 0 ? Math.sqrt(Math.max(0, reach * reach - off) / length2) : 0,
+                    back =
+                        length2 > 0
+                            ? fixedMath.sqrt(Math.max(0, reach * reach - off) / length2)
+                            : 0,
                     first = length2 > 0 ? Math.max(0, along - back) : 0,
                     cx = rx - mx * first,
                     cy = ry - my * first,
-                    d = Math.sqrt(cx * cx + cy * cy);
+                    d = fixedMath.sqrt(cx * cx + cy * cy);
                 if (!(d > 1e-6)) continue;
                 const nx = cx / d,
                     ny = cy / d,
@@ -221,7 +225,7 @@ class BowlingAim {
             ),
             spec = BowlingBall.spec(kind),
             targets = this.collect(sim, side, x, y, spec),
-            length = Math.sqrt(fallbackX * fallbackX + fallbackY * fallbackY) || 1,
+            length = fixedMath.sqrt(fallbackX * fallbackX + fallbackY * fallbackY) || 1,
             best = {
                 dx: fallbackX / length,
                 dy: fallbackY / length,

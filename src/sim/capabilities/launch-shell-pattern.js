@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Authoritative continuation of a carrier shell. One cannon command spends once;
 // all not-yet-deployed soldiers belong to exactly one live shell.
 import { FP } from '../../core/config.js';
@@ -29,7 +30,7 @@ export class LaunchShellPattern {
             ];
         const dx = aim.x - cannon.x,
             dy = aim.y - cannon.y,
-            distance = Math.hypot(dx, dy) || 1,
+            distance = fixedMath.hypot(dx, dy) || 1,
             muzzle = LaunchRules.muzzleReach(cannon),
             length = Math.max(1, distance - muzzle),
             fraction = fire.splitPct / 100,
@@ -112,7 +113,7 @@ export class LaunchShellPattern {
                 stranded += shot.count;
                 continue;
             }
-            const distance = Math.hypot(shot.x - x, shot.y - y);
+            const distance = fixedMath.hypot(shot.x - x, shot.y - y);
             children.push(
                 this.spawn(
                     sim,
@@ -170,12 +171,12 @@ export class LaunchShellPattern {
         if (
             (contact && !contact.isTerrain) ||
             Math.abs(impactHeightFP / FP - ground) > 1 / FP ||
-            (gradient && Math.hypot(gradient.x, gradient.z) > 0.001)
+            (gradient && fixedMath.hypot(gradient.x, gradient.z) > 0.001)
         )
             return null;
         const dx = parent.lockedAimX - parent.launchX,
             dy = parent.lockedAimY - parent.launchY,
-            distance = Math.hypot(dx, dy);
+            distance = fixedMath.hypot(dx, dy);
         if (!(distance > 0)) return null;
         const leg = LaunchRules.bounceLeg(parent.type, {
             distance,
@@ -183,7 +184,10 @@ export class LaunchShellPattern {
             arcHeight: parent.arcHeight,
             startHeight: LaunchRules.startHeightOf(parent),
             continued: parent.flightArc !== undefined,
-            progress: Math.min(1, Math.hypot(x - parent.launchX, y - parent.launchY) / distance),
+            progress: Math.min(
+                1,
+                fixedMath.hypot(x - parent.launchX, y - parent.launchY) / distance,
+            ),
             terrainDelta:
                 atlas.heightAt(parent.lockedAimX, parent.lockedAimY) -
                 atlas.heightAt(parent.launchX, parent.launchY),
@@ -193,8 +197,8 @@ export class LaunchShellPattern {
             nextY = y + (dy / distance) * leg.distance,
             target = LaunchRules.boundedPoint(nextX, nextY, sim.world);
         if (
-            Math.hypot(target.x - nextX, target.y - nextY) > 1 ||
-            Math.hypot(target.x - x, target.y - y) < 2
+            fixedMath.hypot(target.x - nextX, target.y - nextY) > 1 ||
+            fixedMath.hypot(target.x - x, target.y - y) < 2
         )
             return null;
         const count = next.reduce((sum, shot) => sum + shot.count, 0);

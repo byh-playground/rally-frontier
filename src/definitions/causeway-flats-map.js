@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 import { halfTurn, pairedCapturePoints, turnedLane } from './pvp-map-layout.js';
 
 // A wide river crosses the whole map at right angles to the base axis; two straight causeways along that axis
@@ -9,7 +10,7 @@ export function causewayFlatsMapLayout() {
     const host = { x: 600, y: 3800 };
     const guest = turn(host);
     const center = { x: width / 2, y: height / 2 };
-    const axis = Math.atan2(guest.y - host.y, guest.x - host.x);
+    const axis = fixedMath.atan2(guest.y - host.y, guest.x - host.x);
     // The river's centre line meets the west and east edges. Its water, 220 to either side of that line, runs 500
     // past both edges: the drawn surface's lighter inner band is inset toward the ribbon's middle and would
     // otherwise stop short of the edges.

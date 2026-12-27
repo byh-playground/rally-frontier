@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // Goals, interaction geometry, surface contacts and the navigation front door.
 import { RangeUtil } from '../core/game-rules.js';
 import { EntityKey, NavigationTopology, TerrainQuery } from './entities.js';
@@ -103,13 +104,13 @@ class NavigationGoal {
         );
     }
     contains(x, y) {
-        const d = Math.hypot(x - this.x, y - this.y);
+        const d = fixedMath.hypot(x - this.x, y - this.y);
         return d <= this.radius + NavigationGoal.EPS && d >= this.innerRadius - NavigationGoal.EPS;
     }
     interior(x, y) {
         const dx = x - this.x,
             dy = y - this.y,
-            d = Math.hypot(dx, dy) || 1,
+            d = fixedMath.hypot(dx, dy) || 1,
             r = this.innerRadius > 0 ? (this.innerRadius + this.radius) / 2 : 0;
         return { x: this.x + ((dx || (!dy ? 1 : 0)) / d) * r, y: this.y + (dy / d) * r };
     }
@@ -156,14 +157,14 @@ class NavigationGoal {
             C = fx * fx + fy * fy,
             disc = B * B - A * (C - this.radius * this.radius);
         if (disc < -NavigationGoal.EPS) return [];
-        const root = Math.sqrt(Math.max(0, disc)),
+        const root = fixedMath.sqrt(Math.max(0, disc)),
             lo = Math.max(0, (-B - root) / A),
             hi = Math.min(1, (-B + root) / A);
         if (lo > hi + NavigationGoal.EPS) return [];
         if (this.innerRadius <= 0) return [[lo, hi]];
         const innerDisc = B * B - A * (C - this.innerRadius * this.innerRadius);
         if (innerDisc <= 0) return [[lo, hi]];
-        const ir = Math.sqrt(innerDisc),
+        const ir = fixedMath.sqrt(innerDisc),
             il = (-B - ir) / A,
             ih = (-B + ir) / A,
             out = [];
@@ -195,7 +196,7 @@ class NavigationGoal {
         }
         const dx = x - this.x,
             dy = y - this.y,
-            len = Math.hypot(dx, dy),
+            len = fixedMath.hypot(dx, dy),
             ux = len > eps ? dx / len : 1,
             uy = len > eps ? dy / len : 0;
         const radial = RangeUtil.clamp(len, this.innerRadius, this.radius);
@@ -463,7 +464,7 @@ class UnitMotion {
         if (kind === 'knockback' && sourceId !== u.id && u.poise && u.alive) {
             const pushPct = this.resolveKnockback(
                 u,
-                Math.round(Math.hypot(dx, dy, lift)),
+                Math.round(fixedMath.hypot(dx, dy, lift)),
                 lift,
                 sourceId,
                 originX,
@@ -542,7 +543,7 @@ class UnitMotion {
             m = this.impactRecord(u),
             flightSeconds =
                 (m.vzFP / FP +
-                    Math.sqrt(
+                    fixedMath.sqrt(
                         (m.vzFP / FP) ** 2 + (2 * LaunchImpactRules.gravity * m.heightFP) / FP,
                     )) /
                 LaunchImpactRules.gravity;
@@ -811,7 +812,7 @@ class TerrainNavigation {
             point = this.nextPoint(unit, goal, 'route'),
             wx = point ? point.x - unit.x : 0,
             wy = point ? point.y - unit.y : 0,
-            way = Math.sqrt(wx * wx + wy * wy);
+            way = fixedMath.sqrt(wx * wx + wy * wy);
         if (!(way > 1e-6)) return null;
         const dx = wx / way,
             dy = wy / way,
@@ -907,7 +908,7 @@ class TerrainNavigation {
         if (ends >= this.maxCellCost) return false;
         const dx = x1 - x0,
             dy = y1 - y0,
-            steps = Math.ceil(Math.hypot(dx, dy) / (GoalFields.CELL / 2));
+            steps = Math.ceil(fixedMath.hypot(dx, dy) / (GoalFields.CELL / 2));
         for (let i = 1; i < steps; i++)
             if (this.terrainCostAt(x0 + (dx * i) / steps, y0 + (dy * i) / steps) > ends)
                 return true;
@@ -938,7 +939,8 @@ class TerrainNavigation {
     // across water from dry ground (crossesSlowerGround; the cost-aware field or route decides those).
     straightGoal(u, goal, radius) {
         const near = goal.closest(u.x, u.y);
-        if (!near || Math.hypot(near.x - u.x, near.y - u.y) > GoalFields.RAY_RANGE) return null;
+        if (!near || fixedMath.hypot(near.x - u.x, near.y - u.y) > GoalFields.RAY_RANGE)
+            return null;
         if (this.crossesSlowerGround(u.x, u.y, near.x, near.y)) return null;
         const direct = this.directGoal(u.x, u.y, goal, radius, near);
         if (direct) this.metrics.rayHits++;

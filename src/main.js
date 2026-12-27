@@ -13919,7 +13919,7 @@ class LaunchPresentation {
         let best = null,
             bestD = Infinity;
         for (const b of LaunchRules.launchCannons(s, side)) {
-            const d = Math.hypot(b.x - x, b.y - y);
+            const d = RallyGamekit.deterministicMath.hypot(b.x - x, b.y - y);
             if (d < bestD) {
                 bestD = d;
                 best = b;
@@ -14336,7 +14336,8 @@ class BattlePresentation {
             } else {
                 if (
                     !drag.moved &&
-                    Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > LAUNCH_HOLD_DRAG_PX
+                    RallyGamekit.deterministicMath.hypot(e.clientX - drag.x, e.clientY - drag.y) >
+                        LAUNCH_HOLD_DRAG_PX
                 ) {
                     drag.moved = true;
                     cancelLaunchHold();

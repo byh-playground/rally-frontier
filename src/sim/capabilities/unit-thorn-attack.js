@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (moved from the index.html Development Contract):
 // - 밤톨 기본 가시는 발사 순간 목표 위치를 고정해 비행한다. 지정 목표와의 상대 sweep 및 높이 겹침이
 //   있을 때만 피해를 주며, 공격자가 사망해도 발사된 가시는 유지한다. 투사체 상태는 저장·복원한다.
@@ -36,7 +37,7 @@ export class UnitThornAttack {
                 : sim.unitRadius(target),
             dx = target.x - source.x,
             dy = target.y - source.y,
-            distance = Math.hypot(dx, dy) || 1,
+            distance = fixedMath.hypot(dx, dy) || 1,
             launchOffset = Math.min(sim.unitRadius(source), distance),
             travel = Math.max(0, distance - radius + spec.radius),
             terrain = sim.world.terrain.surfaces,
@@ -116,7 +117,7 @@ export class UnitThornAttack {
             c = rx * rx + ry * ry - radius * radius,
             disc = b * b - a * c;
         if (a > 1e-12 && disc < 0) return null;
-        const root = a > 1e-12 ? Math.sqrt(Math.max(0, disc)) : 0,
+        const root = a > 1e-12 ? fixedMath.sqrt(Math.max(0, disc)) : 0,
             entry = inside ? 0 : Math.max(0, (-b - root) / a),
             exit = a > 1e-12 ? Math.min(1, (-b + root) / a) : 1;
         if (entry > exit || exit < 0 || entry > 1) return null;

@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // Every attack that throws a body goes through here with the mass and speed of what hit and the kind of hit
 // (KnockbackRules.gain). The struck body takes J/m along the ground away from the hit and KnockbackRules.liftRatio
 // of that upward, added to the velocity it already has (UnitMotion.applyImpulse). A target that dies from the
@@ -69,11 +70,11 @@ class Knockback {
     }
     // Impulse J along (dx, dy) and J·liftRatio upward. A hit with no direction picks one of eight from the ids.
     static push(sim, target, dx, dy, impulse, sourceId, originX, originY) {
-        let length = Math.hypot(dx, dy);
+        let length = fixedMath.hypot(dx, dy);
         if (length < 0.001) {
             const angle = ((HashUtil.hash(target.id + '|' + sourceId) % 8) * Math.PI) / 4;
-            dx = Math.cos(angle);
-            dy = Math.sin(angle);
+            dx = fixedMath.cos(angle);
+            dy = fixedMath.sin(angle);
             length = 1;
         }
         IMPULSE.x = (dx / length) * impulse;

@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // Lane, capture point and river geometry.
 import { RangeUtil } from '../core/game-rules.js';
 import { LANE_CONTROL_POINTS } from '../definitions/combat-rules.js';
@@ -11,8 +12,8 @@ class MapGeometry {
     static pointInBridgeZone(x, y, b, margin = 0) {
         if (!b) return false;
         const angle = Number(b.angle) || 0,
-            ca = Math.cos(-angle),
-            sa = Math.sin(-angle);
+            ca = fixedMath.cos(-angle),
+            sa = fixedMath.sin(-angle);
         const ox = x - (b.x || 0),
             oy = y - (b.y || 0);
         const lx = ox * ca - oy * sa,

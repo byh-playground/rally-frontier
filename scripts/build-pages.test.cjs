@@ -107,7 +107,7 @@ test('Pages artifact bundles both executable entries and preserves assets and re
     assert.deepEqual(
         [...bundle.keys()].sort(),
         Object.keys(moduleFiles)
-            .filter((name) => name !== 'simulationWorker')
+            .filter((name) => !['simulationWorker', 'replay', 'replayBuild'].includes(name))
             .sort(),
     );
     for (const [name, entry] of bundle)

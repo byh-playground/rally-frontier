@@ -386,6 +386,7 @@ export class HostedGameSession {
         else if (type === 'session-log') this.onLog(event.text);
         else if (type === 'session-fatal') this.onSimulationFatal(event.info);
         else if (type === 'session-result') {
+            this.worldReplay = event.worldReplay;
             this.pendingResult = {
                 winner: event.winner,
                 reason: event.reason,

@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Retreating to a blight root (the black fog, Unit Definition `retreat { retreatHp, advanceHp }`): the soldier is
 // played as a player plays a hero, switching between walking on and going back. At `retreatHp` of its whole health or
 // less it turns to the nearest living root, walks there and stands, healing on the field (BlightField `onCreep`),
@@ -20,7 +21,7 @@ export class FieldRetreat {
                 const patch = patches[i];
                 // A building's own small field (`minor`, BlightField.spread) is no root to go back to.
                 if (patch.broken || patch.minor !== undefined) continue;
-                const distance = Math.hypot(patch.x - unit.x, patch.y - unit.y);
+                const distance = fixedMath.hypot(patch.x - unit.x, patch.y - unit.y);
                 if (distance < bestDistance) {
                     best = patch;
                     bestDistance = distance;
@@ -47,7 +48,7 @@ export class FieldRetreat {
         if (!UnitMotion.isGrounded(unit)) return true;
         const building = sim.buildingById.get(root.id),
             reach = sim.buildingClearanceDistance(unit, building) + ARRIVAL_GAP;
-        if (Math.hypot(root.x - unit.x, root.y - unit.y) <= reach) return true;
+        if (fixedMath.hypot(root.x - unit.x, root.y - unit.y) <= reach) return true;
         sim.moveToGoal(
             unit,
             NavigationGoal.range(root.x, root.y, reach - ARRIVAL_GAP / 2, 0, true, true),

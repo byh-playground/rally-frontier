@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (moved from the index.html Development Contract):
 // - 옥수수 병사의 알은 대포 투입탄과 별도의 권위 상태다. 기존 2D 접촉 기하와 지형·몸체의 높이를
 //   함께 사용하며, 최초 지면 접촉 시각부터 1초 뒤 폭발한다. 지상 알끼리 충돌하고 공중 알끼리의
@@ -72,7 +73,7 @@ export class UnitLobAttack {
             launchY = source.y;
         const dx = target.x - launchX,
             dy = target.y - launchY,
-            distance = Math.hypot(dx, dy) || 1;
+            distance = fixedMath.hypot(dx, dy) || 1;
         const duration = distance / spec.projectileSpeed;
         const ground = sim.world.terrain.surfaces.heightAt(source.x, source.y),
             targetGround = sim.world.terrain.surfaces.heightAt(target.x, target.y);
@@ -170,7 +171,9 @@ export class UnitLobAttack {
                     y: (body.y - (previous?.vyFP || 0) / FP) * targetMass - impulse * hit.ny,
                     z:
                         (body.z - (previous?.vzFP || 0) / FP) * targetMass +
-                        Math.abs(impulse) * Math.hypot(hit.nx, hit.ny) * KnockbackRules.liftRatio,
+                        Math.abs(impulse) *
+                            fixedMath.hypot(hit.nx, hit.ny) *
+                            KnockbackRules.liftRatio,
                 },
                 {
                     kind: 'knockback',
@@ -362,7 +365,7 @@ export class UnitLobAttack {
             const source = sim.unitById.get(shot.sourceId);
             if (
                 !source ||
-                Math.hypot(shot.x - source.x, shot.y - source.y) >
+                fixedMath.hypot(shot.x - source.x, shot.y - source.y) >
                     sim.unitRadius(source) + shot.spec.radius + 1 / FP
             )
                 shot.clearedSource = true;
@@ -496,7 +499,7 @@ export class UnitLobAttack {
                 metrics.fallbacks++;
                 metrics.maxStoppedSpeed = Math.max(
                     metrics.maxStoppedSpeed,
-                    Math.hypot(state.shot.vxFP, state.shot.vyFP) / FP,
+                    fixedMath.hypot(state.shot.vxFP, state.shot.vyFP) / FP,
                 );
                 state.shot.vxFP = state.shot.vyFP = 0;
             };
@@ -525,7 +528,7 @@ export class UnitLobAttack {
                 if (
                     !source ||
                     !source.alive ||
-                    Math.hypot(shot.x - source.x, shot.y - source.y) >
+                    fixedMath.hypot(shot.x - source.x, shot.y - source.y) >
                         sim.unitRadius(source) + shot.spec.radius + 1 / FP
                 )
                     shot.clearedSource = true;
@@ -827,7 +830,7 @@ export class UnitLobAttack {
                     const other = b.shot,
                         dx = shot.x - other.x,
                         dy = shot.y - other.y,
-                        d = Math.hypot(dx, dy),
+                        d = fixedMath.hypot(dx, dy),
                         radius = shot.spec.radius + other.spec.radius,
                         key = e.i * n + e.j;
                     let pairApplied = false;
@@ -906,7 +909,7 @@ export class UnitLobAttack {
                             continue;
                         const dx = a.x - b.x,
                             dy = a.y - b.y,
-                            distance = Math.hypot(dx, dy),
+                            distance = fixedMath.hypot(dx, dy),
                             overlap = a.spec.radius + b.spec.radius - distance;
                         if (overlap <= 1 / FP) continue;
                         overlaps++;

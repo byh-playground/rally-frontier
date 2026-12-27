@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // Single-player launch bot. It plays through the same GameSession command interface as a human,
 // whether it is an opponent in a hosted solo game or a peer in a deterministic debug scene.
 import { RangeUtil, SIM_TPS } from '../core/game-rules.js';
@@ -243,7 +244,7 @@ class BotController {
         }
     }
     static distance(a, b) {
-        return Math.hypot(a.x - b.x, a.y - b.y);
+        return fixedMath.hypot(a.x - b.x, a.y - b.y);
     }
 
     static shotAt(cannons, target, deck, level, support = 0) {

@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (moved from the index.html Development Contract):
 // - 해바라기씨 연사는 지속 피해형 공격이다(Definition `sustain`, SustainedAttack): 전투 준비(attackWindupMs)로
 //   표적을 조준한 뒤 sustain.durationMs 동안 sustain.tickMs마다 한 발(첫 발은 시작한 틱), 연사가 끝나면
@@ -79,7 +80,7 @@ export class UnitBurstAttack {
             (!isBuilding && !sim.canTargetUnit(unit.side, target))
         )
             return null;
-        const distance = Math.hypot(target.x - unit.x, target.y - unit.y);
+        const distance = fixedMath.hypot(target.x - unit.x, target.y - unit.y);
         return distance <= sim.interactionDistance(unit, target, 'attack', definition.range)
             ? target
             : null;

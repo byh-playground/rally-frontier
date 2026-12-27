@@ -3,7 +3,7 @@
 //   screen:<main·friend·help·play·result>:enter   주소의 화면이 바뀔 때(LaunchScreens.apply 한 곳)
 //   boot:ready:done                                   로딩이 끝날 때 한 번(GameKit boot 단계별 ms, 100ms 단위)
 //   match:<campaign·ai·friend>:start                  경기 시뮬레이션이 시작될 때(metrics.beginMatch)
-//   경기 기록(recordMatch)                             결과가 정해질 때. 연결 만료로 중단된 경기는 남기지 않는다(미완주)
+//   경기 기록(recordMatch)                             호스트가 확정된 입력을 전송한다. 시간 초과는 마지막 확정 체크포인트까지만 남긴다
 //   campaign:<판 id>:start · campaign:<판 id>:clear   캠페인 판 시작과 클리어
 //
 // 디버그 장면(?debug=1&scene=)은 이 객체를 만들지 않고, 자동 시험(navigator.webdriver)은 메모리에만 남긴다.
@@ -34,6 +34,7 @@ export class RallyUsageMetrics {
         this.bootSent = false;
         // GameSession → { recorder, mode, stageId, finished }
         this.matches = new WeakMap();
+        this.ReplayRecorder = gamekit.GameReplayRecorder;
     }
     // Address screens only; the same screen again (a sheet or card inside it) is not a new entry.
     screen(screen) {
@@ -57,26 +58,36 @@ export class RallyUsageMetrics {
         const entry = { recorder: null, mode, stageId, finished: false };
         this.matches.set(session, entry);
         this.safely(() => {
-            entry.recorder = this.metrics.beginMatch({
-                mode,
-                seed: session.sim?.seed ?? null,
-                ...(session.metricsMatchId ? { matchId: session.metricsMatchId } : {}),
-            });
+            entry.recorder = this.metrics.beginMatch(
+                {
+                    record: mode !== 'friend' || session.role === 'host',
+                    mode,
+                    seed: session.sim?.seed ?? null,
+                    ...(session.metricsMatchId ? { matchId: session.metricsMatchId } : {}),
+                },
+                this.ReplayRecorder,
+            );
             if (stageId) this.metrics.track('campaign', stageId, 'start');
         });
     }
-    // result: win | loss | draw from the local side. A disconnect timeout is an interrupted match and is not recorded.
+    // Both peers register the shared ID. Only the host uploads the confirmed match.
     matchEnded(session, { result, reason, cleared = false }) {
         const entry = this.matches.get(session);
         if (!entry || entry.finished) return;
         entry.finished = true;
-        if (reason === 'disconnect-timeout' || !entry.recorder) return;
-        const sim = session.sim,
-            ticks = session.matchResult?.tick ?? sim?.tick ?? 0,
-            tps = sim?.tps || 0;
-        this.safely(() => {
-            this.metrics.recordMatch(entry.recorder, {
-                result,
+        if (
+            (entry.mode === 'friend' && session.role !== 'host') ||
+            !entry.recorder ||
+            !session.worldReplay
+        )
+            return;
+        const payload = session.worldReplay;
+        const { endTick: ticks, tps } = payload;
+        return this.safely(async () => {
+            await entry.recorder.prepare(payload);
+            await this.metrics.recordMatch(entry.recorder, {
+                interrupted: payload.interrupted,
+                result: payload.interrupted ? 'abandoned' : result,
                 reason,
                 ticks,
                 durationMs: tps ? Math.round((1000 * ticks) / tps) : null,
@@ -86,9 +97,9 @@ export class RallyUsageMetrics {
         });
     }
     // Metrics never stop the game: a wrong value or size is reported to the console only.
-    safely(send) {
+    async safely(send) {
         try {
-            send();
+            await send();
         } catch (error) {
             console.warn('게임 지표를 남기지 못했습니다.', error);
         }

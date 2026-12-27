@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (moved from the index.html Development Contract):
 // - 정의에 `aimBurst`가 있는 도약(팝콘)은 착지 지점을 BurstLeapAim이 고르고, 도약이 끝날 때까지 그 지점
 //   (`aimFx`·`aimFy`)을 상태에 둔다. 저장·복원·해시에 포함한다.
@@ -29,7 +30,7 @@ export class UnitLeapAttack {
         const state = unit.leapAttack;
         let dx = target.x - unit.x;
         let dy = target.y - unit.y;
-        let distance = Math.hypot(dx, dy);
+        let distance = fixedMath.hypot(dx, dy);
         if (
             !state ||
             state.phase !== 'ready' ||
@@ -46,7 +47,7 @@ export class UnitLeapAttack {
             target = aim.target;
             dx = target.x - unit.x;
             dy = target.y - unit.y;
-            distance = Math.hypot(dx, dy);
+            distance = fixedMath.hypot(dx, dy);
             state.aimFx = aim.fx;
             state.aimFy = aim.fy;
         }
