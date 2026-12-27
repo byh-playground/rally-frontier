@@ -2070,28 +2070,36 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true
             }
             return { seed, viewport: { width: 1280, height: 800 }, rows };
         });
+        // Solo now intentionally has only one simulation owner. Use the real private friend route
+        // for the two-peer receipt assertion, not a removed duplicate solo session.
+        const guest = await browser.newPage({
+            locale: 'ko-KR',
+            viewport: { width: 1280, height: 800 },
+        });
+        guest.on('pageerror', (error) => pageErrors.push(error.message));
+        await routePinnedSDK(guest);
+        await guest.goto(server.url + '?tps=20&netcode=' + mode);
+        await guest.waitForFunction(() => window.__economyE2E?.ready && window.RallyGamekit);
         await page.locator('#titleVersusBtn').click();
-        await page.locator('#gameStartBtn').click();
-        await page.locator('#gameScreen').waitFor({ state: 'visible', timeout: 35000 });
-        await page.waitForFunction(
-            () =>
-                Object.values(window.__economyE2E.MatchLifecycle.singleMatch?.sessions || {})
-                    .length === 2 &&
-                Object.values(window.__economyE2E.MatchLifecycle.singleMatch.sessions).every(
-                    (s) => s.netcodeSession?.ready && s.sim?.tick >= 4,
-                ),
-            null,
-            { timeout: 15000 },
-        );
+        await page.locator('#friendMatchBtn').click();
+        await page.locator('#friendCreateBtn').click();
+        await page.locator('#hostCodeArea').waitFor({ state: 'visible' });
+        const room = (await page.locator('#hostCode').textContent()).trim();
+        await guest.locator('#titleVersusBtn').click();
+        await guest.locator('#friendMatchBtn').click();
+        await guest.locator('#friendCodeInput').fill(room);
+        await guest.locator('#friendJoinBtn').click();
+        const peers = [page, guest];
+        for (const peer of peers)
+            await peer.waitForFunction(() => {
+                const s = window.__economyE2E.ActiveViewState.session;
+                return s?.netcodeSession?.ready && s.sim.tick >= 4;
+            });
         await page.locator('#launchRangeBtn').click();
-        await page.waitForFunction(
-            () =>
-                Object.values(window.__economyE2E.MatchLifecycle.singleMatch.sessions).every(
-                    (s) => s.sim?.launchRangeLevel?.[0] === 1,
-                ),
-            null,
-            { timeout: 15000 },
-        );
+        for (const peer of peers)
+            await peer.waitForFunction(
+                () => window.__economyE2E.ActiveViewState.snap?.launchRangeLevel?.[0] === 1,
+            );
         await page.waitForFunction(
             () => document.querySelector('#launchRangeBtn')?.textContent.includes('375'),
             null,
@@ -2105,29 +2113,38 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true
             null,
             { timeout: 10000 },
         );
-        const ui = await page.evaluate(() => {
-            const q = window.__economyE2E,
-                sessions = Object.values(q.MatchLifecycle.singleMatch.sessions);
-            return {
+        const receipts = await Promise.all(
+            peers.map((peer) =>
+                peer.evaluate(async () => {
+                    const { session: s, transport, snap } = window.__economyE2E.ActiveViewState;
+                    const replay = await s.replayPayload();
+                    return {
+                        level: snap.launchRangeLevel,
+                        recorded: replay.commands.filter(
+                            (c) => c.actor === 'host' && c.action.type === 'UPGRADE_LAUNCH_RANGE',
+                        ).length,
+                        rtc: transport.room.peerConnection.connectionState,
+                        tick: s.sim.tick,
+                        seed: s.sim.seed,
+                        mode: s.netcodeMode,
+                    };
+                }),
+            ),
+        );
+        const ui = {
+            ...(await page.evaluate(() => ({
                 button: document.querySelector('#launchRangeBtn').textContent,
                 income: document.querySelector('[data-resource=basic] .launch-resource-state')
                     .textContent,
                 wallet: document.querySelector('#launchResources').textContent,
-                levels: sessions.map((s) => s.sim.launchRangeLevel),
-                recorded: sessions.map(
-                    (s) =>
-                        s.replayRecorder.commands.filter(
-                            (c) => c.actor === 'host' && c.action.type === 'UPGRADE_LAUNCH_RANGE',
-                        ).length,
-                ),
-                rtc: Object.values(q.MatchLifecycle.singleMatch.transports).map(
-                    (t) => t.room.peerConnection.connectionState,
-                ),
-                ticks: sessions.map((s) => s.sim.tick),
-                seeds: sessions.map((s) => s.sim.seed),
-                modes: sessions.map((s) => s.netcodeSession.profile.mode),
-            };
-        });
+            }))),
+            levels: receipts.map((s) => s.level),
+            recorded: receipts.map((s) => s.recorded),
+            rtc: receipts.map((s) => s.rtc),
+            ticks: receipts.map((s) => s.tick),
+            seeds: receipts.map((s) => s.seed),
+            modes: receipts.map((s) => s.mode),
+        };
         assert(
             ui.wallet.includes('◆') &&
                 ui.wallet.includes('✦') &&
