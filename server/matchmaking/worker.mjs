@@ -14,57 +14,51 @@ const STATUS_PATH = QUEUE_PATH + '/status';
 const EMBED_HOST_SUFFIXES = ['.opengamesandbox.com', '.itch.zone'];
 const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 
-function publicWebOrigin(value) {
-    if (!value) return null;
-    try {
-        const origin = new URL(value);
-        if (origin.protocol !== 'https:' || origin.port || origin.origin !== value) return null;
-        if (value === MATCHMAKING_ORIGIN) return value;
-        const hostname = origin.hostname;
-        if (!hostname.split('.').every((label) => HOST_LABEL.test(label))) return null;
-        return EMBED_HOST_SUFFIXES.some(
-            (suffix) => hostname.length > suffix.length && hostname.endsWith(suffix),
-        )
-            ? value
-            : null;
-    } catch {
-        return null;
+class PublicMatchmakingEndpoint {
+    constructor(adapter) {
+        this.adapter = adapter;
     }
-}
+    static publicWebOrigin(value) {
+        if (!value) return null;
+        try {
+            const origin = new URL(value);
+            if (origin.protocol !== 'https:' || origin.port || origin.origin !== value) return null;
+            if (value === MATCHMAKING_ORIGIN) return value;
+            const hostname = origin.hostname;
+            if (!hostname.split('.').every((label) => HOST_LABEL.test(label))) return null;
+            return EMBED_HOST_SUFFIXES.some(
+                (suffix) => hostname.length > suffix.length && hostname.endsWith(suffix),
+            )
+                ? value
+                : null;
+        } catch {
+            return null;
+        }
+    }
 
-async function servePublicQueue(request, env, pathname) {
-    const origin = publicWebOrigin(request.headers.get('Origin'));
-    if (!origin) return new Response('Origin not allowed', { status: 403 });
+    async servePublicQueue(request, env, pathname) {
+        const origin = PublicMatchmakingEndpoint.publicWebOrigin(request.headers.get('Origin'));
+        if (!origin) return new Response('Origin not allowed', { status: 403 });
 
-    const adapterRequest = new Request(request);
-    adapterRequest.headers.set('Origin', ADAPTER_ORIGIN);
-    adapterRequest.headers.delete('Cookie');
-    adapterRequest.headers.delete('Authorization');
+        const adapterRequest = new Request(request);
+        adapterRequest.headers.set('Origin', ADAPTER_ORIGIN);
+        adapterRequest.headers.delete('Cookie');
+        adapterRequest.headers.delete('Authorization');
 
-    const response = await worker.fetch(adapterRequest, env);
-    // Return the 101 response directly: replacing it would drop the WebSocket.
-    if (pathname !== STATUS_PATH || !response.headers.has('Access-Control-Allow-Origin'))
-        return response;
+        const response = await this.adapter.fetch(adapterRequest, env);
+        // Return the 101 response directly: replacing it would drop the WebSocket.
+        if (pathname !== STATUS_PATH || !response.headers.has('Access-Control-Allow-Origin'))
+            return response;
 
-    const headers = new Headers(response.headers);
-    headers.set('Access-Control-Allow-Origin', origin);
-    return new Response(response.body, {
-        status: response.status,
-        statusText: response.statusText,
-        headers,
-    });
-}
+        const headers = new Headers(response.headers);
+        headers.set('Access-Control-Allow-Origin', origin);
+        return new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers,
+        });
+    }
 
-const { MatchmakingPool, worker } = createCloudflareMatchmakingAdapter({
-    durableObjectBase: DurableObject,
-    binding: 'MATCHMAKING',
-    origins: [ADAPTER_ORIGIN],
-    path: QUEUE_PATH,
-    games: MATCHMAKING_GAMES,
-});
-
-export { MatchmakingPool };
-export default {
     fetch(request, env) {
         const pathname = new URL(request.url).pathname;
         if (request.method === 'GET' && pathname === '/health') {
@@ -78,7 +72,24 @@ export default {
             );
         }
         if (pathname === QUEUE_PATH || pathname === STATUS_PATH)
-            return servePublicQueue(request, env, pathname);
+            return this.servePublicQueue(request, env, pathname);
         return new Response('Not found', { status: 404 });
+    }
+}
+
+const { MatchmakingPool, worker } = createCloudflareMatchmakingAdapter({
+    durableObjectBase: DurableObject,
+    binding: 'MATCHMAKING',
+    origins: [ADAPTER_ORIGIN],
+    path: QUEUE_PATH,
+    games: MATCHMAKING_GAMES,
+});
+
+export { MatchmakingPool };
+
+const endpoint = new PublicMatchmakingEndpoint(worker);
+export default {
+    fetch(request, env) {
+        return endpoint.fetch(request, env);
     },
 };
