@@ -92,9 +92,7 @@ class UnitBreathAttack {
     // A running breath without a target in reach: it keeps burning along its aim, turning toward (x, y) when given.
     static burn(sim, unit, d, x = null, y = null) {
         if (x !== null) this.turnToward(sim, unit.breath, d.breathAttack, x - unit.x, y - unit.y);
-        return unit.sustain.takeTick(sim, d.sustain)
-            ? this.pulse(sim, unit, d)
-            : null;
+        return unit.sustain.takeTick(sim, d.sustain) ? this.pulse(sim, unit, d) : null;
     }
     // Knocked off its feet: the breath ends there and its cooldown counts in full from this tick, no turning.
     static stop(sim, unit, d) {

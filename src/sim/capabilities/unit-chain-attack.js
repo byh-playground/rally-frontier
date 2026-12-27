@@ -75,9 +75,7 @@ class UnitChainAttack {
     // A running channel: it stands, re-checks its links, and damages them on a damage tick.
     static channel(sim, unit, d, vision) {
         this.relink(sim, unit, d, vision, true);
-        return unit.sustain.takeTick(sim, d.sustain)
-            ? this.pulse(sim, unit, d)
-            : null;
+        return unit.sustain.takeTick(sim, d.sustain) ? this.pulse(sim, unit, d) : null;
     }
     // `target` (a unit or building in attack reach) is the first link of a ready channel; on cooldown it only stands.
     static update(sim, unit, target, isBuilding, d, vision) {

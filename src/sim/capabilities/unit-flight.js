@@ -66,167 +66,171 @@ class UnitFlight {
 export { UnitFlight };
 
 // Live capability transitions; the matching static rules still accept plain snapshot DTOs.
-export const WithFlight = (Base) => class FlightUnit extends Base {
+export const WithFlight = (Base) =>
+    class FlightUnit extends Base {
+        // The centre of the launch group a flier came out of (the burst point, or a placed block's centre): the
+        // formation it keeps in the air is its takeoff position's difference from here.
+        setFlightFormation(x, y) {
+            if (!this.flight) return;
+            this.flight.originFx = Math.round(x * FP);
+            this.flight.originFy = Math.round(y * FP);
+        }
 
-// The centre of the launch group a flier came out of (the burst point, or a placed block's centre): the
-    // formation it keeps in the air is its takeoff position's difference from here.
-setFlightFormation(x, y) {
-        if (!this.flight) return;
-        this.flight.originFx = Math.round(x * FP);
-        this.flight.originFy = Math.round(y * FP);
-    }
-
-// A carrier opened above the aim starts the same one-use flight in the air,
-    // rather than landing first and taking off again.
-releaseInAir(sim, x, y, absoluteHeight) {
-        const spec = UnitDefinition.get(this.type)?.flight;
-        if (!spec) return;
-        this.setFlightFormation(x, y);
-        const flight = this.flight;
-        flight.phase = FLY;
-        flight.offFx = this.fx - flight.originFx;
-        flight.offFy = this.fy - flight.originFy;
-        flight.altitudeFP = Math.max(
-            0,
-            Math.min(
-                spec.altitude * FP,
-                Math.round(
-                    (absoluteHeight - sim.world.terrain.surfaces.heightAt(this.x, this.y)) * FP,
-                ),
-            ),
-        );
-        sim.syncUnitSpatial(this);
-    }
-
-// One tick of a flight-capable unit, before its ordinary combat. True when the flight used the tick.
-stepFlight(sim, spec, vision) {
-        const flight = this.flight;
-        if (flight.phase === LANDED) return false;
-        if (flight.phase === WAIT) {
-            // Thrown out of the shell: the ordinary ground code waits for the throw to settle.
-            if (!UnitMotion.isGrounded(this)) return false;
-            const found = UnitFlight.target(sim, this, vision);
-            if (found && sim.combatTargetInAttackRange(this, found)) {
-                flight.phase = LANDED;
-                return false;
-            }
-            if (this.impactMotion) return false;
+        // A carrier opened above the aim starts the same one-use flight in the air,
+        // rather than landing first and taking off again.
+        releaseInAir(sim, x, y, absoluteHeight) {
+            const spec = UnitDefinition.get(this.type)?.flight;
+            if (!spec) return;
+            this.setFlightFormation(x, y);
+            const flight = this.flight;
             flight.phase = FLY;
-            if (flight.originFx != null) {
-                flight.offFx = this.fx - flight.originFx;
-                flight.offFy = this.fy - flight.originFy;
-            }
-            this.combat.cancelWindup();
-            this.constructionWork = null;
+            flight.offFx = this.fx - flight.originFx;
+            flight.offFy = this.fy - flight.originFy;
+            flight.altitudeFP = Math.max(
+                0,
+                Math.min(
+                    spec.altitude * FP,
+                    Math.round(
+                        (absoluteHeight - sim.world.terrain.surfaces.heightAt(this.x, this.y)) * FP,
+                    ),
+                ),
+            );
             sim.syncUnitSpatial(this);
         }
-        flight.altitudeFP = Math.min(
-            spec.altitude * FP,
-            flight.altitudeFP + Math.round((spec.climbSpeed * FP) / sim.tps),
-        );
-        if (flight.phase === ALIGHT) {
-            if (
-                this.flyToward(sim, flight.landFx / FP, flight.landFy / FP, UnitFlight.speed(sim, this, spec))
-            )
+
+        // One tick of a flight-capable unit, before its ordinary combat. True when the flight used the tick.
+        stepFlight(sim, spec, vision) {
+            const flight = this.flight;
+            if (flight.phase === LANDED) return false;
+            if (flight.phase === WAIT) {
+                // Thrown out of the shell: the ordinary ground code waits for the throw to settle.
+                if (!UnitMotion.isGrounded(this)) return false;
+                const found = UnitFlight.target(sim, this, vision);
+                if (found && sim.combatTargetInAttackRange(this, found)) {
+                    flight.phase = LANDED;
+                    return false;
+                }
+                if (this.impactMotion) return false;
+                flight.phase = FLY;
+                if (flight.originFx != null) {
+                    flight.offFx = this.fx - flight.originFx;
+                    flight.offFy = this.fy - flight.originFy;
+                }
+                this.combat.cancelWindup();
+                this.constructionWork = null;
+                sim.syncUnitSpatial(this);
+            }
+            flight.altitudeFP = Math.min(
+                spec.altitude * FP,
+                flight.altitudeFP + Math.round((spec.climbSpeed * FP) / sim.tps),
+            );
+            if (flight.phase === ALIGHT) {
+                if (
+                    this.flyToward(
+                        sim,
+                        flight.landFx / FP,
+                        flight.landFy / FP,
+                        UnitFlight.speed(sim, this, spec),
+                    )
+                )
+                    this.landFlight(sim);
+                return true;
+            }
+            const found = UnitFlight.target(sim, this, vision);
+            this.selectCombatTarget(found ? found.entity.id : null);
+            if (found && sim.combatTargetInAttackRange(this, found)) {
+                this.alightFlight(sim);
+                return true;
+            }
+            // The group's goal is picked from where the group's centre would be, then each flier heads for its own
+            // place in the formation. Reaching it lands the flier even when the range check stays false (a terrain
+            // line, or a goal point outside the range): it walks the rest as a ground unit.
+            const ox = (flight.offFx || 0) / FP,
+                oy = (flight.offFy || 0) / FP;
+            let gx, gy;
+            if (found) {
+                const point = sim
+                    .engagementGoal(this, found.entity, sim.basicAttackRange(this))
+                    .closest(this.x - ox, this.y - oy);
+                gx = point ? point.x : found.entity.x;
+                gy = point ? point.y : found.entity.y;
+            } else {
+                // Nobody to fight: it lands where it would have walked to (a hold point, or the enemy base).
+                const rally = sim.unitRallyPoint(this);
+                gx = rally.x;
+                gy = rally.y;
+            }
+            if (this.flyToward(sim, gx + ox, gy + oy, UnitFlight.speed(sim, this, spec)))
+                this.alightFlight(sim);
+            return true;
+        }
+
+        // Straight toward (tx, ty), first kept inside the map by the body's radius, at `speed`. True on arrival.
+        flyToward(sim, tx, ty, speed) {
+            const radius = sim.unitRadius(this),
+                dx = Math.min(sim.world.width - radius, Math.max(radius, tx)) - this.x,
+                dy = Math.min(sim.world.height - radius, Math.max(radius, ty)) - this.y,
+                distance = fixedMath.hypot(dx, dy),
+                step = speed / sim.tps,
+                t = distance <= step ? 1 : step / distance;
+            SPOT.x = this.x + dx * t;
+            SPOT.y = this.y + dy * t;
+            const oldX = this.fx,
+                oldY = this.fy;
+            sim.navigation.motion.commit(this, SPOT);
+            if (this.fx !== oldX || this.fy !== oldY) this.movement.lastMoveTick = sim.tick;
+            return distance <= step;
+        }
+
+        // Lands here when the ground is open (walls, cliffs and buildings), else flies to the nearest open spot first;
+        // with no open spot near, it lands here anyway rather than staying up.
+        alightFlight(sim) {
+            const radius = sim.unitRadius(this),
+                navigation = sim.navigation;
+            navigation.sync();
+            if (navigation.field.pointClear(this.x, this.y, radius)) {
                 this.landFlight(sim);
-            return true;
+                return;
+            }
+            if (!navigation.field.nearestExterior(this.x, this.y, radius, null, SPOT)) {
+                this.landFlight(sim);
+                return;
+            }
+            const flight = this.flight;
+            flight.phase = ALIGHT;
+            flight.landFx = Math.round(SPOT.x * FP);
+            flight.landFy = Math.round(SPOT.y * FP);
         }
-        const found = UnitFlight.target(sim, this, vision);
-        this.selectCombatTarget(found ? found.entity.id : null);
-        if (found && sim.combatTargetInAttackRange(this, found)) {
-            this.alightFlight(sim);
-            return true;
+
+        // The fluff comes off: the altitude becomes a fall under the shared gravity and the unit is on the ground for good.
+        landFlight(sim) {
+            const heightFP = this.dropFlight(sim);
+            sim.syncUnitSpatial(this);
+            sim.events.push({
+                type: 'flightLand',
+                side: this.side,
+                sourceId: this.id,
+                x: this.x,
+                y: this.y,
+                heightFP,
+            });
         }
-        // The group's goal is picked from where the group's centre would be, then each flier heads for its own
-        // place in the formation. Reaching it lands the flier even when the range check stays false (a terrain
-        // line, or a goal point outside the range): it walks the rest as a ground unit.
-        const ox = (flight.offFx || 0) / FP,
-            oy = (flight.offFy || 0) / FP;
-        let gx, gy;
-        if (found) {
-            const point = sim
-                .engagementGoal(this, found.entity, sim.basicAttackRange(this))
-                .closest(this.x - ox, this.y - oy);
-            gx = point ? point.x : found.entity.x;
-            gy = point ? point.y : found.entity.y;
-        } else {
-            // Nobody to fight: it lands where it would have walked to (a hold point, or the enemy base).
-            const rally = sim.unitRallyPoint(this);
-            gx = rally.x;
-            gy = rally.y;
+
+        // A unit killed in the air falls from where it was hit (the shared flying-corpse fall and look).
+        dropFlightOnDeath(sim) {
+            if (UnitFlight.airborne(this)) this.dropFlight(sim);
         }
-        if (this.flyToward(sim, gx + ox, gy + oy, UnitFlight.speed(sim, this, spec)))
-            this.alightFlight(sim);
-        return true;
-    }
 
-// Straight toward (tx, ty), first kept inside the map by the body's radius, at `speed`. True on arrival.
-flyToward(sim, tx, ty, speed) {
-        const radius = sim.unitRadius(this),
-            dx = Math.min(sim.world.width - radius, Math.max(radius, tx)) - this.x,
-            dy = Math.min(sim.world.height - radius, Math.max(radius, ty)) - this.y,
-            distance = fixedMath.hypot(dx, dy),
-            step = speed / sim.tps,
-            t = distance <= step ? 1 : step / distance;
-        SPOT.x = this.x + dx * t;
-        SPOT.y = this.y + dy * t;
-        const oldX = this.fx,
-            oldY = this.fy;
-        sim.navigation.motion.commit(this, SPOT);
-        if (this.fx !== oldX || this.fy !== oldY) this.movement.lastMoveTick = sim.tick;
-        return distance <= step;
-    }
-
-// Lands here when the ground is open (walls, cliffs and buildings), else flies to the nearest open spot first;
-    // with no open spot near, it lands here anyway rather than staying up.
-alightFlight(sim) {
-        const radius = sim.unitRadius(this),
-            navigation = sim.navigation;
-        navigation.sync();
-        if (navigation.field.pointClear(this.x, this.y, radius)) {
-            this.landFlight(sim);
-            return;
+        dropFlight(sim) {
+            const flight = this.flight,
+                heightFP = flight.altitudeFP,
+                motion = sim.navigation.motion;
+            flight.phase = LANDED;
+            flight.altitudeFP = 0;
+            if (heightFP > 0) {
+                motion.impactRecord(this, heightFP);
+                motion.markImpact(this, 'landing', this.id, this.x, this.y);
+            }
+            return heightFP;
         }
-        if (!navigation.field.nearestExterior(this.x, this.y, radius, null, SPOT)) {
-            this.landFlight(sim);
-            return;
-        }
-        const flight = this.flight;
-        flight.phase = ALIGHT;
-        flight.landFx = Math.round(SPOT.x * FP);
-        flight.landFy = Math.round(SPOT.y * FP);
-    }
-
-// The fluff comes off: the altitude becomes a fall under the shared gravity and the unit is on the ground for good.
-landFlight(sim) {
-        const heightFP = this.dropFlight(sim);
-        sim.syncUnitSpatial(this);
-        sim.events.push({
-            type: 'flightLand',
-            side: this.side,
-            sourceId: this.id,
-            x: this.x,
-            y: this.y,
-            heightFP,
-        });
-    }
-
-// A unit killed in the air falls from where it was hit (the shared flying-corpse fall and look).
-dropFlightOnDeath(sim) {
-        if (UnitFlight.airborne(this)) this.dropFlight(sim);
-    }
-
-
-dropFlight(sim) {
-        const flight = this.flight,
-            heightFP = flight.altitudeFP,
-            motion = sim.navigation.motion;
-        flight.phase = LANDED;
-        flight.altitudeFP = 0;
-        if (heightFP > 0) {
-            motion.impactRecord(this, heightFP);
-            motion.markImpact(this, 'landing', this.id, this.x, this.y);
-        }
-        return heightFP;
-    }
-};
+    };

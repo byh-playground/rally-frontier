@@ -58,42 +58,41 @@ export class ImpactPoise {
 }
 
 // Live capability transitions; the matching static rules still accept plain snapshot DTOs.
-export const WithImpactPoise = (Base) => class PoisedUnit extends Base {
+export const WithImpactPoise = (Base) =>
+    class PoisedUnit extends Base {
+        // Zero lift means a resisted shove. A broken posture has a bounded
+        // interruption: no additional lift until actual landing and its guard end.
+        absorbImpactLift(sim, spec, speedFP, liftFP) {
+            const state = this.poise;
+            if (
+                liftFP <= 0 ||
+                state.guardUntilTick === null ||
+                sim.tick < state.guardUntilTick ||
+                this.impactMotion?.heightFP > 0 ||
+                this.impactMotion?.vzFP > 0
+            )
+                return 0;
+            const capacityFP = spec.capacity * FP;
+            const decay = Math.floor(
+                (capacityFP * Math.max(0, sim.tick - state.lastTick)) /
+                    Math.max(1, sim.time.ceilTicks(spec.resetMs)),
+            );
+            const limit = ImpactPoise.committed(this)
+                ? Math.round((capacityFP * spec.committedPct) / 100)
+                : capacityFP;
+            state.spentFP = Math.max(0, state.spentFP - decay) + Math.max(0, speedFP);
+            state.lastTick = sim.tick;
+            if (state.spentFP < limit) return 0;
+            state.spentFP = 0;
+            state.guardUntilTick = null;
+            return Math.max(liftFP, Math.round(capacityFP * KnockbackRules.liftRatio));
+        }
 
-// Zero lift means a resisted shove. A broken posture has a bounded
-    // interruption: no additional lift until actual landing and its guard end.
-absorbImpactLift(sim, spec, speedFP, liftFP) {
-        const state = this.poise;
-        if (
-            liftFP <= 0 ||
-            state.guardUntilTick === null ||
-            sim.tick < state.guardUntilTick ||
-            this.impactMotion?.heightFP > 0 ||
-            this.impactMotion?.vzFP > 0
-        )
-            return 0;
-        const capacityFP = spec.capacity * FP;
-        const decay = Math.floor(
-            (capacityFP * Math.max(0, sim.tick - state.lastTick)) /
-                Math.max(1, sim.time.ceilTicks(spec.resetMs)),
-        );
-        const limit = ImpactPoise.committed(this)
-            ? Math.round((capacityFP * spec.committedPct) / 100)
-            : capacityFP;
-        state.spentFP = Math.max(0, state.spentFP - decay) + Math.max(0, speedFP);
-        state.lastTick = sim.tick;
-        if (state.spentFP < limit) return 0;
-        state.spentFP = 0;
-        state.guardUntilTick = null;
-        return Math.max(liftFP, Math.round(capacityFP * KnockbackRules.liftRatio));
-    }
-
-
-recoverLandingPoise(sim, spec) {
-        const state = this.poise;
-        if (state?.guardUntilTick !== null) return;
-        state.spentFP = 0;
-        state.lastTick = sim.tick;
-        state.guardUntilTick = sim.tick + sim.time.ceilTicks(spec.guardMs);
-    }
-};
+        recoverLandingPoise(sim, spec) {
+            const state = this.poise;
+            if (state?.guardUntilTick !== null) return;
+            state.spentFP = 0;
+            state.lastTick = sim.tick;
+            state.guardUntilTick = sim.tick + sim.time.ceilTicks(spec.guardMs);
+        }
+    };

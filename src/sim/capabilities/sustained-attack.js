@@ -28,18 +28,22 @@ import { SimulationTiming } from '../../core/simulation-timing.js';
 
 class SustainedAttack {
     constructor(state) {
-        Object.assign(this, {
-            active: false,
-            startTick: 0,
-            endTick: 0,
-            nextTick: 0,
-            readyTick: 0,
-            uses: 0,
-            ticks: 0,
-            durationPhase: 0,
-            tickPhase: 0,
-            cooldownPhase: 0,
-        }, state);
+        Object.assign(
+            this,
+            {
+                active: false,
+                startTick: 0,
+                endTick: 0,
+                nextTick: 0,
+                readyTick: 0,
+                uses: 0,
+                ticks: 0,
+                durationPhase: 0,
+                tickPhase: 0,
+                cooldownPhase: 0,
+            },
+            state,
+        );
     }
     // The Definition block's checks (define-unit.js): every time positive and the damage step within the attack.
     static validate(id, spec) {

@@ -82,7 +82,8 @@ class Unit {
         if (chainAttack && !Object.hasOwn(data, 'chain'))
             data.chain = UnitChainAttack.initialState(chainAttack);
         // A sustained attack's timing (duration, damage ticks, cooldown) is its own state, shared by every such attack.
-        if (UnitDefinition.get(data.type)?.sustain) data.sustain = new SustainedAttack(data.sustain);
+        if (UnitDefinition.get(data.type)?.sustain)
+            data.sustain = new SustainedAttack(data.sustain);
         // A returning hero keeps its own A* route (navigation-paths.js RoutePath).
         if (LaunchRules.isHeroType(data.type) && !Object.hasOwn(data, 'route')) data.route = null;
         // A hero's growth record (HeroGrowth), handed over when it lands from its shell.
@@ -102,7 +103,8 @@ class Unit {
             data.heroUltimate = HeroUltimate.initialState();
         // StateContract copies wire DTOs. Rehydrate a fresh timer per old puddle,
         // never call instance methods on structured-cloned playback snapshots.
-        for (const puddle of data.heroPassive?.puddles ?? []) puddle.sustain = new SustainedAttack(puddle.sustain);
+        for (const puddle of data.heroPassive?.puddles ?? [])
+            puddle.sustain = new SustainedAttack(puddle.sustain);
         this.status = new StatusComponent(data.status || {});
         delete data.status;
         this.movement = new MovementComponent(data.movement || {});
@@ -216,14 +218,15 @@ class UnitCapabilityProfiles {
         const definition = UnitDefinition.get(type);
         if (!definition) return Unit;
         // Delay reading mixin exports until ESM initialization is complete.
-        const declarations = this.#traits ??= Object.freeze([
-        ['contactMelee', WithContactMelee],
-        ['stickyCling', WithStickyCling],
-['poise', WithImpactPoise],
-['leapAttack', WithLeapAttack],
-['flight', WithFlight],
-    ]);
-        let key = '', Profile = Unit;
+        const declarations = (this.#traits ??= Object.freeze([
+            ['contactMelee', WithContactMelee],
+            ['stickyCling', WithStickyCling],
+            ['poise', WithImpactPoise],
+            ['leapAttack', WithLeapAttack],
+            ['flight', WithFlight],
+        ]));
+        let key = '',
+            Profile = Unit;
         for (const [field, apply] of declarations) {
             if (!definition[field]) continue;
             key += '|' + field;

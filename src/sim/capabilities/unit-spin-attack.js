@@ -181,8 +181,7 @@ export class UnitSpinAttack {
             this.ended(sim, unit);
             return INACTIVE;
         }
-        if (!unit.sustain.takeTick(sim, d.sustain))
-            return { active: true, winner: null };
+        if (!unit.sustain.takeTick(sim, d.sustain)) return { active: true, winner: null };
         // takeTick advances nextTick using the shared cadence. No future damage tick means finisher.
         const finisher = !SustainedAttack.ticking(sim, unit.sustain, d.sustain);
         return { active: true, winner: this.pulse(sim, unit, spec, damage, finisher) };
