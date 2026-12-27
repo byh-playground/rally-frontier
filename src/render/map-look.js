@@ -185,7 +185,7 @@ class MapLook {
             uniforms,
             this.groundTextures,
         );
-        r.perfStats.drawCalls++;
+        r.perfStats.recordDraws(1);
     }
     // Ground marks guide capture and construction. Completed cannons show their faction.
     drawGroundMarks(r) {

@@ -84,9 +84,6 @@ import {
 } from '../definitions/combat-rules.js';
 import { SimulationTelemetry } from '../diagnostics/simulation-stats.js';
 import {
-    BALANCE_HISTORY_EVERY_MS,
-    BALANCE_HISTORY_MAX,
-    BALANCE_SAMPLE_EVERY_MS,
     COLLISION_RADIUS_SCALE,
     PERF_SAMPLE_EVERY_MS,
     RIVER_MOVEMENT_MULTIPLIER,
@@ -3006,55 +3003,7 @@ class StrategySim {
     updateBalanceTelemetry(winner = null) {
         const b = this.balanceStats || (this.balanceStats = SimulationTelemetry.emptyBalance());
 
-        // Events are presentation/runtime data, not exported authoritative state. Consume them
-        // once here to build local match diagnostics without influencing any gameplay decision.
-        for (const e of this.events) {
-            const side = Number(e?.side);
-            if (e?.type === 'captureComplete' && (side === 0 || side === 1)) {
-                b.captures[side]++;
-                if (b.firstCaptureTick[side] == null) b.firstCaptureTick[side] = this.tick;
-            } else if (e?.type === 'buildingDeath' && (side === 0 || side === 1)) {
-                b.buildingLosses[side]++;
-                if (e.isOutpost) b.outpostLosses[side]++;
-            } else if (
-                e?.type === 'hit' &&
-                (e.sourceSide === 0 || e.sourceSide === 1) &&
-                (side === 0 || side === 1) &&
-                e.sourceSide !== side &&
-                b.firstCombatTick == null
-            ) {
-                b.firstCombatTick = this.tick;
-            }
-        }
-
-        if (winner && b.gameEndTick == null) {
-            b.gameEndTick = this.tick;
-            b.winner = winner;
-        }
-
-        if (this.tick % this.time.ceilTicks(BALANCE_SAMPLE_EVERY_MS) !== 0) return;
-
-        const army = [0, 0];
-        for (const u of this.units) if (u?.alive && (u.side === 0 || u.side === 1)) army[u.side]++;
-        for (const side of [0, 1]) {
-            b.currentArmy[side] = army[side];
-            b.armyTotal[side] += army[side];
-            b.armyPeak[side] = Math.max(b.armyPeak[side], army[side]);
-        }
-        b.samples++;
-        b.lastSampleTick = this.tick;
-
-        if (this.tick % this.time.ceilTicks(BALANCE_HISTORY_EVERY_MS) === 0) {
-            b.history.push({
-                tick: this.tick,
-                tps: this.tps,
-                wallet: this.wallet.slice(),
-                army: army.slice(),
-                captures: b.captures.slice(),
-            });
-            if (b.history.length > BALANCE_HISTORY_MAX)
-                b.history.splice(0, b.history.length - BALANCE_HISTORY_MAX);
-        }
+        b.record(this, winner);
     }
     cleanupDeadEntities() {
         // Death information is already emitted as an event in the death tick.
@@ -3081,11 +3030,7 @@ class StrategySim {
             if (started !== null) {
                 const ms = performance.now() - started,
                     p = this.perfStats;
-                p.lastStepMs = ms;
-                p.stepSamples = (p.stepSamples || 0) + 1;
-                p.stepCumulativeMs = (p.stepCumulativeMs || 0) + ms;
-                p.maxStepMs = Math.max(p.maxStepMs || 0, ms);
-                p.ewmaStepMs = p.stepSamples > 1 ? p.ewmaStepMs * 0.8 + ms * 0.2 : ms;
+                p.recordStep(ms);
             }
         }
     }
@@ -3262,42 +3207,19 @@ class StrategySim {
                 c = this._perfCollect;
             let aliveUnits = 0;
             for (const u of this.units) if (u.alive) aliveUnits++;
-            p.sampleTick = this.tick;
-            p.totalMs = total;
-            p.indexMs = indexMs;
-            p.worldMs = worldMs;
-            p.visionMs = visionMs;
-            p.combatMs = combatMs;
-            p.projectileMs = projectileMs;
-            p.collisionMs = collisionMs;
-            p.postMs = postMs;
-            p.collisionSolveMs = c.collisionSolveMs;
-            p.collisionOtherMs = Math.max(0, collisionMs - c.collisionSolveMs);
-            for (const key of [
-                'contactSurface',
-                'contactPairs',
-                'contactSkippedPairs',
-                'contactGroups',
-                'contactCasts',
-                'contactSoftMoves',
-                'contactHardMoves',
-                'combatTargetPickMs',
-                'combatTargetPickCalls',
-            ])
-                p[key] = c[key];
-            p.combatOtherMs = Math.max(0, combatMs - c.combatTargetPickMs);
-            p.aliveUnits = aliveUnits;
-            p.projectiles = this.projectiles.length;
-            p.peakAliveUnits = Math.max(p.peakAliveUnits || 0, aliveUnits);
-            p.peakBuildings = Math.max(p.peakBuildings || 0, this.buildings.length);
-            p.peakProjectiles = Math.max(p.peakProjectiles || 0, this.projectiles.length);
-            p.spatialQueries = c.spatialQueries;
-            p.spatialCandidates = c.spatialCandidates;
-            p.targetQueries = c.targetQueries;
-            p.targetVisibilityRejects = c.targetVisibilityRejects;
-            p.sideSpatialQueries = c.sideSpatialQueries;
-            p.visibilityChecks = c.visibilityChecks;
-            p.buildingCollisionCandidates = c.buildingCollisionCandidates || 0;
+            p.recordSample(
+                this,
+                c,
+                aliveUnits,
+                total,
+                indexMs,
+                worldMs,
+                visionMs,
+                combatMs,
+                projectileMs,
+                collisionMs,
+                postMs,
+            );
         }
         this._perfCollect = null;
         return winner;
@@ -3512,10 +3434,7 @@ class StrategySim {
             };
         } finally {
             const perf = this.perfStats;
-            perf.snapshotMs = performance.now() - started;
-            perf.snapshotCumulativeMs = (perf.snapshotCumulativeMs || 0) + perf.snapshotMs;
-            perf.maxSnapshotMs = Math.max(perf.maxSnapshotMs, perf.snapshotMs);
-            perf.snapshotSamples++;
+            perf.recordSnapshot(performance.now() - started);
         }
     }
 }

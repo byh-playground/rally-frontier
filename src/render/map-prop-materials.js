@@ -111,7 +111,7 @@ export class MapPropMaterials {
             r.drawBatch(this.pipeline, this.buffer, run.first, run.count, uniform, [texture]);
         }
         r.passState.depthWrite = previous;
-        r.perfStats.drawCalls += this.runCount;
+        r.perfStats.recordDraws(this.runCount);
     }
     dispose() {
         this.device.deleteVertexBuffer(this.buffer);
