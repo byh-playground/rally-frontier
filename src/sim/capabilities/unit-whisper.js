@@ -19,9 +19,10 @@ import { RollingBody } from './rolling-body.js';
 const HEARING = new IndexList(),
     COMPANIONS = new IndexList();
 // Scratch of one update, by unit index: the delay (ticks) of the whisper the unit hears now, 0 for none.
-let heard = new Int32Array(256);
 
 export class UnitWhisper {
+    // Reusable scratch, never serialized: one synchronous resolver operates at a time.
+    static #heard = new Int32Array(256);
     // A unit created now (StrategySim.spawnUnit).
     static created(sim, definition) {
         if (definition.whisper) sim.whispering = true;
@@ -58,8 +59,8 @@ export class UnitWhisper {
         if (!sim.whispering) return;
         const units = sim.units,
             count = units.length;
-        if (heard.length < count) heard = new Int32Array(count * 2);
-        heard.fill(0, 0, count);
+        if (UnitWhisper.#heard.length < count) UnitWhisper.#heard = new Int32Array(count * 2);
+        UnitWhisper.#heard.fill(0, 0, count);
         for (let i = 0; i < count; i++) {
             const source = units[i];
             if (!source.alive) continue;
@@ -71,7 +72,7 @@ export class UnitWhisper {
             for (let k = 0; k < found; k++) {
                 const index = HEARING.items[k],
                     unit = units[index];
-                if (heard[index] || !unit.alive || !this.canHear(unit)) continue;
+                if (UnitWhisper.#heard[index] || !unit.alive || !this.canHear(unit)) continue;
                 const dx = unit.x - source.x,
                     dy = unit.y - source.y;
                 if (
@@ -79,14 +80,17 @@ export class UnitWhisper {
                     this.accompanied(sim, unit, spec.companionRadius)
                 )
                     continue;
-                heard[index] = sim.time.ceilTicks(source.whisperDelayMs ?? spec.delayMs);
+                UnitWhisper.#heard[index] = sim.time.ceilTicks(
+                    source.whisperDelayMs ?? spec.delayMs,
+                );
             }
         }
         for (let i = 0; i < count; i++) {
             const unit = units[i];
-            if (!heard[i]) {
+            if (!UnitWhisper.#heard[i]) {
                 if (unit.whispered !== undefined) unit.silenceWhisper();
-            } else if (unit.whispered === undefined) unit.hearWhisper(sim.tick, heard[i]);
+            } else if (unit.whispered === undefined)
+                unit.hearWhisper(sim.tick, UnitWhisper.#heard[i]);
             else if (sim.tick >= unit.whispered.due) this.turn(sim, unit);
         }
     }

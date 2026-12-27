@@ -23,14 +23,15 @@ const WORTH = 840;
 
 // Scratch for one decision, kept between calls so a decision allocates nothing once grown.
 // Allied bursts on their way as x, y, radius.
-let pendingBursts = new Float64Array(3 * 64);
-let pendingCount = 0;
 // Worth + 1 by unit index; 0 is not looked at yet in this decision (`weighed` lists the others).
-let unitWorth = new Int32Array(64);
 const weighed = new IndexList();
 const PICK = { target: null, fx: 0, fy: 0 };
 
 export class BurstLeapAim {
+    // Reusable scratch, never serialized: one synchronous resolver operates at a time.
+    static #pendingBursts = new Float64Array(3 * 64);
+    static #pendingCount = 0;
+    static #unitWorth = new Int32Array(64);
     // The enemy to leap toward and the landing point, or null. The returned record is reused by the next call.
     static pick(sim, unit, spec, vision) {
         const burst = UnitDefinition.get(unit.type).selfDestruct,
@@ -43,8 +44,10 @@ export class BurstLeapAim {
             // An upper bound of attack reach plus leap distance; each candidate is then tested exactly.
             searchRadius = spec.range + attackRange + bodyRadius + sim.maxUnitRadius;
         this.readPendingBursts(sim, unit, searchRadius + spec.range + 2 * burst.radius);
-        if (unitWorth.length < sim.units.length)
-            unitWorth = new Int32Array(Math.max(sim.units.length, 2 * unitWorth.length));
+        if (BurstLeapAim.#unitWorth.length < sim.units.length)
+            BurstLeapAim.#unitWorth = new Int32Array(
+                Math.max(sim.units.length, 2 * BurstLeapAim.#unitWorth.length),
+            );
         weighed.reserve(sim.units.length);
         weighed.count = 0;
         sim.navigation.sync();
@@ -82,7 +85,7 @@ export class BurstLeapAim {
             PICK.fx = Math.round(x * FP);
             PICK.fy = Math.round(y * FP);
         }
-        for (let k = 0; k < weighed.count; k++) unitWorth[weighed.items[k]] = 0;
+        for (let k = 0; k < weighed.count; k++) BurstLeapAim.#unitWorth[weighed.items[k]] = 0;
         return PICK.target ? PICK : null;
     }
 
@@ -97,32 +100,34 @@ export class BurstLeapAim {
 
     // Allied bursts on their way: an aimed leap, at its landing point.
     static readPendingBursts(sim, unit, radius) {
-        pendingCount = 0;
+        BurstLeapAim.#pendingCount = 0;
         const count = sim.nearbyUnits(unit.x, unit.y, radius, unit.side, ALLIES);
         for (let k = 0; k < count; k++) {
             const ally = sim.units[ALLIES.items[k]];
             if (ally === unit || !ally?.alive || ally.leapAttack?.aimFx === undefined) continue;
             const burst = UnitDefinition.get(ally.type).selfDestruct;
             if (!burst) continue;
-            if (3 * pendingCount >= pendingBursts.length) {
-                const grown = new Float64Array(2 * pendingBursts.length);
-                grown.set(pendingBursts);
-                pendingBursts = grown;
+            if (3 * BurstLeapAim.#pendingCount >= BurstLeapAim.#pendingBursts.length) {
+                const grown = new Float64Array(2 * BurstLeapAim.#pendingBursts.length);
+                grown.set(BurstLeapAim.#pendingBursts);
+                BurstLeapAim.#pendingBursts = grown;
             }
-            pendingBursts[3 * pendingCount] = ally.leapAttack.aimFx / FP;
-            pendingBursts[3 * pendingCount + 1] = ally.leapAttack.aimFy / FP;
-            pendingBursts[3 * pendingCount + 2] = burst.radius;
-            pendingCount++;
+            BurstLeapAim.#pendingBursts[3 * BurstLeapAim.#pendingCount] =
+                ally.leapAttack.aimFx / FP;
+            BurstLeapAim.#pendingBursts[3 * BurstLeapAim.#pendingCount + 1] =
+                ally.leapAttack.aimFy / FP;
+            BurstLeapAim.#pendingBursts[3 * BurstLeapAim.#pendingCount + 2] = burst.radius;
+            BurstLeapAim.#pendingCount++;
         }
     }
 
     static worth(sim, entity, isBuilding) {
         const body = LaunchImpact.bodyRadius(sim, entity, isBuilding);
         let covered = 0;
-        for (let i = 0; i < pendingCount; i++) {
-            const dx = entity.x - pendingBursts[3 * i],
-                dy = entity.y - pendingBursts[3 * i + 1],
-                reach = pendingBursts[3 * i + 2] + body;
+        for (let i = 0; i < BurstLeapAim.#pendingCount; i++) {
+            const dx = entity.x - BurstLeapAim.#pendingBursts[3 * i],
+                dy = entity.y - BurstLeapAim.#pendingBursts[3 * i + 1],
+                reach = BurstLeapAim.#pendingBursts[3 * i + 2] + body;
             if (dx * dx + dy * dy <= reach * reach) covered++;
         }
         return Math.floor(WORTH / (1 + covered));
@@ -142,11 +147,11 @@ export class BurstLeapAim {
                 LaunchImpact.surfaceDistance(sim, target, x, y, heightFP) > burst.radius
             )
                 continue;
-            if (unitWorth[index] === 0) {
-                unitWorth[index] = this.worth(sim, target, false) + 1;
+            if (BurstLeapAim.#unitWorth[index] === 0) {
+                BurstLeapAim.#unitWorth[index] = this.worth(sim, target, false) + 1;
                 weighed.items[weighed.count++] = index;
             }
-            value += unitWorth[index] - 1;
+            value += BurstLeapAim.#unitWorth[index] - 1;
         }
         const buildings = sim.nearbyBuildingIndices(
             x,

@@ -45,15 +45,16 @@ const PATH_STRIDE = 4;
 // Reused: unit query results, the wall cast, the step's moving ball (also the aim prediction's), the swept test.
 const NEARBY = new IndexList();
 const CHAIN_NEARBY = new IndexList();
-let wallHit = null;
 const CHAIN_CONTACT = { t: 0, nx: 0, ny: 0, degenerate: false };
-let chainPolicy = null;
 // What the last exchange gave: the closing speed and the impulse.
 const EXCHANGE = { closing: 0, impulse: 0 };
 // Where in the tick (0..1) the step now running ends: the `at` of its events, for the presentation.
-let stepAt = 0;
 
 class BowlingBall {
+    // Reusable scratch, never serialized: one synchronous resolver operates at a time.
+    static #wallHit = null;
+    static #chainPolicy = null;
+    static #stepAt = 0;
     // exp(-x) for 0 ≤ x ≤ 0.2 by its series: basic arithmetic only.
     static decay(x) {
         return 1 - x * (1 - (x / 2) * (1 - (x / 3) * (1 - (x / 4) * (1 - (x / 5) * (1 - x / 6)))));
@@ -166,7 +167,7 @@ class BowlingBall {
         }
         BowlingBall.turnVelocity(ball, turn);
         const surface = sim.navigation.motion.surface,
-            hit = (wallHit ??= new ContactHit());
+            hit = (BowlingBall.#wallHit ??= new ContactHit());
         let remain = 1;
         for (let pass = 0; pass < 3 && remain > 1e-6; pass++) {
             const mx = ball.vx * h * remain,
@@ -317,7 +318,7 @@ class BowlingBall {
         this.sample(ball, 0);
         let speed = speedNow;
         for (let k = 1; k <= steps; k++) {
-            stepAt = k / steps;
+            BowlingBall.#stepAt = k / steps;
             speed = this.advance(sim, spec, ball, h, this.wallStruck, sim);
             this.strike(sim, state, spec, ball, count);
             speed = fixedMath.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
@@ -367,7 +368,7 @@ class BowlingBall {
             y = ball.y - ny * spec.radius;
         sim.events.push({
             type: 'bowlingBounce',
-            at: stepAt,
+            at: BowlingBall.#stepAt,
             side: ball.side,
             kind: ball.kind,
             x,
@@ -460,7 +461,7 @@ class BowlingBall {
             this.track(sim, state, spec, unit, ball, 0, EntityKey.number(unit.id));
             sim.events.push({
                 type: 'bowlingHit',
-                at: stepAt,
+                at: BowlingBall.#stepAt,
                 side: ball.side,
                 sourceId: ball.sourceId,
                 targetId: unit.id,
@@ -557,7 +558,7 @@ class BowlingBall {
                 unit.side,
                 CHAIN_NEARBY,
             );
-        chainPolicy ??= { ...SweptCircleContact.policies.relative, retreat: 0 };
+        BowlingBall.#chainPolicy ??= { ...SweptCircleContact.policies.relative, retreat: 0 };
         for (let k = 0; k < count; k++) {
             const other = sim.units[CHAIN_NEARBY.items[k]];
             if (other === unit || !other?.alive || !this.strikable(other)) continue;
@@ -568,7 +569,17 @@ class BowlingBall {
                 ry = y0 - other.y;
             let t = 0;
             if (rx * rx + ry * ry > reach * reach) {
-                if (!SweptCircleContact.cast(rx, ry, mx, my, reach, chainPolicy, CHAIN_CONTACT))
+                if (
+                    !SweptCircleContact.cast(
+                        rx,
+                        ry,
+                        mx,
+                        my,
+                        reach,
+                        BowlingBall.#chainPolicy,
+                        CHAIN_CONTACT,
+                    )
+                )
                     continue;
                 t = CHAIN_CONTACT.t;
             }

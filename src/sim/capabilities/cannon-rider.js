@@ -44,7 +44,6 @@ const PHASE_FIELDS = Object.freeze({
     board: ['phase', 'cannonId', 'launchTick', 'aimX', 'aimY', 'flight'],
     wait: ['phase', 'cannonId', 'aimX', 'aimY'],
 });
-const MUZZLES = new WeakMap();
 // enemy: aimed at an enemy (or launched by the player), fights before picking a cannon again.
 // hop:   dropped beside a cannon further forward, picks a cannon again at once.
 // front: thrown toward the enemy base from the frontmost cannon, picks a cannon again at once.
@@ -56,6 +55,8 @@ const LIST_KEYS = new WeakMap();
 const IN_FLIGHT = new WeakMap();
 
 class CannonRider {
+    // Reusable scratch, never serialized: one synchronous resolver operates at a time.
+    static #MUZZLES = new WeakMap();
     static FLIGHTS = FLIGHTS;
 
     static initialState(readyTick = 0, listKey = null) {
@@ -98,13 +99,13 @@ class CannonRider {
     // Derived from the unit phases. Preserve the index through this tick's claims, and rebuild it
     // if rollback/import replaces the unit list at the same tick.
     static muzzleOwners(sim) {
-        let memo = MUZZLES.get(sim);
+        let memo = CannonRider.#MUZZLES.get(sim);
         if (memo?.tick === sim.tick && memo.units === sim.units) return memo.owners;
         const owners = new Map();
         for (const unit of sim.units)
             if (unit.alive && this.occupiesMuzzle(unit.cannonRide))
                 owners.set(unit.cannonRide.cannonId, unit);
-        MUZZLES.set(sim, { tick: sim.tick, units: sim.units, owners });
+        CannonRider.#MUZZLES.set(sim, { tick: sim.tick, units: sim.units, owners });
         return owners;
     }
 
