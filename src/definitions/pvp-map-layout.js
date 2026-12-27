@@ -1,4 +1,7 @@
 export class PvpLayout {
+    static point([x, y]) {
+        return { x, y };
+    }
     // The map turned half a turn about its centre: the guest's half of every authored host-side piece.
     static halfTurn(width, height) {
         return ({ x, y }) => ({ x: width - x, y: height - y });
