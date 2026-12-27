@@ -11,13 +11,17 @@
 // GameKit is read at call time from the global gamekit.js sets: a static import would close an import cycle that
 // gamekit.js's top-level await (sprite registry → unit definitions → here) never finishes.
 const TICK_UNITS = 1000;
-const CLOCKS = new Map();
 const CARRIED = { ticks: 0, carry: 0 };
 
 class SimulationTiming {
+    static #clocks = new Map();
     static time(tps) {
-        let clock = CLOCKS.get(tps);
-        if (!clock) CLOCKS.set(tps, (clock = globalThis.RallyGamekit.tickTime({ tickRate: tps })));
+        let clock = SimulationTiming.#clocks.get(tps);
+        if (!clock)
+            SimulationTiming.#clocks.set(
+                tps,
+                (clock = globalThis.RallyGamekit.tickTime({ tickRate: tps })),
+            );
         return clock;
     }
 
