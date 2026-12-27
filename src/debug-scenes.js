@@ -1363,7 +1363,7 @@ export class DebugSceneCatalog {
                 chain?.observe();
                 evidence?.observe();
                 observeHeroes();
-                bots();
+                bots.decide();
             },
             isComplete: () => sim.baseOutcome() !== null,
             extra: () => ({
@@ -1504,7 +1504,7 @@ export class DebugSceneCatalog {
                 : follow || (() => SimScene.battleFocus(sim)),
             beforeStep: () => {
                 ammo.observe();
-                bots();
+                bots.decide();
             },
             extra: () => ({
                 stage: stage.id,
