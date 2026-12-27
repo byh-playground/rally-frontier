@@ -80,7 +80,7 @@ class ForwardCannon {
                     Math.floor((age * spec.hpPerSecond) / sim.tps) -
                     Math.floor(((age - 1) * spec.hpPerSecond) / sim.tps);
             if (lost <= 0) continue;
-            building.hp -= lost;
+            building.loseHealth(lost);
             if (building.hp <= 0) sim.destroyBuilding(building, null, null);
         }
     }

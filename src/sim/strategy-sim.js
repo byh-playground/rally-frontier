@@ -715,7 +715,7 @@ class StrategySim {
     }
 
     completeConstruction(building) {
-        building.construction = null;
+        building.completeConstruction();
         const cp = this.capturePoints.find((p) => p.outpostId === building.id);
         if (!cp) return;
         cp.owner = building.side;
@@ -997,11 +997,8 @@ class StrategySim {
                     this.resetConstructionCycle(work, 'waiting');
                     continue;
                 }
-                const beforeHp = ConstructionRules.healthAt(progress, b.maxHp);
-                progress.workDone = applied.workDone;
-                progress.invested = applied.invested;
+                b.applyConstructionLabor(applied.workDone, applied.invested);
                 this.wallet[u.side] -= applied.spend;
-                b.hp += ConstructionRules.healthAt(progress, b.maxHp) - beforeHp;
                 work.lastHitTick = this.tick;
                 work.cycleStartedAtTick = this.tick;
                 work.nextHitTick = this.tick + this.time.ceilTicks(ConstructionRules.cooldownMs);
@@ -1455,7 +1452,7 @@ class StrategySim {
             return reject('insufficient-premium-resources');
         const holdMs = Math.max(0, Math.round(action.holdMs));
         if (LaunchRules.overheated(holdMs)) {
-            cannon.launchReadyTick = this.tick + this.time.ceilTicks(LaunchRules.overheatMs);
+            cannon.overheatUntil(this.tick + this.time.ceilTicks(LaunchRules.overheatMs));
             this.events.push({
                 type: 'launchOverheat',
                 side,
@@ -1529,7 +1526,7 @@ class StrategySim {
                     ...shot,
                 };
                 if (shot.delayMs > 0)
-                    launcher.salvo.push({
+                    launcher.queueShell({
                         tick: this.tick + this.time.ceilTicks(shot.delayMs),
                         ...fire,
                     });
@@ -1668,7 +1665,7 @@ class StrategySim {
                 ...grows,
             };
             if (shot.delayMs > 0)
-                cannon.salvo.push({ tick: this.tick + this.time.ceilTicks(shot.delayMs), ...fire });
+                cannon.queueShell({ tick: this.tick + this.time.ceilTicks(shot.delayMs), ...fire });
             else this.fireLaunchShell(fire);
         });
         return true;
@@ -1678,12 +1675,12 @@ class StrategySim {
         for (const cannon of this.buildings) {
             if (!cannon.salvo.length) continue;
             if (cannon.alive === false) {
-                cannon.salvo.length = 0;
+                cannon.discardSalvo();
                 continue;
             }
             if (LaunchRules.jammed(this, cannon)) continue;
-            while (cannon.salvo.length && cannon.salvo[0].tick <= this.tick)
-                this.fireLaunchShell(cannon.salvo.shift());
+            let shell;
+            while ((shell = cannon.takeDueShell(this.tick))) this.fireLaunchShell(shell);
         }
     }
     creditResources(side, amount, resourceType = 'basic') {
@@ -2219,8 +2216,7 @@ class StrategySim {
         dmg += plumBonus;
 
         const hpBefore = Math.max(0, target.hp || 0);
-        if (isBuilding) target.hp -= dmg;
-        else target.loseHealth(dmg);
+        target.loseHealth(dmg);
         const dealt = Math.min(hpBefore, dmg);
         if ((sourceSide === 0 || sourceSide === 1) && target.side === 1 - sourceSide)
             UnitResultStats.add(
@@ -2284,8 +2280,7 @@ class StrategySim {
     }
     // A building at zero health, from damage or from its own decay. Returns the winner when it was a main base.
     destroyBuilding(target, killerSide, sourceType) {
-        target.hp = 0;
-        target.alive = false;
+        target.destroy();
         this.markBuildingSpatialDirty();
         this.events.push({
             type: 'buildingDeath',
@@ -2470,7 +2465,7 @@ class StrategySim {
                     }
                 }
             }
-            b.targetId = target?.id ?? null;
+            b.trackTowerTarget(target);
             if (!target) continue;
             // A tower fires back to back while it has a target: the carry keeps its average at cooldownMs.
             const shot = SimulationTiming.carriedTicks(
@@ -2478,14 +2473,12 @@ class StrategySim {
                 d.cooldownMs,
                 b.attackCooldownPhase || 0,
             );
-            b.attackCooldownPhase = shot.carry;
-            b.startCooldownUntil(this.tick + shot.ticks);
+            b.beginTowerCooldown(this.tick, shot);
             if (shell) {
                 LaunchInterception.hit(this, b, shell, d.atk);
                 continue;
             }
-            if (d.mortar && ++b.attacksSinceMortar === d.mortar.attackInterval) {
-                b.attacksSinceMortar = 0;
+            if (d.mortar && b.nextShotIsMortar(d.mortar.attackInterval)) {
                 this.fireMortar(b, target, d.mortar);
                 continue;
             }

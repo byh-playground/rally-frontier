@@ -1,3 +1,4 @@
+import { ConstructionRules } from './construction-rules.js';
 import { WithHeroRoll } from './capabilities/hero-roll-attack.js';
 import { WithSpinAttack } from './capabilities/unit-spin-attack.js';
 import { HeroGrowth } from './hero-growth.js';
@@ -295,6 +296,46 @@ class Building {
     constructor(state = {}) {
         Object.assign(this, Building.stateContract.create(state));
         if (!Array.isArray(this.salvo)) this.salvo = [];
+    }
+    loseHealth(amount) {
+        this.hp -= amount;
+    }
+    destroy() {
+        this.hp = 0;
+        this.alive = false;
+    }
+    applyConstructionLabor(workDone, invested) {
+        const before = ConstructionRules.healthAt(this.construction, this.maxHp);
+        this.construction.workDone = workDone;
+        this.construction.invested = invested;
+        this.hp += ConstructionRules.healthAt(this.construction, this.maxHp) - before;
+    }
+    completeConstruction() {
+        this.construction = null;
+    }
+    trackTowerTarget(target) {
+        this.targetId = target?.id ?? null;
+    }
+    beginTowerCooldown(tick, shot) {
+        this.attackCooldownPhase = shot.carry;
+        this.startCooldownUntil(tick + shot.ticks);
+    }
+    nextShotIsMortar(interval) {
+        if (++this.attacksSinceMortar !== interval) return false;
+        this.attacksSinceMortar = 0;
+        return true;
+    }
+    overheatUntil(tick) {
+        this.launchReadyTick = tick;
+    }
+    queueShell(shell) {
+        this.salvo.push(shell);
+    }
+    discardSalvo() {
+        this.salvo.length = 0;
+    }
+    takeDueShell(tick) {
+        return this.salvo.length && this.salvo[0].tick <= tick ? this.salvo.shift() : null;
     }
     cooldownActive(sim) {
         return sim.tick < (Number(this.cooldownUntil) || 0);
