@@ -2782,15 +2782,7 @@ class GLRenderer {
     }
     // An effect clock on the presentation time, for what no simulation event starts.
     localClock() {
-        const born = this.presentationNow(),
-            renderer = this;
-        return {
-            expired: false,
-            lifeMs: 0,
-            get ageMs() {
-                return renderer.presentationNow() - born;
-            },
-        };
+        return new LocalPresentationClock(this);
     }
     // Follows a dead unit the simulation still moves. While it moves it is drawn as it is; from the moment it stops
     // it is drawn from a frozen copy (the simulation may drop it any tick) until it has greyed and faded: the unit
@@ -12240,6 +12232,20 @@ class RoomCodeUtil {
 class SinglePlayerModeUtil {
     static isSinglePlayer() {
         return !!MatchLifecycle.singleMatch;
+    }
+}
+
+class LocalPresentationClock {
+    #renderer;
+    #born;
+    expired = false;
+    lifeMs = 0;
+    constructor(renderer) {
+        this.#renderer = renderer;
+        this.#born = renderer.presentationNow();
+    }
+    get ageMs() {
+        return this.#renderer.presentationNow() - this.#born;
     }
 }
 

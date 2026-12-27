@@ -327,13 +327,7 @@ class FieldEffectBrush {
     createRadialGradient(x0, y0, r0, x1, y1, r1) {
         if (x0 || y0 || r0 || x1 || y1 || r1 !== 1)
             throw new Error('Field FX gradient must be concentric and unit-sized');
-        const g = {
-            stops: [],
-            addColorStop(t, value) {
-                g.stops.push([t, pigments.color(value)]);
-            },
-        };
-        return g;
+        return new FieldRadialGradient();
     }
     fillRect(x, y, w, h) {
         if (w <= 0 || h <= 0) return;
@@ -644,3 +638,10 @@ export class FieldFxShader {
 }
 
 export { FieldEffectBrush };
+
+class FieldRadialGradient {
+    stops = [];
+    addColorStop(t, value) {
+        this.stops.push([t, pigments.color(value)]);
+    }
+}
