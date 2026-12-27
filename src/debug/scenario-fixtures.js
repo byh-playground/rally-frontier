@@ -443,7 +443,7 @@ export class ScenarioBots {
         const target = sim.capturePoints.find((point) => point.id === fixture.target);
         if (target && name !== 'empty-outpost') SimScene.buildOutpost(sim, target, 0);
         for (const point of sim.capturePoints)
-            if (!point.fixed && point !== target) point.enabled = false;
+            if (!point.fixed && point !== target) point.disable();
         sim.premiumWallet[1] = LaunchRules.premiumWalletCap;
         if (fixture.guard) {
             const [guardX, guardY, count] = fixture.guard;
