@@ -114,7 +114,7 @@ export class UnitSelfDestructAttack {
             scale = damageScale ?? spec?.onDeath?.damageScale;
         if (!spec || scale === undefined) return;
         unit.combat.cancelWindup();
-        unit.constructionWork = null;
+        unit.releaseConstructionSite();
         (sim._selfDestructQueue ||= []).push({
             x: unit.x,
             y: unit.y,

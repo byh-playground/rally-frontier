@@ -732,15 +732,11 @@ class StrategySim {
                     u.constructionWork && this.buildingById.get(u.constructionWork.targetId);
                 if (current?.alive !== false && current?.construction && current.side === u.side)
                     continue;
-                u.constructionWork = {
-                    targetId: b.id,
-                    phase: 'approach',
-                    phaseStartedAtTick: this.tick,
-                    phaseEndsAtTick: null,
-                    cycleStartedAtTick: null,
-                    nextHitTick: this.tick + this.time.ceilTicks(ConstructionRules.cooldownMs),
-                    lastHitTick: null,
-                };
+                u.assignConstructionSite(
+                    b.id,
+                    this.tick,
+                    this.tick + this.time.ceilTicks(ConstructionRules.cooldownMs),
+                );
             }
         }
     }
@@ -773,24 +769,15 @@ class StrategySim {
                 this.interactionDistance(u, b, 'construction', range)
         );
     }
-    setConstructionPhase(work, phase, start = this.tick, end = null) {
-        work.phase = phase;
-        work.phaseStartedAtTick = start;
-        work.phaseEndsAtTick = end;
-    }
-    resetConstructionCycle(work, phase, nextHitTick = null) {
-        work.cycleStartedAtTick = null;
-        work.nextHitTick = nextHitTick;
-        this.setConstructionPhase(work, phase);
-    }
     beginConstructionRecovery(u, b, work) {
         const dx = u.x - b.x,
             dy = u.y - b.y,
             length = fixedMath.hypot(dx, dy) || 1;
-        work.retreatX = u.x + (dx / length) * ConstructionRules.retreatDistance;
-        work.retreatY = u.y + (dy / length) * ConstructionRules.retreatDistance;
-        this.setConstructionPhase(
-            work,
+        work.retreatTo(
+            u.x + (dx / length) * ConstructionRules.retreatDistance,
+            u.y + (dy / length) * ConstructionRules.retreatDistance,
+        );
+        work.enter(
             'recover',
             this.tick,
             this.tick +
@@ -809,12 +796,11 @@ class StrategySim {
             ability = d.construction;
         if (!work) return false;
         if (!ability || !b) {
-            u.constructionWork = null;
+            u.releaseConstructionSite();
             return false;
         }
         if (!this.constructionWorkerAvailable(u)) {
-            if (work.phase !== 'defend')
-                this.resetConstructionCycle(work, 'approach', work.nextHitTick);
+            if (work.phase !== 'defend') work.reset('approach', this.tick, work.nextHitTick);
             return true;
         }
         const cycle = this.time.ceilTicks(ConstructionRules.cooldownMs),
@@ -841,24 +827,24 @@ class StrategySim {
                 this.moveToward(u, work.retreatX, work.retreatY, speed);
                 return true;
             }
-            this.setConstructionPhase(work, 'approach');
+            work.enter('approach', this.tick);
         }
         if (!b.construction) {
-            u.constructionWork = null;
+            u.releaseConstructionSite();
             return false;
         }
         if (
             ConstructionRules.project(b.construction, ability.workPerHit, this.wallet[u.side])
                 .workAdded === 0
         ) {
-            this.resetConstructionCycle(work, 'waiting');
+            work.reset('waiting', this.tick);
             return true;
         }
         if (work.phase === 'waiting') {
-            work.nextHitTick = this.tick + cycle;
-            this.setConstructionPhase(work, 'approach');
+            work.resumeAt(this.tick + cycle);
+            work.enter('approach', this.tick);
         }
-        if (work.phase === 'defend') this.setConstructionPhase(work, 'approach');
+        if (work.phase === 'defend') work.enter('approach', this.tick);
         if (work.phase === 'approach') {
             const readyDistance = clearance + ConstructionRules.retreatDistance;
             if (distance < readyDistance - 1) {
@@ -876,7 +862,7 @@ class StrategySim {
                 );
                 return true;
             }
-            work.cycleStartedAtTick = this.tick;
+            work.beginCycle(this.tick);
             const chargeTicks = Math.max(
                 1,
                 Math.ceil(
@@ -885,16 +871,14 @@ class StrategySim {
                         Math.max(0.01, speed * ConstructionRules.chargeSpeedMultiplier),
                 ),
             );
-            this.setConstructionPhase(
-                work,
+            work.enter(
                 'prepare',
                 this.tick,
                 Math.max(this.tick + prepareTicks, (work.nextHitTick ?? 0) - chargeTicks + 1),
             );
         }
         if (work.phase === 'prepare' && this.tick >= work.phaseEndsAtTick) {
-            this.setConstructionPhase(
-                work,
+            work.enter(
                 'strike',
                 this.tick,
                 this.tick + this.time.ceilTicks(ConstructionRules.chargeTimeoutMs),
@@ -902,14 +886,12 @@ class StrategySim {
         }
         if (work.phase === 'strike') {
             if (this.tick >= work.phaseEndsAtTick) {
-                this.resetConstructionCycle(work, 'approach');
+                work.reset('approach', this.tick);
                 return true;
             }
             // Retain the pre-movement position; the resolver compares it with the
             // collision-corrected position, not merely the intended target or timer.
-            work.strikeFromFx = u.fx;
-            work.strikeFromFy = u.fy;
-            work.strikeAttemptTick = this.tick;
+            work.attemptStrike(u.fx, u.fy, this.tick);
             this.moveToGoal(
                 u,
                 InteractionGeometry.goal(u, b, 'construction', 0),
@@ -974,14 +956,15 @@ class StrategySim {
                         this.wallet[u.side],
                     );
                 if (applied.workAdded === 0) {
-                    this.resetConstructionCycle(work, 'waiting');
+                    work.reset('waiting', this.tick);
                     continue;
                 }
                 b.applyConstructionLabor(applied.workDone, applied.invested);
                 this.wallet[u.side] -= applied.spend;
-                work.lastHitTick = this.tick;
-                work.cycleStartedAtTick = this.tick;
-                work.nextHitTick = this.tick + this.time.ceilTicks(ConstructionRules.cooldownMs);
+                work.creditHit(
+                    this.tick,
+                    this.tick + this.time.ceilTicks(ConstructionRules.cooldownMs),
+                );
                 this.beginConstructionRecovery(u, b, work);
                 const dx = u.x - b.x,
                     dy = u.y - b.y,
@@ -1152,7 +1135,7 @@ class StrategySim {
         if (d.contactMelee) u.clearContactAttack();
         if (d.leapAttack) u.leapAttack = { phase: 'ready', cooldownUntil: 0 };
         // What it was doing for its old side: a construction job, a muzzle it held, a cannon it rode, its post.
-        u.constructionWork = null;
+        u.releaseConstructionSite();
         u.releaseHarvestJob();
         if (d.stickyCling) u.releaseCling();
         if (d.cannonRider) u.landCannonRide(this, d.cannonRider);
@@ -2223,7 +2206,7 @@ class StrategySim {
                 work.phase !== 'defend' &&
                 this.constructionSite(target)?.construction
             )
-                this.resetConstructionCycle(work, 'defend', work.nextHitTick);
+                work.reset('defend', this.tick, work.nextHitTick);
         }
 
         this.events.push({
@@ -2553,7 +2536,7 @@ class StrategySim {
             return null;
         }
         if (d.leapAttack && u.updateAttackLeap(this)) {
-            u.constructionWork = null;
+            u.releaseConstructionSite();
             return null;
         }
         if (d.contactMelee && u.recoverContact(this, d)) return null;
@@ -2562,7 +2545,7 @@ class StrategySim {
         if (d.spinAttack) {
             const spin = u.advanceSpin(this, d);
             if (spin.active) {
-                if (!activeSite) u.constructionWork = null;
+                if (!activeSite) u.releaseConstructionSite();
                 return spin.winner;
             }
         }
@@ -2570,10 +2553,10 @@ class StrategySim {
             if (d.burstAttack) UnitBurstAttack.cancel(this, u, d);
             if (d.breathAttack) u.stopBreath(this, d);
             if (d.chainAttack) u.stopChain(this, d);
-            if (!activeSite) u.constructionWork = null;
+            if (!activeSite) u.releaseConstructionSite();
             else if (u.constructionWork.cycleStartedAtTick !== null) {
                 const work = u.constructionWork;
-                this.resetConstructionCycle(work, 'approach', work.nextHitTick);
+                work.reset('approach', this.tick, work.nextHitTick);
             }
             return null;
         }
@@ -2585,7 +2568,7 @@ class StrategySim {
         }
         // A running chain channel stands and keeps (and re-makes) its links until its time is up.
         if (d.chainAttack && u.advanceChainClock(this)) {
-            if (!activeSite) u.constructionWork = null;
+            if (!activeSite) u.releaseConstructionSite();
             return u.channelChain(this, d, vision[u.side]);
         }
 
@@ -2614,7 +2597,7 @@ class StrategySim {
                 targetKind === 'projectile' ? u.combat.attackWindupTargetId : null,
             );
         if (shell) {
-            if (!activeSite) u.constructionWork = null;
+            if (!activeSite) u.releaseConstructionSite();
             if (targetKind !== 'projectile' || u.combat.attackWindupTargetId !== shell.id)
                 u.combat.cancelWindup();
             if (this.attackReadyAfterWindup(u, shell, 'projectile', d)) {
@@ -2683,7 +2666,7 @@ class StrategySim {
         ) {
             const air = UnitChainAttack.airTarget(this, u, d, vision[u.side]);
             if (air) {
-                u.constructionWork = null;
+                u.releaseConstructionSite();
                 u.selectCombatTarget(air.id);
                 return u.advanceChain(this, air, false, d, vision[u.side]);
             }
@@ -2711,7 +2694,7 @@ class StrategySim {
             return null;
         }
 
-        if (!activeSite) u.constructionWork = null;
+        if (!activeSite) u.releaseConstructionSite();
         const t = found.entity;
         u.selectCombatTarget(t.id);
         // Authoritative second gate: a target picked earlier this tick must still be attackable and visible.
@@ -2846,7 +2829,7 @@ class StrategySim {
     // The shared height curve clears high obstacles; low swept contacts retire a shot early.
     // Impact damage and queued deployment use that actual contact point.
     retireProjectile(projectile, x, y) {
-        projectile.alive = false;
+        projectile.retire();
         this.events.push({
             type: 'projectileRetire',
             projectileId: projectile.id,
@@ -2990,8 +2973,7 @@ class StrategySim {
                 LaunchShellPattern.continueBounce(this, p, aimX, aimY, continuation);
                 continue;
             }
-            p.x = toX;
-            p.y = toY;
+            p.advanceTo(toX, toY);
         }
         this.projectiles = this.projectiles.filter((p) => p.alive);
         UpgradeEchoShock.update(this);

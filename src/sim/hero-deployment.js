@@ -329,7 +329,7 @@ export class HeroDeployment {
             return false;
         }
         unit.combat.cancelWindup();
-        unit.constructionWork = null;
+        unit.releaseConstructionSite();
         unit.clearCombatTarget();
         if (
             !UnitMotion.isGrounded(unit) ||

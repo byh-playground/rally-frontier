@@ -11,14 +11,17 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
 const mode = process.env.QA_NETCODE_MODE || 'lockstep';
 assert(['lockstep', 'rollback'].includes(mode), 'supported UI netcode mode');
 const output = path.join(root, '.qa', 'capture-economy-' + mode);
-const observer = `CONFIG.single.botWorker=false;
-window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
+const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkModuleLoader,ready:true};`;
 (async () => {
     const server = await serveSource(htmlPath, { observer });
     const browser = await chromium.launch({
         channel: process.env.QA_BROWSER_CHANNEL || 'chromium',
     });
-    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1280, height: 800 } }),
+    const context = await browser.newContext({
+        locale: 'ko-KR',
+        viewport: { width: 1280, height: 800 },
+    });
+    const page = await context.newPage(),
         pageErrors = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
     try {
@@ -2071,28 +2074,124 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
             }
             return { seed, viewport: { width: 1280, height: 800 }, rows };
         });
-        await page.locator('#titleVersusBtn').click();
-        await page.locator('#gameStartBtn').click();
-        await page.locator('#gameScreen').waitFor({ state: 'visible', timeout: 35000 });
-        await page.waitForFunction(
-            () =>
-                Object.values(window.__economyE2E.MatchLifecycle.singleMatch?.sessions || {})
-                    .length === 2 &&
-                Object.values(window.__economyE2E.MatchLifecycle.singleMatch.sessions).every(
-                    (s) => s.netcodeSession?.ready && s.sim?.tick >= 4,
+        console.log('Authoritative capture/economy cases passed:', result.rows.length);
+        // Test purchase/receipt over real peer connections and Workers, not the separate public
+        // discovery service. Only the production invite signaler interface is supplied locally.
+        // The deterministic fixtures intentionally install global clocks/rule overrides.
+        // Start both independent clients cold instead of borrowing that instrumented JS realm.
+        await page.reload();
+        await page.waitForFunction(() => window.__economyE2E?.ready && window.RallyGamekit);
+        const guest = await context.newPage();
+        guest.on('pageerror', (error) => pageErrors.push(error.message));
+        await routePinnedSDK(guest);
+        await guest.goto(server.url + '?tps=20&netcode=' + mode);
+        await guest.waitForFunction(() => window.__economyE2E?.ready && window.RallyGamekit);
+        const peers = [page, guest];
+        // Route only SDP/ICE signaling across isolated test seats. Buffer initial announcements until
+        // both real Room participants subscribed so runner scheduling cannot discard discovery.
+        const addresses = new Map(),
+            pending = [],
+            signals = [];
+        let routing = false;
+        const drain = async () => {
+            if (routing || addresses.size !== 2) return;
+            routing = true;
+            try {
+                while (pending.length) {
+                    const packet = pending.shift();
+                    for (const [id, recipient] of addresses)
+                        if (id !== packet.from && (packet.to === '*' || packet.to === id))
+                            await recipient.evaluate((p) => window.__economyE2E.deliver(p), packet);
+                }
+            } finally {
+                routing = false;
+            }
+        };
+        await context.exposeBinding('economySignalReady', async ({ page: source }, id) => {
+            addresses.set(id, source);
+            await drain();
+        });
+        await context.exposeBinding('economySendSignal', async (_source, packet) => {
+            signals.push([
+                packet.message?.type ?? packet.message?.kind ?? 'packet',
+                packet.to === '*' ? 'all' : 'one',
+            ]);
+            pending.push(packet);
+            await drain();
+        });
+        for (const [i, peer] of peers.entries()) {
+            await peer.evaluate(
+                async (role) => {
+                    const { MatchLifecycle, NetworkModuleLoader } = window.__economyE2E;
+                    if (!(await NetworkModuleLoader.ensureReady()))
+                        throw Error('Fixture netcode failed to initialize');
+                    const signalerFactory = async ({ identity }) => {
+                        const listeners = new Set(),
+                            id = identity.id;
+                        window.__economyE2E.deliver = (p) => {
+                            for (const cb of listeners) cb(p);
+                        };
+                        return {
+                            id,
+                            async send(to, message) {
+                                await window.economySendSignal({ from: id, to, message });
+                            },
+                            subscribe(cb) {
+                                listeners.add(cb);
+                                void window.economySignalReady(id);
+                                return () => listeners.delete(cb);
+                            },
+                            close() {
+                                listeners.clear();
+                                identity.close?.();
+                            },
+                        };
+                    };
+                    MatchLifecycle.connect(role, '2856', 'random', {
+                        namespace: 'economy-fixture',
+                        signalerFactory,
+                        collisionCheckMs: 0,
+                    });
+                },
+                i === 0 ? 'host' : 'guest',
+            );
+        }
+        try {
+            await Promise.all(
+                peers.map((peer) =>
+                    peer.waitForFunction(() => {
+                        const s = window.__economyE2E.ActiveViewState.session;
+                        return s?.netcodeSession?.ready && s.sim.tick >= 4;
+                    }),
                 ),
-            null,
-            { timeout: 15000 },
-        );
+            );
+        } catch (error) {
+            console.error('signaling trace', addresses.size, signals, pending.length, routing);
+            for (const peer of peers)
+                console.error(
+                    'RTC/startup',
+                    await peer.evaluate(() => {
+                        const { session: s, transport } = window.__economyE2E.ActiveViewState;
+                        return {
+                            role: s?.role,
+                            tick: s?.sim?.tick,
+                            ready: s?.netcodeSession?.ready,
+                            room: transport?.room?.state,
+                            failure: transport?.room?.failure?.reason,
+                            connection: transport?.room?.peerConnection?.connectionState,
+                            ice: transport?.room?.peerConnection?.iceConnectionState,
+                            fatal: s?.simulationFatal,
+                        };
+                    }),
+                    pageErrors,
+                );
+            throw error;
+        }
         await page.locator('#launchRangeBtn').click();
-        await page.waitForFunction(
-            () =>
-                Object.values(window.__economyE2E.MatchLifecycle.singleMatch.sessions).every(
-                    (s) => s.sim?.launchRangeLevel?.[0] === 1,
-                ),
-            null,
-            { timeout: 15000 },
-        );
+        for (const peer of peers)
+            await peer.waitForFunction(
+                () => window.__economyE2E.ActiveViewState.snap?.launchRangeLevel?.[0] === 1,
+            );
         await page.waitForFunction(
             () => document.querySelector('#launchRangeBtn')?.textContent.includes('375'),
             null,
@@ -2106,29 +2205,38 @@ window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
             null,
             { timeout: 10000 },
         );
-        const ui = await page.evaluate(() => {
-            const q = window.__economyE2E,
-                sessions = Object.values(q.MatchLifecycle.singleMatch.sessions);
-            return {
+        const receipts = await Promise.all(
+            peers.map((peer) =>
+                peer.evaluate(async () => {
+                    const { session: s, transport, snap } = window.__economyE2E.ActiveViewState;
+                    const replay = await s.replayPayload();
+                    return {
+                        level: snap.launchRangeLevel,
+                        recorded: replay.commands.filter(
+                            (c) => c.actor === 'host' && c.action.type === 'UPGRADE_LAUNCH_RANGE',
+                        ).length,
+                        rtc: transport.room.peerConnection.connectionState,
+                        tick: s.sim.tick,
+                        seed: s.sim.seed,
+                        mode: s.netcodeMode,
+                    };
+                }),
+            ),
+        );
+        const ui = {
+            ...(await page.evaluate(() => ({
                 button: document.querySelector('#launchRangeBtn').textContent,
                 income: document.querySelector('[data-resource=basic] .launch-resource-state')
                     .textContent,
                 wallet: document.querySelector('#launchResources').textContent,
-                levels: sessions.map((s) => s.sim.launchRangeLevel),
-                recorded: sessions.map(
-                    (s) =>
-                        s.replayRecorder.commands.filter(
-                            (c) => c.actor === 'host' && c.action.type === 'UPGRADE_LAUNCH_RANGE',
-                        ).length,
-                ),
-                rtc: Object.values(q.MatchLifecycle.singleMatch.transports).map(
-                    (t) => t.room.peerConnection.connectionState,
-                ),
-                ticks: sessions.map((s) => s.sim.tick),
-                seeds: sessions.map((s) => s.sim.seed),
-                modes: sessions.map((s) => s.netcodeSession.profile.mode),
-            };
-        });
+            }))),
+            levels: receipts.map((s) => s.level),
+            recorded: receipts.map((s) => s.recorded),
+            rtc: receipts.map((s) => s.rtc),
+            ticks: receipts.map((s) => s.tick),
+            seeds: receipts.map((s) => s.seed),
+            modes: receipts.map((s) => s.mode),
+        };
         assert(
             ui.wallet.includes('◆') &&
                 ui.wallet.includes('✦') &&
