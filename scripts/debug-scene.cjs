@@ -104,7 +104,7 @@ function brief(label, state) {
     };
 }
 
-(async () => {
+async function main() {
     const options = readArguments(process.argv.slice(2));
     const checkouts = [await openCheckout(path.resolve(__dirname, '..'))];
     if (options.compare) checkouts.push(await openCheckout(options.compare));
@@ -134,7 +134,10 @@ function brief(label, state) {
         await browser.close();
         for (const checkout of checkouts) await checkout.server.close();
     }
-})().catch((error) => {
-    console.error(error.stack || error.message);
-    process.exitCode = 1;
-});
+}
+module.exports = { openCheckout, runScene };
+if (require.main === module)
+    main().catch((error) => {
+        console.error(error.stack || error.message);
+        process.exitCode = 1;
+    });
