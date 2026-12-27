@@ -30,8 +30,7 @@ export class UpgradeChainCharge {
             )
                 continue;
             (u.campaignUpgrade ||= {}).chaining = true;
-            u.combat.cooldownUntil = sim.tick;
-            u.combat.moveRecoveryUntil = sim.tick;
+            u.combat.scheduleActionsAt(sim.tick);
             count++;
         }
         sim.events.push({
@@ -52,6 +51,6 @@ export class UpgradeChainCharge {
     }
     // A chaining soldier whose wind-up just started is already charging: the wind-up is over at once.
     static skipWindup(sim, unit) {
-        if (unit.campaignUpgrade?.chaining) unit.combat.attackWindupUntil = sim.tick;
+        if (unit.campaignUpgrade?.chaining) unit.combat.finishWindupImmediately(sim.tick);
     }
 }

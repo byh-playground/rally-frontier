@@ -44,7 +44,7 @@ export class FieldRetreat {
         }
         unit.retreating = true;
         unit.combat.cancelWindup();
-        unit.target = null;
+        unit.clearCombatTarget();
         if (!UnitMotion.isGrounded(unit)) return true;
         const building = sim.buildingById.get(root.id),
             reach = sim.buildingClearanceDistance(unit, building) + ARRIVAL_GAP;

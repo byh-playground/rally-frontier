@@ -87,7 +87,7 @@ export class ContactMelee {
             if (sim.tick >= u.contactAttack.untilTick) {
                 u.combat.cancelWindup();
                 u.contactAttack = null;
-                u.target = null;
+                u.clearCombatTarget();
                 return null;
             }
         }
@@ -201,7 +201,7 @@ export class ContactMelee {
                 continue;
             }
             sim.commitAttackTiming(u, definition, attack.cooldown);
-            u.combat.contactHitTick = sim.tick;
+            u.combat.recordContactHit(sim.tick);
             // Campaign upgrade `chainCharge`: the recovery waits for the hit, a building it destroys starts a chain.
             UpgradeChainCharge.land(u);
             const chain = UpgradeChainCharge.spec(sim, u, attack.isBuilding);

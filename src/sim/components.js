@@ -193,6 +193,53 @@ class CombatComponent {
     windupPending() {
         return (Number(this.attackWindupUntil) || 0) > 0;
     }
+    beginWindup(tick, durationTicks, targetId, targetKind) {
+        this.attackWindupStartedAt = tick;
+        this.attackWindupUntil = tick + durationTicks;
+        this.attackWindupTargetId = targetId;
+        this.attackWindupTargetKind = targetKind;
+    }
+    recordTimerTick(tick) {
+        this.lastTimerTick = tick;
+    }
+    commitAttackTiming(tick, scheduled, windupTicks, recoveryTicks, basic) {
+        this.attackCooldownPhase = scheduled.carry;
+        this.cooldownUntil = tick + Math.max(1, scheduled.ticks - windupTicks);
+        this.moveRecoveryUntil = tick + recoveryTicks;
+        if (basic) this.basicAttackTick = tick;
+    }
+    clearAttackArc() {
+        this.attackArcTargetId = null;
+        this.attackArcUntilTick = 0;
+    }
+    recordContactHit(tick) {
+        this.contactHitTick = tick;
+    }
+    recordLobLaunch(tick) {
+        this.lobLaunchTick = tick;
+    }
+    recordThornLaunch(aimX, tick) {
+        this.thornAimX = aimX;
+        this.thornLaunchTick = tick;
+    }
+    beginBurst(targetId, targetKind, aimX, aimY, aimHeightFP) {
+        this.burstAttack = { targetId, targetKind, aimX, aimY, aimHeightFP };
+    }
+    updateBurstAim(aimX, aimY, aimHeightFP) {
+        this.burstAttack.aimX = aimX;
+        this.burstAttack.aimY = aimY;
+        this.burstAttack.aimHeightFP = aimHeightFP;
+    }
+    clearBurst() {
+        delete this.burstAttack;
+    }
+    scheduleActionsAt(tick) {
+        this.cooldownUntil = tick;
+        this.moveRecoveryUntil = tick;
+    }
+    finishWindupImmediately(tick) {
+        this.attackWindupUntil = tick;
+    }
     cancelWindup() {
         this.attackWindupUntil = 0;
         this.attackWindupStartedAt = 0;

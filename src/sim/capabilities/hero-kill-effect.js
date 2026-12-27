@@ -15,7 +15,7 @@ export class HeroKillEffect {
     static onKill(sim, hero, target) {
         const spec = HeroGrowth.unlocked(hero, 'killEffect');
         if (!spec) return;
-        const heal = spec.heal ? this.heal(hero, spec.heal) : null;
+        const heal = spec.heal ? hero.recoverHealth(spec.heal) : null;
         const charged = !!spec.fillCombo && FruitHeroAttack.fillCombo(hero);
         const bounceTargetId = spec.bounce
             ? FruitHeroAttack.bounce(sim, hero, target, spec.bounce)
@@ -35,12 +35,5 @@ export class HeroKillEffect {
             charged,
             bounceTargetId,
         });
-    }
-
-    // Health restored, up to the hero's maximum at its level (HeroGrowth.maxHp, the body's `maxHp`). Returns how much it rose (the event's `heal`, null without one).
-    static heal(hero, amount) {
-        const before = hero.hp;
-        hero.hp = Math.min(hero.maxHp, hero.hp + amount);
-        return Math.max(0, hero.hp - before);
     }
 }

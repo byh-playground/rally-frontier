@@ -115,9 +115,8 @@ export class HeroAllyAura {
             if (!ally?.alive || ally.hp <= 0) continue;
             // The body's full health: a hero ally's rises with its level (HeroGrowth.maxHp).
             const maxHp = ally.maxHp,
-                before = ally.hp;
-            ally.hp = Math.min(maxHp, ally.hp + Math.max(min, Math.floor((maxHp * percent) / 100)));
-            if (ally.hp > before) healed.push({ id, x: ally.x, y: ally.y, heal: ally.hp - before });
+                heal = ally.recoverHealth(Math.max(min, Math.floor((maxHp * percent) / 100)));
+            if (heal > 0) healed.push({ id, x: ally.x, y: ally.y, heal });
         }
         if (healed.length)
             sim.events.push({

@@ -3681,7 +3681,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                         group === 'all' ? -110 : 0,
                     );
                     const u = sim.spawnUnit(index % 2, type.id, x, y);
-                    u.combat.moveRecoveryUntil = u.combat.cooldownUntil = Number.MAX_SAFE_INTEGER;
+                    u.combat.scheduleActionsAt(Number.MAX_SAFE_INTEGER);
                 }
             }
             if (group === 'all' || group === 'building') {
@@ -3711,9 +3711,9 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
             }
             if (group === 'creature') {
                 const creature = sim.spawnUnit(1, 'black-fog', center.x, center.y);
-                creature.combat.moveRecoveryUntil = creature.combat.cooldownUntil =
-                    Number.MAX_SAFE_INTEGER;
-                if (params.id === 'small') creature.hp = Math.round(creature.maxHp * 0.42);
+                creature.combat.scheduleActionsAt(Number.MAX_SAFE_INTEGER);
+                if (params.id === 'small')
+                    creature.initializeScenarioHealth(Math.round(creature.maxHp * 0.42));
             }
             let focus = group === 'all' ? { x: center.x, y: center.y + 56 } : center;
             if (group === 'landscape' && params.paddy) {
@@ -3886,11 +3886,9 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
             if (flag(scene, 'outposts', params.outposts)) completeOutposts(sim);
             // `bossNow=<hp>`: a field boss starts hurt, at that health of its whole (its retreat to a root).
             if (params.bossNow !== undefined)
-                sim.units.find((unit) => unit.id === sim.blightBoss.unitId).hp = integer(
-                    scene,
-                    'bossNow',
-                    params.bossNow,
-                );
+                sim.units
+                    .find((unit) => unit.id === sim.blightBoss.unitId)
+                    .initializeScenarioHealth(integer(scene, 'bossNow', params.bossNow));
             const sac = createSporeSacProbe(scene, sim);
             const { guest } = SimScene.baseAxis(sim);
             const at = { x: integer(scene, 'x', params.x), y: integer(scene, 'y', params.y) };
@@ -3971,9 +3969,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 // enemyIdle=1: the enemy block stands still and never attacks (an attack-rhythm target, `fight.swings`).
                 if (flag(scene, 'enemyIdle', params.enemyIdle))
                     for (const unit of sim.units)
-                        if (unit.side === 1)
-                            unit.combat.moveRecoveryUntil = unit.combat.cooldownUntil =
-                                Number.MAX_SAFE_INTEGER;
+                        if (unit.side === 1) unit.combat.scheduleActionsAt(Number.MAX_SAFE_INTEGER);
             }
             // support=<type>&supportCount=N: a second enemy block 100 behind the first (anti-air escorts behind a front).
             if (params.support !== undefined || params.supportCount !== undefined) {
@@ -4675,8 +4671,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 if ((i * 7 + 3) % 20 >= 10) Blight.free(sim, unit);
             }
             // Everyone stands still and never attacks, so the layout holds.
-            for (const unit of sim.units)
-                unit.combat.moveRecoveryUntil = unit.combat.cooldownUntil = Number.MAX_SAFE_INTEGER;
+            for (const unit of sim.units) unit.combat.scheduleActionsAt(Number.MAX_SAFE_INTEGER);
             const focus = { x: at.x - 4, y: at.y + (params.focusY ? Number(params.focusY) : 0) };
             const stage = openStage(params.fog, undefined, params.theme);
             const camera = () =>
@@ -4746,9 +4741,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
             groups('ally', params.ally, 0, dir);
             if (flag(scene, 'enemyIdle', params.enemyIdle))
                 for (const unit of sim.units)
-                    if (unit.side === 1)
-                        unit.combat.moveRecoveryUntil = unit.combat.cooldownUntil =
-                            Number.MAX_SAFE_INTEGER;
+                    if (unit.side === 1) unit.combat.scheduleActionsAt(Number.MAX_SAFE_INTEGER);
             const size = params.size ?? 'ball';
             if (size !== 'ball' && size !== 'giant')
                 throw new Error(`${scene} takes size=ball|giant: ${size}`);

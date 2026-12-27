@@ -103,6 +103,81 @@ class Unit {
         delete data.combat;
         Object.assign(this, data);
     }
+    // Resolved damage is not clamped here. The world decides whether a unit dies,
+    // is subdued, or lands after an intercepted shell, and emits the matching events.
+    loseHealth(amount) {
+        this.hp -= amount;
+    }
+    recoverHealth(amount) {
+        const before = this.hp;
+        this.hp = Math.min(this.maxHp, this.hp + amount);
+        return Math.max(0, this.hp - before);
+    }
+    // Formation overrides are applied at creation, not in combat.
+    initializeFormationHealth(hp) {
+        this.hp = this.maxHp = hp;
+    }
+    // Trusted scenario builders can seed a wounded or subdued-health unit without
+    // applying combat effects or changing its capacity/alive state.
+    initializeScenarioHealth(hp) {
+        this.hp = hp;
+    }
+    restoreHeroLandingHealth(maxHp, hp) {
+        this.maxHp = maxHp;
+        this.hp = hp;
+    }
+    restorePassengerHealth(hp) {
+        this.hp = hp;
+    }
+    increaseHealthCapacity(maxHp) {
+        const hpGain = maxHp - this.maxHp;
+        this.hp += hpGain;
+        this.maxHp = maxHp;
+        return hpGain;
+    }
+    markDefeated() {
+        this.hp = 0;
+        this.alive = false;
+        this.constructionWork = null;
+        delete this.harvestJob;
+    }
+    // Recovery to a cannon and boarding a shell transfer health to the destination
+    // before retiring this body. Neither is a death event.
+    retireForTransport() {
+        this.alive = false;
+        this.hp = 0;
+        this.impactMotion = null;
+    }
+    // A rooted soldier has become a building; its old health is not consumed.
+    completeRooting() {
+        this.alive = false;
+    }
+    // A subdued boss has zero health but remains a live entity for the story.
+    subdueHealth() {
+        this.hp = 0;
+    }
+    selectCombatTarget(targetId) {
+        this.target = targetId;
+    }
+    clearCombatTarget() {
+        this.target = null;
+    }
+    beginAttackWindup(tick, durationTicks, targetId, targetKind) {
+        this.combat.beginWindup(tick, durationTicks, targetId, targetKind);
+        this.selectCombatTarget(targetId);
+    }
+    attackPerformed() {
+        this.attackFlash = 1;
+    }
+    hitReceived(sim) {
+        this.hitFlash = 4;
+        this.combat.recordImpact(sim, 4);
+    }
+    advanceAttackTimers(tick) {
+        this.combat.recordTimerTick(tick);
+        if (this.hitFlash > 0) this.hitFlash--;
+        if (this.attackFlash > 0) this.attackFlash--;
+    }
     toState(mode = 'snapshot') {
         return Unit.stateContract.capture(this, mode);
     }

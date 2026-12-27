@@ -59,7 +59,7 @@ export class CampaignMission {
                     dy = (row - (rows - 1) / 2) * spacing;
                 const unit = sim.spawnUnit(side, type, x + dx, y + dy);
                 // A weaker one than its Definition (a stage's small black fog).
-                if (hp) unit.hp = unit.maxHp = hp;
+                if (hp) unit.initializeFormationHealth(hp);
                 if (whisperRadius) unit.whisperRadius = whisperRadius;
                 if (whisperDelayMs) unit.whisperDelayMs = whisperDelayMs;
                 // A fog's own limit on its roots (BlightField), 0 for none.

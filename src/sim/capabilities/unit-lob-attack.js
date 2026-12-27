@@ -69,7 +69,7 @@ export class UnitLobAttack {
         this.previous.set(sim, positions);
     }
     static launch(sim, source, target, spec, attack) {
-        source.combat.lobLaunchTick = sim.tick + 1;
+        source.combat.recordLobLaunch(sim.tick + 1);
         const count = Math.max(1, Math.trunc(spec.shots));
         const direction = target.x < source.x ? -1 : 1;
         const launchX = source.x + direction * spec.launchOffsetX,

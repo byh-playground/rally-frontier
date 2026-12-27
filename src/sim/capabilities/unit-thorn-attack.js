@@ -70,8 +70,7 @@ export class UnitThornAttack {
             damage: spec.damage,
         };
         if (aim) {
-            source.combat.thornAimX = target.x;
-            source.combat.thornLaunchTick = startTick;
+            source.combat.recordThornLaunch(target.x, startTick);
         }
         sim.unitThornProjectiles.push(shot);
         return shot;

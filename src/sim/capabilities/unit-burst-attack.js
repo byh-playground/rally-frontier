@@ -26,13 +26,13 @@ const INACTIVE = Object.freeze({ active: false, winner: null });
 // its first shot; subsequent shots keep that target while it remains legal.
 export class UnitBurstAttack {
     static start(sim, unit, target, targetKind, definition, vision) {
-        unit.combat.burstAttack = {
-            targetId: target.id,
+        unit.combat.beginBurst(
+            target.id,
             targetKind,
-            aimX: target.x,
-            aimY: target.y,
-            aimHeightFP: this.aimHeightFP(sim, target, targetKind),
-        };
+            target.x,
+            target.y,
+            this.aimHeightFP(sim, target, targetKind),
+        );
         SustainedAttack.start(sim, unit.sustain, definition.sustain, sim.auraAttackSpeedPct(unit));
         return this.shoot(sim, unit, target, definition, vision);
     }
@@ -42,7 +42,7 @@ export class UnitBurstAttack {
         const sustain = unit.sustain;
         SustainedAttack.advance(sim, sustain);
         if (!SustainedAttack.ticking(sim, sustain, definition.sustain)) {
-            if (SustainedAttack.ready(sim, sustain)) delete unit.combat.burstAttack;
+            if (SustainedAttack.ready(sim, sustain)) unit.combat.clearBurst();
             return INACTIVE;
         }
         const burst = unit.combat.burstAttack;
@@ -51,9 +51,11 @@ export class UnitBurstAttack {
             this.cancel(sim, unit, definition);
             return INACTIVE;
         }
-        burst.aimX = target.x;
-        burst.aimY = target.y;
-        burst.aimHeightFP = this.aimHeightFP(sim, target, burst.targetKind);
+        unit.combat.updateBurstAim(
+            target.x,
+            target.y,
+            this.aimHeightFP(sim, target, burst.targetKind),
+        );
         return { active: true, winner: this.shoot(sim, unit, target, definition, vision) };
     }
 
@@ -105,7 +107,7 @@ export class UnitBurstAttack {
         if (!SustainedAttack.takeTick(sim, unit.sustain, definition.sustain)) return null;
         const spec = definition.burstAttack,
             burst = unit.combat.burstAttack;
-        unit.attackFlash = 1;
+        unit.attackPerformed();
         sim.events.push({
             type: 'unitBurstShot',
             sourceId: unit.id,
