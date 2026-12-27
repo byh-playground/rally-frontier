@@ -66,6 +66,9 @@ jobs:
     prepare:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         needs: verify
+        permissions:
+            contents: read
+            actions: read
         runs-on: ubuntu-latest
         outputs:
             artifact_name: ${{ steps.artifact.outputs.name }}
@@ -80,6 +83,26 @@ jobs:
             - run: npm ci --ignore-scripts --no-audit --no-fund
             - name: Prepare Pages release
               run: npm run build
+            # A superseded-main safety gate held 0.204.7 before Pages activation. Recover the
+            # verified artifact once, preserving both earlier archives and the current .8 build.
+            - name: Restore the verified intermediate replay archive
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  manifest=_site/replay/manifest.json
+                  sha=b44dca2c2be2bfc12815dceab013fde11ecbb4f2aea5ce0e39c094d49b175271
+                  if jq -e '.builds["0.204.7"]' "$manifest" >/dev/null; then
+                    echo "$sha  _site/replay/player-$sha.js" | sha256sum -c -
+                    exit 0
+                  fi
+                  gh run download 52114210811 --repo byh-playground/rally-frontier -n github-pages-1 -D "$RUNNER_TEMP/retained"
+                  archive="$RUNNER_TEMP/retained/artifact.tar"
+                  tar -xOf "$archive" ./replay/manifest.json | jq -ce --arg sha "$sha" '.builds["0.204.7"]|select(.revision=="9fb2a0d67a47f072b3b37601c2c26dcef79005a4" and .productVersion=="0.204.7" and .simulationVersion=="0.204.7" and .sdk=="e2246c0de8114081ada4e5b7d3a2bb2b99738438" and .sources==[{"file":("player-"+$sha+".js"),"sha256":$sha}])' > "$RUNNER_TEMP/retained/record.json"
+                  tar -xOf "$archive" "./replay/player-$sha.js" > "$RUNNER_TEMP/retained/player-$sha.js"
+                  echo "$sha  $RUNNER_TEMP/retained/player-$sha.js" | sha256sum -c -
+                  cp "$RUNNER_TEMP/retained/player-$sha.js" "_site/replay/player-$sha.js"
+                  jq --slurpfile record "$RUNNER_TEMP/retained/record.json" '.builds["0.204.7"]=$record[0]' "$manifest" > "$RUNNER_TEMP/retained/manifest.json"
+                  cp "$RUNNER_TEMP/retained/manifest.json" "$manifest"
             - name: Read the published client's matchmaking endpoint
               id: matcher
               run: |
