@@ -4,8 +4,8 @@ import { fetchArt } from '../../core/required-asset.js';
 import { BOWLING_BALLS } from '../../definitions/bowling-balls.js';
 import { msg, t } from '../../i18n/locale.js';
 import { drawUnitQuads } from '../../render/dead-unit-look.js';
-import { createHeroBasicAttackClip } from '../../render/hero-basic-motion.js';
-import { drawHeroDashGhosts, heroDashAction, heroDashClips } from '../../render/hero-dash-look.js';
+import { HeroBasicMotion } from '../../render/hero-basic-motion.js';
+import { HeroDashMotion } from '../../render/hero-dash-look.js';
 import { GRAIN_SPRITE_BASE_SCALE, UNIT_RENDER_RADIUS_SCALE } from '../baseline.js';
 
 const ROOT = new URL('../../../assets/sprites/melon/', import.meta.url);
@@ -191,7 +191,7 @@ const RIG = {
             key(480, walkPose(1)),
             key(640, walkPose(0)),
         ]),
-        fire: createHeroBasicAttackClip({
+        fire: HeroBasicMotion.createHeroBasicAttackClip({
             windup: strikeParts(SWING_BACK),
             strike: strikeParts(PUNCH),
             followThrough: strikeParts({ body: { x: 7, y: 3, r: 0.05 } }),
@@ -200,7 +200,7 @@ const RIG = {
             key(0, pose({ body: { r: -0.1, sx: 1.08, sy: 0.9 }, stem: 0.35 })),
             key(260, IDLE),
         ]),
-        ...heroDashClips(pose),
+        ...HeroDashMotion.heroDashClips(pose),
         ...deliveryClips('', HELD['']),
         ...deliveryClips('Giant', HELD.Giant),
     },
@@ -483,7 +483,7 @@ export class MelonSpriteRenderer {
 
     drawBody(actor, matrix, depth) {
         const look = actor.look ?? this.variant(0, null, false);
-        drawHeroDashGhosts(this, look.body, actor, matrix, depth);
+        HeroDashMotion.drawHeroDashGhosts(this, look.body, actor, matrix, depth);
         this.draw(look.body, matrix, depth, actor, 0.05);
     }
 
@@ -557,7 +557,7 @@ export function melonAction(entity, renderTick) {
     const action = entity.heroBowl?.action;
     // A held delivery (knocked down) has no pose of its own.
     if (!action || action.phase === 'held') return null;
-    const dash = heroDashAction(action, renderTick);
+    const dash = HeroDashMotion.heroDashAction(action, renderTick);
     if (dash) return dash;
     const share = Math.min(
             1,

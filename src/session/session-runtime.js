@@ -1,5 +1,5 @@
 import { BotController } from '../ai/bot-controller.js';
-import { netcodeMode } from '../core/config.js';
+import { SessionNetcodePreference, sessionNetcode } from '../core/config.js';
 import { RallyGamekit } from '../core/gamekit.js';
 import { BACKGROUND_TICK_PULSE_MS } from '../core/session-timing.js';
 import { measureSessionPulse } from '../diagnostics/simulation-stats.js';
@@ -131,7 +131,10 @@ class SessionRuntime {
             init.deckOptions,
         );
         // This is per session; an inline fallback must not mutate the page's CONFIG.
-        session.netcodeMode = netcodeMode(init.mode);
+        session.netcodeMode =
+            init.mode === undefined
+                ? sessionNetcode.mode
+                : SessionNetcodePreference.validate(init.mode);
         this.io = io;
         this.session = session;
         this.transport = transport;

@@ -1,10 +1,10 @@
 import { FRONT_LINE_BUNDLE_COST, RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
 // A peanut starts its contact charge this far from a building and rebounds the same distance away.
 const PEANUT_CHARGE_REACH = 150;
 
-export const Peanut = defineUnit({
+export const Peanut = UnitDefinition.defineUnit({
     id: 'peanut',
     unit: {
         requiresContactTerrain: true,

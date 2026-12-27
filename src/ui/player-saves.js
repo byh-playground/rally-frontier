@@ -1,5 +1,5 @@
-import { isDifficulty } from '../definitions/campaign-pace.js';
-import { newRosterRecord } from '../definitions/roster.js';
+import { CampaignPace } from '../definitions/campaign-pace.js';
+import { RosterRecord } from '../definitions/roster.js';
 
 // Player records on this device, kept through the GameKit save module. Only this file picks the storage:
 // a debug address (`?debug=1&scene=…`) and automated tests (navigator.webdriver) keep every record in memory,
@@ -66,7 +66,7 @@ class PlayerSaveSchema {
             progress.sunshine < 0 ||
             !PlayerSaveSchema.isStringList(progress.upgrades) ||
             !PlayerSaveSchema.isStringList(progress.regionOrder) ||
-            !isDifficulty(progress.difficulty) ||
+            !CampaignPace.isDifficulty(progress.difficulty) ||
             !PlayerSaveSchema.isDeckMap(progress.decks)
         )
             throw new TypeError('roster record');
@@ -135,7 +135,7 @@ export class PlayerSaves {
             adapter,
             key: 'roster',
             version: 1,
-            create: newRosterRecord,
+            create: RosterRecord.newRosterRecord,
             validate: PlayerSaveSchema.validateRoster,
         });
         const sound = gamekit.createSave({

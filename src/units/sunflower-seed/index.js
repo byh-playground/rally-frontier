@@ -1,7 +1,7 @@
 import { RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const SunflowerSeed = defineUnit({
+export const SunflowerSeed = UnitDefinition.defineUnit({
     id: 'sunflower-seed',
     unit: {
         requiresContactTerrain: false,

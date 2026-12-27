@@ -138,85 +138,73 @@ function createCapturePoint({ miningPerSecond, ...point }, building = null) {
     };
 }
 
-class SimulationRuntimeState {
-    static collision(sim) {
-        // Where each unit stood when this tick's contact motion began (index = sim.units order, FP), and the
+class StrategySim {
+    #resetCollision() {
+        // Where each unit stood when this tick's contact motion began (index = this.units order, FP), and the
         // farthest any unit has moved from it so far. Reach checks of attacks that run after the contact solve
         // widen by that distance. The contact solver itself lives in navigation.motion.
-        sim.collisionStartFx = new Int32Array(0);
-        sim.collisionStartFy = new Int32Array(0);
-        sim.collisionStartCount = 0;
-        sim.collisionMaxStepMovementFP = 0;
+        this.collisionStartFx = new Int32Array(0);
+        this.collisionStartFy = new Int32Array(0);
+        this.collisionStartCount = 0;
+        this.collisionMaxStepMovementFP = 0;
     }
-    static spatial(sim) {
+    #resetSpatial() {
         // Units are tracked by array index with one group per side and layer (spatialGroup), so enemy and ally
         // queries skip each other and ground queries skip flying units.
-        sim.unitSpatial = new UniformGrid({
+        this.unitSpatial = new UniformGrid({
             cellSize: SIM_SPATIAL_CELL,
-            width: sim.world.width,
-            height: sim.world.height,
+            width: this.world.width,
+            height: this.world.height,
             outside: 'clamp',
             groups: 5,
             track: 'index',
         });
-        sim.buildingSpatial = new UniformGrid({
+        this.buildingSpatial = new UniformGrid({
             cellSize: SIM_SPATIAL_CELL,
-            width: sim.world.width,
-            height: sim.world.height,
+            width: this.world.width,
+            height: this.world.height,
             outside: 'clamp',
         });
-        sim.buildingSpatialDirty = true;
-        sim.maxBuildingRadius = Math.max(
+        this.buildingSpatialDirty = true;
+        this.maxBuildingRadius = Math.max(
             ...Object.keys(BuildingDefinition.all).map((type) =>
                 BuildingDefinition.collisionRadius(type),
             ),
         );
-        sim.unitById = new Map();
-        sim.buildingById = new Map();
-        sim.unitIndexById = new Map();
-        sim.runtimeIndexTick = -1;
+        this.unitById = new Map();
+        this.buildingById = new Map();
+        this.unitIndexById = new Map();
+        this.runtimeIndexTick = -1;
         // Area damage can kill a bursting unit whose blast is area damage again (UnitSelfDestructAttack.drain), so
         // each nesting depth reads its own list.
-        sim.areaDamageQueries = { lists: [], depth: 0 };
+        this.areaDamageQueries = { lists: [], depth: 0 };
         // The widest body any unit reaches, an awakened hero's larger one included (HeroGrowth.bodyScale).
-        sim.maxUnitRadius = Math.max(
+        this.maxUnitRadius = Math.max(
             ...Object.entries(UnitDefinition.all).map(
                 ([type, d]) =>
                     (d?.size || 10) * COLLISION_RADIUS_SCALE * HeroGrowth.maxBodyScale(type),
             ),
         );
-        sim.targetLevelMemo = new WeakMap();
+        this.targetLevelMemo = new WeakMap();
     }
-    static visibility(sim) {
-        sim.visionFields = [null, null];
+    #resetVisibility() {
+        this.visionFields = [null, null];
     }
-    static initialize(sim, { newMatch = false, maintenance = false } = {}) {
+    #resetRuntime({ newMatch = false, maintenance = false } = {}) {
         // 저장 경계 재구성은 같은 타임라인에 남는다. AI가 이미 본 명령 영수증도 유지한다.
         if (!maintenance) {
-            sim.runtimeEpoch = (sim.runtimeEpoch || 0) + 1;
-            sim.perfStats = createLocalPerfStats();
-            sim.commandReceipts = [];
+            this.runtimeEpoch = (this.runtimeEpoch || 0) + 1;
+            this.perfStats = createLocalPerfStats();
+            this.commandReceipts = [];
         }
-        this.collision(sim);
-        this.spatial(sim);
-        this.visibility(sim);
-        sim.navigation = new TerrainNavigation(sim);
-        sim._perfCollect = null;
-        if (newMatch || !sim.balanceStats) sim.balanceStats = createLocalBalanceStats();
+        this.#resetCollision();
+        this.#resetSpatial();
+        this.#resetVisibility();
+        this.navigation = new TerrainNavigation(this);
+        this._perfCollect = null;
+        if (newMatch || !this.balanceStats) this.balanceStats = createLocalBalanceStats();
     }
-    static invalidate(sim) {
-        sim.runtimeEpoch = (sim.runtimeEpoch || 0) + 1;
-        this.visibility(sim);
-        sim.runtimeIndexTick = -1;
-        sim.areaDamageQueries.depth = 0;
-        sim.buildingSpatialDirty = true;
-        sim.collisionStartCount = 0;
-        sim.navigation.motion = new UnitMotion(sim.navigation);
-        sim.rebuildRuntimeIndexes();
-    }
-}
 
-class StrategySim {
     // Root extensions authored by trusted missions are authoritative by default.
     // Runtime owners declare only the local/derived exclusions; entity owners keep
     // their existing StateContracts and serialization.
@@ -322,7 +310,7 @@ class StrategySim {
             createCapturePoint(point),
         );
 
-        SimulationRuntimeState.initialize(this, { newMatch: true });
+        this.#resetRuntime({ newMatch: true });
 
         this.flags = CloneUtil.clone(this.mapDescriptor.flags);
         const baseSites = [this.createBase(0), this.createBase(1)];
@@ -3542,7 +3530,7 @@ class StrategySim {
         this.projectiles = (copy.projectiles || []).map(Projectile.fromState);
         this.scheduled = new Map(scheduled);
         this.events = [];
-        SimulationRuntimeState.initialize(this, { maintenance });
+        this.#resetRuntime({ maintenance });
         if (retainedNavigation && retainedNavigation.geometry === this.world.terrain) {
             this.navigation = retainedNavigation;
             this.navigation.motion = new UnitMotion(this.navigation);

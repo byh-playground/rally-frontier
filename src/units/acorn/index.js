@@ -1,5 +1,5 @@
 import { GRAIN_SIZE, RESOURCE_SCALE } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 import { COLLISION_RADIUS_SCALE } from '../../definitions/world-rules.js';
 import {
     DEFAULT_ATTACK_WINDUP_MS,
@@ -9,7 +9,7 @@ import {
 const ACORN_SIZE = GRAIN_SIZE * 2;
 const ACORN_SPIN_RADIUS = ACORN_SIZE * (55 / 20);
 
-export const Acorn = defineUnit({
+export const Acorn = UnitDefinition.defineUnit({
     id: 'acorn',
     unit: {
         requiresContactTerrain: true,

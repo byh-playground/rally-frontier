@@ -2,7 +2,7 @@ import { t, msg } from '../i18n/locale.js';
 import { SUNSHINE } from '../definitions/roster.js';
 import { CAMPAIGN_DECK_LIMIT } from '../definitions/campaign-deck.js';
 import { CampaignActs } from './campaign-acts.js';
-import { briefGoal, sideGoalBrief } from './campaign-presentation.js';
+import { CampaignGoalPresentation } from './campaign-presentation.js';
 
 // The new campaign's screens (고장 카드형, docs/campaign-ux-mockup/b.html):
 //   #/campaign/intro                 the world of the campaign before the first stage
@@ -287,9 +287,9 @@ export class CampaignScreen {
 
     static briefMarkup(stage, index) {
         const got = this.marksOf(stage);
-        const goals = `<ul class="cs-goals"><li><b>${escape(t('주 목표'))}</b><span>${escape(briefGoal(stage))}</span></li>${
+        const goals = `<ul class="cs-goals"><li><b>${escape(t('주 목표'))}</b><span>${escape(CampaignGoalPresentation.briefGoal(stage))}</span></li>${
             stage.sideGoal
-                ? `<li><b class="is-side">${escape(t('보조'))}</b><span>${escape(sideGoalBrief(stage.sideGoal))}</span></li>`
+                ? `<li><b class="is-side">${escape(t('보조'))}</b><span>${escape(CampaignGoalPresentation.sideGoalBrief(stage.sideGoal))}</span></li>`
                 : ''
         }</ul>`;
         const reward = stage.rewardCard

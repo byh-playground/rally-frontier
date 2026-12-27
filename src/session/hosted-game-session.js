@@ -1,5 +1,5 @@
 import { RallyGamekit, simulationWorkerUrl } from '../core/gamekit.js';
-import { CONFIG } from '../core/config.js';
+import { sessionNetcode } from '../core/config.js';
 import {
     FramePresentationEvent,
     FramePresentationJournal,
@@ -104,7 +104,7 @@ export class HostedGameSession {
                 config,
                 deck,
                 deckOptions,
-                mode: CONFIG.netcode.mode,
+                mode: sessionNetcode.mode,
                 solo,
                 startHeld,
             },

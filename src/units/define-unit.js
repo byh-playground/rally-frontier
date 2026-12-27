@@ -126,6 +126,281 @@ import { COLLISION_RADIUS_SCALE } from '../definitions/world-rules.js';
 import { GRAIN_SIZE, HERO_LEVEL_KILLS } from './baseline.js';
 import { SustainedAttack } from '../sim/capabilities/sustained-attack.js';
 import { ImpactPoise } from '../sim/capabilities/impact-poise.js';
+export class UnitDefinition {
+    static validateGrowth(id, growth, unit, hero) {
+        if (!hero) throw new Error(`병종 ${id}: growth(레벨 해금 효과)는 영웅만 가집니다.`);
+        for (const [level, unlocks] of Object.entries(growth)) {
+            const number = Number(level);
+            if (!Number.isInteger(number) || number < 2 || number > HERO_LEVEL_KILLS.length)
+                throw new Error(
+                    `병종 ${id}의 growth 레벨은 2~${HERO_LEVEL_KILLS.length}이어야 합니다.`,
+                );
+            for (const [effect, spec] of Object.entries(unlocks)) {
+                if (!Object.hasOwn(GROWTH_EFFECTS, effect))
+                    throw new Error(`병종 ${id}의 growth[${level}].${effect}는 없는 효과입니다.`);
+                GROWTH_EFFECTS[effect](id, spec, unit);
+            }
+        }
+    }
+    static validateCampaignUpgrade(id, upgrade, unit, payload) {
+        const { name, summary, ...effects } = upgrade;
+        if (typeof name !== 'string' || !name || typeof summary !== 'string' || !summary)
+            throw new Error(`병종 ${id}의 campaignUpgrade는 name·summary가 필요합니다.`);
+        const [effect, ...more] = Object.keys(effects);
+        if (!effect || more.length || !Object.hasOwn(CAMPAIGN_UPGRADE_EFFECTS, effect))
+            throw new Error(
+                `병종 ${id}의 campaignUpgrade는 효과 하나(${Object.keys(CAMPAIGN_UPGRADE_EFFECTS).join('·')})여야 합니다.`,
+            );
+        if (!effects[effect] || typeof effects[effect] !== 'object')
+            throw new Error(`병종 ${id}의 campaignUpgrade.${effect}가 잘못되었습니다.`);
+        CAMPAIGN_UPGRADE_EFFECTS[effect](id, effects[effect], unit, payload);
+        return Object.freeze({ name, summary, [effect]: Object.freeze({ ...effects[effect] }) });
+    }
+    static defineUnit({ id, hero = false, versusOnly = false, help = [], ...parts }) {
+        if (typeof id !== 'string' || !id) throw new Error('병종 id가 필요합니다.');
+        for (const key of REQUIRED)
+            if (!parts[key] || typeof parts[key] !== 'object')
+                throw new Error(`병종 ${id}에 ${key}가 없습니다.`);
+        const unit = { ...parts.unit };
+        if (unit.poise !== undefined) ImpactPoise.validateDefinition(id, unit.poise);
+        // A flight (UnitFlight) is a walking soldier's one way of moving: it takes the ordinary melee path once landed.
+        if (unit.flight) {
+            if (hero || unit.rolling || unit.growsCannon || unit.cannonRider)
+                throw new Error(
+                    `병종 ${id}의 flight는 영웅·rolling·growsCannon·cannonRider와 함께 쓸 수 없습니다.`,
+                );
+            for (const key of ['speed', 'altitude', 'climbSpeed'])
+                if (!(Number(unit.flight[key]) > 0))
+                    throw new Error(`병종 ${id}의 flight.${key}는 양수여야 합니다.`);
+        }
+        // A sustained attack (SustainedAttack): its own duration, damage step and cooldown replace the unit's attack
+        // cadence, so the unit has no cooldownMs or attackIntervalMs of its own.
+        if (unit.sustain) {
+            SustainedAttack.validate(id, unit.sustain);
+            if (!SUSTAINED.some((key) => unit[key]))
+                throw new Error(
+                    `병종 ${id}의 sustain은 지속 피해형 공격(${SUSTAINED.join('·')})에만 씁니다.`,
+                );
+            if (unit.cooldownMs != null || unit.attackIntervalMs != null)
+                throw new Error(
+                    `병종 ${id}는 sustain.cooldownMs를 쓰므로 cooldownMs·attackIntervalMs를 따로 둘 수 없습니다.`,
+                );
+        }
+        // The burst and the pulsing spin are sustained attacks; the arc sweep keeps its own timing.
+        if ((unit.burstAttack || (unit.spinAttack && !unit.spinAttack.arcSweep)) && !unit.sustain)
+            throw new Error(
+                `병종 ${id}의 burstAttack·회전 타격(spinAttack)은 sustain이 필요합니다.`,
+            );
+        if (unit.spinAttack?.arcSweep && unit.sustain)
+            throw new Error(`병종 ${id}의 spinAttack.arcSweep은 sustain을 쓰지 않습니다.`);
+        // A breath (UnitBreathAttack) is a sustained attack: the unit's atk on every damage tick; its flame tip is the
+        // attack reach.
+        if (unit.breathAttack) {
+            const spec = unit.breathAttack;
+            for (const key of [
+                'length',
+                'arcDegrees',
+                'turnDegreesPerSecond',
+                'buildingDamageScale',
+            ])
+                if (!(Number(spec[key]) > 0))
+                    throw new Error(`병종 ${id}의 breathAttack.${key}는 양수여야 합니다.`);
+            if (spec.arcDegrees >= 180)
+                throw new Error(`병종 ${id}의 breathAttack.arcDegrees는 180보다 작아야 합니다.`);
+            if (!(unit.atk > 0) || !unit.sustain)
+                throw new Error(
+                    `병종 ${id}의 breathAttack은 atk(피해 틱당 피해)와 sustain이 필요합니다.`,
+                );
+            if (unit.range + (unit.size || GRAIN_SIZE) * COLLISION_RADIUS_SCALE !== spec.length)
+                throw new Error(
+                    `병종 ${id}의 range는 breathAttack.length에서 몸 반경을 뺀 값이어야 합니다.`,
+                );
+            for (const other of BREATH_EXCLUSIVE)
+                if (hero || unit[other])
+                    throw new Error(
+                        `병종 ${id}의 breathAttack은 영웅·${other}와 함께 쓸 수 없습니다.`,
+                    );
+        }
+        // A chain (UnitChainAttack) is a sustained attack: the unit's atk on every link at each damage tick, its first
+        // link within the attack range. Its combat action is the chain alone (the same exclusions as a breath, plus it).
+        if (unit.chainAttack) {
+            const spec = unit.chainAttack;
+            for (const key of ['links', 'bounceRange', 'buildingDamageScale'])
+                if (!(Number(spec[key]) > 0))
+                    throw new Error(`병종 ${id}의 chainAttack.${key}는 양수여야 합니다.`);
+            if (!Number.isInteger(spec.links))
+                throw new Error(`병종 ${id}의 chainAttack.links는 정수여야 합니다.`);
+            if (!(unit.atk > 0) || !unit.sustain || !(unit.range > 0))
+                throw new Error(
+                    `병종 ${id}의 chainAttack은 atk(피해 틱당 피해)·range·sustain이 필요합니다.`,
+                );
+            for (const other of [...BREATH_EXCLUSIVE, 'breathAttack'])
+                if (hero || unit[other])
+                    throw new Error(
+                        `병종 ${id}의 chainAttack은 영웅·${other}와 함께 쓸 수 없습니다.`,
+                    );
+        }
+        // A unit that takes less damage keeps a share in (0, 1]; only a builder can limit it to building.
+        const taken = unit.damageTaken;
+        if (taken !== undefined) {
+            if (!(Number(taken.scale) > 0 && Number(taken.scale) <= 1))
+                throw new Error(`병종 ${id}의 damageTaken.scale은 0보다 크고 1 이하여야 합니다.`);
+            if (taken.whileBuilding && !unit.construction)
+                throw new Error(
+                    `병종 ${id}의 damageTaken.whileBuilding은 construction이 필요합니다.`,
+                );
+        }
+        const splash = unit.basicSplash;
+        if (
+            splash !== undefined &&
+            !(Number(splash.radius) > 0 && Number(splash.damageRatio) > 0 && unit.atk > 0)
+        )
+            throw new Error(
+                `병종 ${id}의 basicSplash는 양수 radius·damageRatio와 atk가 필요합니다.`,
+            );
+        if (unit.ginkgoCloud) {
+            const { radius, durationMs, tickMs, totalDamage, slowPct } = unit.ginkgoCloud;
+            if (
+                !unit.lobAttack ||
+                unit.lobAttack.fuseMs !== 0 ||
+                hero ||
+                !Number.isInteger(radius) ||
+                radius <= 0 ||
+                !Number.isInteger(durationMs) ||
+                !Number.isInteger(tickMs) ||
+                tickMs <= 0 ||
+                durationMs < tickMs ||
+                durationMs % tickMs !== 0 ||
+                !Number.isInteger(unit.atk) ||
+                unit.atk <= 0 ||
+                totalDamage !== unit.atk * 2 ||
+                unit.atk % (durationMs / tickMs) !== 0 ||
+                !(slowPct > 0 && slowPct < 100)
+            )
+                throw new Error(
+                    `병종 ${id}의 ginkgoCloud에는 즉시 착탄과 같은 크기의 착탄·장판 피해가 필요합니다.`,
+                );
+        }
+        if (unit.plumAcid) {
+            const { radius, durationMs, maxStacks, bonusPerStack } = unit.plumAcid;
+            if (
+                hero ||
+                unit.ginkgoCloud ||
+                unit.lobAttack?.fuseMs !== 0 ||
+                unit.lobAttack?.explosionRadius !== radius ||
+                ![radius, durationMs, maxStacks, bonusPerStack].every(
+                    (value) => Number.isSafeInteger(value) && value > 0,
+                )
+            )
+                throw new Error(
+                    `병종 ${id}의 plumAcid는 즉시 터지는 즙탄과 양의 정수 설정이 필요합니다.`,
+                );
+        }
+        if (
+            unit.rapidHitscan &&
+            (hero ||
+                unit.attackVisual?.travel !== 'hitscan' ||
+                !(unit.attackIntervalMs > 0) ||
+                !(unit.atk > 0) ||
+                unit.lobAttack ||
+                unit.thornAttack ||
+                unit.sustain ||
+                unit.canAttackAir)
+        )
+            throw new Error(
+                `병종 ${id}의 rapidHitscan에는 주기와 피해를 가진 지상 즉시 사격이 필요합니다.`,
+            );
+        const bowling = unit.bowlingAttack;
+        if (
+            bowling !== undefined &&
+            !(
+                hero &&
+                typeof bowling.ball === 'string' &&
+                Number.isInteger(bowling.every) &&
+                bowling.every > 1 &&
+                [bowling.windupMs, bowling.swingMs, bowling.followMs, bowling.holdMs].every(
+                    (ms) => ms > 0,
+                )
+            )
+        )
+            throw new Error(
+                `병종 ${id}의 bowlingAttack은 영웅의 ball·every(2 이상)·windupMs·swingMs·followMs·holdMs입니다.`,
+            );
+        if (unit.growth !== undefined) UnitDefinition.validateGrowth(id, unit.growth, unit, hero);
+        if (unit.campaignUpgrade !== undefined)
+            unit.campaignUpgrade = UnitDefinition.validateCampaignUpgrade(
+                id,
+                unit.campaignUpgrade,
+                unit,
+                parts.payload,
+            );
+        if (unit.workerCard && !unit.construction)
+            throw new Error(`병종 ${id}의 workerCard는 construction이 필요합니다.`);
+        // A hero's shell lands with the hero's landing strike in place of the shell's shock (HeroLandingStrike).
+        const {
+            impact,
+            splash: shellSplash,
+            buildingImpact,
+            landingStrike: strike,
+        } = parts.payload;
+        const hasShellShock = !hero && impact > 0 && shellSplash > 0;
+        if (
+            buildingImpact !== undefined &&
+            !(hasShellShock && Number.isFinite(buildingImpact) && buildingImpact > 0)
+        )
+            throw new Error(
+                `병종 ${id}의 buildingImpact는 착탄 충격이 있는 포탄의 양수 위력이어야 합니다.`,
+            );
+        const relaunchImpact = unit.cannonRider?.relaunchImpact;
+        if (
+            relaunchImpact !== undefined &&
+            !(hasShellShock && Number.isFinite(relaunchImpact) && relaunchImpact > 0)
+        )
+            throw new Error(
+                `병종 ${id}의 relaunchImpact는 착탄 충격이 있는 재발사 포탄의 양수 위력이어야 합니다.`,
+            );
+        if (hero !== !!strike)
+            throw new Error(
+                `병종 ${id}: 영웅 포탄만 landingStrike를 가지며 영웅 포탄에는 꼭 있어야 합니다.`,
+            );
+        if (strike?.delivery) {
+            if (Object.keys(strike).join(',') !== 'delivery' || !unit.bowlingAttack)
+                throw new Error(
+                    `병종 ${id}의 landingStrike.delivery는 bowlingAttack이 필요합니다.`,
+                );
+        } else if (strike) {
+            if (impact !== undefined || shellSplash !== undefined)
+                throw new Error(
+                    `병종 ${id}의 영웅 포탄은 착탄 충격(impact·splash) 대신 landingStrike를 씁니다.`,
+                );
+            if (
+                !(
+                    strike.radius > 0 &&
+                    strike.damage > 0 !== strike.atkRatio > 0 &&
+                    strike.retreat?.distance > 0
+                ) ||
+                !['roll', 'hop'].includes(strike.retreat.motion) ||
+                (strike.retreat.motion === 'roll' && !unit.rollAttack) ||
+                (strike.scatter &&
+                    !(strike.scatter.ring > 0 && Number.isInteger(strike.scatter.count)))
+            )
+                throw new Error(`병종 ${id}의 landingStrike가 잘못되었습니다.`);
+        }
+        if (Number.isFinite(Number(unit.cooldownMs)))
+            unit.cooldown = Number(unit.cooldownMs) / 1000;
+        if (unit.canAttackGround == null) unit.canAttackGround = (unit.atk || 0) > 0;
+        return Object.freeze({
+            id,
+            hero,
+            versusOnly,
+            unit,
+            payload: Object.freeze({ ...parts.payload }),
+            visual: Object.freeze({ ...parts.visual }),
+            card: Object.freeze({ ...parts.card }),
+            help: Object.freeze(help.map((entry) => Object.freeze({ ...entry }))),
+        });
+    }
+}
 
 const REQUIRED = ['unit', 'payload', 'visual', 'card'];
 // The attacks timed by the shared sustained-attack grammar (Definition `sustain`, SustainedAttack).
@@ -384,22 +659,6 @@ const GROWTH_EFFECTS = Object.freeze({
     },
 });
 
-function validateGrowth(id, growth, unit, hero) {
-    if (!hero) throw new Error(`병종 ${id}: growth(레벨 해금 효과)는 영웅만 가집니다.`);
-    for (const [level, unlocks] of Object.entries(growth)) {
-        const number = Number(level);
-        if (!Number.isInteger(number) || number < 2 || number > HERO_LEVEL_KILLS.length)
-            throw new Error(
-                `병종 ${id}의 growth 레벨은 2~${HERO_LEVEL_KILLS.length}이어야 합니다.`,
-            );
-        for (const [effect, spec] of Object.entries(unlocks)) {
-            if (!Object.hasOwn(GROWTH_EFFECTS, effect))
-                throw new Error(`병종 ${id}의 growth[${level}].${effect}는 없는 효과입니다.`);
-            GROWTH_EFFECTS[effect](id, spec, unit);
-        }
-    }
-}
-
 // The effects a campaign upgrade can be (Definition `campaignUpgrade.<effect>`) and each one's check.
 const CAMPAIGN_UPGRADE_EFFECTS = Object.freeze({
     // UpgradeHitBlock: the soldier's first enemy hits.
@@ -621,239 +880,3 @@ const CAMPAIGN_UPGRADE_EFFECTS = Object.freeze({
             );
     },
 });
-
-function validateCampaignUpgrade(id, upgrade, unit, payload) {
-    const { name, summary, ...effects } = upgrade;
-    if (typeof name !== 'string' || !name || typeof summary !== 'string' || !summary)
-        throw new Error(`병종 ${id}의 campaignUpgrade는 name·summary가 필요합니다.`);
-    const [effect, ...more] = Object.keys(effects);
-    if (!effect || more.length || !Object.hasOwn(CAMPAIGN_UPGRADE_EFFECTS, effect))
-        throw new Error(
-            `병종 ${id}의 campaignUpgrade는 효과 하나(${Object.keys(CAMPAIGN_UPGRADE_EFFECTS).join('·')})여야 합니다.`,
-        );
-    if (!effects[effect] || typeof effects[effect] !== 'object')
-        throw new Error(`병종 ${id}의 campaignUpgrade.${effect}가 잘못되었습니다.`);
-    CAMPAIGN_UPGRADE_EFFECTS[effect](id, effects[effect], unit, payload);
-    return Object.freeze({ name, summary, [effect]: Object.freeze({ ...effects[effect] }) });
-}
-
-export function defineUnit({ id, hero = false, versusOnly = false, help = [], ...parts }) {
-    if (typeof id !== 'string' || !id) throw new Error('병종 id가 필요합니다.');
-    for (const key of REQUIRED)
-        if (!parts[key] || typeof parts[key] !== 'object')
-            throw new Error(`병종 ${id}에 ${key}가 없습니다.`);
-    const unit = { ...parts.unit };
-    if (unit.poise !== undefined) ImpactPoise.validateDefinition(id, unit.poise);
-    // A flight (UnitFlight) is a walking soldier's one way of moving: it takes the ordinary melee path once landed.
-    if (unit.flight) {
-        if (hero || unit.rolling || unit.growsCannon || unit.cannonRider)
-            throw new Error(
-                `병종 ${id}의 flight는 영웅·rolling·growsCannon·cannonRider와 함께 쓸 수 없습니다.`,
-            );
-        for (const key of ['speed', 'altitude', 'climbSpeed'])
-            if (!(Number(unit.flight[key]) > 0))
-                throw new Error(`병종 ${id}의 flight.${key}는 양수여야 합니다.`);
-    }
-    // A sustained attack (SustainedAttack): its own duration, damage step and cooldown replace the unit's attack
-    // cadence, so the unit has no cooldownMs or attackIntervalMs of its own.
-    if (unit.sustain) {
-        SustainedAttack.validate(id, unit.sustain);
-        if (!SUSTAINED.some((key) => unit[key]))
-            throw new Error(
-                `병종 ${id}의 sustain은 지속 피해형 공격(${SUSTAINED.join('·')})에만 씁니다.`,
-            );
-        if (unit.cooldownMs != null || unit.attackIntervalMs != null)
-            throw new Error(
-                `병종 ${id}는 sustain.cooldownMs를 쓰므로 cooldownMs·attackIntervalMs를 따로 둘 수 없습니다.`,
-            );
-    }
-    // The burst and the pulsing spin are sustained attacks; the arc sweep keeps its own timing.
-    if ((unit.burstAttack || (unit.spinAttack && !unit.spinAttack.arcSweep)) && !unit.sustain)
-        throw new Error(`병종 ${id}의 burstAttack·회전 타격(spinAttack)은 sustain이 필요합니다.`);
-    if (unit.spinAttack?.arcSweep && unit.sustain)
-        throw new Error(`병종 ${id}의 spinAttack.arcSweep은 sustain을 쓰지 않습니다.`);
-    // A breath (UnitBreathAttack) is a sustained attack: the unit's atk on every damage tick; its flame tip is the
-    // attack reach.
-    if (unit.breathAttack) {
-        const spec = unit.breathAttack;
-        for (const key of ['length', 'arcDegrees', 'turnDegreesPerSecond', 'buildingDamageScale'])
-            if (!(Number(spec[key]) > 0))
-                throw new Error(`병종 ${id}의 breathAttack.${key}는 양수여야 합니다.`);
-        if (spec.arcDegrees >= 180)
-            throw new Error(`병종 ${id}의 breathAttack.arcDegrees는 180보다 작아야 합니다.`);
-        if (!(unit.atk > 0) || !unit.sustain)
-            throw new Error(
-                `병종 ${id}의 breathAttack은 atk(피해 틱당 피해)와 sustain이 필요합니다.`,
-            );
-        if (unit.range + (unit.size || GRAIN_SIZE) * COLLISION_RADIUS_SCALE !== spec.length)
-            throw new Error(
-                `병종 ${id}의 range는 breathAttack.length에서 몸 반경을 뺀 값이어야 합니다.`,
-            );
-        for (const other of BREATH_EXCLUSIVE)
-            if (hero || unit[other])
-                throw new Error(`병종 ${id}의 breathAttack은 영웅·${other}와 함께 쓸 수 없습니다.`);
-    }
-    // A chain (UnitChainAttack) is a sustained attack: the unit's atk on every link at each damage tick, its first
-    // link within the attack range. Its combat action is the chain alone (the same exclusions as a breath, plus it).
-    if (unit.chainAttack) {
-        const spec = unit.chainAttack;
-        for (const key of ['links', 'bounceRange', 'buildingDamageScale'])
-            if (!(Number(spec[key]) > 0))
-                throw new Error(`병종 ${id}의 chainAttack.${key}는 양수여야 합니다.`);
-        if (!Number.isInteger(spec.links))
-            throw new Error(`병종 ${id}의 chainAttack.links는 정수여야 합니다.`);
-        if (!(unit.atk > 0) || !unit.sustain || !(unit.range > 0))
-            throw new Error(
-                `병종 ${id}의 chainAttack은 atk(피해 틱당 피해)·range·sustain이 필요합니다.`,
-            );
-        for (const other of [...BREATH_EXCLUSIVE, 'breathAttack'])
-            if (hero || unit[other])
-                throw new Error(`병종 ${id}의 chainAttack은 영웅·${other}와 함께 쓸 수 없습니다.`);
-    }
-    // A unit that takes less damage keeps a share in (0, 1]; only a builder can limit it to building.
-    const taken = unit.damageTaken;
-    if (taken !== undefined) {
-        if (!(Number(taken.scale) > 0 && Number(taken.scale) <= 1))
-            throw new Error(`병종 ${id}의 damageTaken.scale은 0보다 크고 1 이하여야 합니다.`);
-        if (taken.whileBuilding && !unit.construction)
-            throw new Error(`병종 ${id}의 damageTaken.whileBuilding은 construction이 필요합니다.`);
-    }
-    const splash = unit.basicSplash;
-    if (
-        splash !== undefined &&
-        !(Number(splash.radius) > 0 && Number(splash.damageRatio) > 0 && unit.atk > 0)
-    )
-        throw new Error(`병종 ${id}의 basicSplash는 양수 radius·damageRatio와 atk가 필요합니다.`);
-    if (unit.ginkgoCloud) {
-        const { radius, durationMs, tickMs, totalDamage, slowPct } = unit.ginkgoCloud;
-        if (
-            !unit.lobAttack ||
-            unit.lobAttack.fuseMs !== 0 ||
-            hero ||
-            !Number.isInteger(radius) ||
-            radius <= 0 ||
-            !Number.isInteger(durationMs) ||
-            !Number.isInteger(tickMs) ||
-            tickMs <= 0 ||
-            durationMs < tickMs ||
-            durationMs % tickMs !== 0 ||
-            !Number.isInteger(unit.atk) ||
-            unit.atk <= 0 ||
-            totalDamage !== unit.atk * 2 ||
-            unit.atk % (durationMs / tickMs) !== 0 ||
-            !(slowPct > 0 && slowPct < 100)
-        )
-            throw new Error(
-                `병종 ${id}의 ginkgoCloud에는 즉시 착탄과 같은 크기의 착탄·장판 피해가 필요합니다.`,
-            );
-    }
-    if (unit.plumAcid) {
-        const { radius, durationMs, maxStacks, bonusPerStack } = unit.plumAcid;
-        if (
-            hero ||
-            unit.ginkgoCloud ||
-            unit.lobAttack?.fuseMs !== 0 ||
-            unit.lobAttack?.explosionRadius !== radius ||
-            ![radius, durationMs, maxStacks, bonusPerStack].every(
-                (value) => Number.isSafeInteger(value) && value > 0,
-            )
-        )
-            throw new Error(
-                `병종 ${id}의 plumAcid는 즉시 터지는 즙탄과 양의 정수 설정이 필요합니다.`,
-            );
-    }
-    if (
-        unit.rapidHitscan &&
-        (hero ||
-            unit.attackVisual?.travel !== 'hitscan' ||
-            !(unit.attackIntervalMs > 0) ||
-            !(unit.atk > 0) ||
-            unit.lobAttack ||
-            unit.thornAttack ||
-            unit.sustain ||
-            unit.canAttackAir)
-    )
-        throw new Error(
-            `병종 ${id}의 rapidHitscan에는 주기와 피해를 가진 지상 즉시 사격이 필요합니다.`,
-        );
-    const bowling = unit.bowlingAttack;
-    if (
-        bowling !== undefined &&
-        !(
-            hero &&
-            typeof bowling.ball === 'string' &&
-            Number.isInteger(bowling.every) &&
-            bowling.every > 1 &&
-            [bowling.windupMs, bowling.swingMs, bowling.followMs, bowling.holdMs].every(
-                (ms) => ms > 0,
-            )
-        )
-    )
-        throw new Error(
-            `병종 ${id}의 bowlingAttack은 영웅의 ball·every(2 이상)·windupMs·swingMs·followMs·holdMs입니다.`,
-        );
-    if (unit.growth !== undefined) validateGrowth(id, unit.growth, unit, hero);
-    if (unit.campaignUpgrade !== undefined)
-        unit.campaignUpgrade = validateCampaignUpgrade(
-            id,
-            unit.campaignUpgrade,
-            unit,
-            parts.payload,
-        );
-    if (unit.workerCard && !unit.construction)
-        throw new Error(`병종 ${id}의 workerCard는 construction이 필요합니다.`);
-    // A hero's shell lands with the hero's landing strike in place of the shell's shock (HeroLandingStrike).
-    const { impact, splash: shellSplash, buildingImpact, landingStrike: strike } = parts.payload;
-    const hasShellShock = !hero && impact > 0 && shellSplash > 0;
-    if (
-        buildingImpact !== undefined &&
-        !(hasShellShock && Number.isFinite(buildingImpact) && buildingImpact > 0)
-    )
-        throw new Error(
-            `병종 ${id}의 buildingImpact는 착탄 충격이 있는 포탄의 양수 위력이어야 합니다.`,
-        );
-    const relaunchImpact = unit.cannonRider?.relaunchImpact;
-    if (
-        relaunchImpact !== undefined &&
-        !(hasShellShock && Number.isFinite(relaunchImpact) && relaunchImpact > 0)
-    )
-        throw new Error(
-            `병종 ${id}의 relaunchImpact는 착탄 충격이 있는 재발사 포탄의 양수 위력이어야 합니다.`,
-        );
-    if (hero !== !!strike)
-        throw new Error(
-            `병종 ${id}: 영웅 포탄만 landingStrike를 가지며 영웅 포탄에는 꼭 있어야 합니다.`,
-        );
-    if (strike?.delivery) {
-        if (Object.keys(strike).join(',') !== 'delivery' || !unit.bowlingAttack)
-            throw new Error(`병종 ${id}의 landingStrike.delivery는 bowlingAttack이 필요합니다.`);
-    } else if (strike) {
-        if (impact !== undefined || shellSplash !== undefined)
-            throw new Error(
-                `병종 ${id}의 영웅 포탄은 착탄 충격(impact·splash) 대신 landingStrike를 씁니다.`,
-            );
-        if (
-            !(
-                strike.radius > 0 &&
-                strike.damage > 0 !== strike.atkRatio > 0 &&
-                strike.retreat?.distance > 0
-            ) ||
-            !['roll', 'hop'].includes(strike.retreat.motion) ||
-            (strike.retreat.motion === 'roll' && !unit.rollAttack) ||
-            (strike.scatter && !(strike.scatter.ring > 0 && Number.isInteger(strike.scatter.count)))
-        )
-            throw new Error(`병종 ${id}의 landingStrike가 잘못되었습니다.`);
-    }
-    if (Number.isFinite(Number(unit.cooldownMs))) unit.cooldown = Number(unit.cooldownMs) / 1000;
-    if (unit.canAttackGround == null) unit.canAttackGround = (unit.atk || 0) > 0;
-    return Object.freeze({
-        id,
-        hero,
-        versusOnly,
-        unit,
-        payload: Object.freeze({ ...parts.payload }),
-        visual: Object.freeze({ ...parts.visual }),
-        card: Object.freeze({ ...parts.card }),
-        help: Object.freeze(help.map((entry) => Object.freeze({ ...entry }))),
-    });
-}

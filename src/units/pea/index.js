@@ -1,7 +1,7 @@
 import { FRONT_LINE_BUNDLE_COST, RESOURCE_SCALE } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const Pea = defineUnit({
+export const Pea = UnitDefinition.defineUnit({
     id: 'pea',
     unit: {
         requiresContactTerrain: true,

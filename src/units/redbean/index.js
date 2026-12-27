@@ -1,7 +1,7 @@
 import { GRAIN_LEAP, RESOURCE_SCALE } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const Redbean = defineUnit({
+export const Redbean = UnitDefinition.defineUnit({
     id: 'redbean',
     unit: {
         requiresContactTerrain: true,

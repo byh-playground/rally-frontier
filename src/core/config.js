@@ -6,16 +6,22 @@
 const FP = 100;
 // Local session policy, deliberately outside canonical gameplay/save rules.
 // A session captures this setting once; changing it only affects the next match.
-const CONFIG = { netcode: { mode: 'lockstep' } };
-function netcodeMode(value = CONFIG.netcode.mode) {
-    if (value !== 'lockstep' && value !== 'rollback')
-        throw new Error('지원하지 않는 동기화 모드: ' + value);
-    return value;
-}
+class SessionNetcodePreference {
+    #mode = 'lockstep';
+    get mode() {
+        return this.#mode;
+    }
+    static validate(value) {
+        if (value !== 'lockstep' && value !== 'rollback')
+            throw new Error('지원하지 않는 동기화 모드: ' + value);
+        return value;
+    }
 
-function setNetcodeMode(value) {
-    CONFIG.netcode.mode = netcodeMode(value);
+    set mode(value) {
+        this.#mode = SessionNetcodePreference.validate(value);
+    }
 }
+const sessionNetcode = new SessionNetcodePreference();
 
 // Authoritative time contract:
 // - balance/design data uses integer milliseconds
@@ -38,12 +44,11 @@ const STATE_PUBLISH_HZ = 10;
 const STATE_PUBLISH_INTERVAL_MS = 1000 / STATE_PUBLISH_HZ;
 
 export {
-    CONFIG,
+    sessionNetcode,
+    SessionNetcodePreference,
     FP,
     LAUNCH_HOLD_ARM_MS,
     LAUNCH_HOLD_DRAG_PX,
     STATE_PUBLISH_HZ,
     STATE_PUBLISH_INTERVAL_MS,
-    netcodeMode,
-    setNetcodeMode,
 };

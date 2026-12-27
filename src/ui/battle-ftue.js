@@ -4,185 +4,192 @@ import { BuildingDefinition } from '../definitions/buildings.js';
 import { CAPTURE_RADIUS } from '../definitions/combat-rules.js';
 import { UnitDefinition } from '../definitions/units.js';
 import { ConstructionRules } from '../sim/construction-rules.js';
-
-// A local presentation hint, never a command, saved game field, or network state.
-export function chargeFeedback(heldMs, target = null) {
-    const held = Math.max(0, Math.round(heldMs));
-    const power = LaunchRules.power(held);
-    const phase = LaunchRules.overheated(held)
-        ? 'overheated'
-        : power >= 1
-          ? 'full'
-          : target === 'practice' || target === 'capture'
-            ? 'target'
-            : 'charging';
-    const label =
-        phase === 'overheated'
-            ? t('과열 · 발사 불가')
-            : target === 'capture'
-              ? t('거점으로 집결 · 떼기')
-              : phase === 'full'
-                ? target === 'capture-miss'
-                    ? t('거점 범위 밖')
-                    : t('최대 · 지금 떼기')
-                : phase === 'target'
-                  ? t('표적 조준 · 떼기')
-                  : msg('충전 {0}%', Math.floor(power * 100));
-    return { power, phase, label };
-}
-
-const pointOf = (s, id) => s.capturePoints?.find((point) => point.id === id);
-const activeBuilding = (s, point) =>
-    s.buildings?.find((b) => b.id === point?.outpostId && b.alive !== false);
-
-function pointGuide(s, point, side, kind, label) {
-    if (!point) return null;
-    const building = activeBuilding(s, point);
-    if (building?.construction && building.side === side)
-        label =
-            s.wallet[side] <= 0
-                ? t('식량 대기 · 건설 재개')
-                : msg(
-                      '건설 {0}%',
-                      Math.floor(ConstructionRules.progress(building.construction) * 100),
-                  );
-    return { id: point.id, x: point.x, y: point.y, kind, label };
-}
-
-export function campaignGuide(stage, s, side) {
-    if (!stage || !s || side !== 0) return null;
-    const practice = stage.practice;
-    if (practice && s.campaignPractice?.doneTick === null) {
-        const target = s.units?.find((u) => u.practiceTarget && u.alive !== false);
-        if (target)
-            return {
-                id: target.id,
-                x: target.x,
-                y: target.y,
-                kind: 'practice',
-                label:
-                    stage.id === 'paddy-first-shot' && !s.launchStats?.launches?.[side]
-                        ? t('표적 쪽을 꾹 누르기')
-                        : msg('{0}로 표적 공격', t(UnitDefinition.get(practice.card).name)),
-            };
-        const id = practice.built ?? practice.clamp ?? practice.building;
-        return pointGuide(s, pointOf(s, id), side, 'practice', t('연습 목표'));
-    }
-    if (stage.mission?.firstCapture && !s.campaignMission?.firstCaptureComplete) {
-        const point = pointOf(s, stage.mission.firstCapture);
-        if (!point) return null;
-        const captureAim = point.owner == null && point.enabled;
+export class BattleGuide {
+    // A local presentation hint, never a command, saved game field, or network state.
+    static chargeFeedback(heldMs, target = null) {
+        const held = Math.max(0, Math.round(heldMs));
+        const power = LaunchRules.power(held);
+        const phase = LaunchRules.overheated(held)
+            ? 'overheated'
+            : power >= 1
+              ? 'full'
+              : target === 'practice' || target === 'capture'
+                ? 'target'
+                : 'charging';
         const label =
-            point.owner != null && point.owner !== side
-                ? t('적 거점 공격')
-                : captureAim
-                  ? t('거점 쪽을 꾹 누르기')
-                  : t('병력 보내기');
-        return {
-            ...pointGuide(s, point, side, 'capture', label),
-            captureAim,
-        };
+            phase === 'overheated'
+                ? t('과열 · 발사 불가')
+                : target === 'capture'
+                  ? t('거점으로 집결 · 떼기')
+                  : phase === 'full'
+                    ? target === 'capture-miss'
+                        ? t('거점 범위 밖')
+                        : t('최대 · 지금 떼기')
+                    : phase === 'target'
+                      ? t('표적 조준 · 떼기')
+                      : msg('충전 {0}%', Math.floor(power * 100));
+        return { power, phase, label };
     }
-    if (stage.id === 'paddy-first-shot' && s.campaignMission?.firstCaptureComplete) {
-        const point = pointOf(s, stage.mission.firstCapture);
-        if (
-            point?.owner === side &&
-            (point.harvest?.deliveredAmount ?? 0) === 0 &&
-            s.wallet[side] < LaunchRules.walletCap
-        ) {
-            const gathering = s.units?.some(
-                (unit) =>
-                    unit.side === side &&
-                    unit.alive !== false &&
-                    unit.harvestJob?.pointId === point.id,
+    static pointOf(s, id) {
+        return s.capturePoints?.find((point) => point.id === id);
+    }
+    static activeBuilding(s, point) {
+        return s.buildings?.find((b) => b.id === point?.outpostId && b.alive !== false);
+    }
+    static pointGuide(s, point, side, kind, label) {
+        if (!point) return null;
+        const building = BattleGuide.activeBuilding(s, point);
+        if (building?.construction && building.side === side)
+            label =
+                s.wallet[side] <= 0
+                    ? t('식량 대기 · 건설 재개')
+                    : msg(
+                          '건설 {0}%',
+                          Math.floor(ConstructionRules.progress(building.construction) * 100),
+                      );
+        return { id: point.id, x: point.x, y: point.y, kind, label };
+    }
+    static campaignGuide(stage, s, side) {
+        if (!stage || !s || side !== 0) return null;
+        const practice = stage.practice;
+        if (practice && s.campaignPractice?.doneTick === null) {
+            const target = s.units?.find((u) => u.practiceTarget && u.alive !== false);
+            if (target)
+                return {
+                    id: target.id,
+                    x: target.x,
+                    y: target.y,
+                    kind: 'practice',
+                    label:
+                        stage.id === 'paddy-first-shot' && !s.launchStats?.launches?.[side]
+                            ? t('표적 쪽을 꾹 누르기')
+                            : msg('{0}로 표적 공격', t(UnitDefinition.get(practice.card).name)),
+                };
+            const id = practice.built ?? practice.clamp ?? practice.building;
+            return BattleGuide.pointGuide(
+                s,
+                BattleGuide.pointOf(s, id),
+                side,
+                'practice',
+                t('연습 목표'),
             );
-            if (gathering) return pointGuide(s, point, side, 'harvest', t('식량 운반 중'));
-            const troopsNearby = s.units?.some(
-                (unit) =>
-                    unit.side === side &&
-                    unit.alive !== false &&
-                    (unit.x - point.x) ** 2 + (unit.y - point.y) ** 2 <= CAPTURE_RADIUS ** 2,
+        }
+        if (stage.mission?.firstCapture && !s.campaignMission?.firstCaptureComplete) {
+            const point = BattleGuide.pointOf(s, stage.mission.firstCapture);
+            if (!point) return null;
+            const captureAim = point.owner == null && point.enabled;
+            const label =
+                point.owner != null && point.owner !== side
+                    ? t('적 거점 공격')
+                    : captureAim
+                      ? t('거점 쪽을 꾹 누르기')
+                      : t('병력 보내기');
+            return {
+                ...BattleGuide.pointGuide(s, point, side, 'capture', label),
+                captureAim,
+            };
+        }
+        if (stage.id === 'paddy-first-shot' && s.campaignMission?.firstCaptureComplete) {
+            const point = BattleGuide.pointOf(s, stage.mission.firstCapture);
+            if (
+                point?.owner === side &&
+                (point.harvest?.deliveredAmount ?? 0) === 0 &&
+                s.wallet[side] < LaunchRules.walletCap
+            ) {
+                const gathering = s.units?.some(
+                    (unit) =>
+                        unit.side === side &&
+                        unit.alive !== false &&
+                        unit.harvestJob?.pointId === point.id,
+                );
+                if (gathering)
+                    return BattleGuide.pointGuide(s, point, side, 'harvest', t('식량 운반 중'));
+                const troopsNearby = s.units?.some(
+                    (unit) =>
+                        unit.side === side &&
+                        unit.alive !== false &&
+                        (unit.x - point.x) ** 2 + (unit.y - point.y) ** 2 <= CAPTURE_RADIUS ** 2,
+                );
+                return troopsNearby
+                    ? BattleGuide.pointGuide(s, point, side, 'harvest', t('식량 준비 중'))
+                    : BattleGuide.pointGuide(s, point, side, 'capture', t('병력 보내기'));
+            }
+            const enemy = s.buildings?.find(
+                (b) =>
+                    b.side !== side && b.alive !== false && BuildingDefinition.isMainBase(b.type),
             );
-            return troopsNearby
-                ? pointGuide(s, point, side, 'harvest', t('식량 준비 중'))
-                : pointGuide(s, point, side, 'capture', t('병력 보내기'));
+            if (enemy)
+                return { id: enemy.id, x: enemy.x, y: enemy.y, kind: 'base', label: t('적 본진') };
         }
-        const enemy = s.buildings?.find(
-            (b) => b.side !== side && b.alive !== false && BuildingDefinition.isMainBase(b.type),
-        );
-        if (enemy)
-            return { id: enemy.id, x: enemy.x, y: enemy.y, kind: 'base', label: t('적 본진') };
+        return null;
     }
-    return null;
-}
-
-export function oilGuide(s, side) {
-    const cannons = LaunchRules.launchCannons(s, side);
-    let nearest = null,
-        distance = Infinity;
-    for (const point of s.capturePoints ?? []) {
-        if (point.resourceType !== 'premium' || point.owner === side || point.enabled === false)
-            continue;
-        const d = Math.min(...cannons.map((b) => Math.hypot(point.x - b.x, point.y - b.y)));
-        if (d < distance) {
-            distance = d;
-            nearest = point;
+    static oilGuide(s, side) {
+        const cannons = LaunchRules.launchCannons(s, side);
+        let nearest = null,
+            distance = Infinity;
+        for (const point of s.capturePoints ?? []) {
+            if (point.resourceType !== 'premium' || point.owner === side || point.enabled === false)
+                continue;
+            const d = Math.min(...cannons.map((b) => Math.hypot(point.x - b.x, point.y - b.y)));
+            if (d < distance) {
+                distance = d;
+                nearest = point;
+            }
         }
+        return BattleGuide.pointGuide(s, nearest, side, 'oil', t('기름 거점'));
     }
-    return pointGuide(s, nearest, side, 'oil', t('기름 거점'));
-}
-
-// Compact silhouettes are generated from the same volley geometry as the aiming rings.
-// Single ordinary shells need no badge. No extra card row or new gameplay data.
-export function patternMarkup(type) {
-    const grain = LaunchRules.grain(type);
-    if (!grain || LaunchRules.isHeroType(type)) return '';
-    const fire = grain.fire;
-    if (fire.mode === 'single' && !grain.airReleaseHeight) return '';
-    let art;
-    if (fire.mode === 'bounce')
-        art =
-            '<path d="M2 18Q6 2 12 18Q16 7 21 18Q24 12 27 18"/><circle cx="12" cy="18" r="1.8"/><circle cx="21" cy="18" r="1.8"/><circle cx="27" cy="18" r="1.8"/>';
-    else if (fire.mode === 'airSplit')
-        art =
-            '<path d="M14 25V17M14 17L3 5M14 17L8 4M14 17V3M14 17L20 4M14 17L25 5"/><circle cx="14" cy="17" r="2"/>';
-    else if (grain.airReleaseHeight)
-        art =
-            '<path d="M14 25V12M4 11Q14 0 24 11M4 11L14 16L24 11"/><circle cx="14" cy="19" r="2"/>';
-    else {
-        const cannon = { type: BuildingDefinition.forRole('mainBase'), x: 1500, y: 1500 };
-        const shots = LaunchRules.volley(
-            type,
-            { x: cannon.x, y: cannon.y - LaunchRules.maxReachOf(type) },
-            cannon,
-            { width: 3000, height: 3000 },
-        );
-        const minX = Math.min(...shots.map((p) => p.x)),
-            maxX = Math.max(...shots.map((p) => p.x)),
-            minY = Math.min(...shots.map((p) => p.y)),
-            maxY = Math.max(...shots.map((p) => p.y));
-        const span = Math.max(1, maxX - minX, maxY - minY);
-        const scale = 18 / span;
-        const ordered = fire.mode === 'burst';
-        const dots = shots.map((p, i) => {
-            const x = 14 + (p.x - (minX + maxX) / 2) * scale;
-            const y = 12 + (p.y - (minY + maxY) / 2) * scale;
-            return { x: Math.round(x), y: Math.round(y), i };
-        });
-        art =
-            (ordered && span > 1
-                ? '<path d="M' + dots.map((p) => p.x + ' ' + p.y).join('L') + '"/>'
-                : '') +
-            dots.map((p) => '<circle cx="' + p.x + '" cy="' + p.y + '" r="2.3"/>').join('');
-        if (span === 1 && shots.length > 1)
+    // Compact silhouettes are generated from the same volley geometry as the aiming rings.
+    // Single ordinary shells need no badge. No extra card row or new gameplay data.
+    static patternMarkup(type) {
+        const grain = LaunchRules.grain(type);
+        if (!grain || LaunchRules.isHeroType(type)) return '';
+        const fire = grain.fire;
+        if (fire.mode === 'single' && !grain.airReleaseHeight) return '';
+        let art;
+        if (fire.mode === 'bounce')
             art =
-                '<circle cx="14" cy="12" r="6"/><circle cx="14" cy="12" r="2.5"/><path d="M14 21v4M7 23h14"/>';
+                '<path d="M2 18Q6 2 12 18Q16 7 21 18Q24 12 27 18"/><circle cx="12" cy="18" r="1.8"/><circle cx="21" cy="18" r="1.8"/><circle cx="27" cy="18" r="1.8"/>';
+        else if (fire.mode === 'airSplit')
+            art =
+                '<path d="M14 25V17M14 17L3 5M14 17L8 4M14 17V3M14 17L20 4M14 17L25 5"/><circle cx="14" cy="17" r="2"/>';
+        else if (grain.airReleaseHeight)
+            art =
+                '<path d="M14 25V12M4 11Q14 0 24 11M4 11L14 16L24 11"/><circle cx="14" cy="19" r="2"/>';
+        else {
+            const cannon = { type: BuildingDefinition.forRole('mainBase'), x: 1500, y: 1500 };
+            const shots = LaunchRules.volley(
+                type,
+                { x: cannon.x, y: cannon.y - LaunchRules.maxReachOf(type) },
+                cannon,
+                { width: 3000, height: 3000 },
+            );
+            const minX = Math.min(...shots.map((p) => p.x)),
+                maxX = Math.max(...shots.map((p) => p.x)),
+                minY = Math.min(...shots.map((p) => p.y)),
+                maxY = Math.max(...shots.map((p) => p.y));
+            const span = Math.max(1, maxX - minX, maxY - minY);
+            const scale = 18 / span;
+            const ordered = fire.mode === 'burst';
+            const dots = shots.map((p, i) => {
+                const x = 14 + (p.x - (minX + maxX) / 2) * scale;
+                const y = 12 + (p.y - (minY + maxY) / 2) * scale;
+                return { x: Math.round(x), y: Math.round(y), i };
+            });
+            art =
+                (ordered && span > 1
+                    ? '<path d="M' + dots.map((p) => p.x + ' ' + p.y).join('L') + '"/>'
+                    : '') +
+                dots.map((p) => '<circle cx="' + p.x + '" cy="' + p.y + '" r="2.3"/>').join('');
+            if (span === 1 && shots.length > 1)
+                art =
+                    '<circle cx="14" cy="12" r="6"/><circle cx="14" cy="12" r="2.5"/><path d="M14 21v4M7 23h14"/>';
+        }
+        return (
+            '<svg class="launch-pattern-icon" aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+            art +
+            '</svg>'
+        );
     }
-    return (
-        '<svg class="launch-pattern-icon" aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
-        art +
-        '</svg>'
-    );
 }
 
 export class BattleFtue {
@@ -192,8 +199,8 @@ export class BattleFtue {
 
     static update(stage, s, side, card) {
         this.target =
-            campaignGuide(stage, s, side) ??
-            (performance.now() < this.oilUntil ? oilGuide(s, side) : null);
+            BattleGuide.campaignGuide(stage, s, side) ??
+            (performance.now() < this.oilUntil ? BattleGuide.oilGuide(s, side) : null);
         const root = document.getElementById('gameScreen');
         root.toggleAttribute('data-ftue-target', !!this.target);
         const target = this.target;

@@ -1,9 +1,9 @@
 import { HERO_MOVE_SPEED, HERO_POISE, HERO_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
 const BANANA_ATK = 24;
 
-export const Banana = defineUnit({
+export const Banana = UnitDefinition.defineUnit({
     id: 'banana',
     hero: true,
     unit: {

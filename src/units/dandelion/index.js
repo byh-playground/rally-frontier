@@ -1,7 +1,7 @@
 import { BASIC_MELEE, RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const Dandelion = defineUnit({
+export const Dandelion = UnitDefinition.defineUnit({
     id: 'dandelion',
     // 쌀처럼 약한 근접 떼. 투입 뒤 한 번만 솜털로 날아 적 앞에 내려앉는다(UnitFlight).
     unit: {

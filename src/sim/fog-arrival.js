@@ -10,7 +10,7 @@
 // arrivals. Events: `fogArrivalWarn { arrival, x, y, arriveTick }` and `fogArrive { x, y, radius }`.
 import { UnitDefinition } from '../definitions/units.js';
 import { Blight } from './blight.js';
-import { scaleFormations } from '../definitions/campaign-pace.js';
+import { CampaignPace } from '../definitions/campaign-pace.js';
 import { CampaignMission } from './campaign-mission.js';
 import { LaunchRules } from './launch-rules.js';
 
@@ -80,7 +80,7 @@ export class FogArrival {
             }
             CampaignMission.spawnFormations(
                 sim,
-                scaleFormations([arrival.formation], sim.rules.campaign.pace),
+                CampaignPace.scaleFormations([arrival.formation], sim.rules.campaign.pace),
             );
             state.arrived[i] = true;
             sim.events.push({

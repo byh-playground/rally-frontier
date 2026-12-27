@@ -12,7 +12,7 @@
 // what lies behind its far edge, and a wall is hidden by the top it carries unless it faces the viewer. That order
 // holds for both players, so the mesh is still built once.
 import { PROP_SHADOWS } from './map-look-props.js';
-import { clamp, lerp, pointInPolygon, randomSource } from './map-look-layout.js';
+import { LandscapeLayout } from './map-look-layout.js';
 import { PADDY_ATLAS_HALF_SIZE, paddyHeightSampler } from './paddy-atlas.js';
 import { GROUND_GPU_FLOATS, SurfaceMaterial as M } from './world-cel.js';
 
@@ -26,7 +26,12 @@ const rgba = (hex, alpha = 1) => [...channels(hex), alpha];
 const mix = (from, to, t, alpha = 1) => {
     const a = channels(from),
         b = channels(to);
-    return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t), alpha];
+    return [
+        LandscapeLayout.lerp(a[0], b[0], t),
+        LandscapeLayout.lerp(a[1], b[1], t),
+        LandscapeLayout.lerp(a[2], b[2], t),
+        alpha,
+    ];
 };
 const clear = (color) => [color[0], color[1], color[2], 0];
 
@@ -286,7 +291,7 @@ class GroundMesh {
         const radius =
                 points.reduce((sum, p) => sum + Math.hypot(p[0] - centre[0], p[1] - centre[1]), 0) /
                 points.length,
-            k = clamp(feather / (radius || 1), 0, 0.95),
+            k = LandscapeLayout.clamp(feather / (radius || 1), 0, 0.95),
             inner = scaled(points, centre[0], centre[1], 1 - k),
             outer = scaled(points, centre[0], centre[1], 1 + k),
             none = clear(color);
@@ -552,8 +557,8 @@ function packGround({ array, length }) {
     const out = new Float32Array((length / GROUND_VERTEX_FLOATS) * GROUND_GPU_FLOATS);
     for (let i = 0, j = 0; i < length; i += GROUND_VERTEX_FLOATS, j += GROUND_GPU_FLOATS) {
         for (let k = 0; k < 8; k++) out[j + k] = array[i + k];
-        const nx = Math.round(clamp(array[i + 8], -1, 1) * 127) + 127;
-        const ny = Math.round(clamp(array[i + 9], -1, 1) * 127) + 127;
+        const nx = Math.round(LandscapeLayout.clamp(array[i + 8], -1, 1) * 127) + 127;
+        const ny = Math.round(LandscapeLayout.clamp(array[i + 9], -1, 1) * 127) + 127;
         out[j + 8] = nx + ny * 256 + array[i + 10] * 65536;
     }
     return out;
@@ -597,7 +602,11 @@ export function buildGroundMesh(
     };
     // Aerial perspective beyond the boundary: the further out, the closer to the haze colour.
     const hazeAt = (x, y) =>
-        clamp(Math.hypot(Math.max(0, -x, x - W), Math.max(0, -y, y - H)) / 3000, 0, 0.72);
+        LandscapeLayout.clamp(
+            Math.hypot(Math.max(0, -x, x - W), Math.max(0, -y, y - H)) / 3000,
+            0,
+            0.72,
+        );
     const hazed = (hex, x, y, alpha = 1) => mix(hex, pal.haze, hazeAt(x, y), alpha);
     // The rectangle `mx` beyond the map's sides and `my` beyond its top and bottom, clockwise from the top left.
     const around = (mx, my) => [
@@ -632,7 +641,7 @@ export function buildGroundMesh(
     mesh.quad(...around(0, 0), ringColor);
     for (let ring = 0; ring < 6; ring++) {
         const m = 200 + ring * 380,
-            color = mix(pal.outside.ring, pal.haze, clamp(m / 2200, 0, 0.6));
+            color = mix(pal.outside.ring, pal.haze, LandscapeLayout.clamp(m / 2200, 0, 0.6));
         frame(around(ringAt, ringAt), around(m, m), ringColor, color);
         ringColor = color;
         ringAt = m;
@@ -660,7 +669,10 @@ export function buildGroundMesh(
         if (!paddyRelief) mesh.quad(...paddy.quad, bund);
         else {
             // Trapezoids share the real outer and inner boundaries of the painted bund.
-            const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+            const mix = (a, b, t) => [
+                LandscapeLayout.lerp(a[0], b[0], t),
+                LandscapeLayout.lerp(a[1], b[1], t),
+            ];
             for (let i = 0; i < 4; i++) {
                 const j = (i + 1) % 4,
                     a = paddy.quad[i],
@@ -686,7 +698,7 @@ export function buildGroundMesh(
             const glint = hazed(o.waterGlint, mx, my);
             mesh.quad(
                 ...inner,
-                face.map((v, i) => lerp(v, glint[i], 0.55)),
+                face.map((v, i) => LandscapeLayout.lerp(v, glint[i], 0.55)),
                 face,
                 face,
                 face,
@@ -995,7 +1007,7 @@ export function buildGroundMesh(
     }
     // Roots reaching into a path from its edges, here and there along it.
     function pathRoots() {
-        const R = randomSource(seedText)('roots');
+        const R = LandscapeLayout.randomSource(seedText)('roots');
         for (const lane of lanes) {
             let walked = 0,
                 next = 60 + R() * 120;
@@ -1012,8 +1024,8 @@ export function buildGroundMesh(
                         to = from * (0.6 - R() * 0.4),
                         lean = (R() - 0.5) * 44,
                         at = (across, along) => [
-                            lerp(a[0], b[0], t) - ty * across + tx * along,
-                            lerp(a[1], b[1], t) + tx * across + ty * along,
+                            LandscapeLayout.lerp(a[0], b[0], t) - ty * across + tx * along,
+                            LandscapeLayout.lerp(a[1], b[1], t) + tx * across + ty * along,
                         ];
                     mesh.stroke(
                         [at(from, 0), at((from + to) / 2, lean * 0.7), at(to, lean)],
@@ -1033,8 +1045,16 @@ export function buildGroundMesh(
             run = Math.hypot(c[0] - a[0], c[1] - a[1]),
             steps = Math.max(4, Math.round(run / rampRule.treadSpacing)),
             at = (t, v) => [
-                lerp(lerp(a[0], b[0], t), lerp(c[0], d[0], t), v),
-                lerp(lerp(a[1], b[1], t), lerp(c[1], d[1], t), v),
+                LandscapeLayout.lerp(
+                    LandscapeLayout.lerp(a[0], b[0], t),
+                    LandscapeLayout.lerp(c[0], d[0], t),
+                    v,
+                ),
+                LandscapeLayout.lerp(
+                    LandscapeLayout.lerp(a[1], b[1], t),
+                    LandscapeLayout.lerp(c[1], d[1], t),
+                    v,
+                ),
             ];
         for (let k = 1; k < steps; k++) {
             const v = k / steps,
@@ -1093,14 +1113,22 @@ export function buildGroundMesh(
     mesh.material = M.timber;
     const bridgeRule = theme.bridges,
         timber = pal.bridge,
-        plankRandom = randomSource(seedText)('planks');
+        plankRandom = LandscapeLayout.randomSource(seedText)('planks');
     for (const bridge of look.bridges) {
         const [p0, p1, p2, p3] = bridge.corners,
             // The part of the deck between `t0` and `t1` of the way along it and `v0` and `v1` of the way across.
             strip = (t0, t1, v0, v1, color) => {
                 const at = (t, v) => [
-                    lerp(lerp(p0[0], p1[0], t), lerp(p3[0], p2[0], t), v),
-                    lerp(lerp(p0[1], p1[1], t), lerp(p3[1], p2[1], t), v),
+                    LandscapeLayout.lerp(
+                        LandscapeLayout.lerp(p0[0], p1[0], t),
+                        LandscapeLayout.lerp(p3[0], p2[0], t),
+                        v,
+                    ),
+                    LandscapeLayout.lerp(
+                        LandscapeLayout.lerp(p0[1], p1[1], t),
+                        LandscapeLayout.lerp(p3[1], p2[1], t),
+                        v,
+                    ),
                 ];
                 mesh.quad(at(t0, v0), at(t1, v0), at(t1, v1), at(t0, v1), color);
             },
@@ -1195,7 +1223,8 @@ export function buildGroundMesh(
                 gap = 5 / radius;
             for (let i = 0; i < count; i++) {
                 const ends = [i, i + 1].map((k, n) => {
-                    const a = lerp(arc.start, arc.end, k / count) + (n ? -gap : gap);
+                    const a =
+                        LandscapeLayout.lerp(arc.start, arc.end, k / count) + (n ? -gap : gap);
                     return [base.x + Math.cos(a) * radius, base.y + Math.sin(a) * radius];
                 });
                 mesh.offset(5, 6 * GS, () => mesh.stroke(ends, width, rgba(c.logLine, 0.3)));
@@ -1240,7 +1269,12 @@ export function buildGroundMesh(
                         wx,
                         wy,
                         sample(u, v),
-                        [lerp(u0, u1, u), lerp(v0, v1, v), entry, -1],
+                        [
+                            LandscapeLayout.lerp(u0, u1, u),
+                            LandscapeLayout.lerp(v0, v1, v),
+                            entry,
+                            -1,
+                        ],
                         nx * cos - ny * sin,
                         nx * sin + ny * cos,
                     );
@@ -1415,7 +1449,7 @@ export function buildGroundMesh(
         tiers = raiseField(mesh.data, field, terrain.triangles, HS, out),
         wallRule = theme.terrain.wall,
         shadowRule = theme.terrain.shadow,
-        R = randomSource(seedText)('terrain');
+        R = LandscapeLayout.randomSource(seedText)('terrain');
     // The field has been cut and copied: its doubles are not needed any more.
     mesh.data = null;
     // The field's own level is a stage of the painting even when nothing was cut onto it: walls stand on it and
@@ -1444,11 +1478,11 @@ export function buildGroundMesh(
                 at = (distance, v) => {
                     const t = distance / length;
                     return [
-                        lerp(a[0], b[0], t),
-                        lerp(a[1], b[1], t),
-                        lerp(
-                            lerp(face.low[0], face.low[1], t),
-                            lerp(face.high[0], face.high[1], t),
+                        LandscapeLayout.lerp(a[0], b[0], t),
+                        LandscapeLayout.lerp(a[1], b[1], t),
+                        LandscapeLayout.lerp(
+                            LandscapeLayout.lerp(face.low[0], face.low[1], t),
+                            LandscapeLayout.lerp(face.high[0], face.high[1], t),
                             v,
                         ),
                     ];
@@ -1499,7 +1533,7 @@ export function buildGroundMesh(
                 // Every other course starts half a stone back.
                 let from = course % 2 ? -wallRule.stone[0] / 2 : 0;
                 while (from < length) {
-                    const width = lerp(wallRule.stone[0], wallRule.stone[1], R()),
+                    const width = LandscapeLayout.lerp(wallRule.stone[0], wallRule.stone[1], R()),
                         t0 = Math.max(0, from + 3),
                         t1 = Math.min(length, from + width - 3),
                         tone = rgba(tones[Math.floor(R() * tones.length)]);
@@ -1565,7 +1599,7 @@ export function buildGroundMesh(
                     squash = Math.hypot(sx, sy);
                 while (next <= walked + length) {
                     const t = (next - walked) / length,
-                        size = lerp(capRule.length[0], capRule.length[1], R()),
+                        size = LandscapeLayout.lerp(capRule.length[0], capRule.length[1], R()),
                         rx = Math.max(capRule.thickness, (size / 2) * squash),
                         ry = capRule.thickness,
                         tone = rise.caps[Math.floor(R() * rise.caps.length)],
@@ -1584,11 +1618,15 @@ export function buildGroundMesh(
                                 ).slice(0, -1),
                                 color,
                             );
-                    caps.upright(lerp(x0, x1, t), lerp(y0, y1, t), () => {
-                        oval(3, 5, 1, 1, rgba(rise.capShade, 0.5));
-                        oval(0, 0, 1, 1, rgba(tone));
-                        oval(-2, -3, 0.5, 0.42, rgba(rise.capLight, 0.6));
-                    });
+                    caps.upright(
+                        LandscapeLayout.lerp(x0, x1, t),
+                        LandscapeLayout.lerp(y0, y1, t),
+                        () => {
+                            oval(3, 5, 1, 1, rgba(rise.capShade, 0.5));
+                            oval(0, 0, 1, 1, rgba(tone));
+                            oval(-2, -3, 0.5, 0.42, rgba(rise.capLight, 0.6));
+                        },
+                    );
                     next += size + capRule.gap;
                 }
                 walked += length;

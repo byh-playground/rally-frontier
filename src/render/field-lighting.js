@@ -1,4 +1,4 @@
-import { bridgeBlocksLight } from './field-light-occlusion.js';
+import { FieldLightOcclusion } from './field-light-occlusion.js';
 import { FieldLightHalos } from './field-light-halos.js';
 
 const FLASHES = Object.freeze({
@@ -60,7 +60,7 @@ export class FieldLighting {
         }
     }
     blocked(f, x, z, height) {
-        return bridgeBlocksLight(this.atlas, f.x, f.z, f.height, x, z, height);
+        return FieldLightOcclusion.bridgeBlocksLight(this.atlas, f.x, f.z, f.height, x, z, height);
     }
     drawHalos(r) {
         this.halos.draw(r, this);

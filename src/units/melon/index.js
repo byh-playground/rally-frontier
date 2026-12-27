@@ -1,5 +1,5 @@
 import { COCONUT_MASS, HERO_DASH, HERO_MOVE_SPEED, HERO_POISE, HERO_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 import { VIEW_W } from '../../definitions/world-rules.js';
 
 const MELON_SIZE = 30;
@@ -16,7 +16,7 @@ const RECOVERY = Object.freeze({
     pickupMs: 200,
 });
 
-export const Melon = defineUnit({
+export const Melon = UnitDefinition.defineUnit({
     id: 'melon',
     hero: true,
     // A match card only: never a campaign deck's, and in the match deck editor from the start.

@@ -1,10 +1,10 @@
-import { bakePropLighting, SurfaceMaterial } from './world-cel.js';
+import { SurfaceMaterial, WorldCelLighting } from './world-cel.js';
 // The standing props of a map (map-look-layout.js): stone piles, trees, flags, fences, bridge railings, farm things,
 // landmarks.
 // Each prop is built once as flat-coloured triangle fans in its own upright frame (x right, y down, world units, the
 // foot at the origin), so drawing one is a projection of its foot and a copy of its vertices. Every part is opaque:
 // props write depth and are hidden by, or hide, the units around them. Their soft shadows are painted on the ground.
-import { clamp, lerp, randomSource } from './map-look-layout.js';
+import { LandscapeLayout } from './map-look-layout.js';
 
 const TAU = Math.PI * 2;
 const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -31,6 +31,30 @@ export const PROP_SHADOWS = Object.freeze({
 
 // Collects one prop's parts. A fan is star-shaped about its first vertex.
 class PropShape {
+    bakeLighting(kind) {
+        const material = WorldCelLighting.propMaterial(kind);
+        const rx = Math.max(1, (this.right - this.left) * 0.5),
+            ry = Math.max(1, (this.bottom - this.top) * 0.5);
+        for (const part of this.parts) {
+            let x = 0,
+                y = 0;
+            for (let i = 0; i < part.points.length; i += 2) {
+                x += part.points[i];
+                y += part.points[i + 1];
+            }
+            const count = part.points.length / 2;
+            const u = (x / count - this.left - rx) / rx;
+            const v = (y / count - this.top - ry) / ry;
+            const normal = part.normal ?? [u * 0.94, v * 0.74 - 0.2, 0.72];
+            part.textureNormal = normal;
+            // Team fabric keeps its faction albedo; its fold, weave and roughness are independent.
+            part.textureMaterial =
+                part.team == null ? (part.materialOverride ?? material) : SurfaceMaterial.cloth;
+            const gain = WorldCelLighting.exposure(...normal, part.textureMaterial);
+            part.litGain = gain;
+            part.litColor = part.color?.map((c, i) => (i < 3 ? Math.min(1, c * gain[i]) : c));
+        }
+    }
     constructor(scale = 1) {
         this.scale = scale;
         this.parts = [];
@@ -120,25 +144,35 @@ export function buildMapProps(look, theme, projection, seedText) {
         p = pal.prop,
         haze = channels(pal.haze),
         { width: W, height: H } = look,
-        random = randomSource(seedText),
+        random = LandscapeLayout.randomSource(seedText),
         props = [];
     // Colours at a place: beyond the boundary they drift towards the haze, like the ground under them.
     const tint = (x, y) => {
-        const amount = clamp(
+        const amount = LandscapeLayout.clamp(
             Math.hypot(Math.max(0, -x, x - W), Math.max(0, -y, y - H)) / 3000,
             0,
             0.72,
         );
         const at = (hex, extra = 0) => {
             const c = channels(hex),
-                t = clamp(amount + extra, 0, 0.8);
-            return [lerp(c[0], haze[0], t), lerp(c[1], haze[1], t), lerp(c[2], haze[2], t), 1];
+                t = LandscapeLayout.clamp(amount + extra, 0, 0.8);
+            return [
+                LandscapeLayout.lerp(c[0], haze[0], t),
+                LandscapeLayout.lerp(c[1], haze[1], t),
+                LandscapeLayout.lerp(c[2], haze[2], t),
+                1,
+            ];
         };
         // A quieter outline than the units': the line colour pulled halfway to the fill.
         at.line = (lineHex, fillHex) => {
             const a = at(lineHex, 0.12),
                 b = at(fillHex);
-            return [lerp(a[0], b[0], 0.45), lerp(a[1], b[1], 0.45), lerp(a[2], b[2], 0.45), 1];
+            return [
+                LandscapeLayout.lerp(a[0], b[0], 0.45),
+                LandscapeLayout.lerp(a[1], b[1], 0.45),
+                LandscapeLayout.lerp(a[2], b[2], 0.45),
+                1,
+            ];
         };
         return at;
     };
@@ -147,7 +181,7 @@ export function buildMapProps(look, theme, projection, seedText) {
     // A prop stands at the height of the ground under its foot; one on a bridge deck belongs to that deck's layer
     // (`bridgeId`), as the units crossing the bridge do.
     const add = (x, y, front, shape, kind) => {
-        bakePropLighting(shape, kind);
+        shape.bakeLighting(kind);
         props.push({
             kind,
             x,
@@ -631,9 +665,9 @@ export function buildMapProps(look, theme, projection, seedText) {
                 [low, high] = (R() < 0.5 ? pal.rock.warm : pal.rock.cool).map(channels),
                 mossShare = theme.blockers.moss,
                 shade = (l) => [
-                    lerp(low[0], high[0], l),
-                    lerp(low[1], high[1], l),
-                    lerp(low[2], high[2], l),
+                    LandscapeLayout.lerp(low[0], high[0], l),
+                    LandscapeLayout.lerp(low[1], high[1], l),
+                    LandscapeLayout.lerp(low[2], high[2], l),
                     1,
                 ];
             for (let i = 0; i < count; i++) {
@@ -656,7 +690,9 @@ export function buildMapProps(look, theme, projection, seedText) {
             );
             // The footprint's outline goes under the faces: only the silhouette's foot shows.
             const line = channels(pal.rock.line),
-                edge = shade(0.3).map((v, i) => (i < 3 ? lerp(v, line[i], 0.5) : 1));
+                edge = shade(0.3).map((v, i) =>
+                    i < 3 ? LandscapeLayout.lerp(v, line[i], 0.5) : 1,
+                );
             s.path(
                 edge,
                 base.map(([x, y]) => [x, y]),

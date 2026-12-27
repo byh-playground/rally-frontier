@@ -7,7 +7,7 @@ import {
     HERO_SHELL,
     UNIT_RENDER_RADIUS_SCALE,
 } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 import { VIEW_W } from '../../definitions/world-rules.js';
 
 // Approved rind half-width in sheet units; the roll's hit radius and the roll art both read it.
@@ -22,7 +22,7 @@ const WATERMELON_RIND_WORLD_RADIUS =
     WATERMELON_VISUAL_SCALE ** 2 *
     WATERMELON_RIND_RADIUS_X;
 
-export const Watermelon = defineUnit({
+export const Watermelon = UnitDefinition.defineUnit({
     id: 'watermelon',
     hero: true,
     unit: {

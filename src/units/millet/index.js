@@ -1,7 +1,7 @@
 import { BASIC_MELEE, RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const Millet = defineUnit({
+export const Millet = UnitDefinition.defineUnit({
     id: 'millet',
     unit: {
         ...BASIC_MELEE,

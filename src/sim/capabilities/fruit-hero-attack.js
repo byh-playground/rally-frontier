@@ -2,7 +2,7 @@ import { fixedMath } from '../../core/simulation-math.js';
 import { FP } from '../../core/config.js';
 import { SimulationTiming } from '../../core/simulation-timing.js';
 import { BuildingDefinition } from '../../definitions/buildings.js';
-import { fruitProjectilePosition } from '../../definitions/fruit-hero-trajectory.js';
+import { FruitHeroTrajectory } from '../../definitions/fruit-hero-trajectory.js';
 import { UnitDefinition } from '../../definitions/units.js';
 import { HeroGrowth } from '../hero-growth.js';
 import { HeroPassive } from './hero-passive.js';
@@ -357,11 +357,11 @@ export class FruitHeroAttack {
             return false;
         }
 
-        const from = fruitProjectilePosition(shot, sim.tick - 1);
+        const from = FruitHeroTrajectory.fruitProjectilePosition(shot, sim.tick - 1);
         const returning = shot.turnTick !== null && sim.tick > shot.turnTick;
         // The big boomerang comes back to where it was thrown; the others follow the hero home.
         if (returning && !ultimate) shot.returnTo = worldPoint(sim, unit);
-        const to = fruitProjectilePosition(shot, sim.tick);
+        const to = FruitHeroTrajectory.fruitProjectilePosition(shot, sim.tick);
         if (shot.mode !== 'basic')
             this.sweep(
                 sim,

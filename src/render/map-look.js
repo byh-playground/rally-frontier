@@ -6,7 +6,7 @@
 // so a hill still hides what stands behind it. Before a map's first snapshot the renderer has no map and draws none.
 import { MAP_THEMES } from '../definitions/map-themes.js';
 import { BattlefieldProjection } from '../sim/terrain.js';
-import { buildMapLook, mapGeometry } from './map-look-layout.js';
+import { LandscapeLayout } from './map-look-layout.js';
 import { buildGroundMesh } from './map-look-ground.js';
 import { mapMaterialAtlasSource } from './map-material-atlas.js';
 import { GROUND_GPU_FLOATS } from './world-cel.js';
@@ -41,7 +41,11 @@ class MapLook {
         if (!theme) throw new Error(`Unknown map theme: ${descriptor.theme}`);
         // Decoration follows the map and the theme only, never the match seed.
         const seed = `${descriptor.topology}:${descriptor.theme}`,
-            look = buildMapLook(mapGeometry(descriptor), theme, seed);
+            look = LandscapeLayout.buildMapLook(
+                LandscapeLayout.mapGeometry(descriptor),
+                theme,
+                seed,
+            );
         this.cameraMargin = theme.camera.margin;
         // Sight circles go on this far beyond the map's edge: the reach of the scenery to its sides.
         this.fogReach = theme.outside.margin.side;

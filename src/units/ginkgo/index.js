@@ -1,5 +1,5 @@
 import { GRAIN_SIZE, RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
 const cloud = Object.freeze({
     radius: 75,
@@ -9,7 +9,7 @@ const cloud = Object.freeze({
     slowPct: 25,
 });
 
-export const Ginkgo = defineUnit({
+export const Ginkgo = UnitDefinition.defineUnit({
     id: 'ginkgo',
     unit: {
         name: '은행',

@@ -1,7 +1,7 @@
 import { RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const Corn = defineUnit({
+export const Corn = UnitDefinition.defineUnit({
     id: 'corn',
     // Health is confirmed; remaining combat tuning is provisional.
     unit: {

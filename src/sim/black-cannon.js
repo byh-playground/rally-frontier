@@ -32,7 +32,7 @@ import { fixedMath } from '../core/simulation-math.js';
 // `blackCannonShotDown { x, y }` when its shell is lost in the air.
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { UnitDefinition } from '../definitions/units.js';
-import { scaleFormations } from '../definitions/campaign-pace.js';
+import { CampaignPace } from '../definitions/campaign-pace.js';
 import { Blight } from './blight.js';
 import { BlightField } from './blight-field.js';
 import { CampaignMission } from './campaign-mission.js';
@@ -331,7 +331,7 @@ export class BlackCannon {
             const cannon = sim.buildingById.get(entry.id);
             if (LaunchRules.jammed(sim, cannon)) continue;
             const volley = spec.volleys[entry.shots % spec.volleys.length],
-                { count } = scaleFormations([volley], sim.rules.campaign.pace)[0];
+                { count } = CampaignPace.scaleFormations([volley], sim.rules.campaign.pace)[0];
             sim.fireScriptedVolley(SIDE, cannon, volley.type, this.aim(sim, cannon, spec), count);
             entry.shots++;
         }

@@ -1,4 +1,4 @@
-import { neutralCapturePoint } from './pvp-map-layout.js';
+import { PvpLayout } from './pvp-map-layout.js';
 
 export function twinGatesMapLayout() {
     const width = 3800;
@@ -49,8 +49,20 @@ export function twinGatesMapLayout() {
     // Both sides contest one oil inside each gate.
     const gateOil = { x: 505, y: 810 };
     capturePoints.push(
-        neutralCapturePoint('gate-oil-1', 'top', '북서 관문 기름 거점', 'premium', gateOil),
-        neutralCapturePoint('gate-oil-2', 'bot', '남동 관문 기름 거점', 'premium', mirror(gateOil)),
+        PvpLayout.neutralCapturePoint(
+            'gate-oil-1',
+            'top',
+            '북서 관문 기름 거점',
+            'premium',
+            gateOil,
+        ),
+        PvpLayout.neutralCapturePoint(
+            'gate-oil-2',
+            'bot',
+            '남동 관문 기름 거점',
+            'premium',
+            mirror(gateOil),
+        ),
     );
 
     const rockWall = [

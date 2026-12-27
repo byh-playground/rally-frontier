@@ -9,13 +9,13 @@ import { GROUND_GPU_FLOATS, SurfaceMaterial, WORLD_CEL_GLSL } from './render/wor
 import './i18n/shell.js';
 import { locale, msg, t as translate } from './i18n/locale.js';
 import { RESOURCES, ResourceDisplay } from './ui/resource-display.js';
-import { campaignStage } from './definitions/campaign.js';
+import { CampaignCatalog } from './definitions/campaign.js';
 import { PVP_MAP_POOL, RangeUtil, SIM_TPS } from './core/game-rules.js';
 import { SimulationTiming } from './core/simulation-timing.js';
 import { createLocalPerfStats, createLocalBalanceStats } from './diagnostics/simulation-stats.js';
 import './sim/strategy-sim.js';
 import { TerrainQuery, VisibilityPolicy } from './sim/entities.js';
-import { soloBotProfileForSeed } from './ai/solo-bot-profiles.js';
+import { SoloBotProfiles } from './ai/solo-bot-profiles.js';
 import { HostedGameSession } from './session/hosted-game-session.js';
 import { MatchSeed } from './session/match-seed.js';
 import { ReplayPlayer } from './session/replay.js';
@@ -37,7 +37,7 @@ import { UpgradeExtraShot } from './sim/capabilities/upgrade-extra-shot.js';
 import { UpgradeExtraSoldiers } from './sim/capabilities/upgrade-extra-soldiers.js';
 import { ConstructionRules } from './sim/construction-rules.js';
 import { LaunchImpactRules } from './definitions/launch-impact-rules.js';
-import { fruitProjectilePosition } from './definitions/fruit-hero-trajectory.js';
+import { FruitHeroTrajectory } from './definitions/fruit-hero-trajectory.js';
 import { RoomTransport } from './net/rtc-transport.js';
 import { ONLINE_GAME_CODE, OnlineMatchSearch, OnlineQueuePresence } from './net/online-match.js';
 import { RecoveryTelemetry } from './diagnostics/recovery-telemetry.js';
@@ -72,7 +72,7 @@ import { BLACK_FOG_LOOK, BlackFogLook } from './render/black-fog-look.js';
 import { UnitMotionLook } from './render/unit-motion-look.js';
 import { drawUnitHealthBar, UnitHealthLook } from './render/unit-health-look.js';
 import { HudOccupancy } from './render/hud-occupancy.js';
-import { clampViewZoom, DEFAULT_LIVE_ZOOM, formatViewZoom } from './render/view-zoom.js';
+import { DEFAULT_LIVE_ZOOM, ViewZoom } from './render/view-zoom.js';
 import {
     BattlefieldProjection,
     TerrainSurfaceAtlas,
@@ -87,8 +87,8 @@ import {
 } from './render/presentation-effects.js';
 import { GRAIN_SPRITES } from './render/grain-sprite-registry.js';
 import { PaintedShells } from './render/painted-shells.js';
-import { heroBasicAttackElapsedMs } from './render/hero-basic-motion.js';
-import { HERO_DASH_GHOSTS, heroDashAction } from './render/hero-dash-look.js';
+import { HeroBasicMotion } from './render/hero-basic-motion.js';
+import { HERO_DASH_GHOSTS, HeroDashMotion } from './render/hero-dash-look.js';
 import { LaunchImpactArt } from './render/launch-impact-art.js';
 import { DEAD_UNIT_LOOK, DeadUnitLook } from './render/dead-unit-look.js';
 import { BLIGHT_LOOK, BlightFieldLook, BlightLook } from './render/blight-look.js';
@@ -103,7 +103,7 @@ import {
     LAUNCH_HOLD_DRAG_PX,
     STATE_PUBLISH_HZ,
     STATE_PUBLISH_INTERVAL_MS,
-    setNetcodeMode,
+    sessionNetcode,
 } from './core/config.js';
 import { BUILD_META } from './core/build-info.js';
 import { PRODUCT_VERSION } from './core/product-version.js';
@@ -111,7 +111,7 @@ import { RallyBoot, RallyBootMarks, RallyGamekit } from './core/gamekit.js';
 import { RallyUsageMetrics } from './session/usage-metrics.js';
 import { LaunchScreens } from './ui/launch-screens.js';
 import { CompactHud } from './ui/compact-hud.js';
-import { BattleFtue, chargeFeedback } from './ui/battle-ftue.js';
+import { BattleFtue, BattleGuide } from './ui/battle-ftue.js';
 import { createShowcaseHost } from './ui/showcase-host.js';
 import { DeckEditor } from './ui/deck-editor.js';
 import { CampaignDeck } from './ui/campaign-deck.js';
@@ -119,7 +119,7 @@ import { CampaignUpgradeSheet } from './ui/campaign-upgrades.js';
 import { PlayerSaves } from './ui/player-saves.js';
 import { CampaignProgress } from './ui/campaign-progress.js';
 import { Roster, clearRecord } from './ui/roster.js';
-import { CampaignPresentation, mapAlerts } from './ui/campaign-presentation.js';
+import { CampaignPresentation, CampaignGoalPresentation } from './ui/campaign-presentation.js';
 import { grainPortrait } from './ui/grain-portrait.js';
 import { readDevQuery } from './ui/dev-query.js';
 import { CampaignActs } from './ui/campaign-acts.js';
@@ -6670,7 +6670,7 @@ class GLRenderer {
             // takes no flip, brace, lunge or spring transform.
             const returnAction =
                 grounded && !impact.active && u.alive !== false
-                    ? heroDashAction(entity.heroReturnDash, renderTick)
+                    ? HeroDashMotion.heroDashAction(entity.heroReturnDash, renderTick)
                     : null;
             const spinning =
                 !!returnAction ||
@@ -6894,7 +6894,7 @@ class GLRenderer {
                     this.viewX(entity.x + action.dx * 100) < this.viewX(entity.x) ? -1 : 1;
             const heroBasic =
                 sprite?.heroBasic && grounded && !work?.active && !action
-                    ? heroBasicAttackElapsedMs(
+                    ? HeroBasicMotion.heroBasicAttackElapsedMs(
                           entity.combat,
                           renderTick,
                           this.snapshot.tps || SIM_TPS,
@@ -9298,7 +9298,7 @@ class GLRenderer {
             const model = this.renderState.model('unit', unit.id, fruitNow);
             const renderTick = model?.tick ?? this.snapshot.tick;
             for (const shot of fruitShotsAt(model?.entity.fruitAttack, renderTick)) {
-                const { x, y, z } = fruitProjectilePosition(shot, renderTick);
+                const { x, y, z } = FruitHeroTrajectory.fruitProjectilePosition(shot, renderTick);
                 if (unit.side !== this.mySide() && !this.visibleRaw(x, y)) continue;
                 const groundY = this.world.terrain.surfaces.heightAt(x, y);
                 add(
@@ -9864,7 +9864,7 @@ class GLRenderer {
         const segments = 4;
         for (let i = 1; i <= segments; i++) {
             const fraction = i / segments;
-            const { x, y, z } = fruitProjectilePosition(
+            const { x, y, z } = FruitHeroTrajectory.fruitProjectilePosition(
                 shot,
                 shot.renderTick + (oldest - shot.renderTick) * fraction,
             );
@@ -10894,7 +10894,10 @@ class MiniMap {
 
         // What is under warning pings its place: a ring that widens and fades, over the fog and the map.
         const pingPhase = (performance.now() / 700) % 1;
-        for (const alert of mapAlerts(s, s.tps || ActiveSimulationTiming.tps())) {
+        for (const alert of CampaignGoalPresentation.mapAlerts(
+            s,
+            s.tps || ActiveSimulationTiming.tps(),
+        )) {
             const p = this.point(alert.x, alert.y);
             c.strokeStyle = `rgba(255, 90, 90, ${1 - pingPhase})`;
             c.lineWidth = Math.max(2, w * 0.012);
@@ -12079,7 +12082,7 @@ class ReplayPresentation {
             oldH = ActiveViewState.renderer.viewWorldH();
         const centerX = ActiveViewState.renderer.cameraLeft + oldW / 2,
             centerY = ActiveViewState.renderer.cameraTop + oldH / 2;
-        ActiveViewState.renderer.replayZoom = clampViewZoom(value);
+        ActiveViewState.renderer.replayZoom = ViewZoom.clampViewZoom(value);
         ReplayPresentation.centerReplayCamera(centerX, centerY);
     }
     static centerReplayCamera(x, y) {
@@ -12174,7 +12177,7 @@ class ReplayPresentation {
         if (UiRegistry.refs.replaySpeed)
             UiRegistry.refs.replaySpeed.value = String(ReplayPresentation.replayPlayer.speed);
         if (UiRegistry.refs.replayZoomValue)
-            UiRegistry.refs.replayZoomValue.textContent = formatViewZoom(
+            UiRegistry.refs.replayZoomValue.textContent = ViewZoom.formatViewZoom(
                 ReplayPresentation.replayPlayer.zoom || 1,
             );
     }
@@ -12766,7 +12769,7 @@ class MatchLifecycle {
     }
     static startSinglePlayer(humanRole = 'guest', stageId = this.selectedCampaign) {
         if (this.singleMatch) return;
-        const stage = campaignStage(stageId);
+        const stage = CampaignCatalog.campaignStage(stageId);
         if (stageId && (!stage || !campaignProgress.canStart(stage))) return;
         this.disposeMatches('single-start');
 
@@ -12803,7 +12806,9 @@ class MatchLifecycle {
 
     static connectSingleAttempt(attempt, stage) {
         const { roomCode: token, humanRole, botRole, sessions } = attempt;
-        const profile = stage ? null : soloBotProfileForSeed(MatchSeed.forRoom(token));
+        const profile = stage
+            ? null
+            : SoloBotProfiles.soloBotProfileForSeed(MatchSeed.forRoom(token));
         const session = (sessions[humanRole] = this.createSession(
             humanRole,
             null,
@@ -12917,7 +12922,7 @@ class MatchLifecycle {
         const disconnect =
             reason === 'disconnect-timeout' && ActiveViewState.transport?.matchNamespace;
         if (!draw) audioSystem.matchResult(mine);
-        const stage = campaignStage(MatchLifecycle.selectedCampaign);
+        const stage = CampaignCatalog.campaignStage(MatchLifecycle.selectedCampaign);
         const cleared = stage && mine && reason === 'base-destroyed';
         const next = cleared ? campaignProgress.nextAfter(stage) : null;
         // A new-campaign stage (`act`) records its result in the roster and shows the sunshine it paid. The side goal
@@ -13371,7 +13376,7 @@ class LaunchPresentation {
         let text;
         if (this.hold) {
             const elapsedMs = Math.max(0, Math.round(performance.now() - this.hold.armedAt));
-            const charge = chargeFeedback(elapsedMs, this.hold.chargeTarget);
+            const charge = BattleGuide.chargeFeedback(elapsedMs, this.hold.chargeTarget);
             state = charge.phase === 'overheated' ? 'blocked' : 'aiming';
             text = charge.phase === 'charging' ? translate('조준 중 · 떼면 발사') : charge.label;
         } else if (!this.card) {
@@ -13793,7 +13798,7 @@ class LaunchPresentation {
             ky = r.canvas.clientHeight / height;
         if (!(kx > 0 && ky > 0)) return alerts;
         const inset = compactHud.insets;
-        for (const announced of mapAlerts(s, tps)) {
+        for (const announced of CampaignGoalPresentation.mapAlerts(s, tps)) {
             const [x, y] = r.worldToPx(r.viewX(announced.x), r.viewY(announced.y));
             // On screen and outside the occupied HUD: the mark itself tells.
             if (
@@ -13854,7 +13859,7 @@ class LaunchPresentation {
         }
         const stage =
             UiRuntimeState.value.screen === 'game'
-                ? campaignStage(MatchLifecycle.selectedCampaign)
+                ? CampaignCatalog.campaignStage(MatchLifecycle.selectedCampaign)
                 : null;
         const tps = s.tps || ActiveSimulationTiming.tps();
         const guide =
@@ -14065,7 +14070,7 @@ class LaunchPresentation {
         r.launchPreview = preview;
         const chargeTarget =
             hold && BattleFtue.chargeTarget(preview?.shots ?? [], hold.card, ActiveViewState.snap);
-        const charge = hold ? chargeFeedback(held, chargeTarget) : null;
+        const charge = hold ? BattleGuide.chargeFeedback(held, chargeTarget) : null;
         if (hold && (hold.chargePhase !== charge.phase || hold.chargeTarget !== chargeTarget)) {
             const reachedFull = charge.phase === 'full' && hold.chargePhase !== 'full';
             hold.chargePhase = charge.phase;
@@ -14252,7 +14257,7 @@ class BattlePresentation {
             const px = ((clientX - rect.left) / rect.width) * r.canvas.width;
             const py = ((clientY - rect.top) / rect.height) * r.canvas.height;
             const point = r.projectedCoordinatesAtScreen(px, py);
-            r.replayZoom = clampViewZoom(value);
+            r.replayZoom = ViewZoom.clampViewZoom(value);
             const scale = r.sc(),
                 vw = r.viewWorldW();
             r.cameraLeft = r.clampCameraLeft(point.x - (px - r.canvas.width / 2) / scale - vw / 2);
@@ -14484,7 +14489,9 @@ class BattlePresentation {
         });
         MatchLifecycle.activeSession()?.flushPresentationEvents(s);
         if (enteringGame) {
-            const stage = campaignStage(MatchLifecycle.activeSession()?.matchConfig?.campaignStage);
+            const stage = CampaignCatalog.campaignStage(
+                MatchLifecycle.activeSession()?.matchConfig?.campaignStage,
+            );
             if (stage?.practice && s.campaignPractice?.doneTick === null)
                 LaunchPresentation.card = stage.practice.card;
         }
@@ -14492,7 +14499,7 @@ class BattlePresentation {
         if (enteringGame) {
             const renderer = ActiveViewState.renderer;
             const session = MatchLifecycle.activeSession();
-            const stage = campaignStage(session.matchConfig?.campaignStage);
+            const stage = CampaignCatalog.campaignStage(session.matchConfig?.campaignStage);
             this.frameOpening(renderer, side, CampaignPresentation.openingTargets(stage, s));
         }
         ActiveViewState.minimap.set(ActiveViewState.renderer, s);
@@ -14791,7 +14798,7 @@ window.addEventListener('hashchange', () => {
 
 UiController.bindImmediateButton(UiRegistry.refs.rematch, () => {
     if (community?.party) return void community.requestReturn();
-    const stage = campaignStage(MatchLifecycle.selectedCampaign);
+    const stage = CampaignCatalog.campaignStage(MatchLifecycle.selectedCampaign);
     if (stage) MatchLifecycle.startCampaignStage(stage);
     else if (MatchLifecycle.singleMatch) {
         MatchLifecycle.leaveMatch();
@@ -15263,7 +15270,7 @@ async function startTitleApp() {
     CampaignActs.unlockAll = dev.unlockAll;
     if (dev.unlockAll) campaignProgress.enableDebugUnlock();
     if (dev.tps) UiController.setStartSimulationTps(dev.tps);
-    if (dev.netcode) setNetcodeMode(dev.netcode);
+    if (dev.netcode) sessionNetcode.mode = dev.netcode;
     const leaveSetup = () => {
         audioSystem.unlock();
     };

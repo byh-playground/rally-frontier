@@ -1,11 +1,11 @@
-import { halfTurn, noWater, pairedCapturePoints, turnedLane } from './pvp-map-layout.js';
+import { PvpLayout } from './pvp-map-layout.js';
 
 // Three staggered cliff walls fold the ground road into an S: far on foot, near through the air. Each side has a
 // safe oil behind its base and an oil in one pass at the ends of the middle wall.
 export function windRavinesMapLayout() {
     const width = 3600;
     const height = 4400;
-    const turn = halfTurn(width, height);
+    const turn = PvpLayout.halfTurn(width, height);
     const host = { x: 520, y: 3880 };
     const guest = turn(host);
     const natural = { x: 1000, y: 3450 };
@@ -26,7 +26,7 @@ export function windRavinesMapLayout() {
         { x: 950, y: 2400 },
     ];
 
-    const capturePoints = pairedCapturePoints(turn, [
+    const capturePoints = PvpLayout.pairedCapturePoints(turn, [
         ['oil', 'mid', '본진 기름 거점', { x: 1150, y: 4150 }, 'premium'],
         ['natural', 'top', '앞마당 식량 거점', natural, 'basic'],
         ['east-staging', 'bot', '동쪽 전진 거점', eastStaging, 'basic'],
@@ -54,7 +54,7 @@ export function windRavinesMapLayout() {
         theme: 'paddy',
         topology: 'wind-ravines',
         flags: [guest, host].map((p) => ({ ...p, forced: false })),
-        laneControlPoints: { top, mid: [], bot: turnedLane(turn, top) },
+        laneControlPoints: { top, mid: [], bot: PvpLayout.turnedLane(turn, top) },
         capturePoints,
         terrain: {
             layers: [],
@@ -64,7 +64,7 @@ export function windRavinesMapLayout() {
                 { id: 'middle-wall', kind: 'cliff', points: middleWall },
                 { id: 'south-wall', kind: 'cliff', points: northWall.map(turn) },
             ],
-            ...noWater(),
+            ...PvpLayout.noWater(),
         },
     };
 }

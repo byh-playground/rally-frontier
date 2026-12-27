@@ -1,7 +1,7 @@
 import { BASIC_MELEE, GRAIN_SIZE, RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const BlackBean = defineUnit({
+export const BlackBean = UnitDefinition.defineUnit({
     id: 'black-bean',
     // 초안: 체력은 쌀과 같고, 공격력은 쌀의 절반 남짓, 이동 속도는 쌀과 같다.
     // 재탑승 2.5초·복귀 이동 2배는 확정 규칙이고, 탑승 0.5초는 초안이다.
