@@ -11,8 +11,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
 const mode = process.env.QA_NETCODE_MODE || 'lockstep';
 assert(['lockstep', 'rollback'].includes(mode), 'supported UI netcode mode');
 const output = path.join(root, '.qa', 'capture-economy-' + mode);
-const observer = `CONFIG.single.botWorker=false;
-window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
+const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
 (async () => {
     const server = await serveSource(htmlPath, { observer });
     const browser = await chromium.launch({
