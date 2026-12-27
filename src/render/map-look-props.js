@@ -82,7 +82,7 @@ export class MapPropLayout {
             });
         };
 
-        const builders = new MapPropShapes(p);
+        const builders = new MapPropShapes(p, HS);
 
         for (const prop of look.props) {
             const shape = builders[prop.kind](
@@ -355,7 +355,9 @@ class PropShape {
 
 class MapPropShapes {
     #palette;
-    constructor(palette) {
+    #heightScale;
+    constructor(palette, heightScale) {
+        this.#heightScale = heightScale;
         this.#palette = palette;
     }
     tree(prop, c) {
@@ -707,7 +709,7 @@ class MapPropShapes {
     }
     hoe(prop, c) {
         const s = new PropShape(1),
-            up = -HS * 30;
+            up = -this.#heightScale * 30;
         s.line(c(this.#palette.woodDark), -30, 8 + up, 28, -12 + up, 3);
         s.parts.at(-1).materialOverride = SurfaceMaterial.timber;
         s.polygon(c(this.#palette.metal), [
