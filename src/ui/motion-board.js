@@ -86,7 +86,7 @@ function createLanes(units) {
     };
 }
 
-export function openMotionBoard({ createRenderer, createScenario, createPresentationView }) {
+export function openMotionBoard({ createRenderer, createScenario, FramePresentationView }) {
     const declared = UNITS.map((card) => card.id).filter((id) => GRAIN_SPRITES[id]?.motion),
         names = new Map(UNITS.map((card) => [card.id, card.unit.name])),
         // A group is one match's deck, which holds one hero: each hero leads a group of its own.
@@ -175,7 +175,7 @@ export function openMotionBoard({ createRenderer, createScenario, createPresenta
             const scene = prepareSimScene({
                 renderer,
                 createScenario,
-                createPresentationView,
+                FramePresentationView,
                 sim: lanes.sim,
                 seed: SEED,
                 endTick: lanes.sim.time.ceilTicks(LOOP_MS),

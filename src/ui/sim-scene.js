@@ -1,9 +1,6 @@
 import {
-    attachPublishedVisibility,
-    captureFramePresentationEvents,
-    configureFramePresentationJournal,
-    createFramePresentationJournal,
-    emitFramePresentationEvents,
+    FramePresentationEvent,
+    FramePresentationJournal,
 } from '../core/presentation-frame-event.js';
 import { RollingBody } from '../sim/capabilities/rolling-body.js';
 import { UnitFlight } from '../sim/capabilities/unit-flight.js';
@@ -122,7 +119,7 @@ export function battleFocus(sim) {
 export function prepareSimScene({
     renderer,
     createScenario,
-    createPresentationView,
+    FramePresentationView,
     sim,
     seed,
     endTick,
@@ -146,7 +143,7 @@ export function prepareSimScene({
             return journal?.finish(record);
         },
     };
-    const view = createPresentationView(owner, () => renderer, { hud: false, audio: false });
+    const view = new FramePresentationView(owner, () => renderer, { hud: false, audio: false });
     const presentFrame = (frame) => {
         if (disposed || frame?.timeMs == null) return;
         journal?.present(frame);
@@ -172,25 +169,24 @@ export function prepareSimScene({
                 sim.importState(initialState, { rollback: true });
                 renderer.setSnapshot(sim.snapshot(), { snapTargets: true });
                 start?.();
-                journal = createFramePresentationJournal({
+                journal = new FramePresentationJournal({
                     getView: () => view,
                     onImmediate: () => {},
                 });
-                configureFramePresentationJournal(journal, view, sim.tps, active);
+                journal.configureView(view, sim.tps, active);
                 return {
                     step(frame) {
                         try {
                             beforeStep?.(frame);
                             advanceTick();
                             const snapshot = sim.snapshot();
-                            const events = captureFramePresentationEvents(snapshot.events, sim);
+                            const events = FramePresentationEvent.capture(snapshot.events, sim);
                             renderer.setSnapshot(snapshot, { liveTargets: false });
                             journal.update(performance.now());
-                            emitFramePresentationEvents(
-                                journal,
+                            journal.emitFrame(
                                 view,
                                 sim.tick,
-                                attachPublishedVisibility(events, view),
+                                FramePresentationEvent.attachVisibility(events, view),
                             );
                         } catch (error) {
                             dispose();

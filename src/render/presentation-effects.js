@@ -243,60 +243,64 @@ class EffectObjectFactory {
     }
 }
 
-function createPresentationView(owner, getRenderer, { hud = true, audio = true } = {}) {
-    return {
-        maxLatenessMs: LaunchRules.landingMarkMs,
-        tailMs: EffectObjectFactory.maxTailMs,
-        classify(record) {
-            if (record.kind === 'audio' || record.payload.type === 'launchRejected')
-                return { delivery: 'confirmation', durationMs: 0 };
-            const result = { delivery: 'presentation', durationMs: Infinity };
-            if (record.payload.type === 'unitLobExplosion' && record.payload.subtick != null)
-                result.phase = RangeUtil.clamp(record.payload.subtick / 1000000, 0, 1);
-            return result;
-        },
-        hasAudio(event) {
-            return (
-                audio &&
-                [
-                    'captureComplete',
-                    'buildingDeath',
-                    'death',
-                    'hit',
-                    'unitSelfDestruct',
-                    'fogArrivalWarn',
-                    'blackCannonWarn',
-                    'assaultWarn',
-                    'launchFire',
-                    'mortarFire',
-                    'launchSplit',
-                    'launchImpact',
-                    'mortarImpact',
-                ].includes(event.type)
-            );
-        },
-        visibility(event) {
-            const renderer = getRenderer();
-            if (!renderer || !Number.isFinite(event.x) || !Number.isFinite(event.y)) return null;
-            const level = renderer.world.terrain.surfaces.levelAt(event.x, event.y);
-            return [0, 1].map(
-                (side) => !!renderer.visionFields[side]?.visibleAt(event.x, event.y, level),
-            );
-        },
-        start(record, at, age) {
-            const clock = getRenderer()?.presentEvent(record, age, { hud });
-            if (!clock?.lifeMs) owner.finishPresentationEvent(record);
-            return clock;
-        },
-        update(clock, age, record) {
-            if (!clock) return;
-            clock.ageMs = age;
-            if (age >= clock.lifeMs) owner.finishPresentationEvent(record);
-        },
-        stop(clock) {
-            if (clock) clock.expired = true;
-        },
-    };
+class FramePresentationView {
+    constructor(owner, getRenderer, { hud = true, audio = true } = {}) {
+        this.owner = owner;
+        this.getRenderer = getRenderer;
+        this.hud = hud;
+        this.audio = audio;
+        this.maxLatenessMs = LaunchRules.landingMarkMs;
+        this.tailMs = EffectObjectFactory.maxTailMs;
+    }
+    classify(record) {
+        if (record.kind === 'audio' || record.payload.type === 'launchRejected')
+            return { delivery: 'confirmation', durationMs: 0 };
+        const result = { delivery: 'presentation', durationMs: Infinity };
+        if (record.payload.type === 'unitLobExplosion' && record.payload.subtick != null)
+            result.phase = RangeUtil.clamp(record.payload.subtick / 1000000, 0, 1);
+        return result;
+    }
+    hasAudio(event) {
+        return (
+            this.audio &&
+            [
+                'captureComplete',
+                'buildingDeath',
+                'death',
+                'hit',
+                'unitSelfDestruct',
+                'fogArrivalWarn',
+                'blackCannonWarn',
+                'assaultWarn',
+                'launchFire',
+                'mortarFire',
+                'launchSplit',
+                'launchImpact',
+                'mortarImpact',
+            ].includes(event.type)
+        );
+    }
+    visibility(event) {
+        const renderer = this.getRenderer();
+        if (!renderer || !Number.isFinite(event.x) || !Number.isFinite(event.y)) return null;
+        const level = renderer.world.terrain.surfaces.levelAt(event.x, event.y);
+        return [0, 1].map(
+            (side) => !!renderer.visionFields[side]?.visibleAt(event.x, event.y, level),
+        );
+    }
+    start(record, at, age) {
+        const clock = this.getRenderer()?.presentEvent(record, age, { hud: this.hud });
+        if (!clock?.lifeMs) this.owner.finishPresentationEvent(record);
+        return clock;
+    }
+    update(clock, age, record) {
+        if (!clock) return;
+        clock.ageMs = age;
+        if (age >= clock.lifeMs) this.owner.finishPresentationEvent(record);
+    }
+    stop(clock) {
+        if (clock) clock.expired = true;
+    }
 }
 
-export { createPresentationView, EffectObjectFactory, FloatingTextPresentationDefinition };
+export { FramePresentationView, EffectObjectFactory, FloatingTextPresentationDefinition };

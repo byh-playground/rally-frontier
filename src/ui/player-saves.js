@@ -16,148 +16,173 @@ const LEGACY_KEYS = Object.freeze({
 // The loadout shape the deck editor saved before the save module (`version` there is not the record schema).
 const LEGACY_LOADOUT_VERSION = 3;
 
-function readLegacy(key) {
-    try {
-        return JSON.parse(localStorage.getItem(key) ?? 'null');
-    } catch {
-        return null;
+class SaveStorage {
+    static readLegacy(key) {
+        try {
+            return JSON.parse(localStorage.getItem(key) ?? 'null');
+        } catch {
+            return null;
+        }
     }
 }
+class PlayerSaveSchema {
+    static isStringList(value) {
+        return Array.isArray(value) && value.every((item) => typeof item === 'string');
+    }
 
-const isStringList = (value) =>
-    Array.isArray(value) && value.every((item) => typeof item === 'string');
-
-function validateDecks(data) {
-    if (
-        !Number.isInteger(data.selected) ||
-        !Array.isArray(data.decks) ||
-        !data.decks.every(
-            (deck) =>
-                Array.isArray(deck) &&
-                deck.every((type) => type === null || typeof type === 'string'),
+    static validateDecks(data) {
+        if (
+            !Number.isInteger(data.selected) ||
+            !Array.isArray(data.decks) ||
+            !data.decks.every(
+                (deck) =>
+                    Array.isArray(deck) &&
+                    deck.every((type) => type === null || typeof type === 'string'),
+            )
         )
-    )
-        throw new TypeError('deck record');
-}
+            throw new TypeError('deck record');
+    }
 
-// `decks` is optional: a record saved before the campaign deck existed has none.
-function isDeckMap(decks) {
-    return (
-        decks === undefined ||
-        (!!decks &&
-            typeof decks === 'object' &&
-            !Array.isArray(decks) &&
-            Object.values(decks).every(isStringList))
-    );
-}
+    // `decks` is optional: a record saved before the campaign deck existed has none.
+    static isDeckMap(decks) {
+        return (
+            decks === undefined ||
+            (!!decks &&
+                typeof decks === 'object' &&
+                !Array.isArray(decks) &&
+                Object.values(decks).every(PlayerSaveSchema.isStringList))
+        );
+    }
 
-function validateRoster(data) {
-    const progress = data.campaign;
-    if (
-        !isStringList(data.owned) ||
-        !progress ||
-        !isStringList(progress.firstCleared) ||
-        !isStringList(progress.sideGoalCleared) ||
-        !isStringList(progress.hardCleared) ||
-        !Number.isInteger(progress.sunshine) ||
-        progress.sunshine < 0 ||
-        !isStringList(progress.upgrades) ||
-        !isStringList(progress.regionOrder) ||
-        !isDifficulty(progress.difficulty) ||
-        !isDeckMap(progress.decks)
-    )
-        throw new TypeError('roster record');
-}
+    static validateRoster(data) {
+        const progress = data.campaign;
+        if (
+            !PlayerSaveSchema.isStringList(data.owned) ||
+            !progress ||
+            !PlayerSaveSchema.isStringList(progress.firstCleared) ||
+            !PlayerSaveSchema.isStringList(progress.sideGoalCleared) ||
+            !PlayerSaveSchema.isStringList(progress.hardCleared) ||
+            !Number.isInteger(progress.sunshine) ||
+            progress.sunshine < 0 ||
+            !PlayerSaveSchema.isStringList(progress.upgrades) ||
+            !PlayerSaveSchema.isStringList(progress.regionOrder) ||
+            !isDifficulty(progress.difficulty) ||
+            !PlayerSaveSchema.isDeckMap(progress.decks)
+        )
+            throw new TypeError('roster record');
+    }
 
-function validateHints(data) {
-    if (typeof data.volleyAim !== 'boolean') throw new TypeError('hint record: volleyAim');
-    if (data.campaignIntroRead !== undefined && typeof data.campaignIntroRead !== 'boolean')
-        throw new TypeError('hint record: campaignIntroRead');
-}
+    static validateHints(data) {
+        if (typeof data.volleyAim !== 'boolean') throw new TypeError('hint record: volleyAim');
+        if (data.campaignIntroRead !== undefined && typeof data.campaignIntroRead !== 'boolean')
+            throw new TypeError('hint record: campaignIntroRead');
+    }
 
-function validateSound(data) {
-    if (typeof data.music !== 'boolean' || typeof data.effects !== 'boolean')
-        throw new TypeError('sound record');
-}
-
-function openAdapter(gamekit, isolated) {
-    if (isolated) return { adapter: gamekit.memoryAdapter(), legacy: () => null };
-    try {
-        return {
-            adapter: gamekit.localStorageAdapter({ prefix: PREFIX, storage: window.localStorage }),
-            legacy: readLegacy,
-        };
-    } catch (error) {
-        console.warn('이 기기 저장소를 열 수 없어 이번 접속에서만 유지합니다.', error);
-        return { adapter: gamekit.memoryAdapter(), legacy: () => null };
+    static validateSound(data) {
+        if (typeof data.music !== 'boolean' || typeof data.effects !== 'boolean')
+            throw new TypeError('sound record');
     }
 }
+export class PlayerSaves {
+    static openAdapter(gamekit, isolated) {
+        if (isolated) return { adapter: gamekit.memoryAdapter(), legacy: () => null };
+        try {
+            return {
+                adapter: gamekit.localStorageAdapter({
+                    prefix: PREFIX,
+                    storage: window.localStorage,
+                }),
+                legacy: SaveStorage.readLegacy,
+            };
+        } catch (error) {
+            console.warn('이 기기 저장소를 열 수 없어 이번 접속에서만 유지합니다.', error);
+            return { adapter: gamekit.memoryAdapter(), legacy: () => null };
+        }
+    }
 
-export function openPlayerSaves(gamekit, { isolated }) {
-    const { adapter, legacy } = openAdapter(gamekit, isolated);
-    const decks = gamekit.createSave({
-        adapter,
-        key: 'decks',
-        version: 1,
-        create: () => {
-            const old = legacy(LEGACY_KEYS.decks);
-            if (old?.version === LEGACY_LOADOUT_VERSION) {
-                const copy = { selected: old.selected, decks: old.decks };
-                try {
-                    validateDecks(copy);
-                    return structuredClone(copy);
-                } catch {
-                    // An unusable old loadout starts from the starter decks, as it did before.
+    constructor(gamekit, { isolated }) {
+        const { adapter, legacy } = PlayerSaves.openAdapter(gamekit, isolated);
+        const decks = gamekit.createSave({
+            adapter,
+            key: 'decks',
+            version: 1,
+            create: () => {
+                const old = legacy(LEGACY_KEYS.decks);
+                if (old?.version === LEGACY_LOADOUT_VERSION) {
+                    const copy = { selected: old.selected, decks: old.decks };
+                    try {
+                        PlayerSaveSchema.validateDecks(copy);
+                        return structuredClone(copy);
+                    } catch {
+                        // An unusable old loadout starts from the starter decks, as it did before.
+                    }
                 }
-            }
-            return { selected: 0, decks: [] };
-        },
-        validate: validateDecks,
-    });
-    const hints = gamekit.createSave({
-        adapter,
-        key: 'hints',
-        version: 1,
-        create: () => ({
-            volleyAim: legacy(LEGACY_KEYS.volleyAimHint) === 1,
-            campaignIntroRead: false,
-        }),
-        validate: validateHints,
-    });
-    const roster = gamekit.createSave({
-        adapter,
-        key: 'roster',
-        version: 1,
-        create: newRosterRecord,
-        validate: validateRoster,
-    });
-    const sound = gamekit.createSave({
-        adapter,
-        key: 'sound',
-        version: 1,
-        create: () => ({ music: true, effects: true }),
-        validate: validateSound,
-    });
-    return { decks, hints, roster, sound };
-}
-
-// Loads a record; an unreadable one stays locked (the module never overwrites it) and the game runs on defaults.
-export async function loadPlayerSave(save, label) {
-    try {
-        return await save.load();
-    } catch (error) {
-        console.warn(`${label} 저장을 읽지 못해 이번 접속에서만 유지합니다.`, error);
-        return null;
+                return { selected: 0, decks: [] };
+            },
+            validate: PlayerSaveSchema.validateDecks,
+        });
+        const hints = gamekit.createSave({
+            adapter,
+            key: 'hints',
+            version: 1,
+            create: () => ({
+                volleyAim: legacy(LEGACY_KEYS.volleyAimHint) === 1,
+                campaignIntroRead: false,
+            }),
+            validate: PlayerSaveSchema.validateHints,
+        });
+        const roster = gamekit.createSave({
+            adapter,
+            key: 'roster',
+            version: 1,
+            create: newRosterRecord,
+            validate: PlayerSaveSchema.validateRoster,
+        });
+        const sound = gamekit.createSave({
+            adapter,
+            key: 'sound',
+            version: 1,
+            create: () => ({ music: true, effects: true }),
+            validate: PlayerSaveSchema.validateSound,
+        });
+        this.decks = new PlayerSaveRecord(decks);
+        this.hints = new PlayerSaveRecord(hints);
+        this.roster = new PlayerSaveRecord(roster);
+        this.sound = new PlayerSaveRecord(sound);
     }
 }
+export class PlayerSaveRecord {
+    #store;
+    constructor(store) {
+        this.#store = store;
+    }
+    get data() {
+        return this.#store.data;
+    }
+    get locked() {
+        return this.#store.locked;
+    }
+    onExternalChange(listener) {
+        return this.#store.onExternalChange(listener);
+    }
+    // Loads a record; an unreadable one stays locked (the module never overwrites it) and the game runs on defaults.
+    async load(label) {
+        try {
+            return await this.#store.load();
+        } catch (error) {
+            console.warn(`${label} 저장을 읽지 못해 이번 접속에서만 유지합니다.`, error);
+            return null;
+        }
+    }
 
-// Saves through `mutate`; when another tab saved first, reads the newer record once and applies `mutate` to it.
-export async function updatePlayerSave(save, mutate) {
-    try {
-        return await save.update(mutate);
-    } catch (error) {
-        if (error?.kind !== 'conflict') throw error;
-        await save.load();
-        return save.update(mutate);
+    // Saves through `mutate`; when another tab saved first, reads the newer record once and applies `mutate` to it.
+    async update(mutate) {
+        try {
+            return await this.#store.update(mutate);
+        } catch (error) {
+            if (error?.kind !== 'conflict') throw error;
+            await this.#store.load();
+            return this.#store.update(mutate);
+        }
     }
 }

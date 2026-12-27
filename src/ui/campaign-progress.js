@@ -1,6 +1,5 @@
 import { CAMPAIGN_ACT_STAGES } from '../definitions/campaign.js';
 import { CampaignActs } from './campaign-acts.js';
-import { updatePlayerSave } from './player-saves.js';
 
 const REWARD_STAGES = new Map(
     CAMPAIGN_ACT_STAGES.filter((stage) => stage.rewardCard).map((stage) => [
@@ -35,7 +34,7 @@ export class CampaignProgress {
         const hints = this.hints;
         if (!this.records || !hints?.data || hints.locked || hints.data.campaignIntroRead) return;
         try {
-            await updatePlayerSave(hints, (draft) => {
+            await hints.update((draft) => {
                 if (draft.campaignIntroRead) return false;
                 draft.campaignIntroRead = true;
             });

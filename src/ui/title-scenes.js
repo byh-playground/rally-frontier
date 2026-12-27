@@ -258,7 +258,7 @@ function stageBattle() {
 export function prepareTitleScenes({
     renderer,
     createScenario,
-    createPresentationView,
+    FramePresentationView,
     advanceTick,
     onError,
 }) {
@@ -283,7 +283,7 @@ export function prepareTitleScenes({
     return prepareSimScene({
         renderer,
         createScenario,
-        createPresentationView,
+        FramePresentationView,
         sim,
         seed: SEED,
         endTick: END_TICK,

@@ -234,7 +234,7 @@ export function prepareUnitShowcase(options) {
 function prepareVolleyShowcase({
     renderer,
     createScenario,
-    createPresentationView,
+    FramePresentationView,
     unitType,
     advanceTick,
     onError,
@@ -292,7 +292,7 @@ function prepareVolleyShowcase({
     const scene = prepareSimScene({
         renderer,
         createScenario,
-        createPresentationView,
+        FramePresentationView,
         sim,
         seed: SEED,
         endTick,

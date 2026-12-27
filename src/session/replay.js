@@ -6,14 +6,11 @@ import { LaunchRules } from '../sim/launch-rules.js';
 import { ActiveViewState } from './runtime-state.js';
 import { CloneUtil } from '../sim/map-generation.js';
 import {
-    attachPublishedVisibility,
-    captureFramePresentationEvents,
-    createFramePresentationJournal,
-    configureFramePresentationJournal,
-    emitFramePresentationEvents,
+    FramePresentationEvent,
+    FramePresentationJournal,
 } from '../core/presentation-frame-event.js';
 import { ReplayPresentation } from '../main.js';
-import { createPresentationView } from '../render/presentation-effects.js';
+import { FramePresentationView } from '../render/presentation-effects.js';
 import { ReplayPolicy } from './replay-recording.js';
 
 class ReplayPlayer {
@@ -29,7 +26,7 @@ class ReplayPlayer {
         this.eventBuffer = [];
         this.renderEventBuffer = [];
         this.presentationPending = [];
-        this.presentationView = createPresentationView(this, () => ActiveViewState.renderer);
+        this.presentationView = new FramePresentationView(this, () => ActiveViewState.renderer);
         this.presentationJournal = null;
         this.onVisibilityChange = () => {
             this.presentationJournal?.setPresentationActive(!document.hidden);
@@ -148,7 +145,7 @@ class ReplayPlayer {
         this.sim = candidate;
         previousSim?.dispose('replay-seek');
         this.presentationJournal?.dispose();
-        this.presentationJournal = createFramePresentationJournal({
+        this.presentationJournal = new FramePresentationJournal({
             getView: () => this.presentationView,
             onImmediate: (record) => {
                 if (record.kind === 'audio' && document.hidden) return;
@@ -159,8 +156,7 @@ class ReplayPlayer {
                 });
             },
         });
-        configureFramePresentationJournal(
-            this.presentationJournal,
+        this.presentationJournal.configureView(
             this.presentationView,
             this.sim.tps,
             !document.hidden,
@@ -192,7 +188,7 @@ class ReplayPlayer {
                 this.renderEventBuffer.push({ ...event, presentationTick: this.sim.tick });
             this.presentationPending.push({
                 tick: this.sim.tick,
-                events: captureFramePresentationEvents(this.sim.events, this.sim),
+                events: FramePresentationEvent.capture(this.sim.events, this.sim),
             });
         }
         if (winner || this.sim.tick >= this.endTick) this.playbackState = 'draining';
@@ -218,11 +214,10 @@ class ReplayPlayer {
         if (!this.presentationJournal || !this.presentationPending.length) return;
         this.presentationJournal.update(performance.now());
         for (const batch of this.presentationPending.splice(0)) {
-            emitFramePresentationEvents(
-                this.presentationJournal,
+            this.presentationJournal.emitFrame(
                 this.presentationView,
                 batch.tick,
-                attachPublishedVisibility(batch.events, this.presentationView),
+                FramePresentationEvent.attachVisibility(batch.events, this.presentationView),
             );
         }
         if (snapshot) snapshot.events.push(...this.eventBuffer.splice(0));

@@ -1,6 +1,5 @@
 import { DEFAULT_DIFFICULTY, campaignPace, isDifficulty } from '../definitions/campaign-pace.js';
 import { SUNSHINE, startingOwned } from '../definitions/roster.js';
-import { loadPlayerSave, updatePlayerSave } from './player-saves.js';
 
 // The arguments of Roster.recordClear for one finished match of a new-campaign stage (a stage that declares `act`,
 // campaign.js): `cleared` the stage was won, `sideGoal` the confirmed end state's side goal (SideGoal, the snapshot's
@@ -33,7 +32,7 @@ export class Roster {
     }
 
     async load() {
-        if (this.save && (await loadPlayerSave(this.save, '소유 목록'))) this.sync();
+        if (this.save && (await this.save.load('소유 목록'))) this.sync();
     }
 
     owns(type) {
@@ -201,7 +200,7 @@ export class Roster {
     async #write(mutate) {
         if (!this.save || this.save.locked) return false;
         try {
-            await updatePlayerSave(this.save, mutate);
+            await this.save.update(mutate);
         } catch (error) {
             console.warn('소유 목록 저장 실패', error);
             return false;
