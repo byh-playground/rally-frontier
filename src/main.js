@@ -1,6 +1,6 @@
 import { bindShowcasePause } from './community/bridge.js';
-import { community } from './community/launch.js';
-import { startCommunityDuel } from './net/community-duel.js';
+import { communityLaunch } from './community/launch.js';
+import { CommunityDuel } from './net/community-duel.js';
 import { FieldLighting } from './render/field-lighting.js';
 import { RallyPostProcess } from './render/post-process.js';
 import { FieldFxShader } from './render/field-fx-shader.js';
@@ -12349,7 +12349,7 @@ class MatchLifecycle {
     static cancelSingleStart() {
         if (['idle', 'started'].includes(this.singleStart.phase)) return;
         this.disposeMatches('single-start-cancelled');
-        if (community) void community.requestReturn();
+        if (communityLaunch.connection) void communityLaunch.connection.requestReturn();
     }
 
     static retrySingleStart() {
@@ -13014,7 +13014,7 @@ class MatchLifecycle {
         const replayReady = !!ReplayPresentation.replaySourceSession()?.replayRecorder?.result;
         if (UiRegistry.refs.replaySaveBtn) UiRegistry.refs.replaySaveBtn.disabled = !replayReady;
         if (UiRegistry.refs.replayWatchBtn) UiRegistry.refs.replayWatchBtn.disabled = !replayReady;
-        if (community?.party) UiRegistry.refs.rematch.hidden = true;
+        if (communityLaunch.connection?.party) UiRegistry.refs.rematch.hidden = true;
         UiController.setUiScreen('result');
         UiRegistry.refs.result.scrollTop = 0;
         requestAnimationFrame(() => UiRegistry.refs.result?.focus?.({ preventScroll: true }));
@@ -13184,7 +13184,7 @@ class AppLifecycle {
             AppLifecycle.finishBootGate();
             await NetworkModuleLoader.ensureReady();
         } catch (error) {
-            community?.fail('게임을 준비하지 못했어요.');
+            communityLaunch.connection?.fail('게임을 준비하지 못했어요.');
             RallyBoot.fail(error);
             window.__RALLY_STARTUP__.fail(error);
             console.error(error);
@@ -14824,7 +14824,7 @@ window.addEventListener('hashchange', () => {
 });
 
 UiController.bindImmediateButton(UiRegistry.refs.rematch, () => {
-    if (community?.party) return void community.requestReturn();
+    if (communityLaunch.connection?.party) return void communityLaunch.connection.requestReturn();
     const stage = CampaignCatalog.campaignStage(MatchLifecycle.selectedCampaign);
     if (stage) MatchLifecycle.startCampaignStage(stage);
     else if (MatchLifecycle.singleMatch) {
@@ -15188,10 +15188,10 @@ if (battlePreview) {
     // Check screens have no switch for the music, so they stay without it.
     musicPlayer.setEnabled(false);
     void AppLifecycle.openDebugScene(createShowcaseRenderer);
-} else if (community)
+} else if (communityLaunch.connection)
     void startTitleApp().catch((error) => {
         console.error(error);
-        community.fail('쌀콩팡을 시작하지 못했어요.');
+        communityLaunch.connection.fail('쌀콩팡을 시작하지 못했어요.');
     });
 else void startTitleApp();
 
@@ -15485,7 +15485,7 @@ async function startTitleApp() {
             },
             onScreen: (screen) => {
                 if (communityActive && (!screen || screen === 'main' || screen === 'versus')) {
-                    void community.requestReturn();
+                    void communityLaunch.connection.requestReturn();
                     return;
                 }
                 syncPresence();
@@ -15560,14 +15560,15 @@ async function startTitleApp() {
                 MatchLifecycle.submitJoinRoom(deckMode);
             },
             leaveToTitle: () => {
-                if (community) return void community.requestReturn();
+                if (communityLaunch.connection)
+                    return void communityLaunch.connection.requestReturn();
                 MatchLifecycle.leaveMatch();
                 LaunchScreens.replace('');
             },
         },
     });
-    if (community) {
-        community.onDeactivate(async () => {
+    if (communityLaunch.connection) {
+        communityLaunch.connection.onDeactivate(async () => {
             communityActive = false;
             presence.setActive(false);
             online.cancel();
@@ -15580,25 +15581,29 @@ async function startTitleApp() {
             locale === 'en' ? 'Return to hall' : '대기방으로';
     }
     await AppLifecycle.runBootAndStartApp();
-    if (!community || community.signal.aborted || window.__RALLY_STARTUP__.phase === 'failed')
+    if (
+        !communityLaunch.connection ||
+        communityLaunch.connection.signal.aborted ||
+        window.__RALLY_STARTUP__.phase === 'failed'
+    )
         return;
     communityActive = true;
-    if (community.party) {
+    if (communityLaunch.connection.party) {
         const deck = DeckEditor.savedOnlineDeck() ?? LaunchRules.starterDeck;
-        startCommunityDuel({
-            connection: community,
+        CommunityDuel.start({
+            connection: communityLaunch.connection,
             deck,
             connect: MatchLifecycle.connect.bind(MatchLifecycle),
         });
         return;
     }
-    if (community.action === 'campaign') LaunchScreens.openTitleCampaign();
-    else if (community.action === 'ai') LaunchScreens.replace('play');
+    if (communityLaunch.connection.action === 'campaign') LaunchScreens.openTitleCampaign();
+    else if (communityLaunch.connection.action === 'ai') LaunchScreens.replace('play');
     else {
         LaunchScreens.replace('online');
         LaunchScreens.actions.startOnlineMatch();
     }
-    community.ready();
+    communityLaunch.connection.ready();
 }
 
 export {

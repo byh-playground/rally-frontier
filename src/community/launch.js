@@ -4,8 +4,15 @@ export const actions = [
     { id: 'online', surface: 'game', party: true },
 ];
 
-export let community = null;
-export function activateCommunity(connection) {
-    if (community) throw Error('Game already active');
-    community = connection;
+// Exactly one authenticated community launch belongs to this document.
+export class CommunityLaunch {
+    #connection = null;
+    get connection() {
+        return this.#connection;
+    }
+    activate(connection) {
+        if (this.#connection) throw Error('Game already active');
+        this.#connection = connection;
+    }
 }
+export const communityLaunch = new CommunityLaunch();
