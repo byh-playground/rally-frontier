@@ -1,3 +1,7 @@
+import { UnitRoute } from './unit-route.js';
+import { SoldierUpgrade } from './soldier-upgrade.js';
+import { WithFieldRetreat } from './capabilities/field-retreat.js';
+import { WithForwardCannon } from './capabilities/forward-cannon.js';
 import { ConstructionJob } from './construction-job.js';
 import { HarvestJob } from './harvest-job.js';
 import { ConstructionRules } from './construction-rules.js';
@@ -114,6 +118,8 @@ class Unit {
         this.combat = new CombatComponent(data.combat || {});
         delete data.combat;
         Object.assign(this, data);
+        if (this.route) this.route = new UnitRoute(this.route);
+        if (this.campaignUpgrade) this.campaignUpgrade = new SoldierUpgrade(this.campaignUpgrade);
         if (this.constructionWork)
             this.constructionWork = new ConstructionJob(this.constructionWork);
         if (this.harvestJob) this.harvestJob = new HarvestJob(this.harvestJob);
@@ -134,6 +140,82 @@ class Unit {
     }
     restoreImpact(state) {
         this.impactMotion = state ? new ImpactMotion(state) : state;
+    }
+    endReturnDash() {
+        if (this.heroReturnDash) this.heroReturnDash = null;
+    }
+    restReturnDash(startTick, endTick) {
+        const dash = this.heroReturnDash;
+        dash.phase = 'dashRest';
+        dash.startTick = startTick;
+        dash.endTick = endTick;
+    }
+    advanceReturnDash(startTick, endTick, dx, dy) {
+        if (!this.heroReturnDash) {
+            this.heroReturnDash = { phase: 'dash', startTick, endTick, dx: 0, dy: 0 };
+            this.clearImpact();
+        }
+        this.heroReturnDash.dx = dx;
+        this.heroReturnDash.dy = dy;
+    }
+    replaceRoute(state) {
+        return (this.route = new UnitRoute(state));
+    }
+    equipSoldierUpgrade(state) {
+        this.campaignUpgrade = new SoldierUpgrade(state);
+    }
+    initializeBehavior() {
+        if (!this.behaviorState) this.behaviorState = {};
+    }
+    releaseSideAssignments() {
+        delete this.holdPost;
+        if (this.launchHoldPointId) this.launchHoldPointId = null;
+        delete this.campaignUpgrade;
+    }
+    joinSide(side) {
+        this.side = side;
+    }
+    holdLandingSite(id) {
+        this.launchHoldPointId = id;
+    }
+    releaseLandingSite() {
+        this.launchHoldPointId = null;
+    }
+    clearReturnRoute() {
+        if (this.route) this.route = null;
+    }
+    assignFormationTraits(whisperRadius, whisperDelayMs, maxRoots, hold) {
+        if (whisperRadius) this.whisperRadius = whisperRadius;
+        if (whisperDelayMs) this.whisperDelayMs = whisperDelayMs;
+        if (maxRoots !== undefined) this.maxRoots = maxRoots;
+        if (hold) this.holdPost = { x: this.x, y: this.y };
+    }
+    bindSporeSac(id) {
+        this.sporeSac = id;
+    }
+    leaveSporeSac() {
+        delete this.sporeSac;
+    }
+    markSubdued() {
+        this.subdued = true;
+    }
+    scheduleRoot(tick) {
+        this.rootDue = tick;
+    }
+    becomePracticeTarget() {
+        this.practiceTarget = true;
+    }
+    acceptBlight() {
+        this.blighted = true;
+    }
+    releaseBlight() {
+        delete this.blighted;
+    }
+    hearWhisper(tick, delay) {
+        this.whispered = { since: tick, due: tick + delay };
+    }
+    silenceWhisper() {
+        delete this.whispered;
     }
     assignConstructionSite(id, tick, next) {
         this.constructionWork = ConstructionJob.start(id, tick, next);
@@ -266,6 +348,8 @@ class UnitCapabilityProfiles {
         // Delay reading mixin exports until ESM initialization is complete.
         const declarations = (this.#traits ??= Object.freeze([
             ['contactMelee', WithContactMelee],
+            ['retreat', WithFieldRetreat],
+            ['growsCannon', WithForwardCannon],
             ['stickyCling', WithStickyCling],
             ['bowlingAttack', WithBowlingAttack],
             ['fruitAttack', WithFruitAttack],

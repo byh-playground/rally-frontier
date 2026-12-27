@@ -1,3 +1,4 @@
+import { RenderFrameStats } from './diagnostics/render-frame-stats.js';
 import { bindShowcasePause } from './community/bridge.js';
 import { communityLaunch } from './community/launch.js';
 import { CommunityDuel } from './net/community-duel.js';
@@ -1152,22 +1153,7 @@ class GLRenderer {
 
         // Presentation timing is render-only. Full UI snapshots remain 10 Hz, while
         // registered Render State targets can be refreshed every authoritative simulation tick.
-        this.perfStats = {
-            frameWorkMs: 0,
-            ewmaFrameWorkMs: 0,
-            maxFrameWorkMs: 0,
-            fps: 0,
-            frames: 0,
-            fpsWindowAt: performance.now(),
-            lastFrameAt: performance.now(),
-            frameIntervalMs: 0,
-            ewmaFrameIntervalMs: 0,
-            maxFrameIntervalMs: 0,
-            frameIntervalWindowAt: performance.now(),
-            cpuDepthSortMs: 0,
-            drawCalls: 0,
-            bufferUploadBytes: 0,
-        };
+        this.perfStats = new RenderFrameStats();
         this.renderStage = 'init';
         this.renderEntity = null;
         this.renderFatalReported = false;
@@ -2049,9 +2035,8 @@ class GLRenderer {
             this.drawBatch(this.p, this.buf, 0, frame.length / 7, uniforms);
             draws = 1;
         }
-        this.perfStats.drawCalls = (this.perfStats.drawCalls || 0) + draws;
-        this.perfStats.bufferUploadBytes = (this.perfStats.bufferUploadBytes || 0) + d.byteLength;
-        this.perfStats.vertexBufferGrows = frame.grows;
+        this.perfStats.recordUpload(draws, d.byteLength);
+        this.perfStats.recordGrowth(frame.grows);
     }
     onScreenAuth(x, y, pad = 120) {
         // 최적화 판정은 고정 월드 뷰포트가 아니라
@@ -2797,15 +2782,7 @@ class GLRenderer {
     }
     // An effect clock on the presentation time, for what no simulation event starts.
     localClock() {
-        const born = this.presentationNow(),
-            renderer = this;
-        return {
-            expired: false,
-            lifeMs: 0,
-            get ageMs() {
-                return renderer.presentationNow() - born;
-            },
-        };
+        return new LocalPresentationClock(this);
     }
     // Follows a dead unit the simulation still moves. While it moves it is drawn as it is; from the moment it stops
     // it is drawn from a frozen copy (the simulation may drop it any tick) until it has greyed and faded: the unit
@@ -2958,7 +2935,7 @@ class GLRenderer {
             this,
             descriptor && theme !== descriptor.theme ? { ...descriptor, theme } : descriptor,
         );
-        this.perfStats.mapLook = this.mapLook.stats || null;
+        this.perfStats.recordMapLook(this.mapLook.stats || null);
     }
     setSnapshot(s, { liveTargets = false, snapTargets = false } = {}) {
         const old = this.snapshot;
@@ -8939,8 +8916,7 @@ class GLRenderer {
             },
             [texture, this._fogTransitionStartedAt == null ? texture : previousTexture],
         );
-        this.perfStats.drawCalls = (this.perfStats.drawCalls || 0) + 1;
-        this.perfStats.bufferUploadBytes = (this.perfStats.bufferUploadBytes || 0) + d.byteLength;
+        this.perfStats.recordUpload(1, d.byteLength);
     }
     fogColor() {
         return this.replayVisionMode ? FOG_COLOR.replay : FOG_COLOR.live;
@@ -9444,8 +9420,7 @@ class GLRenderer {
         }
         const started = performance.now();
         out.sort((a, b) => b.depth - a.depth || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-        this.perfStats.cpuDepthSortMs = performance.now() - started;
-        this.perfStats.visibleSprites = out.length;
+        this.perfStats.recordSort(performance.now() - started, out.length);
         return out;
     }
     renderTerrainOccludedBodies() {
@@ -10513,9 +10488,7 @@ class GLRenderer {
             this.updateClientShake();
 
             const rp = this.perfStats;
-            rp.drawCalls = 0;
-            rp.bufferUploadBytes = 0;
-            rp.cpuDepthSortMs = 0;
+            rp.beginFrame();
             this.geometryTemplateHits = 0;
             this.unitBodyMeshCacheHits = 0;
             this.unitBodyMeshCacheMisses = 0;
@@ -10565,50 +10538,8 @@ class GLRenderer {
                 this.passProfiler.measure('minimap', () => this.renderMinimapPass());
 
             const vectorStats = this.vectorContext.stats().mesh;
-            rp.vectorAssetDraws = this.vectorAssetDrawnInstances;
-            rp.vectorAssetInstances = vectorStats.instances;
-            rp.vectorAssetDrawCalls = vectorStats.draws;
-            rp.vectorTerrainOcclusionTests = this.vectorTerrainOcclusionTests;
-            rp.vectorTerrainOcclusionRegions = this.vectorTerrainOcclusionRegions;
-            rp.vectorTerrainOcclusionTriangles = this.vectorTerrainOcclusionTriangles;
-            rp.vectorAssetGeometryBytes = vectorStats.geometryBytesUploaded;
-            rp.vectorAssetInstanceBytes = vectorStats.instanceBytesUploaded;
-            rp.vectorAssetRetainedBytes = vectorStats.retainedBytes;
-            rp.vectorAssetMeshes = vectorStats.meshCount;
-            rp.drawCalls += vectorStats.draws;
-            rp.bufferUploadBytes +=
-                vectorStats.geometryBytesUploaded + vectorStats.instanceBytesUploaded;
-            rp.geometryTemplateHits = this.geometryTemplateHits;
-            rp.unitBodyMeshCacheHits = this.unitBodyMeshCacheHits;
-            rp.unitBodyMeshCacheMisses = this.unitBodyMeshCacheMisses;
-            rp.unitBodyMeshCacheSize = this.unitBodyMeshCache.size;
-            rp.passes = this.passProfiler.snapshot();
-            const frameEnded = performance.now(),
-                work = frameEnded - frameStarted;
-            rp.frameWorkMs = work;
-            rp.maxFrameWorkMs = Math.max(rp.maxFrameWorkMs || 0, work);
-            rp.ewmaFrameWorkMs = rp.ewmaFrameWorkMs
-                ? rp.ewmaFrameWorkMs * 0.85 + work * 0.15
-                : work;
-            const frameInterval = Math.max(0, frameEnded - (rp.lastFrameAt || frameEnded));
-            rp.lastFrameAt = frameEnded;
-            if (frameInterval > 0) {
-                rp.frameIntervalMs = frameInterval;
-                rp.ewmaFrameIntervalMs = rp.ewmaFrameIntervalMs
-                    ? rp.ewmaFrameIntervalMs * 0.85 + frameInterval * 0.15
-                    : frameInterval;
-                rp.maxFrameIntervalMs = Math.max(rp.maxFrameIntervalMs || 0, frameInterval);
-            }
-            rp.frames++;
-            const fpsSpan = frameEnded - rp.fpsWindowAt;
-            if (fpsSpan >= 1000) {
-                rp.fps = (rp.frames * 1000) / fpsSpan;
-                rp.frames = 0;
-                rp.fpsWindowAt = frameEnded;
-                // Recent max, not lifetime max, so a mobile spike remains visible for about a second.
-                rp.maxFrameIntervalMs = rp.frameIntervalMs || 0;
-                rp.maxFrameWorkMs = rp.frameWorkMs || 0;
-            }
+            rp.sampleScene(this, vectorStats);
+            rp.endFrame(frameStarted, this.passProfiler.snapshot());
             if (this.onShowcaseFirstFrame) {
                 this.vectorContext.endFrame();
                 const onFirstFrame = this.onShowcaseFirstFrame;
@@ -12301,6 +12232,20 @@ class RoomCodeUtil {
 class SinglePlayerModeUtil {
     static isSinglePlayer() {
         return !!MatchLifecycle.singleMatch;
+    }
+}
+
+class LocalPresentationClock {
+    #renderer;
+    #born;
+    expired = false;
+    lifeMs = 0;
+    constructor(renderer) {
+        this.#renderer = renderer;
+        this.#born = renderer.presentationNow();
+    }
+    get ageMs() {
+        return this.#renderer.presentationNow() - this.#born;
     }
 }
 

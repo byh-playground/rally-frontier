@@ -47,14 +47,15 @@ const DEGREE = Math.PI / 180;
 // Hits waiting for the end of the contact solve, per simulation. Damage changes hit points and deaths, so it is
 // applied once every body has moved for the tick. A hit is two references (source unit, target unit or building)
 // and HIT_NUMBERS numbers (amount, x, y, nx, ny, building 0/1); the arrays only grow, `count` is the live length.
-const pendingHits = new WeakMap();
 const HIT_NUMBERS = 6;
 // Reused every step: the unit indices near a coconut, and the goal it asks the flow field about
 // (made on first use, since this module and navigation.js import each other).
 const NEARBY = new IndexList();
-let steerGoal = null;
 
 class RollingBody {
+    // Reusable scratch, never serialized: one synchronous resolver operates at a time.
+    static #pendingHits = new WeakMap();
+    static #steerGoal = null;
     // Rehit window keys: the entity's EntityKey number (< 2^50, entities.js) times two, plus 0 for a unit and 1 for a
     // building, so every key is a distinct integer below 2^51, exact in a double.
     static unitHitKey(unit) {
@@ -152,7 +153,7 @@ class RollingBody {
     // when the ground does not lead there. A unit's disc is a chase goal keyed by the cell it stands in;
     // a building's disc and the flag's point are fixed, so every coconut heading there shares one field.
     static wayTo(sim, unit, target) {
-        const goal = (steerGoal ??= NavigationGoal.point(0, 0)).reset(
+        const goal = (RollingBody.#steerGoal ??= NavigationGoal.point(0, 0)).reset(
                 target.x,
                 target.y,
                 target.type ? InteractionGeometry.reach(unit, target, 'attack') : 0,
@@ -166,8 +167,8 @@ class RollingBody {
         return point;
     }
     static queue(sim, source, target, building, amount, x, y, nx, ny) {
-        let list = pendingHits.get(sim);
-        if (!list) pendingHits.set(sim, (list = { count: 0, refs: [], numbers: [] }));
+        let list = RollingBody.#pendingHits.get(sim);
+        if (!list) RollingBody.#pendingHits.set(sim, (list = { count: 0, refs: [], numbers: [] }));
         const k = list.count++,
             numbers = list.numbers,
             at = k * HIT_NUMBERS;
@@ -380,7 +381,7 @@ class RollingBody {
     // already carry their knockback.
     static flushHits(sim) {
         this.pushAllies(sim);
-        const list = pendingHits.get(sim);
+        const list = RollingBody.#pendingHits.get(sim);
         if (!list?.count) return;
         const refs = list.refs,
             numbers = list.numbers;

@@ -60,12 +60,7 @@ export class CampaignMission {
                 const unit = sim.spawnUnit(side, type, x + dx, y + dy);
                 // A weaker one than its Definition (a stage's small black fog).
                 if (hp) unit.initializeFormationHealth(hp);
-                if (whisperRadius) unit.whisperRadius = whisperRadius;
-                if (whisperDelayMs) unit.whisperDelayMs = whisperDelayMs;
-                // A fog's own limit on its roots (BlightField), 0 for none.
-                if (maxRoots !== undefined) unit.maxRoots = maxRoots;
-                // A garrison keeps its post and fights what comes into reach; it does not march on the base.
-                if (hold) unit.holdPost = { x: unit.x, y: unit.y };
+                unit.assignFormationTraits(whisperRadius, whisperDelayMs, maxRoots, hold);
                 if (side === 1) enemies.push(unit.id);
             }
         }

@@ -1,3 +1,4 @@
+import { HeroSortie } from './hero-sortie.js';
 import { CaptureSite } from './outpost-field.js';
 import { LobShot, ThornShot } from './unit-projectiles.js';
 import { fixedMath } from '../core/simulation-math.js';
@@ -42,7 +43,6 @@ import { StateContract, StateValue } from './components.js';
 import { BlightBoss } from './blight-boss.js';
 import { UnitWhisper } from './capabilities/unit-whisper.js';
 import { BlightField } from './blight-field.js';
-import { FieldRetreat } from './capabilities/field-retreat.js';
 import { CampaignMission } from './campaign-mission.js';
 import { CampaignPractice } from './campaign-practice.js';
 import { Blight } from './blight.js';
@@ -85,9 +85,6 @@ import {
 } from '../definitions/combat-rules.js';
 import { SimulationTelemetry } from '../diagnostics/simulation-stats.js';
 import {
-    BALANCE_HISTORY_EVERY_MS,
-    BALANCE_HISTORY_MAX,
-    BALANCE_SAMPLE_EVERY_MS,
     COLLISION_RADIUS_SCALE,
     PERF_SAMPLE_EVERY_MS,
     RIVER_MOVEMENT_MULTIPLIER,
@@ -328,7 +325,8 @@ class StrategySim {
         // A new card's practice targets (CampaignPractice): only in a stage that declares a practice.
         CampaignPractice.initialize(this);
         // The stage's side goal (SideGoal), after every device it reads: only in a stage that declares one.
-        SideGoal.initialize(this);
+        const sideGoal = SideGoal.initialize(this);
+        if (sideGoal) this.sideGoal = sideGoal;
         if (startingBaseRice) for (const site of baseSites) OutpostHarvest.seedBaseRice(this, site);
         // Loading: every radius bucket's chunk and portal structure, before the first tick asks for a field.
         if (prepareNavigation) this.navigation.prepare();
@@ -455,7 +453,7 @@ class StrategySim {
             this.unitSpatial.remove(index);
     }
     addRuntimeUnit(u) {
-        if (!u.behaviorState) u.behaviorState = {};
+        u.initializeBehavior();
         if (this.runtimeIndexTick !== this.tick || !u) return;
         const index = this.units.length - 1;
         this.unitById.set(u.id, u);
@@ -1081,12 +1079,12 @@ class StrategySim {
             maxHp: d.hp,
             alive: true,
         });
-        if (d.growsCannon) ForwardCannon.plant(this, u, d.growsCannon);
+        if (d.growsCannon) u.plantForwardCannon(this, d.growsCannon);
         if (d.cannonRider) u.landCannonRide(this, d.cannonRider);
         this.giveCampaignUpgrade(u);
         // A blighted stage's enemy is created blighted (Blight): only in a stage that declares it.
         Blight.mark(this, u);
-        UnitWhisper.created(this, d);
+        if (d.whisper) this.whispering = true;
         if (d.rooting) this.rooting = true;
         this.units.push(u);
         this.ensureCollisionBuffers(this.units.length);
@@ -1102,7 +1100,7 @@ class StrategySim {
         const d = UnitDefinition.get(u.type);
         // A campaign upgrade counted per soldier (CampaignUpgrades): only in a match that has it on.
         const upgrade = CampaignUpgrades.soldierState(this, u.side, u.type);
-        if (upgrade) u.campaignUpgrade = upgrade;
+        if (upgrade) u.equipSoldierUpgrade(upgrade);
         // Campaign upgrade `chainLinks`: its chain is created with more links (UnitChainAttack.links).
         const chainLinks =
             d.chainAttack && CampaignUpgrades.effect(this, u.side, u.type, 'chainLinks');
@@ -1133,27 +1131,25 @@ class StrategySim {
         if (d.breathAttack) u.stopBreath(this, d);
         if (d.chainAttack) u.stopChain(this, d);
         if (d.contactMelee) u.clearContactAttack();
-        if (d.leapAttack) u.leapAttack = { phase: 'ready', cooldownUntil: 0 };
+        if (d.leapAttack) u.resetLeapForSide();
         // What it was doing for its old side: a construction job, a muzzle it held, a cannon it rode, its post.
         u.releaseConstructionSite();
         u.releaseHarvestJob();
         if (d.stickyCling) u.releaseCling();
         if (d.cannonRider) u.landCannonRide(this, d.cannonRider);
-        delete u.holdPost;
-        if (u.launchHoldPointId) u.launchHoldPointId = null;
-        delete u.campaignUpgrade;
+        u.releaseSideAssignments();
         HeroAllyAura.forget(this, from, u.id);
         // Its shots still in the air go with it, so they pass through the side it joins.
         for (const shot of this.unitThornProjectiles)
             if (shot.sourceId === u.id) shot.transferSourceSide(side);
         for (const shot of this.unitLobProjectiles)
             if (shot.sourceId === u.id) shot.transferSourceSide(side);
-        u.side = side;
+        u.joinSide(side);
         // Its chain is made again with the links of the side it joins (the Definition's, or that side's upgrade).
         if (d.chainAttack) u.resetChain(d.chainAttack);
         this.giveCampaignUpgrade(u);
         // A soldier that grows a cannon (potato) roots again, for the side it joined.
-        if (d.growsCannon) ForwardCannon.plant(this, u, d.growsCannon);
+        if (d.growsCannon) u.plantForwardCannon(this, d.growsCannon);
         // The side's layer of the spatial index (StrategySim.spatialGroup); the per-id indexes do not hold the side.
         this.syncUnitSpatial(u);
     }
@@ -2369,7 +2365,7 @@ class StrategySim {
         if (u.launchHoldPointId) {
             const cp = this.capturePoints.find((p) => p.id === u.launchHoldPointId);
             if (cp && cp.owner == null && cp.enabled) return { x: cp.x, y: cp.y, forced: false };
-            u.launchHoldPointId = null;
+            u.releaseLandingSite();
         }
         return this.flags[u.side];
     }
@@ -2515,7 +2511,7 @@ class StrategySim {
         )
             return null;
         // A soldier that retreats to a blight root (FieldRetreat) does not fight meanwhile.
-        if (d.retreat && FieldRetreat.move(this, u, d)) return null;
+        if (d.retreat && u.retreatFromBattle(this, d)) return null;
         if (HeroDeployment.moveReturningUnit(this, u, d)) {
             u.cancelSpin?.(this);
             return null;
@@ -3007,55 +3003,7 @@ class StrategySim {
     updateBalanceTelemetry(winner = null) {
         const b = this.balanceStats || (this.balanceStats = SimulationTelemetry.emptyBalance());
 
-        // Events are presentation/runtime data, not exported authoritative state. Consume them
-        // once here to build local match diagnostics without influencing any gameplay decision.
-        for (const e of this.events) {
-            const side = Number(e?.side);
-            if (e?.type === 'captureComplete' && (side === 0 || side === 1)) {
-                b.captures[side]++;
-                if (b.firstCaptureTick[side] == null) b.firstCaptureTick[side] = this.tick;
-            } else if (e?.type === 'buildingDeath' && (side === 0 || side === 1)) {
-                b.buildingLosses[side]++;
-                if (e.isOutpost) b.outpostLosses[side]++;
-            } else if (
-                e?.type === 'hit' &&
-                (e.sourceSide === 0 || e.sourceSide === 1) &&
-                (side === 0 || side === 1) &&
-                e.sourceSide !== side &&
-                b.firstCombatTick == null
-            ) {
-                b.firstCombatTick = this.tick;
-            }
-        }
-
-        if (winner && b.gameEndTick == null) {
-            b.gameEndTick = this.tick;
-            b.winner = winner;
-        }
-
-        if (this.tick % this.time.ceilTicks(BALANCE_SAMPLE_EVERY_MS) !== 0) return;
-
-        const army = [0, 0];
-        for (const u of this.units) if (u?.alive && (u.side === 0 || u.side === 1)) army[u.side]++;
-        for (const side of [0, 1]) {
-            b.currentArmy[side] = army[side];
-            b.armyTotal[side] += army[side];
-            b.armyPeak[side] = Math.max(b.armyPeak[side], army[side]);
-        }
-        b.samples++;
-        b.lastSampleTick = this.tick;
-
-        if (this.tick % this.time.ceilTicks(BALANCE_HISTORY_EVERY_MS) === 0) {
-            b.history.push({
-                tick: this.tick,
-                tps: this.tps,
-                wallet: this.wallet.slice(),
-                army: army.slice(),
-                captures: b.captures.slice(),
-            });
-            if (b.history.length > BALANCE_HISTORY_MAX)
-                b.history.splice(0, b.history.length - BALANCE_HISTORY_MAX);
-        }
+        b.record(this, winner);
     }
     cleanupDeadEntities() {
         // Death information is already emitted as an event in the death tick.
@@ -3082,11 +3030,7 @@ class StrategySim {
             if (started !== null) {
                 const ms = performance.now() - started,
                     p = this.perfStats;
-                p.lastStepMs = ms;
-                p.stepSamples = (p.stepSamples || 0) + 1;
-                p.stepCumulativeMs = (p.stepCumulativeMs || 0) + ms;
-                p.maxStepMs = Math.max(p.maxStepMs || 0, ms);
-                p.ewmaStepMs = p.stepSamples > 1 ? p.ewmaStepMs * 0.8 + ms * 0.2 : ms;
+                p.recordStep(ms);
             }
         }
     }
@@ -3263,42 +3207,19 @@ class StrategySim {
                 c = this._perfCollect;
             let aliveUnits = 0;
             for (const u of this.units) if (u.alive) aliveUnits++;
-            p.sampleTick = this.tick;
-            p.totalMs = total;
-            p.indexMs = indexMs;
-            p.worldMs = worldMs;
-            p.visionMs = visionMs;
-            p.combatMs = combatMs;
-            p.projectileMs = projectileMs;
-            p.collisionMs = collisionMs;
-            p.postMs = postMs;
-            p.collisionSolveMs = c.collisionSolveMs;
-            p.collisionOtherMs = Math.max(0, collisionMs - c.collisionSolveMs);
-            for (const key of [
-                'contactSurface',
-                'contactPairs',
-                'contactSkippedPairs',
-                'contactGroups',
-                'contactCasts',
-                'contactSoftMoves',
-                'contactHardMoves',
-                'combatTargetPickMs',
-                'combatTargetPickCalls',
-            ])
-                p[key] = c[key];
-            p.combatOtherMs = Math.max(0, combatMs - c.combatTargetPickMs);
-            p.aliveUnits = aliveUnits;
-            p.projectiles = this.projectiles.length;
-            p.peakAliveUnits = Math.max(p.peakAliveUnits || 0, aliveUnits);
-            p.peakBuildings = Math.max(p.peakBuildings || 0, this.buildings.length);
-            p.peakProjectiles = Math.max(p.peakProjectiles || 0, this.projectiles.length);
-            p.spatialQueries = c.spatialQueries;
-            p.spatialCandidates = c.spatialCandidates;
-            p.targetQueries = c.targetQueries;
-            p.targetVisibilityRejects = c.targetVisibilityRejects;
-            p.sideSpatialQueries = c.sideSpatialQueries;
-            p.visibilityChecks = c.visibilityChecks;
-            p.buildingCollisionCandidates = c.buildingCollisionCandidates || 0;
+            p.recordSample(
+                this,
+                c,
+                aliveUnits,
+                total,
+                indexMs,
+                worldMs,
+                visionMs,
+                combatMs,
+                projectileMs,
+                collisionMs,
+                postMs,
+            );
         }
         this._perfCollect = null;
         return winner;
@@ -3403,6 +3324,8 @@ class StrategySim {
                 delete this[key];
         if (copy.heroGrowth) HeroGrowth.restoreSlots(copy.heroGrowth);
         Object.assign(this, copy);
+        HeroSortie.restore(this.heroes);
+        if (this.sideGoal) this.sideGoal = new SideGoal(this.sideGoal);
         this.capturePoints = this.capturePoints.map((point) => new CaptureSite(point));
         this.unitLobProjectiles = this.unitLobProjectiles.map((shot) => new LobShot(shot));
         this.unitThornProjectiles = this.unitThornProjectiles.map((shot) => new ThornShot(shot));
@@ -3513,10 +3436,7 @@ class StrategySim {
             };
         } finally {
             const perf = this.perfStats;
-            perf.snapshotMs = performance.now() - started;
-            perf.snapshotCumulativeMs = (perf.snapshotCumulativeMs || 0) + perf.snapshotMs;
-            perf.maxSnapshotMs = Math.max(perf.maxSnapshotMs, perf.snapshotMs);
-            perf.snapshotSamples++;
+            perf.recordSnapshot(performance.now() - started);
         }
     }
 }

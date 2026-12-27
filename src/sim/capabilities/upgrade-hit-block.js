@@ -15,7 +15,7 @@ export class UpgradeHitBlock {
             !CampaignUpgrades.effect(sim, target.side, target.type, 'firstHitBlock')
         )
             return false;
-        state.charges--;
+        state.spendCharge();
         sim.events.push({
             type: 'upgradeHitBlock',
             side: target.side,

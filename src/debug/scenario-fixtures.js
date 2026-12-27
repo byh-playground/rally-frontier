@@ -382,55 +382,7 @@ export class ScenarioBots {
     // `plays(role, snapshot)`: whether that side's AI decides on this tick (every tick without it). `heroes` true makes
     // both play their deck's hero (BotHero).
     static attachBots(sim, roles = ['host', 'guest'], profiles = {}, plays = () => true, heroes) {
-        let sequence = 0;
-        const fired = { host: {}, guest: {} };
-        const opening = { host: [], guest: [] };
-        const bots = roles.map((role) => {
-            const session = {
-                role,
-                sim,
-                disposed: false,
-                simEnded: false,
-                netcodeSession: null,
-                lastCommandTicket: null,
-                getPendingCommandTickets: () => [],
-                command(action) {
-                    sequence++;
-                    if (action.type === 'LAUNCH') {
-                        fired[role][action.unitType] = (fired[role][action.unitType] || 0) + 1;
-                        if (opening[role].length < 4)
-                            opening[role].push({
-                                type: action.unitType,
-                                x: action.x,
-                                y: action.y,
-                                tick: sim.tick,
-                            });
-                    }
-                    sim.queueCommand({
-                        tick: sim.tick + 1,
-                        seq: sequence,
-                        netcodeSequence: sequence,
-                        actor: role,
-                        action,
-                    });
-                    this.lastCommandTicket = {
-                        actor: role,
-                        key: StableSerializationUtil.stableStringify(action),
-                        sequence,
-                    };
-                    return true;
-                },
-            };
-            return new BotController(session, { role, profileId: profiles[role], heroes });
-        });
-        const decide = () => {
-            const snapshot = sim.snapshot();
-            for (const bot of bots) if (plays(bot.role, snapshot)) bot.handleSnapshot(snapshot);
-        };
-        decide.fired = fired;
-        decide.opening = opening;
-        decide.roles = Object.fromEntries(roles.map((role, i) => [role, bots[i]]));
-        return decide;
+        return new ScenarioBotMatch(sim, roles, profiles, plays, heroes);
     }
     // Keep the map and all gameplay rules. Only the initial positions, capture points and guest's oil differ.
     static prepareAiMatchFixture(sim, name, fixture) {
@@ -475,3 +427,71 @@ export const AI_MATCH_FIXTURES = Object.freeze({
     ridge: { map: 'kings-hill', cannon: [1900, 1310], guard: [1900, 1740, 8] },
     choke: { map: 'causeway-flats', cannon: [1460, 1298], guard: [1247, 1542, 18] },
 });
+
+class ScenarioBotSession {
+    #match;
+    disposed = false;
+    simEnded = false;
+    netcodeSession = null;
+    lastCommandTicket = null;
+    constructor(role, sim, match) {
+        this.role = role;
+        this.sim = sim;
+        this.#match = match;
+    }
+    getPendingCommandTickets() {
+        return [];
+    }
+    command(action) {
+        const sequence = this.#match.submit(this.role, action);
+        this.lastCommandTicket = {
+            actor: this.role,
+            key: StableSerializationUtil.stableStringify(action),
+            sequence,
+        };
+        return true;
+    }
+}
+
+class ScenarioBotMatch {
+    #sequence = 0;
+    #sim;
+    #plays;
+    #bots;
+    fired = { host: {}, guest: {} };
+    opening = { host: [], guest: [] };
+    constructor(sim, roles, profiles, plays, heroes) {
+        this.#sim = sim;
+        this.#plays = plays;
+        this.#bots = roles.map(
+            (role) =>
+                new BotController(new ScenarioBotSession(role, sim, this), {
+                    role,
+                    profileId: profiles[role],
+                    heroes,
+                }),
+        );
+        this.roles = Object.fromEntries(roles.map((role, i) => [role, this.#bots[i]]));
+    }
+    submit(role, action) {
+        const seq = ++this.#sequence,
+            sim = this.#sim;
+        if (action.type === 'LAUNCH') {
+            this.fired[role][action.unitType] = (this.fired[role][action.unitType] || 0) + 1;
+            if (this.opening[role].length < 4)
+                this.opening[role].push({
+                    type: action.unitType,
+                    x: action.x,
+                    y: action.y,
+                    tick: sim.tick,
+                });
+        }
+        sim.queueCommand({ tick: sim.tick + 1, seq, netcodeSequence: seq, actor: role, action });
+        return seq;
+    }
+    decide() {
+        const snapshot = this.#sim.snapshot();
+        for (const bot of this.#bots)
+            if (this.#plays(bot.role, snapshot)) bot.handleSnapshot(snapshot);
+    }
+}

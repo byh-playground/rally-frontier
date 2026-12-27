@@ -120,7 +120,7 @@ export class CampaignPractice {
         const ids = new Set(CampaignMission.spawnFormations(sim, practice.targets ?? []));
         for (const unit of sim.units) {
             if (!ids.has(unit.id)) continue;
-            unit.practiceTarget = true;
+            unit.becomePracticeTarget();
             unit.revealTerrainTo(0, Number.MAX_SAFE_INTEGER);
         }
     }

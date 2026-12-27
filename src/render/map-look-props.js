@@ -82,452 +82,7 @@ export class MapPropLayout {
             });
         };
 
-        const builders = {
-            tree(prop, c) {
-                const s = new PropShape(prop.scale),
-                    canopy = [
-                        [-26, -78, 34],
-                        [24, -82, 32],
-                        [0, -104, 38],
-                        [-4, -72, 30],
-                    ];
-                s.polygon(c(p.trunk), [
-                    [-7, 0],
-                    [-5, -58],
-                    [5, -58],
-                    [7, 0],
-                ]);
-                for (const [dx, dy, r] of canopy)
-                    s.disc(c.line(p.leafLine, p.leaf), dx, dy, r + 1.4);
-                for (const [dx, dy, r] of canopy) s.disc(c(p.leaf), dx, dy, r);
-                return s;
-            },
-            // A conifer: three tiers of boughs. The left slope is the same foliage.
-            pine(prop, c) {
-                const s = new PropShape(prop.scale);
-                s.polygon(c(p.trunk), [
-                    [-6, 0],
-                    [-4, -40],
-                    [4, -40],
-                    [6, 0],
-                ]);
-                for (const [w, foot, tip] of [
-                    [48, -28, -84],
-                    [39, -62, -118],
-                    [29, -96, -152],
-                ]) {
-                    const boughs = [
-                        [0, tip],
-                        [w, foot],
-                        [w * 0.5, foot + 7],
-                        [0, foot + 2],
-                        [-w * 0.5, foot + 7],
-                        [-w, foot],
-                    ];
-                    s.blob(c(p.pine), 0, (foot + tip) / 2, boughs);
-                    s.polygon(c(p.pine), [
-                        [0, tip],
-                        [-w * 0.12, foot + 1],
-                        [-w * 0.5, foot + 5],
-                        [-w * 0.86, foot - 1],
-                    ]);
-                    s.parts.at(-1).normal = [-0.48, -0.2, 0.85];
-                    s.path(c.line(p.pineLine, p.pine), boughs, 1.4, true);
-                }
-                return s;
-            },
-            // A fallen log lying across the view: bark, moss, and its cut end with rings.
-            log(prop, c) {
-                const s = new PropShape(prop.scale),
-                    side = [
-                        [-46, -4],
-                        [-50, -15],
-                        [-46, -26],
-                        [38, -26],
-                        [38, -4],
-                    ];
-                s.polygon(c(p.wood), side);
-                s.polygon(c(p.moss), [
-                    [-30, -25],
-                    [-22, -31],
-                    [-6, -32],
-                    [6, -27],
-                    [0, -22],
-                    [-20, -21],
-                ]);
-                s.path(c.line(p.woodLine, p.wood), side, 1.3, true);
-                s.disc(c.line(p.woodLine, p.woodEnd), 38, -15, 9.2, 12.2, 14);
-                s.disc(c(p.woodEnd), 38, -15, 8, 11, 14);
-                s.disc(c(p.woodRing), 38, -15, 4.6, 6.4, 12);
-                s.disc(c(p.woodEnd), 38, -15, 2.2, 3.2, 10);
-                return s;
-            },
-            // A stump: flared bark and the pale cut top with a ring.
-            stump(prop, c) {
-                const s = new PropShape(prop.scale),
-                    bark = [
-                        [-26, 2],
-                        [-17, -8],
-                        [-15, -26],
-                        [15, -26],
-                        [17, -8],
-                        [26, 2],
-                        [0, 4],
-                    ];
-                s.blob(c(p.trunk), 0, -12, bark);
-                s.polygon(c(p.woodDark), [
-                    [4, -26],
-                    [15, -26],
-                    [17, -8],
-                    [26, 2],
-                    [6, 4],
-                ]);
-                s.path(c.line(p.trunkLine, p.trunk), bark, 1.3, true);
-                s.disc(c(p.woodEnd), 0, -26, 15.6, 6.6, 14);
-                s.disc(c(p.woodRing), 0, -26, 9, 3.8, 12);
-                s.disc(c(p.woodEnd), 0, -26, 4.6, 2, 10);
-                return s;
-            },
-            // The great hollow tree: a thick trunk on spreading roots with a dark hollow, under a broad crown.
-            hollowTree(prop, c) {
-                const s = new PropShape(prop.scale),
-                    trunk = [
-                        [-66, 0],
-                        [-42, -10],
-                        [-35, -58],
-                        [-40, -128],
-                        [40, -128],
-                        [35, -58],
-                        [44, -10],
-                        [70, 0],
-                        [34, 5],
-                        [0, 2],
-                        [-32, 5],
-                    ],
-                    crown = [
-                        [-88, -122, 32],
-                        [86, -126, 32],
-                        [-52, -146, 44],
-                        [50, -150, 42],
-                        [0, -164, 46],
-                        [-4, -132, 40],
-                    ];
-                s.blob(c(p.trunk), 0, -60, trunk);
-                s.polygon(c(p.woodDark), [
-                    [14, -128],
-                    [40, -128],
-                    [35, -58],
-                    [44, -10],
-                    [34, 5],
-                    [18, -40],
-                ]);
-                s.polygon(c(p.woodDark), [
-                    [44, -10],
-                    [70, 0],
-                    [34, 5],
-                ]);
-                s.path(c.line(p.trunkLine, p.trunk), trunk, 1.4, true);
-                s.disc(c(p.hollow), -6, -34, 18, 27, 16);
-                s.rect(c(p.hollow), -24, -34, 36, 28);
-                s.disc(c(p.moss), -40, -4, 12, 5, 10);
-                s.disc(c(p.moss), 46, -3, 14, 5, 10);
-                for (const [dx, dy, r] of crown)
-                    s.disc(c.line(p.leafLine, p.leaf), dx, dy, r + 1.4);
-                for (const [dx, dy, r] of crown) s.disc(c(p.leaf), dx, dy, r);
-                return s;
-            },
-            // A log cabin: walls of stacked logs with their cut ends at the corners, a mossy roof, a lit window.
-            cabin(prop, c) {
-                const s = new PropShape(1.1 * prop.scale),
-                    roof = [
-                        [-88, -54],
-                        [0, -114],
-                        [88, -54],
-                    ];
-                s.rect(c(p.chimney), 34, -108, 16, 40);
-                s.rect(c(p.wood), -70, -58, 140, 58);
-                for (let y = -50; y < 0; y += 10)
-                    s.line(c.line(p.woodLine, p.wood), -70, y, 70, y, 1.1);
-                for (let y = -54; y < 0; y += 10)
-                    for (const x of [-70, 70]) s.disc(c(p.woodEnd), x, y + 4, 4.4, 4.4, 8);
-                s.rect(c(p.door), -16, -38, 24, 38);
-                s.rect(c(p.window), 32, -42, 20, 16);
-                s.line(c.line(p.woodLine, p.wood), 42, -42, 42, -26, 1.2);
-                s.polygon(c(p.cabinRoof), roof);
-                s.polygon(c(p.cabinRoof), [
-                    [0, -114],
-                    [-88, -54],
-                    [-26, -54],
-                ]);
-                s.parts.at(-1).normal = [-0.52, -0.24, 0.8];
-                s.path(c.line(p.cabinRoofLine, p.cabinRoof), roof, 1.4, true);
-                return s;
-            },
-            // A village cottage: plastered walls, a tiled roof with a chimney, a door and a lit window.
-            cottage(prop, c) {
-                const s = new PropShape(1.15 * prop.scale),
-                    roof = [
-                        [-96, -58],
-                        [-52, -112],
-                        [52, -112],
-                        [96, -58],
-                    ];
-                s.rect(c(p.chimneyBrick), 38, -128, 18, 46);
-                s.rect(c(p.chimneyCap), 35, -132, 24, 7);
-                s.rect(c(p.wall), -78, -62, 156, 62);
-                s.rect(c(p.wallLine), -78, -2, 156, 3);
-                s.rect(c(p.door), -50, -42, 26, 42);
-                s.rect(c(p.window), 2, -44, 22, 20);
-                s.line(c.line(p.wallLine, p.wall), 13, -44, 13, -24, 1.2);
-                s.line(c.line(p.wallLine, p.wall), 2, -34, 24, -34, 1.2);
-                s.rect(c(p.window), 44, -44, 22, 20);
-                s.polygon(c(p.tile), roof);
-                for (const y of [-72, -84, -98]) {
-                    const inset = (y + 58) * -0.82;
-                    s.line(
-                        c.line(p.tileLine, p.tile),
-                        -96 + inset * 0.5,
-                        y,
-                        96 - inset * 0.5,
-                        y,
-                        1.4,
-                    );
-                }
-                s.path(c.line(p.tileLine, p.tile), roof, 1.5, true);
-                return s;
-            },
-            // A hilltop beacon: a tapering tower of pale stone with a brazier and its flame on top.
-            beacon(prop, c) {
-                const s = new PropShape(1.15 * prop.scale),
-                    tower = [
-                        [-34, 0],
-                        [-24, -150],
-                        [24, -150],
-                        [34, 0],
-                    ];
-                s.polygon(c(p.beaconWall), tower);
-                s.polygon(c(p.beaconShade), [
-                    [12, 0],
-                    [10, -150],
-                    [24, -150],
-                    [34, 0],
-                ]);
-                for (let y = -126; y < 0; y += 26) {
-                    const half = 34 - (-y / 150) * 10;
-                    s.line(c.line(p.beaconLine, p.beaconWall), -half, y, half, y, 1.3);
-                }
-                s.rect(c(p.door), -9, -28, 18, 28);
-                s.polygon(c(p.beaconRim), [
-                    [-34, -150],
-                    [34, -150],
-                    [40, -168],
-                    [-40, -168],
-                ]);
-                s.polygon(c(p.beaconFire), [
-                    [-18, -168],
-                    [18, -168],
-                    [8, -198],
-                    [0, -224],
-                    [-10, -196],
-                ]);
-                s.polygon(c(p.beaconFireLight), [
-                    [-8, -168],
-                    [8, -168],
-                    [3, -190],
-                    [0, -204],
-                    [-4, -188],
-                ]);
-                return s;
-            },
-            // A grain silo: banded metal cylinder with a domed cap and a ladder.
-            silo(prop, c) {
-                const s = new PropShape(1.1 * prop.scale);
-                s.rect(c(p.siloWall), -34, -150, 68, 150);
-                s.rect(c(p.siloWall), 12, -150, 22, 150);
-                s.parts.at(-1).normal = [0.63, 0, 0.78];
-                for (let y = -130; y < 0; y += 24)
-                    s.line(c.line(p.siloLine, p.siloWall), -34, y, 34, y, 1.3);
-                s.disc(c(p.siloShade), 0, -150, 36, 14, 18);
-                s.disc(c(p.siloCap), 0, -158, 34, 24, 18);
-                s.rect(c(p.door), -9, -26, 18, 26);
-                s.line(c.line(p.siloLine, p.siloWall), -26, -140, -26, -6, 1.6);
-                for (let y = -128; y < -8; y += 16)
-                    s.line(c.line(p.siloLine, p.siloWall), -30, y, -22, y, 1.2);
-                return s;
-            },
-            stack(prop, c) {
-                const s = new PropShape(prop.scale),
-                    outline = [
-                        [-34, 0],
-                        ...MapPropLayout.quadratic([-34, 0], [-38, -40], [-8, -66]),
-                        [4, -76],
-                        [10, -64],
-                        ...MapPropLayout.quadratic([10, -64], [38, -40], [34, 0]),
-                    ];
-                s.blob(c(p.straw), 0, -28, outline);
-                s.path(c.line(p.strawLine, p.straw), outline, 1.4, true);
-                for (const tie of [-22, -44])
-                    s.path(
-                        c(p.strawTie, 0.08),
-                        [
-                            [-32, tie],
-                            ...MapPropLayout.quadratic([-32, tie], [0, tie + 6], [32, tie]),
-                        ],
-                        1.8,
-                    );
-                return s;
-            },
-            reeds(prop, c, R) {
-                const s = new PropShape(prop.scale);
-                for (let i = 0; i < 9; i++) {
-                    const dx = (R() - 0.5) * 40,
-                        h = 50 + R() * 35,
-                        lean = (R() - 0.3) * 16;
-                    s.path(
-                        c(p.reed[i % 2]),
-                        [
-                            [dx, 0],
-                            ...MapPropLayout.quadratic(
-                                [dx, 0],
-                                [dx + lean * 0.3, -h * 0.6],
-                                [dx + lean, -h],
-                                4,
-                            ),
-                        ],
-                        2.4,
-                    );
-                    if (i % 3 === 0) s.disc(c(p.reedHead), dx + lean, -(h - 4), 3, 8, 8, lean / 60);
-                }
-                return s;
-            },
-            cart(prop, c) {
-                const s = new PropShape(prop.scale),
-                    load = [];
-                for (let i = 0; i <= 8; i++) {
-                    const a = Math.PI + (i / 8) * Math.PI;
-                    load.push([-3 + Math.cos(a) * 34, -38 + Math.sin(a) * 12]);
-                }
-                s.blob(c(p.straw), -3, -38, load);
-                s.polygon(c(p.wood), [
-                    [-40, -34],
-                    [34, -34],
-                    [30, -16],
-                    [-36, -16],
-                ]);
-                s.line(c(p.woodDark), 34, -24, 70, -6, 3);
-                s.disc(c.line(p.woodLine, p.woodDark), -8, -13, 15.4);
-                s.disc(c(p.woodDark), -8, -13, 14);
-                s.disc(c(p.woodLine, 0.1), -8, -13, 3.5, 3.5, 8);
-                return s;
-            },
-            scarecrow(prop, c) {
-                const s = new PropShape(prop.scale);
-                s.line(c(p.trunk), 0, 0, 0, -74, 3.4);
-                s.line(c(p.trunk), -26, -54, 26, -54, 3.4);
-                s.rect(c(p.cloth), -14, -58, 28, 26);
-                s.disc(c(p.face), 0, -70, 9, 9, 12);
-                s.polygon(c(p.hat), [
-                    [-18, -72],
-                    [0, -90],
-                    [18, -72],
-                ]);
-                return s;
-            },
-            // Leaning on the stones, its head resting a little above the ground.
-            hoe(prop, c) {
-                const s = new PropShape(1),
-                    up = -HS * 30;
-                s.line(c(p.woodDark), -30, 8 + up, 28, -12 + up, 3);
-                s.parts.at(-1).materialOverride = SurfaceMaterial.timber;
-                s.polygon(c(p.metal), [
-                    [26, -12 + up],
-                    [36, -2 + up],
-                    [30, 4 + up],
-                ]);
-                return s;
-            },
-            windmill(prop, c) {
-                const s = new PropShape(1.1 * prop.scale),
-                    tower = [
-                        [-44, 0],
-                        [-28, -150],
-                        [28, -150],
-                        [44, 0],
-                    ],
-                    roof = [
-                        [-36, -146],
-                        [0, -188],
-                        [36, -146],
-                    ];
-                s.polygon(c(p.wall), tower);
-                s.polygon(c(p.wallShade), [
-                    [10, 0],
-                    [12, -150],
-                    [28, -150],
-                    [44, 0],
-                ]);
-                s.path(c.line(p.wallLine, p.wall), tower, 1.4, true);
-                s.polygon(c(p.roof), roof);
-                s.path(c.line(p.wallLine, p.roof), roof, 1.4, true);
-                s.rect(c(p.door), -9, -34, 18, 34);
-                for (let k = 0; k < 4; k++) {
-                    const a = (k * Math.PI) / 2 + 0.5,
-                        cos = Math.cos(a),
-                        sin = Math.sin(a),
-                        at = (x, y) => [x * cos - y * sin, -150 + x * sin + y * cos],
-                        sail = [at(8, -9), at(100, -9), at(100, 9), at(8, 9)];
-                    s.polygon(c(p.sail), sail);
-                    s.path(c.line(p.sailLine, p.sail), sail, 1.2, true);
-                    for (let u = 26; u < 100; u += 18)
-                        s.line(c.line(p.sailLine, p.sail), ...at(u, -9), ...at(u, 9), 1.1);
-                }
-                s.disc(c(p.hub), 0, -150, 7, 7, 10);
-                return s;
-            },
-            barn(prop, c) {
-                const s = new PropShape(1.1 * prop.scale),
-                    roof = [
-                        [-112, -54],
-                        ...MapPropLayout.quadratic([-112, -54], [-60, -128], [-4, -132]),
-                        ...MapPropLayout.quadratic([-4, -132], [60, -128], [112, -54]),
-                        ...MapPropLayout.quadratic([112, -54], [0, -44], [-112, -54]).slice(0, -1),
-                    ];
-                s.rect(c(p.barnWall), -92, -62, 184, 62);
-                for (let u = -80; u < 92; u += 16)
-                    s.line(c.line(p.barnLine, p.barnWall), u, -60, u, 0, 1.1);
-                s.rect(c(p.barnLine, 0.1), -22, -40, 36, 40);
-                s.path(
-                    c.line(p.barnLine, p.barnWall),
-                    [
-                        [-92, -50],
-                        [-92, 0],
-                        [92, 0],
-                        [92, -50],
-                    ],
-                    1.4,
-                );
-                s.blob(c(p.thatch), 0, -84, roof);
-                s.path(c.line(p.thatchLine, p.thatch), roof, 1.4, true);
-                for (const t of [0.35, 0.65]) {
-                    const half = 108 * (1 - t * 0.2),
-                        y = -(54 + 74 * t) + 6;
-                    s.path(
-                        c(p.thatchLine, 0.1),
-                        [
-                            [-half, y],
-                            ...MapPropLayout.quadratic([-half, y], [0, -(48 + 84 * t)], [half, y]),
-                        ],
-                        1.5,
-                    );
-                }
-                s.path(
-                    c(p.strawTie),
-                    [[-40, -128], ...MapPropLayout.quadratic([-40, -128], [0, -136], [40, -128])],
-                    4,
-                );
-                return s;
-            },
-        };
+        const builders = new MapPropShapes(p, HS);
 
         for (const prop of look.props) {
             const shape = builders[prop.kind](
@@ -795,5 +350,459 @@ class PropShape {
             flat.push(cx + x * cos - y * sin, cy + x * sin + y * cos);
         }
         return this.fan(color, flat);
+    }
+}
+
+class MapPropShapes {
+    #palette;
+    #heightScale;
+    constructor(palette, heightScale) {
+        this.#heightScale = heightScale;
+        this.#palette = palette;
+    }
+    tree(prop, c) {
+        const s = new PropShape(prop.scale),
+            canopy = [
+                [-26, -78, 34],
+                [24, -82, 32],
+                [0, -104, 38],
+                [-4, -72, 30],
+            ];
+        s.polygon(c(this.#palette.trunk), [
+            [-7, 0],
+            [-5, -58],
+            [5, -58],
+            [7, 0],
+        ]);
+        for (const [dx, dy, r] of canopy)
+            s.disc(c.line(this.#palette.leafLine, this.#palette.leaf), dx, dy, r + 1.4);
+        for (const [dx, dy, r] of canopy) s.disc(c(this.#palette.leaf), dx, dy, r);
+        return s;
+    }
+    pine(prop, c) {
+        const s = new PropShape(prop.scale);
+        s.polygon(c(this.#palette.trunk), [
+            [-6, 0],
+            [-4, -40],
+            [4, -40],
+            [6, 0],
+        ]);
+        for (const [w, foot, tip] of [
+            [48, -28, -84],
+            [39, -62, -118],
+            [29, -96, -152],
+        ]) {
+            const boughs = [
+                [0, tip],
+                [w, foot],
+                [w * 0.5, foot + 7],
+                [0, foot + 2],
+                [-w * 0.5, foot + 7],
+                [-w, foot],
+            ];
+            s.blob(c(this.#palette.pine), 0, (foot + tip) / 2, boughs);
+            s.polygon(c(this.#palette.pine), [
+                [0, tip],
+                [-w * 0.12, foot + 1],
+                [-w * 0.5, foot + 5],
+                [-w * 0.86, foot - 1],
+            ]);
+            s.parts.at(-1).normal = [-0.48, -0.2, 0.85];
+            s.path(c.line(this.#palette.pineLine, this.#palette.pine), boughs, 1.4, true);
+        }
+        return s;
+    }
+    log(prop, c) {
+        const s = new PropShape(prop.scale),
+            side = [
+                [-46, -4],
+                [-50, -15],
+                [-46, -26],
+                [38, -26],
+                [38, -4],
+            ];
+        s.polygon(c(this.#palette.wood), side);
+        s.polygon(c(this.#palette.moss), [
+            [-30, -25],
+            [-22, -31],
+            [-6, -32],
+            [6, -27],
+            [0, -22],
+            [-20, -21],
+        ]);
+        s.path(c.line(this.#palette.woodLine, this.#palette.wood), side, 1.3, true);
+        s.disc(c.line(this.#palette.woodLine, this.#palette.woodEnd), 38, -15, 9.2, 12.2, 14);
+        s.disc(c(this.#palette.woodEnd), 38, -15, 8, 11, 14);
+        s.disc(c(this.#palette.woodRing), 38, -15, 4.6, 6.4, 12);
+        s.disc(c(this.#palette.woodEnd), 38, -15, 2.2, 3.2, 10);
+        return s;
+    }
+    stump(prop, c) {
+        const s = new PropShape(prop.scale),
+            bark = [
+                [-26, 2],
+                [-17, -8],
+                [-15, -26],
+                [15, -26],
+                [17, -8],
+                [26, 2],
+                [0, 4],
+            ];
+        s.blob(c(this.#palette.trunk), 0, -12, bark);
+        s.polygon(c(this.#palette.woodDark), [
+            [4, -26],
+            [15, -26],
+            [17, -8],
+            [26, 2],
+            [6, 4],
+        ]);
+        s.path(c.line(this.#palette.trunkLine, this.#palette.trunk), bark, 1.3, true);
+        s.disc(c(this.#palette.woodEnd), 0, -26, 15.6, 6.6, 14);
+        s.disc(c(this.#palette.woodRing), 0, -26, 9, 3.8, 12);
+        s.disc(c(this.#palette.woodEnd), 0, -26, 4.6, 2, 10);
+        return s;
+    }
+    hollowTree(prop, c) {
+        const s = new PropShape(prop.scale),
+            trunk = [
+                [-66, 0],
+                [-42, -10],
+                [-35, -58],
+                [-40, -128],
+                [40, -128],
+                [35, -58],
+                [44, -10],
+                [70, 0],
+                [34, 5],
+                [0, 2],
+                [-32, 5],
+            ],
+            crown = [
+                [-88, -122, 32],
+                [86, -126, 32],
+                [-52, -146, 44],
+                [50, -150, 42],
+                [0, -164, 46],
+                [-4, -132, 40],
+            ];
+        s.blob(c(this.#palette.trunk), 0, -60, trunk);
+        s.polygon(c(this.#palette.woodDark), [
+            [14, -128],
+            [40, -128],
+            [35, -58],
+            [44, -10],
+            [34, 5],
+            [18, -40],
+        ]);
+        s.polygon(c(this.#palette.woodDark), [
+            [44, -10],
+            [70, 0],
+            [34, 5],
+        ]);
+        s.path(c.line(this.#palette.trunkLine, this.#palette.trunk), trunk, 1.4, true);
+        s.disc(c(this.#palette.hollow), -6, -34, 18, 27, 16);
+        s.rect(c(this.#palette.hollow), -24, -34, 36, 28);
+        s.disc(c(this.#palette.moss), -40, -4, 12, 5, 10);
+        s.disc(c(this.#palette.moss), 46, -3, 14, 5, 10);
+        for (const [dx, dy, r] of crown)
+            s.disc(c.line(this.#palette.leafLine, this.#palette.leaf), dx, dy, r + 1.4);
+        for (const [dx, dy, r] of crown) s.disc(c(this.#palette.leaf), dx, dy, r);
+        return s;
+    }
+    cabin(prop, c) {
+        const s = new PropShape(1.1 * prop.scale),
+            roof = [
+                [-88, -54],
+                [0, -114],
+                [88, -54],
+            ];
+        s.rect(c(this.#palette.chimney), 34, -108, 16, 40);
+        s.rect(c(this.#palette.wood), -70, -58, 140, 58);
+        for (let y = -50; y < 0; y += 10)
+            s.line(c.line(this.#palette.woodLine, this.#palette.wood), -70, y, 70, y, 1.1);
+        for (let y = -54; y < 0; y += 10)
+            for (const x of [-70, 70]) s.disc(c(this.#palette.woodEnd), x, y + 4, 4.4, 4.4, 8);
+        s.rect(c(this.#palette.door), -16, -38, 24, 38);
+        s.rect(c(this.#palette.window), 32, -42, 20, 16);
+        s.line(c.line(this.#palette.woodLine, this.#palette.wood), 42, -42, 42, -26, 1.2);
+        s.polygon(c(this.#palette.cabinRoof), roof);
+        s.polygon(c(this.#palette.cabinRoof), [
+            [0, -114],
+            [-88, -54],
+            [-26, -54],
+        ]);
+        s.parts.at(-1).normal = [-0.52, -0.24, 0.8];
+        s.path(c.line(this.#palette.cabinRoofLine, this.#palette.cabinRoof), roof, 1.4, true);
+        return s;
+    }
+    cottage(prop, c) {
+        const s = new PropShape(1.15 * prop.scale),
+            roof = [
+                [-96, -58],
+                [-52, -112],
+                [52, -112],
+                [96, -58],
+            ];
+        s.rect(c(this.#palette.chimneyBrick), 38, -128, 18, 46);
+        s.rect(c(this.#palette.chimneyCap), 35, -132, 24, 7);
+        s.rect(c(this.#palette.wall), -78, -62, 156, 62);
+        s.rect(c(this.#palette.wallLine), -78, -2, 156, 3);
+        s.rect(c(this.#palette.door), -50, -42, 26, 42);
+        s.rect(c(this.#palette.window), 2, -44, 22, 20);
+        s.line(c.line(this.#palette.wallLine, this.#palette.wall), 13, -44, 13, -24, 1.2);
+        s.line(c.line(this.#palette.wallLine, this.#palette.wall), 2, -34, 24, -34, 1.2);
+        s.rect(c(this.#palette.window), 44, -44, 22, 20);
+        s.polygon(c(this.#palette.tile), roof);
+        for (const y of [-72, -84, -98]) {
+            const inset = (y + 58) * -0.82;
+            s.line(
+                c.line(this.#palette.tileLine, this.#palette.tile),
+                -96 + inset * 0.5,
+                y,
+                96 - inset * 0.5,
+                y,
+                1.4,
+            );
+        }
+        s.path(c.line(this.#palette.tileLine, this.#palette.tile), roof, 1.5, true);
+        return s;
+    }
+    beacon(prop, c) {
+        const s = new PropShape(1.15 * prop.scale),
+            tower = [
+                [-34, 0],
+                [-24, -150],
+                [24, -150],
+                [34, 0],
+            ];
+        s.polygon(c(this.#palette.beaconWall), tower);
+        s.polygon(c(this.#palette.beaconShade), [
+            [12, 0],
+            [10, -150],
+            [24, -150],
+            [34, 0],
+        ]);
+        for (let y = -126; y < 0; y += 26) {
+            const half = 34 - (-y / 150) * 10;
+            s.line(
+                c.line(this.#palette.beaconLine, this.#palette.beaconWall),
+                -half,
+                y,
+                half,
+                y,
+                1.3,
+            );
+        }
+        s.rect(c(this.#palette.door), -9, -28, 18, 28);
+        s.polygon(c(this.#palette.beaconRim), [
+            [-34, -150],
+            [34, -150],
+            [40, -168],
+            [-40, -168],
+        ]);
+        s.polygon(c(this.#palette.beaconFire), [
+            [-18, -168],
+            [18, -168],
+            [8, -198],
+            [0, -224],
+            [-10, -196],
+        ]);
+        s.polygon(c(this.#palette.beaconFireLight), [
+            [-8, -168],
+            [8, -168],
+            [3, -190],
+            [0, -204],
+            [-4, -188],
+        ]);
+        return s;
+    }
+    silo(prop, c) {
+        const s = new PropShape(1.1 * prop.scale);
+        s.rect(c(this.#palette.siloWall), -34, -150, 68, 150);
+        s.rect(c(this.#palette.siloWall), 12, -150, 22, 150);
+        s.parts.at(-1).normal = [0.63, 0, 0.78];
+        for (let y = -130; y < 0; y += 24)
+            s.line(c.line(this.#palette.siloLine, this.#palette.siloWall), -34, y, 34, y, 1.3);
+        s.disc(c(this.#palette.siloShade), 0, -150, 36, 14, 18);
+        s.disc(c(this.#palette.siloCap), 0, -158, 34, 24, 18);
+        s.rect(c(this.#palette.door), -9, -26, 18, 26);
+        s.line(c.line(this.#palette.siloLine, this.#palette.siloWall), -26, -140, -26, -6, 1.6);
+        for (let y = -128; y < -8; y += 16)
+            s.line(c.line(this.#palette.siloLine, this.#palette.siloWall), -30, y, -22, y, 1.2);
+        return s;
+    }
+    stack(prop, c) {
+        const s = new PropShape(prop.scale),
+            outline = [
+                [-34, 0],
+                ...MapPropLayout.quadratic([-34, 0], [-38, -40], [-8, -66]),
+                [4, -76],
+                [10, -64],
+                ...MapPropLayout.quadratic([10, -64], [38, -40], [34, 0]),
+            ];
+        s.blob(c(this.#palette.straw), 0, -28, outline);
+        s.path(c.line(this.#palette.strawLine, this.#palette.straw), outline, 1.4, true);
+        for (const tie of [-22, -44])
+            s.path(
+                c(this.#palette.strawTie, 0.08),
+                [[-32, tie], ...MapPropLayout.quadratic([-32, tie], [0, tie + 6], [32, tie])],
+                1.8,
+            );
+        return s;
+    }
+    reeds(prop, c, R) {
+        const s = new PropShape(prop.scale);
+        for (let i = 0; i < 9; i++) {
+            const dx = (R() - 0.5) * 40,
+                h = 50 + R() * 35,
+                lean = (R() - 0.3) * 16;
+            s.path(
+                c(this.#palette.reed[i % 2]),
+                [
+                    [dx, 0],
+                    ...MapPropLayout.quadratic(
+                        [dx, 0],
+                        [dx + lean * 0.3, -h * 0.6],
+                        [dx + lean, -h],
+                        4,
+                    ),
+                ],
+                2.4,
+            );
+            if (i % 3 === 0)
+                s.disc(c(this.#palette.reedHead), dx + lean, -(h - 4), 3, 8, 8, lean / 60);
+        }
+        return s;
+    }
+    cart(prop, c) {
+        const s = new PropShape(prop.scale),
+            load = [];
+        for (let i = 0; i <= 8; i++) {
+            const a = Math.PI + (i / 8) * Math.PI;
+            load.push([-3 + Math.cos(a) * 34, -38 + Math.sin(a) * 12]);
+        }
+        s.blob(c(this.#palette.straw), -3, -38, load);
+        s.polygon(c(this.#palette.wood), [
+            [-40, -34],
+            [34, -34],
+            [30, -16],
+            [-36, -16],
+        ]);
+        s.line(c(this.#palette.woodDark), 34, -24, 70, -6, 3);
+        s.disc(c.line(this.#palette.woodLine, this.#palette.woodDark), -8, -13, 15.4);
+        s.disc(c(this.#palette.woodDark), -8, -13, 14);
+        s.disc(c(this.#palette.woodLine, 0.1), -8, -13, 3.5, 3.5, 8);
+        return s;
+    }
+    scarecrow(prop, c) {
+        const s = new PropShape(prop.scale);
+        s.line(c(this.#palette.trunk), 0, 0, 0, -74, 3.4);
+        s.line(c(this.#palette.trunk), -26, -54, 26, -54, 3.4);
+        s.rect(c(this.#palette.cloth), -14, -58, 28, 26);
+        s.disc(c(this.#palette.face), 0, -70, 9, 9, 12);
+        s.polygon(c(this.#palette.hat), [
+            [-18, -72],
+            [0, -90],
+            [18, -72],
+        ]);
+        return s;
+    }
+    hoe(prop, c) {
+        const s = new PropShape(1),
+            up = -this.#heightScale * 30;
+        s.line(c(this.#palette.woodDark), -30, 8 + up, 28, -12 + up, 3);
+        s.parts.at(-1).materialOverride = SurfaceMaterial.timber;
+        s.polygon(c(this.#palette.metal), [
+            [26, -12 + up],
+            [36, -2 + up],
+            [30, 4 + up],
+        ]);
+        return s;
+    }
+    windmill(prop, c) {
+        const s = new PropShape(1.1 * prop.scale),
+            tower = [
+                [-44, 0],
+                [-28, -150],
+                [28, -150],
+                [44, 0],
+            ],
+            roof = [
+                [-36, -146],
+                [0, -188],
+                [36, -146],
+            ];
+        s.polygon(c(this.#palette.wall), tower);
+        s.polygon(c(this.#palette.wallShade), [
+            [10, 0],
+            [12, -150],
+            [28, -150],
+            [44, 0],
+        ]);
+        s.path(c.line(this.#palette.wallLine, this.#palette.wall), tower, 1.4, true);
+        s.polygon(c(this.#palette.roof), roof);
+        s.path(c.line(this.#palette.wallLine, this.#palette.roof), roof, 1.4, true);
+        s.rect(c(this.#palette.door), -9, -34, 18, 34);
+        for (let k = 0; k < 4; k++) {
+            const a = (k * Math.PI) / 2 + 0.5,
+                cos = Math.cos(a),
+                sin = Math.sin(a),
+                at = (x, y) => [x * cos - y * sin, -150 + x * sin + y * cos],
+                sail = [at(8, -9), at(100, -9), at(100, 9), at(8, 9)];
+            s.polygon(c(this.#palette.sail), sail);
+            s.path(c.line(this.#palette.sailLine, this.#palette.sail), sail, 1.2, true);
+            for (let u = 26; u < 100; u += 18)
+                s.line(
+                    c.line(this.#palette.sailLine, this.#palette.sail),
+                    ...at(u, -9),
+                    ...at(u, 9),
+                    1.1,
+                );
+        }
+        s.disc(c(this.#palette.hub), 0, -150, 7, 7, 10);
+        return s;
+    }
+    barn(prop, c) {
+        const s = new PropShape(1.1 * prop.scale),
+            roof = [
+                [-112, -54],
+                ...MapPropLayout.quadratic([-112, -54], [-60, -128], [-4, -132]),
+                ...MapPropLayout.quadratic([-4, -132], [60, -128], [112, -54]),
+                ...MapPropLayout.quadratic([112, -54], [0, -44], [-112, -54]).slice(0, -1),
+            ];
+        s.rect(c(this.#palette.barnWall), -92, -62, 184, 62);
+        for (let u = -80; u < 92; u += 16)
+            s.line(c.line(this.#palette.barnLine, this.#palette.barnWall), u, -60, u, 0, 1.1);
+        s.rect(c(this.#palette.barnLine, 0.1), -22, -40, 36, 40);
+        s.path(
+            c.line(this.#palette.barnLine, this.#palette.barnWall),
+            [
+                [-92, -50],
+                [-92, 0],
+                [92, 0],
+                [92, -50],
+            ],
+            1.4,
+        );
+        s.blob(c(this.#palette.thatch), 0, -84, roof);
+        s.path(c.line(this.#palette.thatchLine, this.#palette.thatch), roof, 1.4, true);
+        for (const t of [0.35, 0.65]) {
+            const half = 108 * (1 - t * 0.2),
+                y = -(54 + 74 * t) + 6;
+            s.path(
+                c(this.#palette.thatchLine, 0.1),
+                [
+                    [-half, y],
+                    ...MapPropLayout.quadratic([-half, y], [0, -(48 + 84 * t)], [half, y]),
+                ],
+                1.5,
+            );
+        }
+        s.path(
+            c(this.#palette.strawTie),
+            [[-40, -128], ...MapPropLayout.quadratic([-40, -128], [0, -136], [40, -128])],
+            4,
+        );
+        return s;
     }
 }

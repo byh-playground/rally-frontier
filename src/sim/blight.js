@@ -3,7 +3,7 @@
 // blighted; the declaration rides in `sim.rules.campaign`, so the match start, snapshot, replay and rollback carry
 // it as they carry the stage. No other match has the cell (a plain match's state is unchanged), and buildings are
 // never blighted. Being blighted is not being hostile: a versus opponent is hostile and not blighted.
-// This class is the only writer of the cell. `free` is where a soldier leaves the blight; `convert` frees it and
+// This class decides when the Unit enters or leaves the blight. `free` is where a soldier leaves the blight; `convert` frees it and
 // has it join the freeing side (a spore sac's captives, sim/spore-sac.js).
 import { UnitDefinition } from '../definitions/units.js';
 
@@ -27,14 +27,14 @@ export class Blight {
             this.declared(sim) &&
             !UnitDefinition.get(unit.type).unblightable
         )
-            unit.blighted = true;
+            unit.acceptBlight();
     }
 
     // Frees one unit from the blight: the cell is removed and `blightFreed` tells the presentation. Returns whether
     // it freed anything (false for a unit that is dead or was not blighted), so a caller may act only on true.
     static free(sim, unit) {
         if (!unit.alive || !this.is(unit)) return false;
-        delete unit.blighted;
+        unit.releaseBlight();
         sim.events.push({
             type: 'blightFreed',
             id: unit.id,

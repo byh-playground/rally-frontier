@@ -242,7 +242,7 @@ export class BlightField {
             if (!this.canPlant(sim, unit, unit.maxRoots ?? spec.maxRoots)) continue;
             const { x, y } = unit;
             this.place(sim, x, y, unit.id);
-            unit.rootDue = sim.tick + sim.time.ceilTicks(spec.plantEveryMs);
+            unit.scheduleRoot(sim.tick + sim.time.ceilTicks(spec.plantEveryMs));
             sim.events.push({ type: 'blightRootPlanted', side: unit.side, x, y });
         }
     }

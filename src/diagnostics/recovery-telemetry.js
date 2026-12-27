@@ -53,12 +53,12 @@ class RecoveryTelemetry {
 }
 
 const CORRECTION_LOG_LIMIT = 32;
-const correctionFlightRecorder = {
-    memory: [],
-    seq: 0,
+class CorrectionFlightRecorder {
+    #memory = [];
+    #seq = 0;
     record(kind, sess, data = {}) {
         const event = {
-            seq: ++this.seq,
+            seq: ++this.#seq,
             at: new Date().toISOString(),
             kind,
             role: sess?.role || null,
@@ -67,17 +67,18 @@ const correctionFlightRecorder = {
             runtimeSeq: sess?.runtimeSeq ?? null,
             ...data,
         };
-        this.memory.push(event);
-        if (this.memory.length > CORRECTION_LOG_LIMIT)
-            this.memory.splice(0, this.memory.length - CORRECTION_LOG_LIMIT);
+        this.#memory.push(event);
+        if (this.#memory.length > CORRECTION_LOG_LIMIT)
+            this.#memory.splice(0, this.#memory.length - CORRECTION_LOG_LIMIT);
         return event;
-    },
+    }
     all() {
-        return this.memory.slice();
-    },
+        return this.#memory.slice();
+    }
     clear() {
-        this.memory.length = 0;
-    },
-};
+        this.#memory.length = 0;
+    }
+}
+const correctionFlightRecorder = new CorrectionFlightRecorder();
 
 export { RecoveryTelemetry };

@@ -1,3 +1,4 @@
+import { HeroSortie } from './hero-sortie.js';
 import { fixedMath } from '../core/simulation-math.js';
 import { BlightBoss } from './blight-boss.js';
 import { HeroGrowth } from './hero-growth.js';
@@ -20,7 +21,7 @@ export class HeroDeployment {
         const hp = this.reserveHp(sim, side, type);
         sim.heroRecovery[side][type] =
             hp < HeroGrowth.slotMaxHp(sim, side, type) ? { hp, startedAtTick: null } : null;
-        sim.heroes[side][type] = { sortieId, mode: 'advance', unitId: null };
+        sim.heroes[side][type] = HeroSortie.start(sortieId);
     }
 
     static reserveHp(sim, side, type) {
@@ -210,7 +211,7 @@ export class HeroDeployment {
     static toggle(sim, side, sortieId) {
         const hero = this.findSortie(sim, side, sortieId);
         if (!hero || hero.mode === 'dead') return false;
-        hero.mode = hero.mode === 'advance' ? 'return' : 'advance';
+        hero.toggle();
         if (hero.mode === 'advance' && hero.unitId !== null) {
             const unit = sim.liveEntityRefById(hero.unitId, 'unit')?.entity;
             if (unit) this.endReturnDash(unit);
@@ -228,7 +229,7 @@ export class HeroDeployment {
             this.reserveHp(sim, side, type),
         );
         sim.heroRecovery[side][type] = null;
-        hero.unitId = unit.id;
+        hero.bind(unit.id);
         // The growth record goes with the hero onto the field.
         unit.acceptHeroGrowth(sim.takeHeroGrowth(side, type));
         return true;
@@ -250,8 +251,7 @@ export class HeroDeployment {
         const hero = sim.heroes[unit.side][unit.type];
         if (hero?.unitId !== unit.id) return;
         this.endSortie(unit);
-        hero.mode = 'dead';
-        hero.unitId = null;
+        hero.defeat();
     }
 
     // The hero body leaves the field (fallen or recovered): its attacks stop and it holds no growth record.
@@ -298,15 +298,13 @@ export class HeroDeployment {
     // Absent = unused this sortie; dash/dashRest = action; null = spent.
     // Cancelling the return or the dash never refunds the dash.
     static endReturnDash(unit) {
-        if (unit.heroReturnDash) unit.heroReturnDash = null;
+        unit.endReturnDash();
     }
 
     static restReturnDash(sim, unit) {
         const dash = unit.heroReturnDash;
         if (dash?.phase !== 'dash') return;
-        dash.phase = 'dashRest';
-        dash.startTick = sim.tick;
-        dash.endTick = sim.tick + sim.time.ceilTicks(HERO_DASH.restMs);
+        unit.restReturnDash(sim.tick, sim.tick + sim.time.ceilTicks(HERO_DASH.restMs));
     }
 
     static expireReturnDashes(sim) {
@@ -325,7 +323,7 @@ export class HeroDeployment {
         const hero = sim.heroes[unit.side][unit.type];
         if (hero?.unitId !== unit.id || hero.mode !== 'return') {
             this.endReturnDash(unit);
-            if (unit.route) unit.route = null;
+            unit.clearReturnRoute();
             return false;
         }
         unit.combat.cancelWindup();
@@ -351,13 +349,7 @@ export class HeroDeployment {
             const phase = { startTick, durationMs: spec.durationMs };
             const result = sim.navigation.dashToward(unit, site.goal, spec.speed, Infinity, phase);
             if (result?.travel > 0) {
-                if (!unit.heroReturnDash) {
-                    unit.heroReturnDash = { phase: 'dash', startTick, endTick, dx: 0, dy: 0 };
-                    // The committed dash takes ownership of settled ground motion.
-                    unit.clearImpact();
-                }
-                unit.heroReturnDash.dx = result.dx;
-                unit.heroReturnDash.dy = result.dy;
+                unit.advanceReturnDash(startTick, endTick, result.dx, result.dy);
                 return true;
             }
             if (unit.heroReturnDash) {
@@ -406,8 +398,7 @@ export class HeroDeployment {
         }
         const unit = sim.liveEntityRefById(hero.unitId, 'unit')?.entity;
         if (!unit) {
-            hero.mode = 'dead';
-            hero.unitId = null;
+            hero.defeat();
             return;
         }
         if (unit.heroReturnDash && (UnitMotion.fixed(unit) || !UnitMotion.isGrounded(unit))) {

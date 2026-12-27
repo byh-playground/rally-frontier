@@ -427,7 +427,7 @@ export class BlightBoss {
         if (UnitDefinition.get(unit.type).spinAttack) unit.cancelSpin?.(sim);
         HeroDeployment.stopAbilities(unit);
         Blight.free(sim, unit);
-        unit.subdued = true;
+        unit.markSubdued();
         sim.events.push({
             type: 'blightBossSubdued',
             id: unit.id,

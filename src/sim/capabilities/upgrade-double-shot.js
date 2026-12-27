@@ -18,9 +18,7 @@ export class UpgradeDoubleShot {
         if (!state) return;
         const spec = CampaignUpgrades.effect(sim, unit.side, unit.type, 'doubleShot');
         if (!spec) return;
-        state.followTick = sim.tick + sim.time.ceilTicks(spec.gapMs);
-        state.followId = target.id;
-        state.followBuilding = !!isBuilding;
+        state.armFollow(sim.tick + sim.time.ceilTicks(spec.gapMs), target.id, isBuilding);
     }
     // A standing soldier's turn: throws the second thorn on the tick it is due (`d` is its Unit Definition).
     static update(sim, unit, d) {
@@ -31,9 +29,7 @@ export class UpgradeDoubleShot {
             target = building
                 ? sim.buildingById.get(state.followId)
                 : sim.unitById.get(state.followId);
-        state.followTick = 0;
-        state.followId = null;
-        state.followBuilding = false;
+        state.clearFollow();
         if (!due || !target || target.alive === false || !(target.hp > 0)) return;
         if (target.side === unit.side) return;
         UnitThornAttack.launch(

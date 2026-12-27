@@ -15,9 +15,9 @@ import { BuildingDefinition } from '../definitions/buildings.js';
 const PLAYER = 0,
     ENEMY = 1;
 // Each declaration's rally points, one record per cannon, built once so a tick never allocates one.
-const PLACES = new WeakMap();
 
 export class CampaignDefense {
+    static #places = new WeakMap();
     static BASE = 'base';
 
     // The mission's declared guard, or null. A loop-free read: it runs for every marching enemy soldier.
@@ -50,7 +50,7 @@ export class CampaignDefense {
     }
 
     static places(sim, spec) {
-        let places = PLACES.get(spec);
+        let places = CampaignDefense.#places.get(spec);
         if (!places) {
             places = spec.cannons.map(({ point }) => {
                 // The player's main base is where the enemy side's flag already stands.
@@ -58,7 +58,7 @@ export class CampaignDefense {
                 const found = sim.capturePoints.find((candidate) => candidate.id === point);
                 return Object.freeze({ x: found.x, y: found.y, forced: false });
             });
-            PLACES.set(spec, places);
+            CampaignDefense.#places.set(spec, places);
         }
         return places;
     }
