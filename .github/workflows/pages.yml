@@ -47,8 +47,17 @@ jobs:
               env:
                   QA_BROWSER_CHANNEL: chrome
               run: |
-                  if ! git diff --quiet "origin/$GITHUB_BASE_REF" HEAD -- src/sim/impact-motion.js src/sim/launch-impact.js src/sim/navigation.js src/sim/capabilities/rolling-body.js scripts/launch-impact-e2e.cjs; then
+                  if ! git diff --quiet "origin/$GITHUB_BASE_REF" HEAD -- src/sim/launch-interception.js src/sim/entities.js src/sim/strategy-sim.js src/sim/impact-motion.js src/sim/launch-impact.js src/sim/navigation.js src/sim/capabilities/rolling-body.js scripts/launch-impact-e2e.cjs; then
                     node scripts/launch-impact-e2e.cjs
+                  fi
+            - name: Verify actual capture and worker economy when affected
+              if: github.event_name == 'pull_request'
+              shell: bash
+              env:
+                  QA_BROWSER_CHANNEL: chrome
+              run: |
+                  if ! git diff --quiet "origin/$GITHUB_BASE_REF" HEAD -- src/sim/construction-job.js src/sim/outpost-field.js src/sim/harvest-job.js src/sim/outpost-harvest.js; then
+                    node scripts/capture-economy-e2e.cjs
                   fi
             - name: Compare debug scene measurements to the actual base revision
               if: github.event_name == 'pull_request'

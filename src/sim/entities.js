@@ -1,3 +1,4 @@
+import { ConstructionJob } from './construction-job.js';
 import { HarvestJob } from './harvest-job.js';
 import { ConstructionRules } from './construction-rules.js';
 import { WithHeroRoll } from './capabilities/hero-roll-attack.js';
@@ -113,6 +114,8 @@ class Unit {
         this.combat = new CombatComponent(data.combat || {});
         delete data.combat;
         Object.assign(this, data);
+        if (this.constructionWork)
+            this.constructionWork = new ConstructionJob(this.constructionWork);
         if (this.harvestJob) this.harvestJob = new HarvestJob(this.harvestJob);
         if (this.heroGrowth) this.heroGrowth = new HeroGrowth(this.heroGrowth);
         if (this.impactMotion) this.restoreImpact(this.impactMotion);
@@ -131,6 +134,12 @@ class Unit {
     }
     restoreImpact(state) {
         this.impactMotion = state ? new ImpactMotion(state) : state;
+    }
+    assignConstructionSite(id, tick, next) {
+        this.constructionWork = ConstructionJob.start(id, tick, next);
+    }
+    releaseConstructionSite() {
+        this.constructionWork = null;
     }
     assignHarvestJob(next) {
         this.harvestJob = new HarvestJob(next, this.harvestJob);
@@ -397,6 +406,17 @@ class Projectile {
                   this.type,
               ));
         this.drawRadius = 8 + Math.min(10, (this.payload?.count || 0) / 3);
+    }
+    advanceTo(x, y) {
+        this.x = x;
+        this.y = y;
+    }
+    intercept(amount) {
+        this.hp -= amount;
+        return this.hp === 0;
+    }
+    retire() {
+        this.alive = false;
     }
     toState(mode = 'snapshot') {
         return Projectile.stateContract.capture(this, mode);

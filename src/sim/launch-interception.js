@@ -62,8 +62,7 @@ export class LaunchInterception {
         const shell = target,
             { x, y } = shell;
         const amount = Math.min(shell.hp, Math.floor(attack));
-        shell.hp -= amount;
-        const destroyed = shell.hp === 0;
+        const destroyed = shell.intercept(amount);
         const heightFP = Math.round(LaunchImpact.projectileHeight(sim, shell, x, y) * FP);
         sim.events.push({
             type: 'antiAirHit',
