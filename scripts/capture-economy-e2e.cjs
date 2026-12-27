@@ -16,10 +16,33 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkMod
     const server = await serveSource(htmlPath, { observer });
     const browser = await chromium.launch({
         channel: process.env.QA_BROWSER_CHANNEL || 'chromium',
+        // These two isolated seats are on one machine. Let their real RTC sockets use
+        // loopback rather than depending on multicast DNS across hosted runner interfaces.
+        args: ['--allow-loopback-in-peer-connection', '--disable-features=WebRtcHideLocalIpsWithMdns'],
     });
     const context = await browser.newContext({
         locale: 'ko-KR',
         viewport: { width: 1280, height: 800 },
+    });
+    // Observation only: preserve the browser's actual PeerConnections, SDP and DataChannels.
+    await context.addInitScript(() => {
+        const traces = (window.__economyRtcTrace = []);
+        const Native = window.RTCPeerConnection;
+        window.RTCPeerConnection = new Proxy(Native, {
+            construct(target, args) {
+                const pc = Reflect.construct(target, args);
+                const row = { states: [], candidates: [] };
+                traces.push(row);
+                for (const name of ['signalingstatechange', 'iceconnectionstatechange', 'connectionstatechange'])
+                    pc.addEventListener(name, () => {
+                        row.states.push([pc.signalingState, pc.iceConnectionState, pc.connectionState]);
+                    });
+                pc.addEventListener('icecandidate', ({ candidate }) => {
+                    if (candidate) row.candidates.push([candidate.type, candidate.protocol]);
+                });
+                return pc;
+            },
+        });
     });
     const page = await context.newPage(),
         pageErrors = [];
@@ -2192,6 +2215,7 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkMod
                             connection: transport?.room?.peerConnection?.connectionState,
                             ice: transport?.room?.peerConnection?.iceConnectionState,
                             fatal: s?.simulationFatal,
+                            rtcTrace: JSON.stringify(window.__economyRtcTrace),
                         };
                     }),
                     pageErrors,
