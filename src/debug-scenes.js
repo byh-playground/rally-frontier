@@ -1,6 +1,6 @@
 import { BattlefieldProjection } from './sim/terrain.js';
 import { buildMapProps } from './render/map-look-props.js';
-import { buildMapLook, mapGeometry } from './render/map-look-layout.js';
+import { LandscapeLayout } from './render/map-look-layout.js';
 /**
  * 주소로 여는 확인·측정용 장면(`?debug=1&scene=이름&tick=N&…`, GameKit debug-tools installDebugHost).
  * 일반 실행에서는 불러오지 않는다. 호스트는 debug·scene·tick만 읽고 나머지는 문자열 그대로 넘기므로
@@ -16,14 +16,14 @@ import { BuildingDefinition } from './definitions/buildings.js';
 import { MAP_THEMES } from './definitions/map-themes.js';
 import { FP } from './core/config.js';
 import { GameRuleRuntime } from './core/game-rules.js';
-import { campaignStage } from './definitions/campaign.js';
-import { NEUTRAL_PACE, campaignPace, stageRules } from './definitions/campaign-pace.js';
+import { CampaignCatalog } from './definitions/campaign.js';
+import { NEUTRAL_PACE, CampaignPace } from './definitions/campaign-pace.js';
 import { HeroGrowth } from './sim/hero-growth.js';
 import { LaunchRules } from './sim/launch-rules.js';
 import { HashUtil, MapGeneration } from './sim/map-generation.js';
 import { HERO_LEVEL_KILLS, RESOURCE_SCALE } from './units/baseline.js';
 import { BotController } from './ai/bot-controller.js';
-import { soloBotProfile } from './ai/solo-bot-profiles.js';
+import { SoloBotProfiles } from './ai/solo-bot-profiles.js';
 import { Blight } from './sim/blight.js';
 import { BlightBoss } from './sim/blight-boss.js';
 import { BowlingAim } from './sim/capabilities/bowling-aim.js';
@@ -3726,8 +3726,8 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 const theme = MAP_THEMES[themeId];
                 if (!theme) throw new Error('Unknown field theme: ' + themeId);
                 const seed = descriptor.topology + ':' + themeId;
-                const look = buildMapLook(
-                    mapGeometry({ ...descriptor, theme: themeId }),
+                const look = LandscapeLayout.buildMapLook(
+                    LandscapeLayout.mapGeometry({ ...descriptor, theme: themeId }),
                     theme,
                     seed,
                 );
@@ -3752,9 +3752,9 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 const themeId = params.theme ?? descriptor.theme;
                 const theme = MAP_THEMES[themeId];
                 const seed = descriptor.topology + ':' + themeId;
-                const geometry = mapGeometry({ ...descriptor, theme: themeId });
+                const geometry = LandscapeLayout.mapGeometry({ ...descriptor, theme: themeId });
                 const props = buildMapProps(
-                    buildMapLook(geometry, theme, seed),
+                    LandscapeLayout.buildMapLook(geometry, theme, seed),
                     theme,
                     BattlefieldProjection,
                     seed,
@@ -4378,7 +4378,10 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
          * 상태 `heroes`는 진영별 영웅(`type`·`level`·`kills`·`dead`·발사 수 `sorties`), `trade`는 진영별 [처치 수, 잃은 병력].
          */
         'ai-match'(params) {
-            const profile = params.profile === undefined ? null : soloBotProfile(params.profile);
+            const profile =
+                params.profile === undefined
+                    ? null
+                    : SoloBotProfiles.soloBotProfile(params.profile);
             const fixture =
                 params.fixture === undefined
                     ? null
@@ -4507,7 +4510,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
          * 정한 값), 경기 시작 때 양쪽 지갑 `startWallet`. 예: `?debug=1&scene=campaign&stage=potato-uproot&difficulty=hard&regionPlace=3&tick=100`
          */
         campaign(params) {
-            const stage = campaignStage(params.stage);
+            const stage = CampaignCatalog.campaignStage(params.stage);
             if (!stage) throw new Error(`campaign needs a stage id: ${params.stage}`);
             if (params.player !== undefined && !['bot', 'practice'].includes(params.player))
                 throw new Error(`campaign takes player=bot, practice or nothing: ${params.player}`);
@@ -4517,7 +4520,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                     params.regionPlace === undefined
                         ? 0
                         : integer('campaign', 'regionPlace', params.regionPlace);
-            const pace = campaignPace(difficulty, place, stage.paceScale ?? 1);
+            const pace = CampaignPace.campaignPace(difficulty, place, stage.paceScale ?? 1);
             // practice=<type>&practiceCount=N: practice targets 300 from the player's main base toward the enemy's
             // (towers never aim at them: with `player=bot` the player's AI brings them down, without it nothing does).
             // sideGoal=<kind>[,value]: the stage's
@@ -4531,7 +4534,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 }),
                 sideGoal = sideGoalDeclaration('campaign', params);
             rules.campaign = stage;
-            rules.campaign = stageRules(
+            rules.campaign = CampaignPace.stageRules(
                 {
                     ...stage,
                     ...(flag('campaign', 'blight', params.blight) && { blight: true }),

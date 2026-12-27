@@ -1,7 +1,7 @@
 import { RESOURCE_SCALE } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const Chestnut = defineUnit({
+export const Chestnut = UnitDefinition.defineUnit({
     id: 'chestnut',
     unit: {
         requiresContactTerrain: false,

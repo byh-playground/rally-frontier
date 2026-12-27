@@ -1,7 +1,7 @@
 import { BASIC_MELEE, GRAIN_LEAP, RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const Popcorn = defineUnit({
+export const Popcorn = UnitDefinition.defineUnit({
     id: 'popcorn',
     unit: {
         ...BASIC_MELEE,

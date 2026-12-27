@@ -1,7 +1,7 @@
 import { GRAIN_SIZE, RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const Potato = defineUnit({
+export const Potato = UnitDefinition.defineUnit({
     id: 'potato',
     // 초안: 체력·크기·시야. 착지 5초 뒤 전진 대포가 되는 규칙과 대포 수치(Building Definition)는 확정이다.
     // A rooting potato neither moves nor attacks; it can be hit, and dying first leaves no cannon.

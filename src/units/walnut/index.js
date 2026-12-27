@@ -5,12 +5,12 @@ import {
     RESOURCE_SCALE,
     SINGLE_BUNDLE_SHELL,
 } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
 // 탱커. 한 명이 높은 체력과 상시 피해 감소로 앞줄을 맡는다.
 // 공격은 수박 평타처럼 근접 0.5초 간격, 피해 5에 맞힌 자리 둘레 반경 25 범위 피해(BasicSplash): 최소한의 물량 대처.
 // 도발·표적 규칙과 구르기는 없다. 몸 크기·질량은 코코넛과 같다. 주변 피해 비율 1은 초안이다.
-export const Walnut = defineUnit({
+export const Walnut = UnitDefinition.defineUnit({
     id: 'walnut',
     unit: {
         requiresContactTerrain: true,

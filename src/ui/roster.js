@@ -1,5 +1,5 @@
-import { DEFAULT_DIFFICULTY, campaignPace, isDifficulty } from '../definitions/campaign-pace.js';
-import { SUNSHINE, startingOwned } from '../definitions/roster.js';
+import { DEFAULT_DIFFICULTY, CampaignPace } from '../definitions/campaign-pace.js';
+import { SUNSHINE, RosterRecord } from '../definitions/roster.js';
 
 // The arguments of Roster.recordClear for one finished match of a new-campaign stage (a stage that declares `act`,
 // campaign.js): `cleared` the stage was won, `sideGoal` the confirmed end state's side goal (SideGoal, the snapshot's
@@ -19,7 +19,7 @@ export function clearRecord(stage, { cleared, sideGoal, difficulty }) {
 // campaign's progress and sunshine. Without a save, it lasts for this page only. Until the record loads (or when it
 // cannot be read) the player owns the starting set.
 export class Roster {
-    #owned = new Set(startingOwned());
+    #owned = new Set(RosterRecord.startingOwned());
 
     constructor(save = null) {
         this.save = save;
@@ -28,7 +28,7 @@ export class Roster {
     // Takes the loaded record (another tab may have changed it).
     sync() {
         const saved = this.save?.data;
-        if (saved) this.#owned = new Set([...startingOwned(), ...saved.owned]);
+        if (saved) this.#owned = new Set([...RosterRecord.startingOwned(), ...saved.owned]);
     }
 
     async load() {
@@ -77,11 +77,11 @@ export class Roster {
     // How hard the stage's enemy plays now: what a campaign match copies at its start (matchConfig.campaignPace).
     paceFor(stage) {
         const scale = stage.paceScale ?? 1;
-        if (!stage.region) return campaignPace(this.difficulty, 0, scale);
+        if (!stage.region) return CampaignPace.campaignPace(this.difficulty, 0, scale);
         // A region not opened yet takes the next place; an opened one keeps its saved place.
         const place =
             this.regionPlace(stage.region) || (this.campaign?.regionOrder.length ?? 0) + 1;
-        return campaignPace(this.difficulty, place, scale);
+        return CampaignPace.campaignPace(this.difficulty, place, scale);
     }
 
     // The card ids the player saved for a stage's deck, or null when it never edited it (campaign-deck.js resolves it).
@@ -105,7 +105,7 @@ export class Roster {
 
     // Remembers the difficulty. Resolves false when the save failed.
     setDifficulty(id) {
-        if (!isDifficulty(id)) throw new RangeError(`알 수 없는 난이도: ${id}`);
+        if (!CampaignPace.isDifficulty(id)) throw new RangeError(`알 수 없는 난이도: ${id}`);
         return this.#write((draft) => {
             draft.campaign.difficulty = id;
         });

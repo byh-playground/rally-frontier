@@ -12,7 +12,7 @@ import { UnitDefinition } from '../definitions/units.js';
 import { SimulationTiming } from '../core/simulation-timing.js';
 import { BOT_LAUNCH_RULES } from '../sim/capabilities/bot-launch-rules.js';
 import { UnitFlight } from '../sim/capabilities/unit-flight.js';
-import { soloBotProfile } from './solo-bot-profiles.js';
+import { SoloBotProfiles } from './solo-bot-profiles.js';
 import { BotDefense } from './bot-defense.js';
 import { BotHero } from './bot-hero.js';
 import { SoloBotOperation } from './solo-bot-operation.js';
@@ -192,7 +192,8 @@ class BotController {
     }
     constructor(session, options = {}) {
         this.session = session;
-        this.profile = options.profileId == null ? null : soloBotProfile(options.profileId);
+        this.profile =
+            options.profileId == null ? null : SoloBotProfiles.soloBotProfile(options.profileId);
         this.operation = this.profile?.operation
             ? new SoloBotOperation(this, this.profile.operation)
             : null;

@@ -1,7 +1,7 @@
 import { GRAIN_SIZE, RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const PineNut = defineUnit({
+export const PineNut = UnitDefinition.defineUnit({
     id: 'pine-nut',
     unit: {
         name: '잣',

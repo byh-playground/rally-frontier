@@ -1,5 +1,5 @@
 import { fixedMath } from '../core/simulation-math.js';
-import { scaleFormations } from '../definitions/campaign-pace.js';
+import { CampaignPace } from '../definitions/campaign-pace.js';
 import { CampaignDefense } from './campaign-defense.js';
 // The gap between the soldiers of a formation that names none.
 const FORMATION_SPACING = 34;
@@ -130,7 +130,10 @@ export class CampaignMission {
             state.waveIndex++;
             this.launchWave(
                 sim,
-                scaleFormations(waves[state.waveIndex].formations, sim.rules.campaign.pace),
+                CampaignPace.scaleFormations(
+                    waves[state.waveIndex].formations,
+                    sim.rules.campaign.pace,
+                ),
             );
             const next = waves[state.waveIndex + 1];
             state.nextWaveTick = next ? this.waveTick(sim, next) : null;

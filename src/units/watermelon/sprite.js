@@ -1,9 +1,5 @@
-import { createHeroBasicAttackClip } from '../../render/hero-basic-motion.js';
-import {
-    drawHeroDashGhosts,
-    heroDashClips,
-    heroDashPartPose,
-} from '../../render/hero-dash-look.js';
+import { HeroBasicMotion } from '../../render/hero-basic-motion.js';
+import { HeroDashMotion } from '../../render/hero-dash-look.js';
 
 import { WATERMELON_RIND_RADIUS_X } from './index.js';
 import { drawUnitQuads } from '../../render/dead-unit-look.js';
@@ -67,7 +63,7 @@ const PLANTED_WALK_POSE = walkPose(0);
 // Watermelon's limbs are children of the rind. Map the shared dash pose back
 // into its local body space so the ground line and hand attachments stay intact.
 function dashPose(profile) {
-    const body = heroDashPartPose(profile, [0, -STANDING_GROUND_Y]),
+    const body = HeroDashMotion.heroDashPartPose(profile, [0, -STANDING_GROUND_Y]),
         cos = Math.cos(body.rotation),
         sin = Math.sin(body.rotation),
         result = { body };
@@ -77,7 +73,7 @@ function dashPose(profile) {
         ['leftHand', -HAND_REST_X, HAND_REST_Y, 'handL'],
         ['rightHand', HAND_REST_X, HAND_REST_Y, 'handR'],
     ]) {
-        const p = heroDashPartPose(profile, [x, y - STANDING_GROUND_Y], limb),
+        const p = HeroDashMotion.heroDashPartPose(profile, [x, y - STANDING_GROUND_Y], limb),
             dx = x + p.x - body.x,
             dy = y + p.y - body.y;
         result[id] = {
@@ -105,7 +101,7 @@ const RIG = {
             key(510, walkPose(1)),
             key(680, PLANTED_WALK_POSE),
         ]),
-        fire: createHeroBasicAttackClip({
+        fire: HeroBasicMotion.createHeroBasicAttackClip({
             windup: {
                 body: { x: -8, y: -3, rotation: -0.07, scaleX: 0.96, scaleY: 1.05 },
                 leftHand: { x: 8, y: 6 },
@@ -125,7 +121,7 @@ const RIG = {
             key(0, { body: { scaleX: 1.08, scaleY: 0.9, rotation: -0.09 } }),
             key(260),
         ]),
-        ...heroDashClips(dashPose),
+        ...HeroDashMotion.heroDashClips(dashPose),
         roll: clip(1, 'once', [key(0), key(1)]),
         spin: clip(4000, 'once', [
             key(0),
@@ -364,7 +360,7 @@ export class WatermelonSpriteRenderer {
             actor.currentClip === 'roll' && actor.rollTuck >= 1
                 ? this.rollBody
                 : this.body[Number(actor.frontHand)];
-        drawHeroDashGhosts(this, body, actor, matrix, depth);
+        HeroDashMotion.drawHeroDashGhosts(this, body, actor, matrix, depth);
         this.draw(body, matrix, depth, actor, 0.05);
     }
 

@@ -1,15 +1,15 @@
 import { ResourceDisplay } from './resource-display.js';
-import { patternMarkup } from './battle-ftue.js';
+import { BattleGuide } from './battle-ftue.js';
 import { locale, msg, t } from '../i18n/locale.js';
 import { CAMPAIGN_DIFFICULTIES } from '../definitions/campaign-pace.js';
 import { SUNSHINE } from '../definitions/roster.js';
 import { CampaignActs } from './campaign-acts.js';
 import { CampaignPresentation } from './campaign-presentation.js';
 import { CampaignScreen, storyMarkup } from './campaign-screen.js';
-import { unitCardStats } from './unit-card-stats.js';
+import { UnitCardStats } from './unit-card-stats.js';
 import './grain-portrait.js';
 import { UNITS, unitCard } from '../units/index.js';
-import { DEFAULT_LIVE_ZOOM, MAX_VIEW_ZOOM, formatViewZoom } from '../render/view-zoom.js';
+import { DEFAULT_LIVE_ZOOM, MAX_VIEW_ZOOM, ViewZoom } from '../render/view-zoom.js';
 
 // The result line's name of each sunshine item (definitions/roster.js SUNSHINE).
 const SUNSHINE_LABELS = Object.freeze({
@@ -131,8 +131,9 @@ export class LaunchScreens {
     static renderHelp() {
         const guide = document.querySelector('#launchHelpSheet .help-guide');
         guide.querySelector('[data-help-start-zoom]').textContent =
-            formatViewZoom(DEFAULT_LIVE_ZOOM);
-        guide.querySelector('[data-help-max-zoom]').textContent = formatViewZoom(MAX_VIEW_ZOOM);
+            ViewZoom.formatViewZoom(DEFAULT_LIVE_ZOOM);
+        guide.querySelector('[data-help-max-zoom]').textContent =
+            ViewZoom.formatViewZoom(MAX_VIEW_ZOOM);
         const names = UNITS.filter((card) => card.hero).map((card) => t(card.unit.name));
         for (const slot of guide.querySelectorAll('[data-unit-hero-names]'))
             slot.replaceWith(
@@ -708,7 +709,7 @@ export class LaunchScreens {
             AMMO = STATS.ammo
                 ? `<span class="launch-card-ammo" aria-hidden="true"><span class="launch-card-rounds">${'<i></i>'.repeat(STATS.ammo.max)}</span><span class="launch-card-charge"></span></span>`
                 : '';
-        return `<div class="launch-card-slot"><button type="button" class="launch-card" data-launch-card="${type}">${AMMO}${hero ? '' : patternMarkup(type)}<img class="launch-card-portrait" data-portrait="${type}" alt=""><b><span class="launch-card-name">${NAME}</span>${hero ? '' : ` <span class="launch-card-count">×${STATS.count}</span>`}</b><em>${ResourceDisplay.costMarkup(STATS)}</em></button><button type="button" class="launch-card-info" data-card-info="${type}" aria-label="${msg('{0} 상세', NAME)}">i</button></div>`;
+        return `<div class="launch-card-slot"><button type="button" class="launch-card" data-launch-card="${type}">${AMMO}${hero ? '' : BattleGuide.patternMarkup(type)}<img class="launch-card-portrait" data-portrait="${type}" alt=""><b><span class="launch-card-name">${NAME}</span>${hero ? '' : ` <span class="launch-card-count">×${STATS.count}</span>`}</b><em>${ResourceDisplay.costMarkup(STATS)}</em></button><button type="button" class="launch-card-info" data-card-info="${type}" aria-label="${msg('{0} 상세', NAME)}">i</button></div>`;
     }
     static fillCardPortraits(host) {
         for (const IMG of host.querySelectorAll('img[data-portrait]')) {
@@ -724,7 +725,7 @@ export class LaunchScreens {
         this.closeCardDetail(false);
         const A = this.actions,
             copy = this.grainInfo(type),
-            stats = unitCardStats(type, A.grainRangeLevel(), copy, A.heroLevel(type)),
+            stats = UnitCardStats.unitCardStats(type, A.grainRangeLevel(), copy, A.heroLevel(type)),
             sections = ['소개', '병력', '포탄'].map(t);
         const detail = {
             type,

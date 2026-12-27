@@ -1,5 +1,5 @@
-import { campaignStage } from '../definitions/campaign.js';
-import { stageRules } from '../definitions/campaign-pace.js';
+import { CampaignCatalog } from '../definitions/campaign.js';
+import { CampaignPace } from '../definitions/campaign-pace.js';
 // Command lockstep session around the simulation.
 import { GameRuleRuntime, RangeUtil, SIM_TPS } from '../core/game-rules.js';
 import { StrategySim } from '../sim/strategy-sim.js';
@@ -41,7 +41,7 @@ import {
     SIM_SUSPENSION_THRESHOLD_MS,
     SNAPSHOT_EMIT_INTERVAL_MS,
 } from '../core/session-timing.js';
-import { netcodeMode } from '../core/config.js';
+import { sessionNetcode, SessionNetcodePreference } from '../core/config.js';
 import { PRODUCT_VERSION } from '../core/product-version.js';
 import { msg, t } from '../i18n/locale.js';
 import { RallyStateCodec } from '../core/rally-state-codec.js';
@@ -634,7 +634,7 @@ class GameSession {
         );
         this.guestDeckMode = null;
         this.matchDecks = null;
-        this.netcodeMode = netcodeMode();
+        this.netcodeMode = sessionNetcode.mode;
         this.matchConfig = GameRuleRuntime.normalizeMatchConfig(matchConfig);
         this.matchPresetId = this.matchConfig.presetId;
         this.matchRuleOverrides = this.matchConfig.overrides;
@@ -645,9 +645,12 @@ class GameSession {
             }),
         });
         if (this.matchConfig.campaignStage) {
-            const stage = campaignStage(this.matchConfig.campaignStage);
+            const stage = CampaignCatalog.campaignStage(this.matchConfig.campaignStage);
             if (!stage) throw new Error('알 수 없는 캠페인 스테이지입니다.');
-            this.roundRules.campaign = stageRules(stage, this.matchConfig.campaignPace);
+            this.roundRules.campaign = CampaignPace.stageRules(
+                stage,
+                this.matchConfig.campaignPace,
+            );
         }
         this.runtimeSeq = 0;
         this.sim = null;
@@ -1146,7 +1149,10 @@ class GameSession {
                 if (m.roundRules.campaign && !this.matchConfig.campaignStage) return;
                 this.roundRules = StateValue.copy(m.roundRules);
             }
-            this.netcodeMode = netcodeMode(m.netcodeMode);
+            this.netcodeMode =
+                m.netcodeMode === undefined
+                    ? sessionNetcode.mode
+                    : SessionNetcodePreference.validate(m.netcodeMode);
             if (typeof m.matchId === 'string' && /^[\w-]{1,64}$/.test(m.matchId))
                 this.metricsMatchId = m.matchId;
             this.startSim(m.seed);

@@ -1,215 +1,212 @@
 import { t, msg } from '../i18n/locale.js';
 import { BlightBoss } from '../sim/blight-boss.js';
 import { CampaignMission } from '../sim/campaign-mission.js';
+export class CampaignGoalPresentation {
+    static formatCountdown(seconds) {
+        const value = Math.max(0, Math.ceil(seconds));
+        return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
+    }
+    static missionGoal(stage) {
+        if (stage.mission?.surviveMs)
+            return msg(
+                '{0} 버티기 · 대포 {1}곳 사수',
+                CampaignGoalPresentation.formatCountdown(stage.mission.surviveMs / 1000),
+                stage.mission.guard.cannons.length,
+            );
+        if (stage.mission?.firstCapture) return t('전진 거점 완공');
+        return t(ATTACK_GOAL);
+    }
+    // The main goal on the new campaign's briefing: a stage that asks for the first outpost first still ends on the base.
+    static briefGoal(stage) {
+        return stage.mission?.firstCapture
+            ? t('전진 거점 짓고 적 본진 파괴')
+            : CampaignGoalPresentation.missionGoal(stage);
+    }
+    // The side goal as the briefing states it, before the match (the declaration, campaign.js `sideGoal`).
+    static sideGoalBrief(goal) {
+        if (goal.kind === 'freeCaptives')
+            return goal.count === undefined
+                ? t('포로 모두 구하기')
+                : msg('포로 {0}명 구하기', goal.count);
+        if (goal.kind === 'breakRoots') return t('감염 밭 모두 정화');
+        if (goal.kind === 'withinMs')
+            return msg('{0} 안에 이기기', CampaignGoalPresentation.formatCountdown(goal.ms / 1000));
+        if (goal.kind === 'lossesAtMost') return msg('병력 손실 {0}명 이하로 이기기', goal.count);
+        if (goal.kind === 'allReinforcements') return t('주머니를 모두 깨서 지원군 가득 받기');
+        const percent = Math.round(goal.hpRatio * 100);
+        return goal.point === undefined
+            ? msg('본진 체력 {0}% 이상 유지', percent)
+            : msg('{1} 체력 {0}% 이상 유지', percent, t(goal.name));
+    }
+    // The side goal's line under the objective (SideGoal, the snapshot's `sideGoal`): what it asks and how far it is.
+    static sideGoalLine(goal, tick, tps) {
+        const percent = (ratio) => `${Math.round(ratio * 100)}%`;
+        let text, detail;
+        if (goal.kind === 'freeCaptives') {
+            text = msg('포로 구하기 {0}/{1}', goal.freed, goal.need);
+        } else if (goal.kind === 'breakRoots') {
+            text = t('감염 밭 정화');
+            if (goal.roots) detail = msg('남은 {0}개', goal.roots);
+        } else if (goal.kind === 'withinMs') {
+            text = msg('{0} 안에 이기기', CampaignGoalPresentation.formatCountdown(goal.ms / 1000));
+            detail = msg(
+                '남은 {0}',
+                CampaignGoalPresentation.formatCountdown(
+                    goal.deadlineTick === null ? goal.ms / 1000 : (goal.deadlineTick - tick) / tps,
+                ),
+            );
+        } else if (goal.kind === 'allReinforcements') {
+            text = msg('지원군 주머니 {0}/{1}', goal.broken, goal.total);
+        } else if (goal.kind === 'lossesAtMost') {
+            text = msg('병력 손실 {0}명 이하', goal.count);
+            detail = msg('지금 {0}명', goal.lost);
+        } else {
+            text =
+                goal.point === undefined
+                    ? msg('본진 {0} 이상 유지', percent(goal.hpRatio))
+                    : msg('{1} {0} 이상 유지', percent(goal.hpRatio), t(goal.name));
+            detail = msg('지금 {0}', percent(goal.hpNow));
+        }
+        if (goal.status === 'met') return `✓ ${text}`;
+        if (goal.status === 'missed') return `✗ ${text}`;
+        return detail ? `${text} · ${detail}` : text;
+    }
+    static firstShotPractice(stage, snapshot) {
+        return stage?.id === 'paddy-first-shot' && snapshot.campaignPractice?.doneTick === null;
+    }
+    static currentGoal(stage, snapshot) {
+        // A practice (CampaignPractice, the snapshot's `campaignPractice`) comes before every other goal: its cue stays
+        // on the battle screen until the last target is down.
+        const practice = snapshot.campaignPractice;
+        if (practice && practice.doneTick === null)
+            return {
+                key: 'practice',
+                label: msg('써 보기 · 남은 표적 {0}', practice.left),
+                cue: CampaignGoalPresentation.firstShotPractice(stage, snapshot)
+                    ? {
+                          title: t('첫 발사'),
+                          text: t('표적 쪽을 길게 누르고, 조준 원이 닿으면 떼세요.'),
+                      }
+                    : { title: t('써 보기'), text: t(stage.practice.cue) },
+            };
+        // A boss stage's goal is the enemy main base too; the objective's second line says how the boss is (BlightBoss,
+        // the snapshot's `blightBoss`), and a hero boss's awakening is announced.
+        if (stage.boss && BlightBoss.field(stage.boss.type)) {
+            const fog = snapshot.blightBoss;
+            return {
+                key: 'attack',
+                label: t(ATTACK_GOAL),
+                detail:
+                    fog &&
+                    (fog.subduedTick !== null
+                        ? t('검은 안개가 흩어졌어요')
+                        : fog.retreating
+                          ? t('뿌리로 물러나 회복해요')
+                          : msg('안개 {0}% 남음', Math.ceil((100 * fog.hp) / fog.maxHp))),
+            };
+        }
+        if (stage.boss) {
+            const boss = snapshot.blightBoss,
+                left = boss?.untilAwaken ?? 0,
+                goal = { key: 'attack', label: t(ATTACK_GOAL) };
+            if (boss && boss.subduedTick !== null)
+                return { ...goal, detail: t('영웅이 정신을 차렸어요') };
+            if (boss?.retreating) return { ...goal, detail: t('영웅이 본진으로 물러나 회복해요') };
+            return left
+                ? { ...goal, detail: msg('영웅 각성까지 {0}명', left) }
+                : {
+                      ...goal,
+                      key: 'boss-awakened',
+                      detail: t('영웅이 각성했어요'),
+                      cue: {
+                          title: t('영웅 각성'),
+                          text: t('깜부기 영웅이 각성했어요. 병사를 모아 막아요!'),
+                      },
+                  };
+        }
+        const mission = snapshot.campaignMission;
+        if (stage.mission?.surviveMs) {
+            if (mission?.phase === 'complete') return { key: 'complete', label: t('버티기 성공') };
+            const count = stage.mission.waves.length,
+                wave = (mission?.waveIndex ?? -1) + 1,
+                // The cannon the enemy is after now (CampaignDefense, the snapshot's `assault`).
+                target = snapshot.assault?.cannons[snapshot.assault.target];
+            return {
+                key: `wave-${wave}`,
+                label: target ? msg('적의 목표: {0}', t(target.name)) : t('버티기'),
+                // Ticks left on the mission's clock (held while a practice runs).
+                timerTicks: mission ? mission.endTick - CampaignMission.clock(snapshot) : null,
+                ...(wave && {
+                    cue: {
+                        title: msg('{0}차 공격', wave),
+                        text:
+                            wave === count
+                                ? t('마지막 공격이에요. 끝까지 버티세요!')
+                                : t('대포를 모두 사수하세요.'),
+                    },
+                }),
+            };
+        }
+        if (stage.mission?.firstCapture && !mission?.firstCaptureComplete)
+            return { key: 'first-capture', label: t('전진 거점 완공') };
+        return { key: 'attack', label: t(ATTACK_GOAL) };
+    }
+    // What is announced on the map now: each black fog gathering (FogArrival, `fogArrival.coming`), each black potato
+    // about to come down (BlackCannon, `blackCannon.coming`) and the enemy's next target while it is under warning (CampaignDefense, `assault`), with the whole seconds left. The edge alert, the
+    // minimap ping and the cue line read this one list, so all three tell the same thing.
+    static mapAlerts(snapshot, tps) {
+        const seconds = (tick) => Math.max(0, Math.ceil((tick - snapshot.tick) / tps)),
+            alerts = (snapshot?.fogArrival?.coming ?? []).map((fog) => ({
+                id: `fog-${fog.arriveTick}`,
+                kind: 'fog',
+                x: fog.x,
+                y: fog.y,
+                seconds: seconds(fog.arriveTick),
+            }));
+        for (const landing of snapshot?.blackCannon?.coming ?? [])
+            alerts.push({
+                id: `cannon-${landing.landTick}-${Math.round(landing.x)}`,
+                kind: 'cannon',
+                x: landing.x,
+                y: landing.y,
+                seconds: seconds(landing.landTick),
+            });
+        const assault = snapshot?.assault;
+        if (assault?.warnTick != null && snapshot.tick >= assault.warnTick) {
+            const next = assault.cannons[assault.next];
+            alerts.push({
+                id: `target-${assault.switchTick}`,
+                kind: 'target',
+                x: next.x,
+                y: next.y,
+                name: next.name,
+                seconds: seconds(assault.switchTick),
+            });
+        }
+        return alerts;
+    }
+    // The cue line's words for the most urgent of them.
+    static alertCue(alert) {
+        if (alert.kind === 'cannon')
+            return {
+                title: t('검은 감자'),
+                text: msg('검은 감자가 {0}초 뒤 떨어져요', alert.seconds),
+            };
+        return alert.kind === 'fog'
+            ? { title: t('검은 안개'), text: msg('검은 안개가 {0}초 뒤 나타나요', alert.seconds) }
+            : {
+                  title: t('목표 경고'),
+                  text: msg('{0}초 뒤 적의 목표가 바뀌어요: {1}', alert.seconds, t(alert.name)),
+              };
+    }
+}
 
 const CUE_SECONDS = 3;
 const ATTACK_GOAL = '적 본진 파괴';
-function formatCountdown(seconds) {
-    const value = Math.max(0, Math.ceil(seconds));
-    return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
-}
-
-function missionGoal(stage) {
-    if (stage.mission?.surviveMs)
-        return msg(
-            '{0} 버티기 · 대포 {1}곳 사수',
-            formatCountdown(stage.mission.surviveMs / 1000),
-            stage.mission.guard.cannons.length,
-        );
-    if (stage.mission?.firstCapture) return t('전진 거점 완공');
-    return t(ATTACK_GOAL);
-}
-
-// The main goal on the new campaign's briefing: a stage that asks for the first outpost first still ends on the base.
-export function briefGoal(stage) {
-    return stage.mission?.firstCapture ? t('전진 거점 짓고 적 본진 파괴') : missionGoal(stage);
-}
-
-// The side goal as the briefing states it, before the match (the declaration, campaign.js `sideGoal`).
-export function sideGoalBrief(goal) {
-    if (goal.kind === 'freeCaptives')
-        return goal.count === undefined
-            ? t('포로 모두 구하기')
-            : msg('포로 {0}명 구하기', goal.count);
-    if (goal.kind === 'breakRoots') return t('감염 밭 모두 정화');
-    if (goal.kind === 'withinMs') return msg('{0} 안에 이기기', formatCountdown(goal.ms / 1000));
-    if (goal.kind === 'lossesAtMost') return msg('병력 손실 {0}명 이하로 이기기', goal.count);
-    if (goal.kind === 'allReinforcements') return t('주머니를 모두 깨서 지원군 가득 받기');
-    const percent = Math.round(goal.hpRatio * 100);
-    return goal.point === undefined
-        ? msg('본진 체력 {0}% 이상 유지', percent)
-        : msg('{1} 체력 {0}% 이상 유지', percent, t(goal.name));
-}
-
-// The side goal's line under the objective (SideGoal, the snapshot's `sideGoal`): what it asks and how far it is.
-function sideGoalLine(goal, tick, tps) {
-    const percent = (ratio) => `${Math.round(ratio * 100)}%`;
-    let text, detail;
-    if (goal.kind === 'freeCaptives') {
-        text = msg('포로 구하기 {0}/{1}', goal.freed, goal.need);
-    } else if (goal.kind === 'breakRoots') {
-        text = t('감염 밭 정화');
-        if (goal.roots) detail = msg('남은 {0}개', goal.roots);
-    } else if (goal.kind === 'withinMs') {
-        text = msg('{0} 안에 이기기', formatCountdown(goal.ms / 1000));
-        detail = msg(
-            '남은 {0}',
-            formatCountdown(
-                goal.deadlineTick === null ? goal.ms / 1000 : (goal.deadlineTick - tick) / tps,
-            ),
-        );
-    } else if (goal.kind === 'allReinforcements') {
-        text = msg('지원군 주머니 {0}/{1}', goal.broken, goal.total);
-    } else if (goal.kind === 'lossesAtMost') {
-        text = msg('병력 손실 {0}명 이하', goal.count);
-        detail = msg('지금 {0}명', goal.lost);
-    } else {
-        text =
-            goal.point === undefined
-                ? msg('본진 {0} 이상 유지', percent(goal.hpRatio))
-                : msg('{1} {0} 이상 유지', percent(goal.hpRatio), t(goal.name));
-        detail = msg('지금 {0}', percent(goal.hpNow));
-    }
-    if (goal.status === 'met') return `✓ ${text}`;
-    if (goal.status === 'missed') return `✗ ${text}`;
-    return detail ? `${text} · ${detail}` : text;
-}
-
-function firstShotPractice(stage, snapshot) {
-    return stage?.id === 'paddy-first-shot' && snapshot.campaignPractice?.doneTick === null;
-}
-
-function currentGoal(stage, snapshot) {
-    // A practice (CampaignPractice, the snapshot's `campaignPractice`) comes before every other goal: its cue stays
-    // on the battle screen until the last target is down.
-    const practice = snapshot.campaignPractice;
-    if (practice && practice.doneTick === null)
-        return {
-            key: 'practice',
-            label: msg('써 보기 · 남은 표적 {0}', practice.left),
-            cue: firstShotPractice(stage, snapshot)
-                ? {
-                      title: t('첫 발사'),
-                      text: t('표적 쪽을 길게 누르고, 조준 원이 닿으면 떼세요.'),
-                  }
-                : { title: t('써 보기'), text: t(stage.practice.cue) },
-        };
-    // A boss stage's goal is the enemy main base too; the objective's second line says how the boss is (BlightBoss,
-    // the snapshot's `blightBoss`), and a hero boss's awakening is announced.
-    if (stage.boss && BlightBoss.field(stage.boss.type)) {
-        const fog = snapshot.blightBoss;
-        return {
-            key: 'attack',
-            label: t(ATTACK_GOAL),
-            detail:
-                fog &&
-                (fog.subduedTick !== null
-                    ? t('검은 안개가 흩어졌어요')
-                    : fog.retreating
-                      ? t('뿌리로 물러나 회복해요')
-                      : msg('안개 {0}% 남음', Math.ceil((100 * fog.hp) / fog.maxHp))),
-        };
-    }
-    if (stage.boss) {
-        const boss = snapshot.blightBoss,
-            left = boss?.untilAwaken ?? 0,
-            goal = { key: 'attack', label: t(ATTACK_GOAL) };
-        if (boss && boss.subduedTick !== null)
-            return { ...goal, detail: t('영웅이 정신을 차렸어요') };
-        if (boss?.retreating) return { ...goal, detail: t('영웅이 본진으로 물러나 회복해요') };
-        return left
-            ? { ...goal, detail: msg('영웅 각성까지 {0}명', left) }
-            : {
-                  ...goal,
-                  key: 'boss-awakened',
-                  detail: t('영웅이 각성했어요'),
-                  cue: {
-                      title: t('영웅 각성'),
-                      text: t('깜부기 영웅이 각성했어요. 병사를 모아 막아요!'),
-                  },
-              };
-    }
-    const mission = snapshot.campaignMission;
-    if (stage.mission?.surviveMs) {
-        if (mission?.phase === 'complete') return { key: 'complete', label: t('버티기 성공') };
-        const count = stage.mission.waves.length,
-            wave = (mission?.waveIndex ?? -1) + 1,
-            // The cannon the enemy is after now (CampaignDefense, the snapshot's `assault`).
-            target = snapshot.assault?.cannons[snapshot.assault.target];
-        return {
-            key: `wave-${wave}`,
-            label: target ? msg('적의 목표: {0}', t(target.name)) : t('버티기'),
-            // Ticks left on the mission's clock (held while a practice runs).
-            timerTicks: mission ? mission.endTick - CampaignMission.clock(snapshot) : null,
-            ...(wave && {
-                cue: {
-                    title: msg('{0}차 공격', wave),
-                    text:
-                        wave === count
-                            ? t('마지막 공격이에요. 끝까지 버티세요!')
-                            : t('대포를 모두 사수하세요.'),
-                },
-            }),
-        };
-    }
-    if (stage.mission?.firstCapture && !mission?.firstCaptureComplete)
-        return { key: 'first-capture', label: t('전진 거점 완공') };
-    return { key: 'attack', label: t(ATTACK_GOAL) };
-}
-
-// What is announced on the map now: each black fog gathering (FogArrival, `fogArrival.coming`), each black potato
-// about to come down (BlackCannon, `blackCannon.coming`) and the enemy's next target while it is under warning (CampaignDefense, `assault`), with the whole seconds left. The edge alert, the
-// minimap ping and the cue line read this one list, so all three tell the same thing.
-export function mapAlerts(snapshot, tps) {
-    const seconds = (tick) => Math.max(0, Math.ceil((tick - snapshot.tick) / tps)),
-        alerts = (snapshot?.fogArrival?.coming ?? []).map((fog) => ({
-            id: `fog-${fog.arriveTick}`,
-            kind: 'fog',
-            x: fog.x,
-            y: fog.y,
-            seconds: seconds(fog.arriveTick),
-        }));
-    for (const landing of snapshot?.blackCannon?.coming ?? [])
-        alerts.push({
-            id: `cannon-${landing.landTick}-${Math.round(landing.x)}`,
-            kind: 'cannon',
-            x: landing.x,
-            y: landing.y,
-            seconds: seconds(landing.landTick),
-        });
-    const assault = snapshot?.assault;
-    if (assault?.warnTick != null && snapshot.tick >= assault.warnTick) {
-        const next = assault.cannons[assault.next];
-        alerts.push({
-            id: `target-${assault.switchTick}`,
-            kind: 'target',
-            x: next.x,
-            y: next.y,
-            name: next.name,
-            seconds: seconds(assault.switchTick),
-        });
-    }
-    return alerts;
-}
-
-// The cue line's words for the most urgent of them.
-function alertCue(alert) {
-    if (alert.kind === 'cannon')
-        return {
-            title: t('검은 감자'),
-            text: msg('검은 감자가 {0}초 뒤 떨어져요', alert.seconds),
-        };
-    return alert.kind === 'fog'
-        ? { title: t('검은 안개'), text: msg('검은 안개가 {0}초 뒤 나타나요', alert.seconds) }
-        : {
-              title: t('목표 경고'),
-              text: msg('{0}초 뒤 적의 목표가 바뀌어요: {1}', alert.seconds, t(alert.name)),
-          };
-}
 
 export class CampaignPresentation {
     static openingTargets(stage, snapshot) {
-        return firstShotPractice(stage, snapshot)
+        return CampaignGoalPresentation.firstShotPractice(stage, snapshot)
             ? snapshot.units.filter((unit) => unit.alive !== false && unit.practiceTarget)
             : [];
     }
@@ -224,7 +221,7 @@ export class CampaignPresentation {
             return;
         }
         const tick = snapshot.tick;
-        const goal = currentGoal(stage, snapshot);
+        const goal = CampaignGoalPresentation.currentGoal(stage, snapshot);
         const $ = this.$;
         const side = snapshot.sideGoal;
         if (this.battle?.stage !== stage || tick < this.battle.tick) {
@@ -239,12 +236,24 @@ export class CampaignPresentation {
             };
             $('campaignObjective').classList.remove('hidden');
             if (goal.key === 'practice') this.showCue(goal.cue.title, goal.cue.text, tick, tps);
-            else this.showCue(t('전투 목표'), missionGoal(stage), tick, tps);
+            else
+                this.showCue(
+                    t('전투 목표'),
+                    CampaignGoalPresentation.missionGoal(stage),
+                    tick,
+                    tps,
+                );
         } else if (this.battle.goal !== goal.key) {
             const after = this.battle.goal;
             this.battle.goal = goal.key;
             // The practice is over: the stage's own mission starts now.
-            if (after === 'practice') this.showCue(t('전투 목표'), missionGoal(stage), tick, tps);
+            if (after === 'practice')
+                this.showCue(
+                    t('전투 목표'),
+                    CampaignGoalPresentation.missionGoal(stage),
+                    tick,
+                    tps,
+                );
             else if (!this.battle.announced.has(goal.key)) {
                 this.battle.announced.add(goal.key);
                 this.showCue(
@@ -269,12 +278,15 @@ export class CampaignPresentation {
             detail =
                 goal.timerTicks == null
                     ? goal.detail
-                    : msg('남은 시간 {0}', formatCountdown(goal.timerTicks / tps));
+                    : msg(
+                          '남은 시간 {0}',
+                          CampaignGoalPresentation.formatCountdown(goal.timerTicks / tps),
+                      );
         timer.hidden = detail == null;
         if (!timer.hidden && timer.textContent !== detail) timer.textContent = detail;
         // The side goal's own line, and a short cue the moment it is met.
         const sideLine = $('campaignObjectiveSide'),
-            sideText = side ? sideGoalLine(side, tick, tps) : null;
+            sideText = side ? CampaignGoalPresentation.sideGoalLine(side, tick, tps) : null;
         sideLine.hidden = sideText == null;
         $('campaignSideToggle').hidden = sideText == null;
         $('campaignObjective').classList.toggle('has-side', sideText != null);
@@ -286,7 +298,7 @@ export class CampaignPresentation {
             if (side.status === 'met')
                 this.showCue(
                     t('보조 목표 달성'),
-                    sideGoalLine(side, tick, tps).slice(2),
+                    CampaignGoalPresentation.sideGoalLine(side, tick, tps).slice(2),
                     tick,
                     tps,
                 );
@@ -313,14 +325,14 @@ export class CampaignPresentation {
                 (goal.key === 'practice' && !guide);
         let alert = null;
         if (!goalCue)
-            for (const candidate of mapAlerts(snapshot, tps))
+            for (const candidate of CampaignGoalPresentation.mapAlerts(snapshot, tps))
                 if (!alert || candidate.seconds < alert.seconds) alert = candidate;
         if (goalCue || alert) {
             const cue = shortCue
                 ? { title: this.battle.cueTitle, text: this.battle.cueText }
                 : goalCue
                   ? goal.cue
-                  : alertCue(alert);
+                  : CampaignGoalPresentation.alertCue(alert);
             if ($('campaignCueTitle').textContent !== cue.title)
                 $('campaignCueTitle').textContent = cue.title;
             if ($('campaignCueText').textContent !== cue.text)

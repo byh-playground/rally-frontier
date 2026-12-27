@@ -1,5 +1,5 @@
 import { GRAIN_SIZE, RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
 // 확정 규칙: 연쇄 번개, 사거리 250, 첫 표적에서 튀는 거리 안의 가까운 적으로 튀어 모두 4명까지(감쇠 없음), 채널링은 지속
 // 피해형 공격의 문법(sustain)을 따른다: 1초 동안 0.2초마다 피해(5회) → 재사용 대기 1초, 넘어지면 끊기고 대기를 다시 센다.
@@ -7,7 +7,7 @@ import { defineUnit } from '../define-unit.js';
 // 기름을 쓰는 고급 카드.
 // 초안(주인이 써 보고 조정): 틱 피해 3, 체력 30, 이속 50, 시야 275(사거리 + 25), 가격 식량 30 + 기름 20, 건물 피해 절반,
 // 튀는 거리 100, 포탄은 약한 충격으로 멀리 투입하는 단발.
-export const Cotton = defineUnit({
+export const Cotton = UnitDefinition.defineUnit({
     id: 'cotton',
     unit: {
         requiresContactTerrain: false,

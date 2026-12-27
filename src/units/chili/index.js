@@ -1,5 +1,5 @@
 import { GRAIN_SIZE, RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 import { COLLISION_RADIUS_SCALE } from '../../definitions/world-rules.js';
 
 // 확정 규칙: 불줄기 길이 225(밤톨 사거리 200보다 길다)·각도 30°, 6명·체력 60, 한 명이 줄기 안의 적 모두에게 뿜는 동안 초당 20, 멈춰서 뿜고
@@ -11,7 +11,7 @@ const BREATH_LENGTH = 225;
 const BREATH_DAMAGE_PER_SECOND = 20;
 const BREATH_TICK_MS = 200;
 
-export const Chili = defineUnit({
+export const Chili = UnitDefinition.defineUnit({
     id: 'chili',
     unit: {
         requiresContactTerrain: false,

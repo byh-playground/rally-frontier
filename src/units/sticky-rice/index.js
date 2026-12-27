@@ -1,7 +1,7 @@
 import { BASIC_MELEE, GRAIN_SIZE, RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const StickyRice = defineUnit({
+export const StickyRice = UnitDefinition.defineUnit({
     id: 'sticky-rice',
     // 초안: 체력·공격력·이동은 기존 병종 수치 체계의 임시값이다. 붙기 시간·재사용 대기는 확정 규칙이다.
     unit: {

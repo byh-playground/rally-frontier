@@ -2,14 +2,91 @@ import { fixedMath } from '../core/simulation-math.js';
 // The campaign: three acts of stages (CAMPAIGN_ACT_STAGES), the regions of act 2 (CAMPAIGN_REGIONS). Timing and
 // map seeds are provisional play-test values.
 import { LaunchRules } from '../sim/launch-rules.js';
+export class CampaignCatalog {
+    // One scripted attack of a survival defence: it is fired `atMs` after the match starts, whatever is still standing, by the
+    // enemy's main cannon at each formation's place (CampaignMission.launchWave; a `hold` garrison is placed on the ground).
+    static attack(atMs, ...formations) {
+        return { atMs, formations };
+    }
+    static premiumFor(type) {
+        return LaunchRules.payload(type).premiumCost;
+    }
+    // One shot of the black granary's last stage: `count` enemy soldiers fired onto the road to the player's outpost.
+    static darkRain(atMs, type, count) {
+        return CampaignCatalog.attack(atMs, {
+            type,
+            x: 1250,
+            y: 2950,
+            count,
+            columns: Math.ceil(fixedMath.sqrt(count)),
+        });
+    }
+    // What one broken sac of the nut forest's boss stage brings the player: 30 redbeans and 3 chestnuts where it stood.
+    static sacHelp(x, y) {
+        return [
+            { type: 'redbean', x, y, count: 30, columns: 6 },
+            { type: 'chestnut', x, y: y + 90, count: 3, columns: 3 },
+        ];
+    }
+    // What one broken sac of the field town's boss stage brings the player: 33 redbeans and 7 buckwheat where it stood.
+    static bananaHelp(x, y) {
+        return [
+            { type: 'redbean', x, y, count: 33, columns: 6 },
+            { type: 'buckwheat', x, y: y + 100, count: 7, columns: 7 },
+        ];
+    }
+    // What one broken sac of the wind hill's boss stage brings the player: 33 redbeans and 3 sunflower seeds.
+    static grapeHelp(x, y) {
+        return [
+            { type: 'redbean', x, y, count: 33, columns: 6 },
+            { type: 'sunflower-seed', x, y: y + 90, count: 3, columns: 3 },
+        ];
+    }
+    // One black fog's announced arrival; `fog` is what its formation declares besides its place.
+    static fogArrival(atMs, x, y, fog) {
+        return { atMs, warnMs: 5_000, formation: { type: 'black-fog', x, y, count: 1, ...fog } };
+    }
+    // A defence's cannons (CampaignDefense) in the order the enemy goes after them, a new one every 30 s.
+    static guard(...cannons) {
+        return {
+            everyMs: 30_000,
+            warnMs: 5_000,
+            cannons: cannons.map(([point, name]) => ({ point, name })),
+        };
+    }
+    // A defence's black cannons (BlackCannon): two at once in two directions, each firing a volley every `everyMs`.
+    static blackCannons({ startMs = [5_000, 10_000], everyMs = 10_000, volleys, sites }) {
+        return {
+            max: startMs.length,
+            againMs: 3_000,
+            // A black potato shot out of the air: its direction waits this long.
+            shotDownMs: 15_000,
+            startMs,
+            warnMs: 3_000,
+            firstMs: 2_000,
+            everyMs,
+            reach: 300,
+            volleys,
+            sites,
+        };
+    }
+    // The map look a stage asks for: its region's theme, else its own `theme`, else null (the map's own).
+    static campaignStageTheme(stage) {
+        return (
+            CAMPAIGN_REGIONS.find((region) => region.id === stage?.region)?.theme ??
+            stage?.theme ??
+            null
+        );
+    }
+    static campaignStage(id) {
+        return CAMPAIGN_ACT_STAGES.find((stage) => stage.id === id) || null;
+    }
+}
 
 // A stage whose whole pressure is scripted attacks keeps the enemy AI off (`enemyPacing: SCRIPTED_ONLY`);
 // every other stage's enemy plays as the match AI does, and the difficulty is its income rate (campaign-pace.js).
 const SCRIPTED_ONLY = Object.freeze({ disabled: true });
-// One scripted attack of a survival defence: it is fired `atMs` after the match starts, whatever is still standing, by the
-// enemy's main cannon at each formation's place (CampaignMission.launchWave; a `hold` garrison is placed on the ground).
-const attack = (atMs, ...formations) => ({ atMs, formations });
-const premiumFor = (type) => LaunchRules.payload(type).premiumCost;
+
 // A stage's starting oil: this many of the oil card it teaches (the dearest oil card the stage names), so a price change
 // keeps the same number of launches and the amount stays under the wallet cap.
 const STARTING_OIL_CARDS = 2;
@@ -190,7 +267,15 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'millet', x: 800, y: 3290, count: 8, columns: 4 }],
         },
         mission: {
-            waves: [attack(10_000, { type: 'rice', x: 1600, y: 1500, count: 12, columns: 4 })],
+            waves: [
+                CampaignCatalog.attack(10_000, {
+                    type: 'rice',
+                    x: 1600,
+                    y: 1500,
+                    count: 12,
+                    columns: 4,
+                }),
+            ],
         },
         sporeSacs: [{ x: 1200, y: 2200, captives: [{ type: 'pea', count: 12 }] }],
         sideGoal: { kind: 'freeCaptives', count: 12 },
@@ -220,9 +305,9 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'sunflower-seed', x: 560, y: 3200, count: 2, columns: 2 }],
         },
         mission: {
-            startingPremium: [0, premiumFor('sunflower-seed') * STARTING_OIL_CARDS],
+            startingPremium: [0, CampaignCatalog.premiumFor('sunflower-seed') * STARTING_OIL_CARDS],
             waves: [
-                attack(1_000, {
+                CampaignCatalog.attack(1_000, {
                     type: 'sunflower-seed',
                     x: 480,
                     y: 1150,
@@ -260,7 +345,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             surviveMs: 120_000,
-            guard: guard(['west-1', '서쪽 대포'], ['base', '본진']),
+            guard: CampaignCatalog.guard(['west-1', '서쪽 대포'], ['base', '본진']),
             // 검은 안개가 내릴 자리 앞에 아군 몇이 흩어져 서 있다: 혼자인 병사가 넘어가는 것을 한 번은 본다.
             formations: [
                 { type: 'buckwheat', x: 700, y: 2400, count: 1, side: 0, hold: true },
@@ -271,7 +356,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         // The first black cannons: two as everywhere, but each fires less and less often, and the second comes later.
         // The first black fog.
-        blackCannons: blackCannons({
+        blackCannons: CampaignCatalog.blackCannons({
             startMs: [5_000, 15_000],
             everyMs: 13_000,
             volleys: [
@@ -288,7 +373,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         // 검은 안개를 처음 만나는 자리: 체력과 속삭임 반경을 낮춘 작은 개체 하나.
         // 대포가 닿기 전에 첫 전향이 보이도록 속삭임이 짧다. 뿌리는 심지 않는다.
         fogArrivals: [
-            fogArrival(35_000, 700, 2300, {
+            CampaignCatalog.fogArrival(35_000, 700, 2300, {
                 hp: 800,
                 whisperRadius: 110,
                 whisperDelayMs: 1000,
@@ -324,8 +409,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             startingPremium: [
-                premiumFor('chestnut') * STARTING_OIL_CARDS,
-                premiumFor('acorn') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('chestnut') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('acorn') * STARTING_OIL_CARDS,
             ],
         },
         sideGoal: { kind: 'lossesAtMost', count: 25 },
@@ -354,7 +439,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             cue: '도토리를 쏴서 빽빽이 모인 깜부기 쌀 열둘을 쓸어요',
             targets: [{ type: 'rice', x: 800, y: 3290, count: 12, columns: 4 }],
         },
-        mission: { startingPremium: [premiumFor('acorn') * STARTING_OIL_CARDS, 0] },
+        mission: { startingPremium: [CampaignCatalog.premiumFor('acorn') * STARTING_OIL_CARDS, 0] },
         sideGoal: { kind: 'withinMs', ms: 240_000 },
     },
     {
@@ -391,8 +476,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             startingPremium: [
-                premiumFor('acorn') * STARTING_OIL_CARDS,
-                premiumFor('chestnut') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('acorn') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('chestnut') * STARTING_OIL_CARDS,
             ],
         },
         sporeSacs: [{ x: 1650, y: 3000, captives: [{ type: 'peanut', count: 5 }] }],
@@ -423,7 +508,9 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             cue: '단단한 호두를 메밀 앞에 내려 가시를 받아내요',
             targets: [{ type: 'buckwheat', x: 811, y: 3559, count: 3, columns: 3 }],
         },
-        mission: { startingPremium: [premiumFor('chestnut') * STARTING_OIL_CARDS, 0] },
+        mission: {
+            startingPremium: [CampaignCatalog.premiumFor('chestnut') * STARTING_OIL_CARDS, 0],
+        },
         blightRoots: [{ x: 1020, y: 1840 }],
         sideGoal: { kind: 'breakRoots' },
     },
@@ -452,7 +539,9 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             cue: '코코넛을 굴려서 길게 늘어선 깜부기 쌀을 밀어내요',
             targets: [{ type: 'rice', x: 560, y: 3200, count: 12, columns: 12, spacing: 40 }],
         },
-        mission: { startingPremium: [premiumFor('coconut') * STARTING_OIL_CARDS, 0] },
+        mission: {
+            startingPremium: [CampaignCatalog.premiumFor('coconut') * STARTING_OIL_CARDS, 0],
+        },
         sideGoal: { kind: 'withinMs', ms: 300_000 },
     },
     {
@@ -485,19 +574,26 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             startingPremium: [
-                premiumFor('chestnut') * STARTING_OIL_CARDS,
-                premiumFor('acorn') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('chestnut') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('acorn') * STARTING_OIL_CARDS,
             ],
             waves: [
-                attack(1_000, { type: 'rice', x: 1900, y: 1400, count: 4, columns: 4, hold: true }),
+                CampaignCatalog.attack(1_000, {
+                    type: 'rice',
+                    x: 1900,
+                    y: 1400,
+                    count: 4,
+                    columns: 4,
+                    hold: true,
+                }),
             ],
         },
         // Three sacs on the way; the ones broken when the reinforcements come each bring redbeans and chestnuts.
         sporeReinforceMs: 75_000,
         sporeSacs: [
-            { x: 1100, y: 2150, captives: [], reinforce: sacHelp(1100, 2150) },
-            { x: 1900, y: 2400, captives: [], reinforce: sacHelp(1900, 2400) },
-            { x: 1500, y: 1250, captives: [], reinforce: sacHelp(1500, 1250) },
+            { x: 1100, y: 2150, captives: [], reinforce: CampaignCatalog.sacHelp(1100, 2150) },
+            { x: 1900, y: 2400, captives: [], reinforce: CampaignCatalog.sacHelp(1900, 2400) },
+            { x: 1500, y: 1250, captives: [], reinforce: CampaignCatalog.sacHelp(1500, 1250) },
         ],
         sideGoal: { kind: 'allReinforcements' },
     },
@@ -527,10 +623,17 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'pea', x: 820, y: 3470, count: 3, columns: 3, spacing: 40 }],
         },
         mission: {
-            startingPremium: [premiumFor('corn') * STARTING_OIL_CARDS, 0],
+            startingPremium: [CampaignCatalog.premiumFor('corn') * STARTING_OIL_CARDS, 0],
             // The low floor of the basin: a tight clump the player's shells can reach over the rim.
             waves: [
-                attack(1_000, { type: 'pea', x: 1800, y: 2300, count: 6, columns: 3, hold: true }),
+                CampaignCatalog.attack(1_000, {
+                    type: 'pea',
+                    x: 1800,
+                    y: 2300,
+                    count: 6,
+                    columns: 3,
+                    hold: true,
+                }),
             ],
         },
         sideGoal: { kind: 'withinMs', ms: 270_000 },
@@ -559,7 +662,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             cue: '팝콘을 터뜨려서 촘촘한 깜부기 콩 여섯을 쓰러뜨려요',
             targets: [{ type: 'pea', x: 800, y: 3290, count: 6, columns: 3, spacing: 36 }],
         },
-        mission: { startingPremium: [premiumFor('corn') * STARTING_OIL_CARDS, 0] },
+        mission: { startingPremium: [CampaignCatalog.premiumFor('corn') * STARTING_OIL_CARDS, 0] },
         sideGoal: { kind: 'keepAlive', hpRatio: 0.75 },
     },
     {
@@ -590,8 +693,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             startingPremium: [
-                premiumFor('potato') * STARTING_OIL_CARDS,
-                premiumFor('chestnut') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('potato') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('chestnut') * STARTING_OIL_CARDS,
             ],
         },
         sideGoal: { kind: 'withinMs', ms: 360_000 },
@@ -619,7 +722,9 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             cue: '참깨를 빈 거점 주변에 내려 첫 거점을 지어요',
             built: 'natural-1',
         },
-        mission: { startingPremium: [premiumFor('potato') * STARTING_OIL_CARDS, 0] },
+        mission: {
+            startingPremium: [CampaignCatalog.premiumFor('potato') * STARTING_OIL_CARDS, 0],
+        },
         sporeSacs: [{ x: 1500, y: 3000, captives: [{ type: 'sesame', count: 30 }] }],
         sideGoal: { kind: 'freeCaptives', count: 30 },
     },
@@ -649,18 +754,46 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'rice', x: 800, y: 3290, count: 6, columns: 3 }],
         },
         mission: {
-            startingPremium: [premiumFor('corn') * STARTING_OIL_CARDS, 0],
+            startingPremium: [CampaignCatalog.premiumFor('corn') * STARTING_OIL_CARDS, 0],
             surviveMs: 150_000,
-            guard: guard(['west-1', '서쪽 대포'], ['natural-1', '앞마당 대포'], ['base', '본진']),
+            guard: CampaignCatalog.guard(
+                ['west-1', '서쪽 대포'],
+                ['natural-1', '앞마당 대포'],
+                ['base', '본진'],
+            ),
             // A wave every 30 s, rice and millet in turn, from the low ground north of the guarded hill.
             waves: [
-                attack(30_000, { type: 'rice', x: 590, y: 1490, count: 12, columns: 4 }),
-                attack(60_000, { type: 'millet', x: 910, y: 1930, count: 8, columns: 4 }),
-                attack(90_000, { type: 'rice', x: 340, y: 1500, count: 12, columns: 4 }),
-                attack(120_000, { type: 'millet', x: 590, y: 1490, count: 8, columns: 4 }),
+                CampaignCatalog.attack(30_000, {
+                    type: 'rice',
+                    x: 590,
+                    y: 1490,
+                    count: 12,
+                    columns: 4,
+                }),
+                CampaignCatalog.attack(60_000, {
+                    type: 'millet',
+                    x: 910,
+                    y: 1930,
+                    count: 8,
+                    columns: 4,
+                }),
+                CampaignCatalog.attack(90_000, {
+                    type: 'rice',
+                    x: 340,
+                    y: 1500,
+                    count: 12,
+                    columns: 4,
+                }),
+                CampaignCatalog.attack(120_000, {
+                    type: 'millet',
+                    x: 590,
+                    y: 1490,
+                    count: 8,
+                    columns: 4,
+                }),
             ],
         },
-        blackCannons: blackCannons({
+        blackCannons: CampaignCatalog.blackCannons({
             volleys: [
                 { type: 'rice', count: 8 },
                 { type: 'millet', count: 8 },
@@ -694,10 +827,10 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'rice', x: 811, y: 3559, count: 6, columns: 3 }],
         },
         mission: {
-            startingPremium: [premiumFor('potato') * STARTING_OIL_CARDS, 0],
+            startingPremium: [CampaignCatalog.premiumFor('potato') * STARTING_OIL_CARDS, 0],
             // A crowd of rice stands before each root: what one flame burns together.
             waves: [
-                attack(
+                CampaignCatalog.attack(
                     1_000,
                     { type: 'rice', x: 1050, y: 2190, count: 12, columns: 4, hold: true },
                     { type: 'rice', x: 2210, y: 3300, count: 12, columns: 3, hold: true },
@@ -740,19 +873,26 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             startingPremium: [
-                premiumFor('chili') * STARTING_OIL_CARDS,
-                premiumFor('corn') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('chili') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('corn') * STARTING_OIL_CARDS,
             ],
             waves: [
-                attack(1_000, { type: 'rice', x: 1900, y: 1400, count: 4, columns: 4, hold: true }),
+                CampaignCatalog.attack(1_000, {
+                    type: 'rice',
+                    x: 1900,
+                    y: 1400,
+                    count: 4,
+                    columns: 4,
+                    hold: true,
+                }),
             ],
         },
         // Redbeans 100 and buckwheat 20 in all, in three helps; the sacs broken when they come bring theirs.
         sporeReinforceMs: 75_000,
         sporeSacs: [
-            { x: 1100, y: 2150, captives: [], reinforce: bananaHelp(1100, 2150) },
-            { x: 1900, y: 2400, captives: [], reinforce: bananaHelp(1900, 2400) },
-            { x: 1500, y: 1250, captives: [], reinforce: bananaHelp(1500, 1250) },
+            { x: 1100, y: 2150, captives: [], reinforce: CampaignCatalog.bananaHelp(1100, 2150) },
+            { x: 1900, y: 2400, captives: [], reinforce: CampaignCatalog.bananaHelp(1900, 2400) },
+            { x: 1500, y: 1250, captives: [], reinforce: CampaignCatalog.bananaHelp(1500, 1250) },
         ],
         sideGoal: { kind: 'allReinforcements' },
     },
@@ -811,13 +951,17 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'rice', x: 800, y: 3290, count: 2, columns: 2 }],
         },
         mission: {
-            startingPremium: [premiumFor('sunflower-seed') * STARTING_OIL_CARDS, 0],
+            startingPremium: [CampaignCatalog.premiumFor('sunflower-seed') * STARTING_OIL_CARDS, 0],
             surviveMs: 150_000,
-            guard: guard(['west-1', '서쪽 대포'], ['natural-1', '앞마당 대포'], ['base', '본진']),
+            guard: CampaignCatalog.guard(
+                ['west-1', '서쪽 대포'],
+                ['natural-1', '앞마당 대포'],
+                ['base', '본진'],
+            ),
             waves: [],
         },
         // Mostly flying soldiers: the anti-air lesson.
-        blackCannons: blackCannons({
+        blackCannons: CampaignCatalog.blackCannons({
             volleys: [
                 { type: 'dandelion', count: 6 },
                 { type: 'rice', count: 8 },
@@ -853,7 +997,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'rice', x: 770, y: 3410, count: 4, columns: 4, spacing: 60 }],
         },
         mission: {
-            startingPremium: [premiumFor('cotton') * STARTING_OIL_CARDS, 0],
+            startingPremium: [CampaignCatalog.premiumFor('cotton') * STARTING_OIL_CARDS, 0],
         },
         sideGoal: { kind: 'withinMs', ms: 300_000 },
     },
@@ -883,7 +1027,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             targets: [{ type: 'rice', x: 820, y: 3470, count: 4, columns: 2, spacing: 40 }],
         },
         mission: {
-            startingPremium: [premiumFor('black-bean') * STARTING_OIL_CARDS, 0],
+            startingPremium: [CampaignCatalog.premiumFor('black-bean') * STARTING_OIL_CARDS, 0],
         },
         sideGoal: { kind: 'withinMs', ms: 300_000 },
     },
@@ -915,8 +1059,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             startingPremium: [
-                premiumFor('black-bean') * STARTING_OIL_CARDS,
-                premiumFor('black-bean') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('black-bean') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('black-bean') * STARTING_OIL_CARDS,
             ],
         },
         sideGoal: { kind: 'keepAlive', hpRatio: 0.75 },
@@ -950,19 +1094,26 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         },
         mission: {
             startingPremium: [
-                premiumFor('sunflower-seed') * STARTING_OIL_CARDS,
-                premiumFor('cotton') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('sunflower-seed') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('cotton') * STARTING_OIL_CARDS,
             ],
             waves: [
-                attack(1_000, { type: 'rice', x: 1900, y: 1400, count: 4, columns: 4, hold: true }),
+                CampaignCatalog.attack(1_000, {
+                    type: 'rice',
+                    x: 1900,
+                    y: 1400,
+                    count: 4,
+                    columns: 4,
+                    hold: true,
+                }),
             ],
         },
         // Redbeans 99 and sunflower seeds 9 in all, in three helps.
         sporeReinforceMs: 75_000,
         sporeSacs: [
-            { x: 1100, y: 2150, captives: [], reinforce: grapeHelp(1100, 2150) },
-            { x: 1900, y: 2400, captives: [], reinforce: grapeHelp(1900, 2400) },
-            { x: 1500, y: 1250, captives: [], reinforce: grapeHelp(1500, 1250) },
+            { x: 1100, y: 2150, captives: [], reinforce: CampaignCatalog.grapeHelp(1100, 2150) },
+            { x: 1900, y: 2400, captives: [], reinforce: CampaignCatalog.grapeHelp(1900, 2400) },
+            { x: 1500, y: 1250, captives: [], reinforce: CampaignCatalog.grapeHelp(1500, 1250) },
         ],
         sideGoal: { kind: 'allReinforcements' },
     },
@@ -986,12 +1137,16 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         blight: true,
         enemyPacing: SCRIPTED_ONLY,
         mission: {
-            startingPremium: [premiumFor('sunflower-seed') * STARTING_OIL_CARDS, 0],
+            startingPremium: [CampaignCatalog.premiumFor('sunflower-seed') * STARTING_OIL_CARDS, 0],
             surviveMs: 100_000,
-            guard: guard(['west-1', '서쪽 대포'], ['natural-1', '앞마당 대포'], ['base', '본진']),
+            guard: CampaignCatalog.guard(
+                ['west-1', '서쪽 대포'],
+                ['natural-1', '앞마당 대포'],
+                ['base', '본진'],
+            ),
             waves: [],
         },
-        blackCannons: blackCannons({
+        blackCannons: CampaignCatalog.blackCannons({
             volleys: [
                 { type: 'rice', count: 8 },
                 { type: 'millet', count: 8 },
@@ -1000,7 +1155,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             sites: SMALL_FIELD_CANNON_SITES,
         }),
         // 검은 안개: 흩어 버리면 속삭임이 멎는다. 판은 버티면 이긴다.
-        fogArrivals: [fogArrival(10_000, 910, 1930, { hp: FOG_HP.veil })],
+        fogArrivals: [CampaignCatalog.fogArrival(10_000, 910, 1930, { hp: FOG_HP.veil })],
         sideGoal: { kind: 'keepAlive', hpRatio: 0.5, point: 'west-1', name: '서쪽 대포' },
     },
     {
@@ -1024,8 +1179,8 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         blight: true,
         mission: {
             startingPremium: [
-                premiumFor('black-bean') * STARTING_OIL_CARDS,
-                premiumFor('chestnut') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('black-bean') * STARTING_OIL_CARDS,
+                CampaignCatalog.premiumFor('chestnut') * STARTING_OIL_CARDS,
             ],
             // The guards stand at the two gates, apart.
             formations: [
@@ -1063,9 +1218,9 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         blight: true,
         enemyPacing: SCRIPTED_ONLY,
         mission: {
-            startingPremium: [premiumFor('chili') * STARTING_OIL_CARDS, 0],
+            startingPremium: [CampaignCatalog.premiumFor('chili') * STARTING_OIL_CARDS, 0],
             surviveMs: 180_000,
-            guard: guard(
+            guard: CampaignCatalog.guard(
                 ['west-head-1', '길목 대포'],
                 ['natural-1', '앞마당 대포'],
                 ['base', '본진'],
@@ -1083,7 +1238,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             { x: 480, y: 1700 },
             { x: 1450, y: 2400 },
         ],
-        blackCannons: blackCannons({
+        blackCannons: CampaignCatalog.blackCannons({
             volleys: [
                 { type: 'rice', count: 8 },
                 { type: 'millet', count: 8 },
@@ -1096,7 +1251,7 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
                 { x: 1455, y: 2075, way: 'north' },
             ],
         }),
-        fogArrivals: [fogArrival(45_000, 1100, 1500, { hp: FOG_HP.line })],
+        fogArrivals: [CampaignCatalog.fogArrival(45_000, 1100, 1500, { hp: FOG_HP.line })],
         sideGoal: { kind: 'breakRoots' },
     },
     {
@@ -1136,13 +1291,20 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
             escorts: [{ type: 'rice', x: 1900, y: 1960, count: 8, columns: 4 }],
         },
         mission: {
-            startingPremium: [premiumFor('chili') * STARTING_OIL_CARDS, 0],
+            startingPremium: [CampaignCatalog.premiumFor('chili') * STARTING_OIL_CARDS, 0],
             // The free help is small and comes in parts: it holds the first attacks, not the whole fight. The enemy
             // main cannon keeps firing at the road to the player's outpost, heavier each time.
             waves: [
-                attack(1_000, { type: 'chili', x: 1500, y: 3000, count: 6, columns: 3, side: 0 }),
-                darkRain(20_000, 'rice', 8),
-                attack(45_000, {
+                CampaignCatalog.attack(1_000, {
+                    type: 'chili',
+                    x: 1500,
+                    y: 3000,
+                    count: 6,
+                    columns: 3,
+                    side: 0,
+                }),
+                CampaignCatalog.darkRain(20_000, 'rice', 8),
+                CampaignCatalog.attack(45_000, {
                     type: 'redbean',
                     x: 1200,
                     y: 3100,
@@ -1150,22 +1312,22 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
                     columns: 5,
                     side: 0,
                 }),
-                darkRain(50_000, 'millet', 7),
-                darkRain(75_000, 'rice', 15),
-                attack(
+                CampaignCatalog.darkRain(50_000, 'millet', 7),
+                CampaignCatalog.darkRain(75_000, 'rice', 15),
+                CampaignCatalog.attack(
                     90_000,
                     { type: 'redbean', x: 1200, y: 3100, count: 20, columns: 5, side: 0 },
                     { type: 'walnut', x: 1200, y: 3000, count: 1, side: 0 },
                 ),
-                darkRain(100_000, 'millet', 15),
-                darkRain(125_000, 'rice', 23),
-                darkRain(150_000, 'millet', 23),
-                darkRain(175_000, 'rice', 30),
-                darkRain(200_000, 'millet', 30),
-                darkRain(225_000, 'rice', 40),
-                darkRain(250_000, 'millet', 40),
-                darkRain(275_000, 'rice', 50),
-                darkRain(300_000, 'millet', 50),
+                CampaignCatalog.darkRain(100_000, 'millet', 15),
+                CampaignCatalog.darkRain(125_000, 'rice', 23),
+                CampaignCatalog.darkRain(150_000, 'millet', 23),
+                CampaignCatalog.darkRain(175_000, 'rice', 30),
+                CampaignCatalog.darkRain(200_000, 'millet', 30),
+                CampaignCatalog.darkRain(225_000, 'rice', 40),
+                CampaignCatalog.darkRain(250_000, 'millet', 40),
+                CampaignCatalog.darkRain(275_000, 'rice', 50),
+                CampaignCatalog.darkRain(300_000, 'millet', 50),
             ],
         },
         // One root on each of the two roads up to the boss; the fog plants more as it comes.
@@ -1176,73 +1338,3 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
         sideGoal: { kind: 'breakRoots' },
     },
 ]);
-// One shot of the black granary's last stage: `count` enemy soldiers fired onto the road to the player's outpost.
-function darkRain(atMs, type, count) {
-    return attack(atMs, {
-        type,
-        x: 1250,
-        y: 2950,
-        count,
-        columns: Math.ceil(fixedMath.sqrt(count)),
-    });
-}
-// What one broken sac of the nut forest's boss stage brings the player: 30 redbeans and 3 chestnuts where it stood.
-function sacHelp(x, y) {
-    return [
-        { type: 'redbean', x, y, count: 30, columns: 6 },
-        { type: 'chestnut', x, y: y + 90, count: 3, columns: 3 },
-    ];
-}
-// What one broken sac of the field town's boss stage brings the player: 33 redbeans and 7 buckwheat where it stood.
-function bananaHelp(x, y) {
-    return [
-        { type: 'redbean', x, y, count: 33, columns: 6 },
-        { type: 'buckwheat', x, y: y + 100, count: 7, columns: 7 },
-    ];
-}
-// What one broken sac of the wind hill's boss stage brings the player: 33 redbeans and 3 sunflower seeds.
-function grapeHelp(x, y) {
-    return [
-        { type: 'redbean', x, y, count: 33, columns: 6 },
-        { type: 'sunflower-seed', x, y: y + 90, count: 3, columns: 3 },
-    ];
-}
-// One black fog's announced arrival; `fog` is what its formation declares besides its place.
-function fogArrival(atMs, x, y, fog) {
-    return { atMs, warnMs: 5_000, formation: { type: 'black-fog', x, y, count: 1, ...fog } };
-}
-// A defence's cannons (CampaignDefense) in the order the enemy goes after them, a new one every 30 s.
-function guard(...cannons) {
-    return {
-        everyMs: 30_000,
-        warnMs: 5_000,
-        cannons: cannons.map(([point, name]) => ({ point, name })),
-    };
-}
-// A defence's black cannons (BlackCannon): two at once in two directions, each firing a volley every `everyMs`.
-function blackCannons({ startMs = [5_000, 10_000], everyMs = 10_000, volleys, sites }) {
-    return {
-        max: startMs.length,
-        againMs: 3_000,
-        // A black potato shot out of the air: its direction waits this long.
-        shotDownMs: 15_000,
-        startMs,
-        warnMs: 3_000,
-        firstMs: 2_000,
-        everyMs,
-        reach: 300,
-        volleys,
-        sites,
-    };
-}
-// The map look a stage asks for: its region's theme, else its own `theme`, else null (the map's own).
-export function campaignStageTheme(stage) {
-    return (
-        CAMPAIGN_REGIONS.find((region) => region.id === stage?.region)?.theme ??
-        stage?.theme ??
-        null
-    );
-}
-export function campaignStage(id) {
-    return CAMPAIGN_ACT_STAGES.find((stage) => stage.id === id) || null;
-}

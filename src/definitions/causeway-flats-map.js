@@ -1,12 +1,12 @@
 import { fixedMath } from '../core/simulation-math.js';
-import { halfTurn, pairedCapturePoints, turnedLane } from './pvp-map-layout.js';
+import { PvpLayout } from './pvp-map-layout.js';
 
 // A wide river crosses the whole map at right angles to the base axis; two straight causeways along that axis
 // cross it without the water's penalty. No safe oil: each side's oil stands on its own bank.
 export function causewayFlatsMapLayout() {
     const width = 4000;
     const height = 4400;
-    const turn = halfTurn(width, height);
+    const turn = PvpLayout.halfTurn(width, height);
     const host = { x: 600, y: 3800 };
     const guest = turn(host);
     const center = { x: width / 2, y: height / 2 };
@@ -40,7 +40,7 @@ export function causewayFlatsMapLayout() {
     const westHead = { x: 900, y: 2050 };
     const eastHead = { x: 2400, y: 3350 };
 
-    const capturePoints = pairedCapturePoints(turn, [
+    const capturePoints = PvpLayout.pairedCapturePoints(turn, [
         ['natural', 'mid', '앞마당 식량 거점', natural, 'basic'],
         ['rear', 'bot', '후방 식량 거점', { x: 1650, y: 4050 }, 'basic'],
         ['oil', 'mid', '강변 기름 거점', oil, 'premium'],
@@ -58,7 +58,7 @@ export function causewayFlatsMapLayout() {
         laneControlPoints: {
             top,
             mid: [host, oil, center, turn(oil), guest],
-            bot: turnedLane(turn, top),
+            bot: PvpLayout.turnedLane(turn, top),
         },
         capturePoints,
         terrain: {

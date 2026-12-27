@@ -1,7 +1,7 @@
 import { BASIC_MELEE, RESOURCE_SCALE } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const Rice = defineUnit({
+export const Rice = UnitDefinition.defineUnit({
     id: 'rice',
     // 걷는 속도만 기본 근접보다 빠르다(민들레씨와 달리 쌀을 쓰는 이유).
     unit: {

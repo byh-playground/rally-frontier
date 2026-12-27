@@ -1,8 +1,8 @@
 import { fetchArt } from '../core/required-asset.js';
 import { msg, t } from '../i18n/locale.js';
-import { createHeroBasicAttackClip } from './hero-basic-motion.js';
+import { HeroBasicMotion } from './hero-basic-motion.js';
 import { drawUnitQuads } from './dead-unit-look.js';
-import { drawHeroDashGhosts, heroDashClips, heroDashPartPose } from './hero-dash-look.js';
+import { HeroDashMotion } from './hero-dash-look.js';
 
 const ROOT = new URL('../../assets/sprites/', import.meta.url);
 const artwork = new WeakMap();
@@ -55,7 +55,7 @@ function fruitRig(layers, armId) {
                 hand = part === 'arm' || part === 'hand',
                 side = position[0] < 0 ? 'L' : 'R',
                 limb = foot ? 'foot' + side : hand ? 'hand' + side : null;
-            result[id] = heroDashPartPose(profile, position, limb);
+            result[id] = HeroDashMotion.heroDashPartPose(profile, position, limb);
         }
         return result;
     };
@@ -74,13 +74,13 @@ function fruitRig(layers, armId) {
                 key(450, walkPose(1)),
                 key(600, planted),
             ]),
-            fire: createHeroBasicAttackClip({
+            fire: HeroBasicMotion.createHeroBasicAttackClip({
                 windup: { [armId]: { x: -12, y: -16, rotation: -0.9 } },
                 strike: { [armId]: THROW_STRIKE },
                 followThrough: { [armId]: { x: 10, y: -23, rotation: 0.2 } },
             }),
             hit: clip(295, 'once', [key(0), key(295)]),
-            ...heroDashClips(dashPose),
+            ...HeroDashMotion.heroDashClips(dashPose),
         },
     };
 }
@@ -335,7 +335,7 @@ export class FruitSpriteRenderer {
     }
 
     drawBody(actor, matrix, depth) {
-        drawHeroDashGhosts(this, this.body, actor, matrix, depth);
+        HeroDashMotion.drawHeroDashGhosts(this, this.body, actor, matrix, depth);
         this.draw(this.body, matrix, depth, actor, 0.05);
     }
 

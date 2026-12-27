@@ -1,17 +1,11 @@
 import { fixedMath } from '../core/simulation-math.js';
-import {
-    halfTurn,
-    neutralCapturePoint,
-    noWater,
-    pairedCapturePoints,
-    turnedLane,
-} from './pvp-map-layout.js';
+import { PvpLayout } from './pvp-map-layout.js';
 
 // One octagonal hill in the middle carries the only contested oil; each side reaches its top by two ramps.
 export function kingsHillMapLayout() {
     const width = 3800;
     const height = 4200;
-    const turn = halfTurn(width, height);
+    const turn = PvpLayout.halfTurn(width, height);
     const host = { x: 560, y: 3650 };
     const guest = turn(host);
     const center = { x: width / 2, y: height / 2 };
@@ -42,13 +36,19 @@ export function kingsHillMapLayout() {
     ];
 
     const capturePoints = [
-        ...pairedCapturePoints(turn, [
+        ...PvpLayout.pairedCapturePoints(turn, [
             ['oil', 'mid', '본진 기름 거점', { x: 1250, y: 3950 }, 'premium'],
             ['natural', 'mid', '앞마당 식량 거점', natural, 'basic'],
             ['west', 'top', '서쪽 식량 거점', west, 'basic'],
             ['south', 'bot', '남쪽 식량 거점', south, 'basic'],
         ]),
-        neutralCapturePoint('hill-oil', 'mid', '언덕 꼭대기 기름 거점', 'premium', center),
+        PvpLayout.neutralCapturePoint(
+            'hill-oil',
+            'mid',
+            '언덕 꼭대기 기름 거점',
+            'premium',
+            center,
+        ),
     ];
     const top = [host, west, { x: 650, y: 1050 }, turn(south), guest];
     return {
@@ -61,7 +61,7 @@ export function kingsHillMapLayout() {
         laneControlPoints: {
             top,
             mid: [host, natural, center, turn(natural), guest],
-            bot: turnedLane(turn, top),
+            bot: PvpLayout.turnedLane(turn, top),
         },
         capturePoints,
         terrain: {
@@ -71,7 +71,7 @@ export function kingsHillMapLayout() {
                 { id: 'west-rock', kind: 'cliff', points: rock },
                 { id: 'east-rock', kind: 'cliff', points: rock.map(turn) },
             ],
-            ...noWater(),
+            ...PvpLayout.noWater(),
         },
     };
 }

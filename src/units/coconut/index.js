@@ -5,7 +5,7 @@ import {
     RESOURCE_SCALE,
     SINGLE_BUNDLE_SHELL,
 } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 import { KnockbackRules } from '../../definitions/knockback-rules.js';
 
 // 초안: the coconut's rolling numbers. Its top speed is four times a plain soldier's walk.
@@ -21,7 +21,7 @@ const SOLDIER_KILL_IMPULSE = KnockbackRules.impulse(
     1,
 );
 
-export const Coconut = defineUnit({
+export const Coconut = UnitDefinition.defineUnit({
     id: 'coconut',
     // 초안: 체력·크기·rolling 수치. 한 번에 하나, 멈추지 않고 구르며 닿는 적을 쳐 내는 규칙은 확정이다.
     // It never attacks the usual way: RollingBody (src/sim/capabilities/rolling-body.js) drives it,

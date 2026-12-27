@@ -1,11 +1,11 @@
 import { BASIC_MELEE, GRAIN_SIZE, RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
 // 확정 규칙: 일꾼·건설 특화. 아주 작은 물량, 체력 아주 낮음, 공격은 최약(싸움 카드로 못 씀), 값이 쌈.
 // 건설 속도 2배(한 번 칠 때 작업량 2), 건설 중(공사에 배정되어 그 공사가 진행 중인 동안)에는 받는 피해가 25%(75% 감소).
 // 봇은 지을 거점이 있을 때만 일꾼으로 낸다(workerCard).
 // 초안(주인이 써 보고 조정): 인원 30, 체력 8, 공격 1, 이속 100, 식량 20(기름 없음), 표시 높이는 조의 약 0.8배.
-export const Sesame = defineUnit({
+export const Sesame = UnitDefinition.defineUnit({
     id: 'sesame',
     unit: {
         ...BASIC_MELEE,

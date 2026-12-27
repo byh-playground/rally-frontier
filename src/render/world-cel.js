@@ -39,97 +39,75 @@ const light = SUN.map((x) => x / length);
 const halfLen = Math.hypot(light[0], light[1], light[2] + 1);
 const half = [light[0] / halfLen, light[1] / halfLen, (light[2] + 1) / halfLen];
 const WHITE = [1, 1, 1, 1];
-const actorTints = new Map();
 
-function exposure(nx, ny, nz, material) {
-    const [roughness, metal, ao] = PROFILES[material];
-    const bound = Math.hypot(nx, ny, nz) || 1;
-    const ndl = (nx * light[0] + ny * light[1] + nz * light[2]) / bound;
-    const ndh = Math.max(0, (nx * half[0] + ny * half[1] + nz * half[2]) / bound);
-    const band = ndl < 0.26 ? 0.82 : ndl < 0.68 ? 1.0 : 1.29;
-    const sheen = Math.pow(ndh, 10 + (1 - roughness) * 30) * (0.04 + metal * 0.16);
-    const scale = Math.sqrt(band * (0.78 + 0.22 * ao) + sheen);
-    return [
-        scale * (ndl < 0.26 ? 0.98 : 1.02),
-        scale * (ndl < 0.26 ? 0.99 : 1.01),
-        scale * (ndl < 0.26 ? 1.03 : 0.99),
-    ];
+export class WorldCelLighting {
+    static exposure(nx, ny, nz, material) {
+        const [roughness, metal, ao] = PROFILES[material];
+        const bound = Math.hypot(nx, ny, nz) || 1;
+        const ndl = (nx * light[0] + ny * light[1] + nz * light[2]) / bound;
+        const ndh = Math.max(0, (nx * half[0] + ny * half[1] + nz * half[2]) / bound);
+        const band = ndl < 0.26 ? 0.82 : ndl < 0.68 ? 1.0 : 1.29;
+        const sheen = Math.pow(ndh, 10 + (1 - roughness) * 30) * (0.04 + metal * 0.16);
+        const scale = Math.sqrt(band * (0.78 + 0.22 * ao) + sheen);
+        return [
+            scale * (ndl < 0.26 ? 0.98 : 1.02),
+            scale * (ndl < 0.26 ? 0.99 : 1.01),
+            scale * (ndl < 0.26 ? 1.03 : 0.99),
+        ];
+    }
+    static propMaterial(kind) {
+        const material = Object.hasOwn(MAP_PROP_MATERIALS, kind)
+            ? MAP_PROP_MATERIALS[kind]
+            : undefined;
+        if (material === undefined)
+            throw new Error('Missing shader material for map prop: ' + kind);
+        return material;
+    }
+    static shaderFloat(x) {
+        return Number.isInteger(x) ? `${x}.0` : String(x);
+    }
 }
-
-// Exact presentation kinds from map-look-props; no fallback hides a new decoration.
-export function propMaterial(kind) {
-    const material = Object.hasOwn(MAP_PROP_MATERIALS, kind) ? MAP_PROP_MATERIALS[kind] : undefined;
-    if (material === undefined) throw new Error('Missing shader material for map prop: ' + kind);
-    return material;
-}
-
-// Precompute the static prop's color once; A retains the old paint. Rocks
-// declare real 2.5D face normals. Cut-out art uses a convex proxy per shape.
-export function bakePropLighting(shape, kind) {
-    const material = propMaterial(kind);
-    const rx = Math.max(1, (shape.right - shape.left) * 0.5),
-        ry = Math.max(1, (shape.bottom - shape.top) * 0.5);
-    for (const part of shape.parts) {
-        let x = 0,
-            y = 0;
-        for (let i = 0; i < part.points.length; i += 2) {
-            x += part.points[i];
-            y += part.points[i + 1];
+export class BuildingCelPalette {
+    #tints = new Map();
+    color(part, at) {
+        const barrel = part.startsWith('barrel');
+        const dx = at[0],
+            dy = at[1],
+            length = Math.hypot(dx, dy) || 1;
+        const ux = dx / length,
+            uy = dy / length;
+        const n =
+            part === 'base'
+                ? [0, -0.19, 1]
+                : barrel
+                  ? part === 'barrel'
+                      ? [-uy * 0.61, ux * 0.52 - 0.19, 0.79]
+                      : [ux * 0.81, uy * 0.81, 0.54]
+                  : [part.endsWith('back') ? 0.38 : -0.3, -0.1, 0.89];
+        const gx = Math.round(n[0] * 8),
+            gy = Math.round(n[1] * 8),
+            gz = Math.round(n[2] * 8);
+        const id = barrel ? M.metal : M.timber;
+        const key = `${id}:${gx}:${gy}:${gz}`;
+        if (!this.#tints.has(key)) {
+            const gain = WorldCelLighting.exposure(gx, gy, gz, id);
+            const facing = Math.max(
+                0,
+                (gx * half[0] + gy * half[1] + gz * half[2]) / (Math.hypot(gx, gy, gz) || 1),
+            );
+            const glint = barrel ? Math.pow(facing, 30) * 0.24 : 0;
+            this.#tints.set(key, [
+                ...gain.map((x, i) =>
+                    Math.min(1, x * (barrel ? 0.96 : 1) + glint * [0.78, 0.9, 1][i]),
+                ),
+                1,
+            ]);
         }
-        const count = part.points.length / 2;
-        const u = (x / count - shape.left - rx) / rx;
-        const v = (y / count - shape.top - ry) / ry;
-        const normal = part.normal ?? [u * 0.94, v * 0.74 - 0.2, 0.72];
-        part.textureNormal = normal;
-        // Team fabric keeps its faction albedo; its fold, weave and roughness are independent.
-        part.textureMaterial = part.team == null ? (part.materialOverride ?? material) : M.cloth;
-        const gain = exposure(...normal, part.textureMaterial);
-        part.litGain = gain;
-        part.litColor = part.color?.map((c, i) => (i < 3 ? Math.min(1, c * gain[i]) : c));
+        return this.#tints.get(key) ?? WHITE;
     }
-}
-
-// Vector cannon parts retain their artwork, axes, paint regions and hit flash.
-export function buildingCelColor(part, at) {
-    const barrel = part.startsWith('barrel');
-    const dx = at[0],
-        dy = at[1],
-        length = Math.hypot(dx, dy) || 1;
-    const ux = dx / length,
-        uy = dy / length;
-    const n =
-        part === 'base'
-            ? [0, -0.19, 1]
-            : barrel
-              ? part === 'barrel'
-                  ? [-uy * 0.61, ux * 0.52 - 0.19, 0.79]
-                  : [ux * 0.81, uy * 0.81, 0.54]
-              : [part.endsWith('back') ? 0.38 : -0.3, -0.1, 0.89];
-    const gx = Math.round(n[0] * 8),
-        gy = Math.round(n[1] * 8),
-        gz = Math.round(n[2] * 8);
-    const id = barrel ? M.metal : M.timber;
-    const key = `${id}:${gx}:${gy}:${gz}`;
-    if (!actorTints.has(key)) {
-        const gain = exposure(gx, gy, gz, id);
-        const facing = Math.max(
-            0,
-            (gx * half[0] + gy * half[1] + gz * half[2]) / (Math.hypot(gx, gy, gz) || 1),
-        );
-        const glint = barrel ? Math.pow(facing, 30) * 0.24 : 0;
-        actorTints.set(key, [
-            ...gain.map((x, i) => Math.min(1, x * (barrel ? 0.96 : 1) + glint * [0.78, 0.9, 1][i])),
-            1,
-        ]);
-    }
-    return actorTints.get(key) ?? WHITE;
-}
-
-function shaderFloat(x) {
-    return Number.isInteger(x) ? `${x}.0` : String(x);
 }
 const selector = PROFILES.map(
-    (p, i) => `if (m < ${i + 0.5}) return vec3(${p.map(shaderFloat).join(',')});`,
+    (p, i) => `if (m < ${i + 0.5}) return vec3(${p.map(WorldCelLighting.shaderFloat).join(',')});`,
 ).join('\n');
 export const WORLD_CEL_GLSL = `
 vec3 worldMaterial(float m){

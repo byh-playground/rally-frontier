@@ -2,9 +2,7 @@ import { t, msg } from '../i18n/locale.js';
 import {
     CAMPAIGN_DECK_HERO_LIMIT,
     CAMPAIGN_DECK_LIMIT,
-    campaignDeckPool,
-    campaignDeckRequired,
-    resolveCampaignDeck,
+    CampaignDeckRules,
 } from '../definitions/campaign-deck.js';
 import { ResourceDisplay } from './resource-display.js';
 
@@ -32,7 +30,11 @@ export class CampaignDeck {
 
     // The deck the stage starts with now.
     static deckOf(stage) {
-        return resolveCampaignDeck(stage, this.roster.savedDeck(stage.id), this.owns);
+        return CampaignDeckRules.resolveCampaignDeck(
+            stage,
+            this.roster.savedDeck(stage.id),
+            this.owns,
+        );
     }
 
     static open(stage, onClose) {
@@ -70,7 +72,7 @@ export class CampaignDeck {
     }
 
     static paintSlots() {
-        const required = campaignDeckRequired(this.stage),
+        const required = CampaignDeckRules.campaignDeckRequired(this.stage),
             host = this.$('campaignDeckSelected');
         host.replaceChildren();
         for (let index = 0; index < CAMPAIGN_DECK_LIMIT; index++) {
@@ -111,9 +113,9 @@ export class CampaignDeck {
 
     static paintCards() {
         const host = this.$('campaignDeckCollection'),
-            required = campaignDeckRequired(this.stage);
+            required = CampaignDeckRules.campaignDeckRequired(this.stage);
         host.replaceChildren();
-        for (const type of campaignDeckPool(this.stage, this.owns)) {
+        for (const type of CampaignDeckRules.campaignDeckPool(this.stage, this.owns)) {
             const chosen = this.slots.includes(type),
                 locked = required.includes(type),
                 tile = document.createElement('div'),
@@ -173,7 +175,7 @@ export class CampaignDeck {
 
     static async toggle(type) {
         const notice = this.$('campaignDeckNotice');
-        if (campaignDeckRequired(this.stage).includes(type)) {
+        if (CampaignDeckRules.campaignDeckRequired(this.stage).includes(type)) {
             notice.textContent = t('이 판의 필수 카드는 뺄 수 없어요.');
             return;
         }

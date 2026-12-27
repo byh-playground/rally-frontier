@@ -1,4 +1,4 @@
-import { clampViewZoom } from '../render/view-zoom.js';
+import { ViewZoom } from '../render/view-zoom.js';
 // Browser replay playback and presentation.
 import { GameRuleDefinition, RangeUtil, SIM_TPS } from '../core/game-rules.js';
 import { StrategySim } from '../sim/strategy-sim.js';
@@ -269,7 +269,7 @@ class ReplayPlayer {
         this.refreshPresentation();
     }
     setZoom(value) {
-        this.zoom = clampViewZoom(value);
+        this.zoom = ViewZoom.clampViewZoom(value);
         ReplayPresentation.applyReplayZoom(this.zoom);
         ReplayPresentation.syncReplayControls();
     }

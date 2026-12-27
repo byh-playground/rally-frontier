@@ -1,7 +1,7 @@
 import { HERO_MOVE_SPEED, HERO_POISE, HERO_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
-export const Grape = defineUnit({
+export const Grape = UnitDefinition.defineUnit({
     id: 'grape',
     hero: true,
     unit: {

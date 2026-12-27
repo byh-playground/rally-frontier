@@ -1,5 +1,5 @@
 import { GRAIN_SIZE, RESOURCE_SCALE, SINGLE_BUNDLE_SHELL } from '../baseline.js';
-import { defineUnit } from '../define-unit.js';
+import { UnitDefinition } from '../define-unit.js';
 
 const acid = Object.freeze({
     radius: 50,
@@ -8,7 +8,7 @@ const acid = Object.freeze({
     bonusPerStack: 1,
 });
 
-export const Plum = defineUnit({
+export const Plum = UnitDefinition.defineUnit({
     id: 'plum',
     unit: {
         name: '매실',

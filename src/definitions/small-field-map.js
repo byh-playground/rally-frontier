@@ -1,10 +1,4 @@
-import {
-    halfTurn,
-    neutralCapturePoint,
-    noWater,
-    pairedCapturePoints,
-    turnedLane,
-} from './pvp-map-layout.js';
+import { PvpLayout } from './pvp-map-layout.js';
 
 const point = ([x, y]) => ({ x, y });
 
@@ -14,7 +8,7 @@ const point = ([x, y]) => ({ x, y });
 export function smallFieldMapLayout() {
     const width = 3000;
     const height = 3600;
-    const turn = halfTurn(width, height);
+    const turn = PvpLayout.halfTurn(width, height);
     const host = { x: 500, y: 3150 };
     const guest = turn(host);
     const center = { x: width / 2, y: height / 2 };
@@ -106,13 +100,13 @@ export function smallFieldMapLayout() {
     ];
 
     const capturePoints = [
-        ...pairedCapturePoints(turn, [
+        ...PvpLayout.pairedCapturePoints(turn, [
             ['natural', 'mid', '앞마당 식량 거점', natural, 'basic'],
             ['west', 'top', '서쪽 식량 거점', west, 'basic'],
             ['east', 'bot', '동쪽 식량 거점', east, 'basic'],
             ['oil', 'mid', '본진 기름 거점', { x: 1150, y: 3350 }, 'premium'],
         ]),
-        neutralCapturePoint('center-oil', 'mid', '중앙 기름 거점', 'premium', center),
+        PvpLayout.neutralCapturePoint('center-oil', 'mid', '중앙 기름 거점', 'premium', center),
     ];
     const top = [
         host,
@@ -133,7 +127,7 @@ export function smallFieldMapLayout() {
         laneControlPoints: {
             top,
             mid: [host, baseExit, natural, center, turn(natural), turn(baseExit), guest],
-            bot: turnedLane(turn, top),
+            bot: PvpLayout.turnedLane(turn, top),
         },
         capturePoints,
         terrain: {
@@ -163,7 +157,7 @@ export function smallFieldMapLayout() {
                     points: points.map((p) => place(point(p))),
                 })),
             ),
-            ...noWater(),
+            ...PvpLayout.noWater(),
         },
     };
 }
