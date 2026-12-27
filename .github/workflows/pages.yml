@@ -40,7 +40,7 @@ jobs:
               run: npm run build
             - name: Verify native ESM cold start in Chrome
               if: github.event_name == 'pull_request'
-              run: node --test scripts/browser-cold-start.cjs scripts/unit-health-combat.test.mjs scripts/unit-capability-profiles.test.mjs scripts/unit-matchup-parity.test.mjs scripts/hero-lifecycle.test.mjs scripts/authored-maps.test.mjs scripts/community-duel.test.mjs
+              run: node --test scripts/browser-cold-start.cjs scripts/unit-health-combat.test.mjs scripts/unit-capability-profiles.test.mjs scripts/unit-matchup-parity.test.mjs scripts/hero-lifecycle.test.mjs scripts/authored-maps.test.mjs scripts/community-duel.test.mjs scripts/building-lifecycle.test.mjs
             - name: Verify launch and impact physics in Chrome when affected
               if: github.event_name == 'pull_request'
               shell: bash
