@@ -18,7 +18,10 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkMod
         channel: process.env.QA_BROWSER_CHANNEL || 'chromium',
         // These two isolated seats are on one machine. Let their real RTC sockets use
         // loopback rather than depending on multicast DNS across hosted runner interfaces.
-        args: ['--allow-loopback-in-peer-connection', '--disable-features=WebRtcHideLocalIpsWithMdns'],
+        args: [
+            '--allow-loopback-in-peer-connection',
+            '--disable-features=WebRtcHideLocalIpsWithMdns',
+        ],
     });
     const context = await browser.newContext({
         locale: 'ko-KR',
@@ -33,9 +36,17 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkMod
                 const pc = Reflect.construct(target, args);
                 const row = { states: [], candidates: [] };
                 traces.push(row);
-                for (const name of ['signalingstatechange', 'iceconnectionstatechange', 'connectionstatechange'])
+                for (const name of [
+                    'signalingstatechange',
+                    'iceconnectionstatechange',
+                    'connectionstatechange',
+                ])
                     pc.addEventListener(name, () => {
-                        row.states.push([pc.signalingState, pc.iceConnectionState, pc.connectionState]);
+                        row.states.push([
+                            pc.signalingState,
+                            pc.iceConnectionState,
+                            pc.connectionState,
+                        ]);
                     });
                 pc.addEventListener('icecandidate', ({ candidate }) => {
                     if (candidate) row.candidates.push([candidate.type, candidate.protocol]);
