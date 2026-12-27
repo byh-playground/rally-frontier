@@ -1,5 +1,161 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
+
+class BlackBeanPose {
+    static key(timeMs, parts = {}) {
+        return { timeMs, parts, easing: 'inOutSine' };
+    }
+
+    static clip(durationMs, loop, keyframes) {
+        return { durationMs, loop, keyframes };
+    }
+
+    // Offsets from the standing assembly. The walk alternates the approved stride with its mirror.
+    static STRIDE(sign) {
+        return {
+            body: { y: -6, rotation: 5 * DEGREE * sign },
+            leftFoot:
+                sign > 0
+                    ? { x: 6, y: -12, rotation: -22 * DEGREE }
+                    : { x: -2, y: 2, rotation: -8 * DEGREE },
+            rightFoot:
+                sign > 0
+                    ? { x: 2, y: 2, rotation: 8 * DEGREE }
+                    : { x: -6, y: -12, rotation: 22 * DEGREE },
+            leftArm: { rotation: (sign > 0 ? -30 : 22) * DEGREE },
+            rightArm: { rotation: (sign > 0 ? -22 : 30) * DEGREE },
+            helmet: { rotation: 2 * DEGREE * sign },
+        };
+    }
+
+    // Affine [a, b, c, d, e, f] products in screen space.
+    static multiply(m, n) {
+        return [
+            m[0] * n[0] + m[2] * n[1],
+            m[1] * n[0] + m[3] * n[1],
+            m[0] * n[2] + m[2] * n[3],
+            m[1] * n[2] + m[3] * n[3],
+            m[0] * n[4] + m[2] * n[5] + m[4],
+            m[1] * n[4] + m[3] * n[5] + m[5],
+        ];
+    }
+
+    // translate(x y) rotate(degrees) scale(sx sy), as in the approved SVG assembly.
+    static placed(x, y, degrees = 0, sx = 1, sy = sx) {
+        const c = Math.cos(degrees * DEGREE),
+            s = Math.sin(degrees * DEGREE);
+        return [c * sx, s * sx, -s * sy, c * sy, x, y];
+    }
+
+    static helmetCell(own) {
+        return own ? 'helmet' : 'enemyHelmet';
+    }
+
+    // Standing bean in sheet units around its ground point (portrait only).
+    static standing(face, arms = 24) {
+        return [
+            ['foot', BlackBeanPose.placed(-34, -14, 0, -1, 1)],
+            ['foot', BlackBeanPose.placed(34, -14)],
+            ['body', BlackBeanPose.placed(0, 0)],
+            [face, BlackBeanPose.placed(0, -100, 0, 0.9)],
+            ['helmet', BlackBeanPose.placed(0, -160)],
+            ['arm', BlackBeanPose.placed(-82, -92, arms, -0.85, 0.85)],
+            ['arm', BlackBeanPose.placed(82, -92, -arms, 0.85, 0.85)],
+        ];
+    }
+}
+
+class BlackBeanSpriteAssets {
+    static async readAsset(name) {
+        const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
+        if (!response.ok) throw new Error('검은콩 스프라이트를 불러오지 못했습니다: ' + name);
+        return response;
+    }
+
+    static async rasterize(bytes) {
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
+        try {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            const [width, height] = SHEET_SIZE;
+            if (image.naturalWidth !== width || image.naturalHeight !== height)
+                throw new Error('검은콩 스프라이트 시트 크기가 다릅니다.');
+            return image;
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    static async load() {
+        const [manifest, bytes] = await Promise.all([
+            BlackBeanSpriteAssets.readAsset('manifest.json').then((response) => response.json()),
+            BlackBeanSpriteAssets.readAsset('parts.svg').then((response) => response.arrayBuffer()),
+        ]);
+        const spec = manifest?.assets?.['parts.svg'];
+        const hash = Array.from(
+            new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+            (value) => value.toString(16).padStart(2, '0'),
+        ).join('');
+        if (
+            manifest?.schemaVersion !== 1 ||
+            spec?.bytes !== bytes.byteLength ||
+            spec.sha256 !== hash
+        )
+            throw new Error('검은콩 SVG 무결성 오류');
+        // The helmet stripe is the only painted region; the enemy copy differs in those three fills.
+        let painted = 0;
+        const enemySvg = new TextDecoder()
+            .decode(bytes)
+            .replace(
+                /fill="#[0-9a-fA-F]{6}"(\s+data-paint-region="(team|team-light|team-shadow)")/g,
+                (_, attribute, region) => {
+                    painted++;
+                    return `fill="${ENEMY_PAINT[region]}"${attribute}`;
+                },
+            );
+        if (painted !== 3) throw new Error('검은콩 헬멧의 팀색 영역을 찾지 못했습니다.');
+        const [own, enemy] = await Promise.all([
+            BlackBeanSpriteAssets.rasterize(bytes),
+            BlackBeanSpriteAssets.rasterize(new TextEncoder().encode(enemySvg)),
+        ]);
+        const canvas = document.createElement('canvas');
+        [canvas.width, canvas.height] = CANVAS_SIZE;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(own, 0, 0);
+        const [hx, hy, hw, hh] = cells.helmet.slot;
+        ctx.drawImage(enemy, hx, hy, hw, hh, hx, ENEMY_HELMET_Y, hw, hh);
+        return canvas;
+    }
+
+    // Three beans overlap: the card is a squad card.
+    static portrait(source, width) {
+        const canvas = document.createElement('canvas');
+        const scale = width / 430;
+        canvas.width = width;
+        canvas.height = width;
+        const ctx = canvas.getContext('2d');
+        const root = [scale, 0, 0, scale, width / 2, width / 2 + 125 * scale];
+        for (const [group, face, arms] of [
+            [BlackBeanPose.placed(-92, -26), 'happy', 24],
+            [BlackBeanPose.placed(92, -26, 0, -1, 1), 'neutral', 24],
+            [BlackBeanPose.placed(0, 0, 0, 1.08), 'angry', 60],
+        ])
+            for (const [cell, matrix] of BlackBeanPose.standing(face, arms)) {
+                const {
+                    slot,
+                    pivot: [px, py],
+                } = cells[cell];
+                ctx.setTransform(
+                    ...BlackBeanPose.multiply(root, BlackBeanPose.multiply(group, matrix)),
+                );
+                ctx.drawImage(source, ...slot, -px, -py, slot[2], slot[3]);
+            }
+        return canvas.toDataURL('image/png');
+    }
+}
+
 const ROOT = new URL('../../../assets/sprites/black-bean/', import.meta.url);
 const SHEET_SIZE = [740, 540];
 // The enemy helmet is the same cell repainted in enemy colors and baked below the sheet.
@@ -69,21 +225,7 @@ const frontParts = [
     },
 ];
 const parts = [...bodyParts, ...frontParts];
-const key = (timeMs, parts = {}) => ({ timeMs, parts, easing: 'inOutSine' });
-const clip = (durationMs, loop, keyframes) => ({ durationMs, loop, keyframes });
-// Offsets from the standing assembly. The walk alternates the approved stride with its mirror.
-const STRIDE = (sign) => ({
-    body: { y: -6, rotation: 5 * DEGREE * sign },
-    leftFoot:
-        sign > 0
-            ? { x: 6, y: -12, rotation: -22 * DEGREE }
-            : { x: -2, y: 2, rotation: -8 * DEGREE },
-    rightFoot:
-        sign > 0 ? { x: 2, y: 2, rotation: 8 * DEGREE } : { x: -6, y: -12, rotation: 22 * DEGREE },
-    leftArm: { rotation: (sign > 0 ? -30 : 22) * DEGREE },
-    rightArm: { rotation: (sign > 0 ? -22 : 30) * DEGREE },
-    helmet: { rotation: 2 * DEGREE * sign },
-});
+
 const PLANTED = {
     body: { y: 0 },
 };
@@ -101,138 +243,106 @@ const rig = {
         pivot: position,
     })),
     clips: {
-        idle: clip(1200, 'repeat', [
-            key(0),
-            key(600, { body: { y: -2, scaleY: 1.02 }, helmet: { y: -1 } }),
-            key(1200),
+        idle: BlackBeanPose.clip(1200, 'repeat', [
+            BlackBeanPose.key(0),
+            BlackBeanPose.key(600, { body: { y: -2, scaleY: 1.02 }, helmet: { y: -1 } }),
+            BlackBeanPose.key(1200),
         ]),
-        walk: clip(600, 'repeat', [
-            key(0, STRIDE(1)),
-            key(150, PLANTED),
-            key(300, STRIDE(-1)),
-            key(450, PLANTED),
-            key(600, STRIDE(1)),
+        walk: BlackBeanPose.clip(600, 'repeat', [
+            BlackBeanPose.key(0, BlackBeanPose.STRIDE(1)),
+            BlackBeanPose.key(150, PLANTED),
+            BlackBeanPose.key(300, BlackBeanPose.STRIDE(-1)),
+            BlackBeanPose.key(450, PLANTED),
+            BlackBeanPose.key(600, BlackBeanPose.STRIDE(1)),
         ]),
-        fire: clip(320, 'once', [key(0), key(90, CHARGE), key(200, CHARGE), key(320)]),
-        hit: clip(260, 'once', [
-            key(0, {
+        fire: BlackBeanPose.clip(320, 'once', [
+            BlackBeanPose.key(0),
+            BlackBeanPose.key(90, CHARGE),
+            BlackBeanPose.key(200, CHARGE),
+            BlackBeanPose.key(320),
+        ]),
+        hit: BlackBeanPose.clip(260, 'once', [
+            BlackBeanPose.key(0, {
                 body: { rotation: -11 * DEGREE, scaleY: 0.96 },
                 leftArm: { rotation: 22 * DEGREE },
                 rightArm: { rotation: -22 * DEGREE },
                 helmet: { x: -6, rotation: -14 * DEGREE },
             }),
-            key(260),
+            BlackBeanPose.key(260),
         ]),
     },
 };
 
-async function readAsset(name) {
-    const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
-    if (!response.ok) throw new Error('검은콩 스프라이트를 불러오지 못했습니다: ' + name);
-    return response;
-}
+class BlackBeanSpriteActor extends SpriteActor {
+    #owner;
+    #instance;
+    #basePoses;
+    #visible;
 
-async function rasterize(bytes) {
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
-    try {
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        const [width, height] = SHEET_SIZE;
-        if (image.naturalWidth !== width || image.naturalHeight !== height)
-            throw new Error('검은콩 스프라이트 시트 크기가 다릅니다.');
-        return image;
-    } finally {
-        URL.revokeObjectURL(url);
+    constructor(owner) {
+        super();
+        const instance = owner.mesh.createPoseInstance(owner.source);
+        const basePoses = parts.map(({ rotation = 0, scaleX = 1, scaleY = 1 }) => ({
+            x: 0,
+            y: 0,
+            rotation,
+            scaleX,
+            scaleY,
+            opacity: 1,
+        }));
+        const visible = parts.map(() => true);
+        this.#owner = owner;
+        this.#instance = instance;
+        this.#basePoses = basePoses;
+        this.#visible = visible;
+        this.currentClip = 'idle';
+        this.startedAt = 0;
+        this.elapsed = 0;
+        this.pose = null;
+        this.disposed = false;
+        this.own = true;
     }
-}
 
-export async function loadBlackBeanSpriteCanvas() {
-    const [manifest, bytes] = await Promise.all([
-        readAsset('manifest.json').then((response) => response.json()),
-        readAsset('parts.svg').then((response) => response.arrayBuffer()),
-    ]);
-    const spec = manifest?.assets?.['parts.svg'];
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (value) =>
-        value.toString(16).padStart(2, '0'),
-    ).join('');
-    if (manifest?.schemaVersion !== 1 || spec?.bytes !== bytes.byteLength || spec.sha256 !== hash)
-        throw new Error('검은콩 SVG 무결성 오류');
-    // The helmet stripe is the only painted region; the enemy copy differs in those three fills.
-    let painted = 0;
-    const enemySvg = new TextDecoder()
-        .decode(bytes)
-        .replace(
-            /fill="#[0-9a-fA-F]{6}"(\s+data-paint-region="(team|team-light|team-shadow)")/g,
-            (_, attribute, region) => {
-                painted++;
-                return `fill="${ENEMY_PAINT[region]}"${attribute}`;
-            },
-        );
-    if (painted !== 3) throw new Error('검은콩 헬멧의 팀색 영역을 찾지 못했습니다.');
-    const [own, enemy] = await Promise.all([
-        rasterize(bytes),
-        rasterize(new TextEncoder().encode(enemySvg)),
-    ]);
-    const canvas = document.createElement('canvas');
-    [canvas.width, canvas.height] = CANVAS_SIZE;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(own, 0, 0);
-    const [hx, hy, hw, hh] = cells.helmet.slot;
-    ctx.drawImage(enemy, hx, hy, hw, hh, hx, ENEMY_HELMET_Y, hw, hh);
-    return canvas;
-}
+    // The helmet stripe follows the viewer's side, like the cannons.
+    setTeam(own) {
+        this.own = !!own;
+        return this;
+    }
 
-// Affine [a, b, c, d, e, f] products in screen space.
-const multiply = (m, n) => [
-    m[0] * n[0] + m[2] * n[1],
-    m[1] * n[0] + m[3] * n[1],
-    m[0] * n[2] + m[2] * n[3],
-    m[1] * n[2] + m[3] * n[3],
-    m[0] * n[4] + m[2] * n[5] + m[4],
-    m[1] * n[4] + m[3] * n[5] + m[5],
-];
-// translate(x y) rotate(degrees) scale(sx sy), as in the approved SVG assembly.
-const placed = (x, y, degrees = 0, sx = 1, sy = sx) => {
-    const c = Math.cos(degrees * DEGREE),
-        s = Math.sin(degrees * DEGREE);
-    return [c * sx, s * sx, -s * sy, c * sy, x, y];
-};
-const helmetCell = (own) => (own ? 'helmet' : 'enemyHelmet');
+    play(name) {
+        this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
+        this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
+        return this;
+    }
 
-// Standing bean in sheet units around its ground point (portrait only).
-const standing = (face, arms = 24) => [
-    ['foot', placed(-34, -14, 0, -1, 1)],
-    ['foot', placed(34, -14)],
-    ['body', placed(0, 0)],
-    [face, placed(0, -100, 0, 0.9)],
-    ['helmet', placed(0, -160)],
-    ['arm', placed(-82, -92, arms, -0.85, 0.85)],
-    ['arm', placed(82, -92, -arms, 0.85, 0.85)],
-];
+    seek(time) {
+        if (this.startedAt === null) this.startedAt = time;
+        return this.seekElapsed(time - this.startedAt);
+    }
 
-// Three beans overlap: the card is a squad card.
-export function blackBeanSpritePortrait(source, width) {
-    const canvas = document.createElement('canvas');
-    const scale = width / 430;
-    canvas.width = width;
-    canvas.height = width;
-    const ctx = canvas.getContext('2d');
-    const root = [scale, 0, 0, scale, width / 2, width / 2 + 125 * scale];
-    for (const [group, face, arms] of [
-        [placed(-92, -26), 'happy', 24],
-        [placed(92, -26, 0, -1, 1), 'neutral', 24],
-        [placed(0, 0, 0, 1.08), 'angry', 60],
-    ])
-        for (const [cell, matrix] of standing(face, arms)) {
-            const {
-                slot,
-                pivot: [px, py],
-            } = cells[cell];
-            ctx.setTransform(...multiply(root, multiply(group, matrix)));
-            ctx.drawImage(source, ...slot, -px, -py, slot[2], slot[3]);
-        }
-    return canvas.toDataURL('image/png');
+    seekElapsed(elapsed) {
+        this.elapsed = Math.max(0, elapsed);
+        return this;
+    }
+
+    preparePose() {
+        this.pose = this.#owner.mesh.preparePose(this.#instance, {
+            clipName: this.currentClip,
+            elapsedMs: this.elapsed,
+            basePoses: this.#basePoses,
+            visible: this.#visible,
+            morph: [0, 0],
+        });
+        if (!this.pose) throw new Error('검은콩 GPU 포즈를 준비하지 못했습니다.');
+        return this.pose;
+    }
+
+    dispose() {
+        if (this.disposed) return false;
+        this.disposed = true;
+        this.#owner.removeActor(this);
+        return this.#owner.mesh.deletePoseInstance(this.#instance);
+    }
 }
 
 export class BlackBeanSpriteRenderer {
@@ -291,7 +401,9 @@ export class BlackBeanSpriteRenderer {
                         build(
                             frontParts.map((part) => ({
                                 ...part,
-                                cell: part.cell || (part.id === 'helmet' ? helmetCell(own) : cell),
+                                cell:
+                                    part.cell ||
+                                    (part.id === 'helmet' ? BlackBeanPose.helmetCell(own) : cell),
                             })),
                         ),
                     ]),
@@ -305,62 +417,13 @@ export class BlackBeanSpriteRenderer {
     }
 
     createActor() {
-        const owner = this;
-        const instance = owner.mesh.createPoseInstance(owner.source);
-        const basePoses = parts.map(({ rotation = 0, scaleX = 1, scaleY = 1 }) => ({
-            x: 0,
-            y: 0,
-            rotation,
-            scaleX,
-            scaleY,
-            opacity: 1,
-        }));
-        const visible = parts.map(() => true);
-        const actor = {
-            currentClip: 'idle',
-            startedAt: 0,
-            elapsed: 0,
-            pose: null,
-            disposed: false,
-            own: true,
-            // The helmet stripe follows the viewer's side, like the cannons.
-            setTeam(own) {
-                this.own = !!own;
-                return this;
-            },
-            play(name) {
-                this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
-                this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
-                return this;
-            },
-            seek(time) {
-                if (this.startedAt === null) this.startedAt = time;
-                return this.seekElapsed(time - this.startedAt);
-            },
-            seekElapsed(elapsed) {
-                this.elapsed = Math.max(0, elapsed);
-                return this;
-            },
-            preparePose() {
-                this.pose = owner.mesh.preparePose(instance, {
-                    clipName: this.currentClip,
-                    elapsedMs: this.elapsed,
-                    basePoses,
-                    visible,
-                    morph: [0, 0],
-                });
-                if (!this.pose) throw new Error('검은콩 GPU 포즈를 준비하지 못했습니다.');
-                return this.pose;
-            },
-            dispose() {
-                if (this.disposed) return false;
-                this.disposed = true;
-                owner.actors.delete(this);
-                return owner.mesh.deletePoseInstance(instance);
-            },
-        };
-        owner.actors.add(actor);
+        const actor = new BlackBeanSpriteActor(this);
+        this.actors.add(actor);
         return actor;
+    }
+
+    removeActor(actor) {
+        this.actors.delete(actor);
     }
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
@@ -393,19 +456,28 @@ export class BlackBeanSpriteRenderer {
     flightCells(x, y, vx, vy, k, own) {
         const mirror = vx < 0 ? -1 : 1,
             angle = Math.atan2(vy, vx * mirror) / DEGREE + 90,
-            outer = multiply([mirror * k, 0, 0, k, x, y], placed(0, 0, angle)),
-            inner = multiply(outer, multiply(placed(0, 0, 0, ...FLIGHT_STRETCH), placed(0, 110))),
-            at = (matrix) => multiply(inner, matrix);
+            outer = BlackBeanPose.multiply(
+                [mirror * k, 0, 0, k, x, y],
+                BlackBeanPose.placed(0, 0, angle),
+            ),
+            inner = BlackBeanPose.multiply(
+                outer,
+                BlackBeanPose.multiply(
+                    BlackBeanPose.placed(0, 0, 0, ...FLIGHT_STRETCH),
+                    BlackBeanPose.placed(0, 110),
+                ),
+            ),
+            at = (matrix) => BlackBeanPose.multiply(inner, matrix);
         return [
             ['trail', outer],
-            ['foot', at(placed(-14, -12, 14, -1, 1))],
-            ['foot', at(placed(14, -12, -14))],
+            ['foot', at(BlackBeanPose.placed(-14, -12, 14, -1, 1))],
+            ['foot', at(BlackBeanPose.placed(14, -12, -14))],
             ['body', inner],
-            ['angry', at(placed(0, -100, 0, 0.9))],
-            [helmetCell(own), at(placed(0, -160))],
-            ['arm', at(placed(-78, -104, -12, -0.85, 0.85))],
-            ['arm', at(placed(78, -104, 12, 0.85, 0.85))],
-            ['whoosh', multiply(outer, placed(0, -166))],
+            ['angry', at(BlackBeanPose.placed(0, -100, 0, 0.9))],
+            [BlackBeanPose.helmetCell(own), at(BlackBeanPose.placed(0, -160))],
+            ['arm', at(BlackBeanPose.placed(-78, -104, -12, -0.85, 0.85))],
+            ['arm', at(BlackBeanPose.placed(78, -104, 12, 0.85, 0.85))],
+            ['whoosh', BlackBeanPose.multiply(outer, BlackBeanPose.placed(0, -166))],
         ];
     }
 
@@ -427,7 +499,7 @@ export class BlackBeanSpriteRenderer {
             const mirror = bean.mirror ? -1 : 1,
                 radians = IMPACT_ANGLE * DEGREE,
                 reach = k * IMPACT_REACH,
-                root = multiply(
+                root = BlackBeanPose.multiply(
                     [
                         mirror * k,
                         0,
@@ -436,17 +508,20 @@ export class BlackBeanSpriteRenderer {
                         x - mirror * reach * Math.sin(radians),
                         y + reach * Math.cos(radians),
                     ],
-                    multiply(placed(0, 0, IMPACT_ANGLE, 1.12, 0.8), placed(0, 110)),
+                    BlackBeanPose.multiply(
+                        BlackBeanPose.placed(0, 0, IMPACT_ANGLE, 1.12, 0.8),
+                        BlackBeanPose.placed(0, 110),
+                    ),
                 ),
-                at = (matrix) => multiply(root, matrix);
+                at = (matrix) => BlackBeanPose.multiply(root, matrix);
             list.push(
-                ['foot', at(placed(-20, -12, 18, -1, 1))],
-                ['foot', at(placed(20, -12, -18))],
+                ['foot', at(BlackBeanPose.placed(-20, -12, 18, -1, 1))],
+                ['foot', at(BlackBeanPose.placed(20, -12, -18))],
                 ['body', root],
-                ['hurt', at(placed(0, -100, 0, 0.9))],
-                [helmetCell(bean.own), at(placed(0, -160))],
-                ['arm', at(placed(-82, -96, 70, -0.85, 0.85))],
-                ['arm', at(placed(82, -96, -70, 0.85, 0.85))],
+                ['hurt', at(BlackBeanPose.placed(0, -100, 0, 0.9))],
+                [BlackBeanPose.helmetCell(bean.own), at(BlackBeanPose.placed(0, -160))],
+                ['arm', at(BlackBeanPose.placed(-82, -96, 70, -0.85, 0.85))],
+                ['arm', at(BlackBeanPose.placed(82, -96, -70, 0.85, 0.85))],
             );
         }
         const splash = k * IMPACT_CELL_SCALE;
@@ -464,20 +539,20 @@ export class BlackBeanSpriteRenderer {
         const { muzzle, muzzleDir } = cannon,
             angle =
                 muzzleDir.y > 0 ? muzzleDir.x * 90 : Math.atan2(muzzleDir.x, -muzzleDir.y) / DEGREE,
-            root = multiply(
+            root = BlackBeanPose.multiply(
                 [1, 0, 0, 1, muzzle.x, muzzle.y],
-                placed(0, 0, angle, cannon.scale * RIDE_SCALE),
+                BlackBeanPose.placed(0, 0, angle, cannon.scale * RIDE_SCALE),
             ),
-            at = (matrix) => multiply(root, matrix);
+            at = (matrix) => BlackBeanPose.multiply(root, matrix);
         return part === 'hands'
             ? [
-                  ['grip', at(placed(-86, 0, 0, -1, 1))],
-                  ['grip', at(placed(86, 0))],
+                  ['grip', at(BlackBeanPose.placed(-86, 0, 0, -1, 1))],
+                  ['grip', at(BlackBeanPose.placed(86, 0))],
               ]
             : [
                   ['ride', root],
-                  ['happy', at(placed(0, -58, 0, 0.8))],
-                  [helmetCell(own), at(placed(0, -98, 0, 0.82))],
+                  ['happy', at(BlackBeanPose.placed(0, -58, 0, 0.8))],
+                  [BlackBeanPose.helmetCell(own), at(BlackBeanPose.placed(0, -98, 0, 0.82))],
               ];
     }
 
@@ -498,9 +573,9 @@ export class BlackBeanSpriteRenderer {
 // The shell is the soldier itself: drawFlight in the air, drawImpact head first in the ground and
 // drawRide on a muzzle (CannonRider).
 export const SPRITE = Object.freeze({
-    load: loadBlackBeanSpriteCanvas,
+    load: BlackBeanSpriteAssets.load,
     renderer: BlackBeanSpriteRenderer,
-    portrait: blackBeanSpritePortrait,
+    portrait: BlackBeanSpriteAssets.portrait,
     shell: { draw: 'drawAmmo', depthTest: true, flight: 'soldier' },
     groundY: 0,
     artScale: BLACK_BEAN_ART_SCALE,

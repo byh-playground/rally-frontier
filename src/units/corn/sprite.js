@@ -1,7 +1,108 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 // Approved corn character, kernel and popcorn remain separate components in one GPU atlas.
 import { GRAIN_RIG as RICE_RIG } from '../../render/grain-rig.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
+
+class CornPose {
+    static fireKey(timeMs, rotation) {
+        return {
+            timeMs,
+            easing: 'inOutSine',
+            parts: { hand: { rotation } },
+        };
+    }
+
+    // Keep fixed limb placement inside the GPU clip, avoiding per-instance override uploads.
+    static withLimbRest(clip) {
+        return {
+            ...clip,
+            keyframes: clip.keyframes.map((key) => ({
+                ...key,
+                parts: {
+                    ...key.parts,
+                    armL: { ...key.parts.armL, rotation: (key.parts.armL?.rotation ?? 0) - 0.15 },
+                    armR: { ...key.parts.armR, rotation: (key.parts.armR?.rotation ?? 0) + 0.15 },
+                },
+            })),
+        };
+    }
+}
+
+class CornSpriteAssets {
+    static async load() {
+        const response = await fetchArt(new URL('manifest.json', ROOT), { cache: 'no-store' });
+        if (!response.ok) throw new Error('옥수수 스프라이트 목록을 불러오지 못했습니다.');
+        const manifest = await response.json();
+        if (
+            manifest?.schemaVersion !== 1 ||
+            !manifest.assets ||
+            JSON.stringify(Object.keys(manifest.assets).sort()) !==
+                JSON.stringify([...FILES].sort())
+        )
+            throw new Error('옥수수 스프라이트 목록이 올바르지 않습니다.');
+        const images = Object.fromEntries(
+            await Promise.all(
+                FILES.map(async (file) => {
+                    const entry = manifest.assets[file];
+                    if (
+                        !entry ||
+                        !Number.isSafeInteger(entry.bytes) ||
+                        entry.bytes < 1 ||
+                        entry.bytes > 2 * 1024 * 1024 ||
+                        !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
+                    )
+                        throw new Error('옥수수 스프라이트 정보가 잘못되었습니다: ' + file);
+                    const res = await fetchArt(new URL(file, ROOT), { cache: 'no-cache' });
+                    if (!res.ok)
+                        throw new Error('옥수수 스프라이트를 불러오지 못했습니다: ' + file);
+                    const bytes = await res.arrayBuffer();
+                    const hash = Array.from(
+                        new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+                        (b) => b.toString(16).padStart(2, '0'),
+                    ).join('');
+                    if (bytes.byteLength !== entry.bytes || hash !== entry.sha256)
+                        throw new Error('옥수수 스프라이트 무결성 오류: ' + file);
+                    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+                    try {
+                        const image = new Image();
+                        image.src = url;
+                        await image.decode();
+                        return [file, image];
+                    } finally {
+                        URL.revokeObjectURL(url);
+                    }
+                }),
+            ),
+        );
+        const canvas = document.createElement('canvas');
+        canvas.width = 1024;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        for (const piece of Object.values(PIECES))
+            if (piece.file) ctx.drawImage(images[piece.file], ...piece.crop, ...piece.slot);
+        const [markerX, markerY, markerW, markerH] = PIECES.teamMarker.slot;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(markerX + markerW / 2, markerY + markerH / 2, 14.5, 0, Math.PI * 2);
+        ctx.fill();
+        return canvas;
+    }
+
+    static portrait(canvas, width) {
+        const output = document.createElement('canvas'),
+            scale = width / 320;
+        output.width = width;
+        output.height = Math.round(360 * scale);
+        const ctx = output.getContext('2d');
+        ctx.setTransform(scale, 0, 0, scale, width / 2, 200 * scale);
+        for (const name of ['legL', 'legR', 'armL', 'body', 'armR', 'neutral']) {
+            const part = PIECES[name];
+            ctx.drawImage(canvas, ...part.slot, ...part.rect);
+        }
+        return output.toDataURL('image/png');
+    }
+}
 
 const ROOT = new URL('../../../assets/sprites/corn/', import.meta.url);
 const FRIENDLY_MARKER = Object.freeze([0.3, 0.55, 1, 1]);
@@ -102,23 +203,7 @@ const CORN_PARTS = [
     { id: 'sickle', parent: 'hand', pivot: [112, 0] },
     { id: 'face', parent: 'body', pivot: [0, -50] },
 ];
-const fireKey = (timeMs, rotation) => ({
-    timeMs,
-    easing: 'inOutSine',
-    parts: { hand: { rotation } },
-});
-// Keep fixed limb placement inside the GPU clip, avoiding per-instance override uploads.
-const withLimbRest = (clip) => ({
-    ...clip,
-    keyframes: clip.keyframes.map((key) => ({
-        ...key,
-        parts: {
-            ...key.parts,
-            armL: { ...key.parts.armL, rotation: (key.parts.armL?.rotation ?? 0) - 0.15 },
-            armR: { ...key.parts.armR, rotation: (key.parts.armR?.rotation ?? 0) + 0.15 },
-        },
-    })),
-});
+
 export const CORN_RIG = Object.freeze({
     parts: CORN_PARTS,
     clips: Object.fromEntries(
@@ -140,85 +225,67 @@ export const CORN_RIG = Object.freeze({
                 durationMs: 950,
                 loop: 'once',
                 keyframes: [
-                    fireKey(0, 0),
-                    fireKey(320, -1.15),
-                    fireKey(620, 0.65),
-                    fireKey(950, 0),
+                    CornPose.fireKey(0, 0),
+                    CornPose.fireKey(320, -1.15),
+                    CornPose.fireKey(620, 0.65),
+                    CornPose.fireKey(950, 0),
                 ],
             },
-        }).map(([name, clip]) => [name, withLimbRest(clip)]),
+        }).map(([name, clip]) => [name, CornPose.withLimbRest(clip)]),
     ),
 });
 
-export async function loadCornSpriteCanvas() {
-    const response = await fetchArt(new URL('manifest.json', ROOT), { cache: 'no-store' });
-    if (!response.ok) throw new Error('옥수수 스프라이트 목록을 불러오지 못했습니다.');
-    const manifest = await response.json();
-    if (
-        manifest?.schemaVersion !== 1 ||
-        !manifest.assets ||
-        JSON.stringify(Object.keys(manifest.assets).sort()) !== JSON.stringify([...FILES].sort())
-    )
-        throw new Error('옥수수 스프라이트 목록이 올바르지 않습니다.');
-    const images = Object.fromEntries(
-        await Promise.all(
-            FILES.map(async (file) => {
-                const entry = manifest.assets[file];
-                if (
-                    !entry ||
-                    !Number.isSafeInteger(entry.bytes) ||
-                    entry.bytes < 1 ||
-                    entry.bytes > 2 * 1024 * 1024 ||
-                    !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
-                )
-                    throw new Error('옥수수 스프라이트 정보가 잘못되었습니다: ' + file);
-                const res = await fetchArt(new URL(file, ROOT), { cache: 'no-cache' });
-                if (!res.ok) throw new Error('옥수수 스프라이트를 불러오지 못했습니다: ' + file);
-                const bytes = await res.arrayBuffer();
-                const hash = Array.from(
-                    new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-                    (b) => b.toString(16).padStart(2, '0'),
-                ).join('');
-                if (bytes.byteLength !== entry.bytes || hash !== entry.sha256)
-                    throw new Error('옥수수 스프라이트 무결성 오류: ' + file);
-                const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
-                try {
-                    const image = new Image();
-                    image.src = url;
-                    await image.decode();
-                    return [file, image];
-                } finally {
-                    URL.revokeObjectURL(url);
-                }
-            }),
-        ),
-    );
-    const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-    for (const piece of Object.values(PIECES))
-        if (piece.file) ctx.drawImage(images[piece.file], ...piece.crop, ...piece.slot);
-    const [markerX, markerY, markerW, markerH] = PIECES.teamMarker.slot;
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(markerX + markerW / 2, markerY + markerH / 2, 14.5, 0, Math.PI * 2);
-    ctx.fill();
-    return canvas;
-}
+class CornSpriteActor extends SpriteActor {
+    #owner;
+    #instance;
 
-export function cornSpritePortrait(canvas, width) {
-    const output = document.createElement('canvas'),
-        scale = width / 320;
-    output.width = width;
-    output.height = Math.round(360 * scale);
-    const ctx = output.getContext('2d');
-    ctx.setTransform(scale, 0, 0, scale, width / 2, 200 * scale);
-    for (const name of ['legL', 'legR', 'armL', 'body', 'armR', 'neutral']) {
-        const part = PIECES[name];
-        ctx.drawImage(canvas, ...part.slot, ...part.rect);
+    constructor(owner) {
+        super();
+        const instance = owner.mesh.createPoseInstance(owner.source);
+        this.#owner = owner;
+        this.#instance = instance;
+        this.currentClip = 'idle';
+        this.startedAt = 0;
+        this.elapsed = 0;
+        this.pose = null;
+        this.disposed = false;
     }
-    return output.toDataURL('image/png');
+
+    play(clip) {
+        this.currentClip = clip;
+        this.startedAt = clip === 'idle' || clip === 'walk' ? 0 : null;
+        return this;
+    }
+
+    seek(time) {
+        if (this.startedAt === null) this.startedAt = time;
+        this.elapsed = Math.max(0, time - this.startedAt);
+        return this;
+    }
+
+    seekElapsed(ms) {
+        this.elapsed = Math.max(0, Number(ms) || 0);
+        return this;
+    }
+
+    preparePose() {
+        this.pose = this.#owner.mesh.preparePose(this.#instance, {
+            clipName: this.currentClip,
+            elapsedMs: this.elapsed,
+            basePoses: this.#owner.base,
+            visible: this.#owner.visible,
+            morph: this.#owner.morph,
+        });
+        if (!this.pose) throw new Error('옥수수 스프라이트에 GPU 포즈를 사용할 수 없습니다.');
+        return this.pose;
+    }
+
+    dispose() {
+        if (this.disposed) return false;
+        this.disposed = true;
+        this.#owner.removeActor(this);
+        return this.#owner.mesh.deletePoseInstance(this.#instance);
+    }
 }
 
 export class CornSpriteRenderer {
@@ -289,49 +356,13 @@ export class CornSpriteRenderer {
         context.onDispose(() => this.dispose());
     }
     createActor() {
-        const owner = this,
-            instance = this.mesh.createPoseInstance(this.source);
-        const actor = {
-            currentClip: 'idle',
-            startedAt: 0,
-            elapsed: 0,
-            pose: null,
-            disposed: false,
-            play(clip) {
-                this.currentClip = clip;
-                this.startedAt = clip === 'idle' || clip === 'walk' ? 0 : null;
-                return this;
-            },
-            seek(time) {
-                if (this.startedAt === null) this.startedAt = time;
-                this.elapsed = Math.max(0, time - this.startedAt);
-                return this;
-            },
-            seekElapsed(ms) {
-                this.elapsed = Math.max(0, Number(ms) || 0);
-                return this;
-            },
-            preparePose() {
-                this.pose = owner.mesh.preparePose(instance, {
-                    clipName: this.currentClip,
-                    elapsedMs: this.elapsed,
-                    basePoses: owner.base,
-                    visible: owner.visible,
-                    morph: owner.morph,
-                });
-                if (!this.pose)
-                    throw new Error('옥수수 스프라이트에 GPU 포즈를 사용할 수 없습니다.');
-                return this.pose;
-            },
-            dispose() {
-                if (this.disposed) return false;
-                this.disposed = true;
-                owner.actors.delete(this);
-                return owner.mesh.deletePoseInstance(instance);
-            },
-        };
+        const actor = new CornSpriteActor(this);
         this.actors.add(actor);
         return actor;
+    }
+
+    removeActor(actor) {
+        this.actors.delete(actor);
     }
     draw(data, actor, matrix, depth, alpha = 1, threshold = 0) {
         const c = this.context;
@@ -395,9 +426,9 @@ export class CornSpriteRenderer {
 
 // This unit's sprite contract (src/units/define-unit.js), loaded only by the page, never the Worker.
 export const SPRITE = Object.freeze({
-    load: loadCornSpriteCanvas,
+    load: CornSpriteAssets.load,
     renderer: CornSpriteRenderer,
-    portrait: cornSpritePortrait,
+    portrait: CornSpriteAssets.portrait,
     groundY: 148,
     motion: Object.freeze({ juice: [0.98, 0.82, 0.28], stain: [0.8, 0.6, 0.1] }),
     shell: {

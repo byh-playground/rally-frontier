@@ -1,6 +1,157 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 import { GRAIN_RIG as RICE_RIG } from '../../render/grain-rig.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
+
+class RiceSpriteAssets {
+    static async load() {
+        return RiceSpriteAssets.buildCanvas(await RiceSpriteAssets.loadImages());
+    }
+
+    static async loadImages() {
+        const manifestResponse = await fetchArt(new URL('manifest.json', assetRoot), {
+            cache: 'no-store',
+        });
+        if (!manifestResponse.ok) throw new Error('쌀 스프라이트 목록을 불러오지 못했습니다.');
+        const manifest = await manifestResponse.json();
+        if (
+            manifest?.schemaVersion !== 1 ||
+            !manifest.assets ||
+            Object.keys(manifest.assets).sort().join(',') !==
+                Object.keys(assetFiles).sort().join(',')
+        )
+            throw new Error('쌀 스프라이트 목록이 올바르지 않습니다.');
+        return Object.fromEntries(
+            await Promise.all(
+                Object.entries(assetFiles).map(async ([name, file]) => {
+                    const entry = manifest.assets[name];
+                    if (
+                        !entry ||
+                        entry.file !== file ||
+                        !Number.isSafeInteger(entry.bytes) ||
+                        entry.bytes < 1 ||
+                        entry.bytes > 2 * 1024 * 1024 ||
+                        !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
+                    )
+                        throw new Error(`쌀 스프라이트 정보가 잘못되었습니다: ${name}`);
+                    const response = await fetchArt(new URL(file, assetRoot), {
+                        cache: 'no-cache',
+                    });
+                    if (!response.ok)
+                        throw new Error(`쌀 스프라이트를 불러오지 못했습니다: ${name}`);
+                    const bytes = await response.arrayBuffer();
+                    if (bytes.byteLength !== entry.bytes)
+                        throw new Error(`쌀 스프라이트 크기가 다릅니다: ${name}`);
+                    const hash = Array.from(
+                        new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+                        (v) => v.toString(16).padStart(2, '0'),
+                    ).join('');
+                    if (hash !== entry.sha256)
+                        throw new Error(`쌀 스프라이트 해시가 다릅니다: ${name}`);
+                    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+                    try {
+                        const image = new Image();
+                        image.src = url;
+                        await image.decode();
+                        return [name, image];
+                    } finally {
+                        URL.revokeObjectURL(url);
+                    }
+                }),
+            ),
+        );
+    }
+
+    static buildCanvas(images) {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        for (const piece of Object.values(pieces)) {
+            const [x, y, w, h] = piece.atlas;
+            ctx.save();
+            if (piece.ellipse) {
+                ctx.beginPath();
+                ctx.ellipse(x + w / 2, y + h / 2, w * 0.49, h * 0.49, 0, 0, Math.PI * 2);
+                ctx.clip();
+            }
+            ctx.drawImage(images[piece.source], ...piece.crop, x, y, w, h);
+            ctx.restore();
+        }
+        return canvas;
+    }
+
+    // Title/card portraits use exactly the atlas pieces used by the battlefield.
+    static portrait(atlasCanvas, width) {
+        const canvas = document.createElement('canvas'),
+            scale = width / 320;
+        canvas.width = width;
+        canvas.height = Math.round(360 * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(scale, 0, 0, scale, width / 2, 200 * scale);
+        for (const name of [
+            'legL',
+            'legR',
+            'armL',
+            'body',
+            'eyeL',
+            'eyeR',
+            'cheekL',
+            'cheekR',
+            'smile',
+            'sickle',
+            'armR',
+        ]) {
+            const p = pieces[name];
+            ctx.drawImage(atlasCanvas, ...p.atlas, ...p.rect);
+        }
+        return canvas.toDataURL('image/png');
+    }
+
+    static prepareAtlas(device, canvas) {
+        const region = device.textureAtlas.allocate(canvas.width, canvas.height, {
+            filter: 'linear',
+        });
+        try {
+            device.textureAtlas.upload(region, canvas);
+        } catch (error) {
+            device.textureAtlas.release(region);
+            throw error;
+        }
+        const atlas = region.atlas;
+        const drawData = (names) => {
+            const uv = [],
+                local = [],
+                indices = [];
+            for (const name of names) {
+                const p = pieces[name],
+                    [x, y, w, h] = p.atlas;
+                uv.push(
+                    (region.x + x) / atlas.width,
+                    (region.y + y) / atlas.height,
+                    w / atlas.width,
+                    h / atlas.height,
+                );
+                local.push(...p.rect);
+                indices.push(p.part);
+            }
+            return {
+                uvRects: Float32Array.from(uv),
+                localRects: Float32Array.from(local),
+                parts: Float32Array.from(indices),
+            };
+        };
+        return {
+            region,
+            back: drawData(['legL', 'legR', 'armL', 'body']),
+            front: {
+                neutral: drawData(['eyeL', 'eyeR', 'cheekL', 'cheekR', 'smile', 'sickle', 'armR']),
+                attack: drawData(['angryEyes', 'cheekL', 'cheekR', 'smile', 'sickle', 'armR']),
+                hurt: drawData(['eyeL', 'eyeR', 'cheekL', 'cheekR', 'surprise', 'sickle', 'armR']),
+            },
+        };
+    }
+}
+
 // Rice texture regions and motion use the approved part artwork.  Pose evaluation
 // remains in GameKit; the game supplies only pivots, clips and display state.
 const assetRoot = new URL('../../../assets/sprites/rice/', import.meta.url);
@@ -110,151 +261,66 @@ const pieces = Object.freeze({
     },
 });
 
-export async function loadRiceSpriteImages() {
-    const manifestResponse = await fetchArt(new URL('manifest.json', assetRoot), {
-        cache: 'no-store',
-    });
-    if (!manifestResponse.ok) throw new Error('쌀 스프라이트 목록을 불러오지 못했습니다.');
-    const manifest = await manifestResponse.json();
-    if (
-        manifest?.schemaVersion !== 1 ||
-        !manifest.assets ||
-        Object.keys(manifest.assets).sort().join(',') !== Object.keys(assetFiles).sort().join(',')
-    )
-        throw new Error('쌀 스프라이트 목록이 올바르지 않습니다.');
-    return Object.fromEntries(
-        await Promise.all(
-            Object.entries(assetFiles).map(async ([name, file]) => {
-                const entry = manifest.assets[name];
-                if (
-                    !entry ||
-                    entry.file !== file ||
-                    !Number.isSafeInteger(entry.bytes) ||
-                    entry.bytes < 1 ||
-                    entry.bytes > 2 * 1024 * 1024 ||
-                    !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
-                )
-                    throw new Error(`쌀 스프라이트 정보가 잘못되었습니다: ${name}`);
-                const response = await fetchArt(new URL(file, assetRoot), { cache: 'no-cache' });
-                if (!response.ok) throw new Error(`쌀 스프라이트를 불러오지 못했습니다: ${name}`);
-                const bytes = await response.arrayBuffer();
-                if (bytes.byteLength !== entry.bytes)
-                    throw new Error(`쌀 스프라이트 크기가 다릅니다: ${name}`);
-                const hash = Array.from(
-                    new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-                    (v) => v.toString(16).padStart(2, '0'),
-                ).join('');
-                if (hash !== entry.sha256)
-                    throw new Error(`쌀 스프라이트 해시가 다릅니다: ${name}`);
-                const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
-                try {
-                    const image = new Image();
-                    image.src = url;
-                    await image.decode();
-                    return [name, image];
-                } finally {
-                    URL.revokeObjectURL(url);
-                }
-            }),
-        ),
-    );
-}
-
-export function buildRiceSpriteCanvas(images) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-    for (const piece of Object.values(pieces)) {
-        const [x, y, w, h] = piece.atlas;
-        ctx.save();
-        if (piece.ellipse) {
-            ctx.beginPath();
-            ctx.ellipse(x + w / 2, y + h / 2, w * 0.49, h * 0.49, 0, 0, Math.PI * 2);
-            ctx.clip();
-        }
-        ctx.drawImage(images[piece.source], ...piece.crop, x, y, w, h);
-        ctx.restore();
-    }
-    return canvas;
-}
-
-// Title/card portraits use exactly the atlas pieces used by the battlefield.
-export function riceSpritePortrait(atlasCanvas, width) {
-    const canvas = document.createElement('canvas'),
-        scale = width / 320;
-    canvas.width = width;
-    canvas.height = Math.round(360 * scale);
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(scale, 0, 0, scale, width / 2, 200 * scale);
-    for (const name of [
-        'legL',
-        'legR',
-        'armL',
-        'body',
-        'eyeL',
-        'eyeR',
-        'cheekL',
-        'cheekR',
-        'smile',
-        'sickle',
-        'armR',
-    ]) {
-        const p = pieces[name];
-        ctx.drawImage(atlasCanvas, ...p.atlas, ...p.rect);
-    }
-    return canvas.toDataURL('image/png');
-}
-
-export function prepareRiceSpriteAtlas(device, canvas) {
-    const region = device.textureAtlas.allocate(canvas.width, canvas.height, { filter: 'linear' });
-    try {
-        device.textureAtlas.upload(region, canvas);
-    } catch (error) {
-        device.textureAtlas.release(region);
-        throw error;
-    }
-    const atlas = region.atlas;
-    const drawData = (names) => {
-        const uv = [],
-            local = [],
-            indices = [];
-        for (const name of names) {
-            const p = pieces[name],
-                [x, y, w, h] = p.atlas;
-            uv.push(
-                (region.x + x) / atlas.width,
-                (region.y + y) / atlas.height,
-                w / atlas.width,
-                h / atlas.height,
-            );
-            local.push(...p.rect);
-            indices.push(p.part);
-        }
-        return {
-            uvRects: Float32Array.from(uv),
-            localRects: Float32Array.from(local),
-            parts: Float32Array.from(indices),
-        };
-    };
-    return {
-        region,
-        back: drawData(['legL', 'legR', 'armL', 'body']),
-        front: {
-            neutral: drawData(['eyeL', 'eyeR', 'cheekL', 'cheekR', 'smile', 'sickle', 'armR']),
-            attack: drawData(['angryEyes', 'cheekL', 'cheekR', 'smile', 'sickle', 'armR']),
-            hurt: drawData(['eyeL', 'eyeR', 'cheekL', 'cheekR', 'surprise', 'sickle', 'armR']),
-        },
-    };
-}
-
 // GPU pose handles are prepared for all visible characters before any quads are
 // submitted. One shared atlas and pose source serve every instance.
+class RiceSpriteActor extends SpriteActor {
+    #owner;
+    #instance;
+
+    constructor(owner) {
+        super();
+        const instance = owner.mesh.createPoseInstance(owner.source);
+        this.#owner = owner;
+        this.#instance = instance;
+        this.currentClip = 'idle';
+        this.startedAt = 0;
+        this.elapsed = 0;
+        this.pose = null;
+        this.disposed = false;
+    }
+
+    play(clip) {
+        this.currentClip = clip;
+        this.startedAt = clip === 'idle' || clip === 'walk' ? 0 : null;
+        return this;
+    }
+
+    // attackFlash is published at contact, so start at the authored contact
+    // key instead of inventing a windup after damage has already happened.
+
+    seek(time) {
+        if (this.startedAt === null)
+            this.startedAt = time - (this.currentClip === 'fire' ? 605 : 0);
+        this.elapsed = Math.max(0, time - this.startedAt);
+        return this;
+    }
+
+    preparePose() {
+        this.pose = this.#owner.mesh.preparePose(this.#instance, {
+            clipName: this.currentClip,
+            elapsedMs: this.elapsed,
+            basePoses: this.#owner.base,
+            visible: this.#owner.visible,
+            morph: this.#owner.morph,
+        });
+        if (!this.pose) throw new Error('쌀 스프라이트에 GPU 포즈를 사용할 수 없습니다.');
+        return this.pose;
+    }
+
+    dispose() {
+        if (this.disposed) return false;
+        this.disposed = true;
+        this.#owner.removeActor(this);
+        return this.#owner.mesh.deletePoseInstance(this.#instance);
+    }
+}
+
 export class RiceSpriteRenderer {
     constructor(context, canvas, gamekit) {
         this.context = context;
         this.mesh = context.acquireMeshRenderer();
         this.actors = new Set();
-        this.atlas = prepareRiceSpriteAtlas(context.device, canvas);
+        this.atlas = RiceSpriteAssets.prepareAtlas(context.device, canvas);
         try {
             this.source = this.mesh.createPoseSource(gamekit.compilePoseChannels(RICE_RIG));
         } catch (error) {
@@ -275,47 +341,13 @@ export class RiceSpriteRenderer {
         context.onDispose(() => this.dispose());
     }
     createActor() {
-        const owner = this,
-            instance = this.mesh.createPoseInstance(this.source);
-        const actor = {
-            currentClip: 'idle',
-            startedAt: 0,
-            elapsed: 0,
-            pose: null,
-            disposed: false,
-            play(clip) {
-                this.currentClip = clip;
-                this.startedAt = clip === 'idle' || clip === 'walk' ? 0 : null;
-                return this;
-            },
-            // attackFlash is published at contact, so start at the authored contact
-            // key instead of inventing a windup after damage has already happened.
-            seek(time) {
-                if (this.startedAt === null)
-                    this.startedAt = time - (this.currentClip === 'fire' ? 605 : 0);
-                this.elapsed = Math.max(0, time - this.startedAt);
-                return this;
-            },
-            preparePose() {
-                this.pose = owner.mesh.preparePose(instance, {
-                    clipName: this.currentClip,
-                    elapsedMs: this.elapsed,
-                    basePoses: owner.base,
-                    visible: owner.visible,
-                    morph: owner.morph,
-                });
-                if (!this.pose) throw new Error('쌀 스프라이트에 GPU 포즈를 사용할 수 없습니다.');
-                return this.pose;
-            },
-            dispose() {
-                if (this.disposed) return false;
-                this.disposed = true;
-                owner.actors.delete(this);
-                return owner.mesh.deletePoseInstance(instance);
-            },
-        };
+        const actor = new RiceSpriteActor(this);
         this.actors.add(actor);
         return actor;
+    }
+
+    removeActor(actor) {
+        this.actors.delete(actor);
     }
     draw(data, actor, matrix, depth, { depthWriteAlphaThreshold = 0 } = {}) {
         const C = this.context;
@@ -347,9 +379,9 @@ export class RiceSpriteRenderer {
 
 // This unit's sprite contract (src/units/define-unit.js), loaded only by the page, never the Worker.
 export const SPRITE = Object.freeze({
-    load: async () => buildRiceSpriteCanvas(await loadRiceSpriteImages()),
+    load: RiceSpriteAssets.load,
     renderer: RiceSpriteRenderer,
-    portrait: riceSpritePortrait,
+    portrait: RiceSpriteAssets.portrait,
     groundY: 145,
     motion: Object.freeze({
         juice: [0.95, 0.91, 0.78],

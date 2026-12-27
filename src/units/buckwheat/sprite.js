@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 // The buckwheat (assets/sprites/buckwheat/parts.svg, approved sheet BB2, docs/handoff/sesame-buckwheat-art). A
 // rice-family figure in the sticky rice's format: the ground between its feet is the origin, its height (body top to
@@ -6,6 +7,89 @@ import { fetchArt } from '../../core/required-asset.js';
 // of the fire clip and the release is at 550) raises the right arm with a seed (the sheet's tool cell) at the
 // fingertips and swings it forward; the seed shows only while it is held. The thrown seed is the same cell (drawThorn).
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
+
+class BuckwheatPose {
+    static key(timeMs, parts = {}) {
+        return { timeMs, parts, easing: 'inOutSine' };
+    }
+
+    static clip(durationMs, loop, keyframes) {
+        return { durationMs, loop, keyframes };
+    }
+}
+
+class BuckwheatSpriteAssets {
+    static async readAsset(name) {
+        const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
+        if (!response.ok) throw new Error('메밀 스프라이트를 불러오지 못했습니다: ' + name);
+        return response;
+    }
+
+    static async load() {
+        const [manifest, bytes] = await Promise.all([
+            BuckwheatSpriteAssets.readAsset('manifest.json').then((response) => response.json()),
+            BuckwheatSpriteAssets.readAsset('parts.svg').then((response) => response.arrayBuffer()),
+        ]);
+        const spec = manifest?.assets?.['parts.svg'];
+        const hash = Array.from(
+            new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+            (value) => value.toString(16).padStart(2, '0'),
+        ).join('');
+        if (
+            manifest?.schemaVersion !== 1 ||
+            spec?.bytes !== bytes.byteLength ||
+            spec.sha256 !== hash
+        )
+            throw new Error('메밀 SVG 무결성 오류');
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
+        try {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            const [width, height] = SHEET_SIZE;
+            if (image.naturalWidth !== width || image.naturalHeight !== height)
+                throw new Error('메밀 스프라이트 시트 크기가 다릅니다.');
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d').drawImage(image, 0, 0);
+            return canvas;
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    // The card portrait: the standing figure in the painter order of the sheet (no seed in hand).
+    static portrait(source, width) {
+        const canvas = document.createElement('canvas');
+        const scale = width / 220;
+        canvas.width = width;
+        canvas.height = width;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(scale, 0, 0, scale, width / 2, width - 26 * scale);
+        for (const {
+            cell = 'neutral',
+            id,
+            position,
+            rotation = 0,
+            scaleX = 1,
+            scaleY = 1,
+        } of parts) {
+            if (id === 'seed') continue;
+            const {
+                slot,
+                pivot: [px, py],
+            } = cells[cell];
+            ctx.save();
+            ctx.translate(...position);
+            ctx.rotate(rotation);
+            ctx.scale(scaleX, scaleY);
+            ctx.drawImage(source, ...slot, -px, -py, slot[2], slot[3]);
+            ctx.restore();
+        }
+        return canvas.toDataURL('image/png');
+    }
+}
 
 const ROOT = new URL('../../../assets/sprites/buckwheat/', import.meta.url);
 const SHEET_SIZE = [560, 262];
@@ -69,8 +153,7 @@ const RAISED_ARM = { x: -8, y: -10, rotation: -147 * DEGREE };
 // The seed's length in the sheet (tip to tip of the tool cell's grain) and in flight (world units).
 const SEED_SHEET = 27;
 const SEED_WORLD = 7;
-const key = (timeMs, parts = {}) => ({ timeMs, parts, easing: 'inOutSine' });
-const clip = (durationMs, loop, keyframes) => ({ durationMs, loop, keyframes });
+
 const rig = {
     parts: parts.map(({ id, position }) => ({
         id,
@@ -78,97 +161,121 @@ const rig = {
         pivot: position,
     })),
     clips: {
-        idle: clip(1200, 'repeat', [
-            key(0),
-            key(600, { body: { y: -2, scaleY: 1.02 } }),
-            key(1200),
+        idle: BuckwheatPose.clip(1200, 'repeat', [
+            BuckwheatPose.key(0),
+            BuckwheatPose.key(600, { body: { y: -2, scaleY: 1.02 } }),
+            BuckwheatPose.key(1200),
         ]),
-        walk: clip(600, 'repeat', [
-            key(0, { body: { rotation: -0.045 }, leftFoot: { y: -11, rotation: 0.16 } }),
-            key(150, { body: { y: -5 } }),
-            key(300, { body: { rotation: 0.045 }, rightFoot: { y: -11, rotation: -0.16 } }),
-            key(450, { body: { y: -5 } }),
-            key(600, { body: { rotation: -0.045 }, leftFoot: { y: -11, rotation: 0.16 } }),
+        walk: BuckwheatPose.clip(600, 'repeat', [
+            BuckwheatPose.key(0, {
+                body: { rotation: -0.045 },
+                leftFoot: { y: -11, rotation: 0.16 },
+            }),
+            BuckwheatPose.key(150, { body: { y: -5 } }),
+            BuckwheatPose.key(300, {
+                body: { rotation: 0.045 },
+                rightFoot: { y: -11, rotation: -0.16 },
+            }),
+            BuckwheatPose.key(450, { body: { y: -5 } }),
+            BuckwheatPose.key(600, {
+                body: { rotation: -0.045 },
+                leftFoot: { y: -11, rotation: 0.16 },
+            }),
         ]),
         // The throw: wind the arm up and back (0..550, the windup), fling it forward at the release, settle.
-        fire: clip(1400, 'once', [
-            key(0),
-            key(SEED_SHOWN_MS, { body: { rotation: -0.05, y: 1 }, rightArm: RAISED_ARM }),
-            key(RELEASE_MS - 20, {
+        fire: BuckwheatPose.clip(1400, 'once', [
+            BuckwheatPose.key(0),
+            BuckwheatPose.key(SEED_SHOWN_MS, {
+                body: { rotation: -0.05, y: 1 },
+                rightArm: RAISED_ARM,
+            }),
+            BuckwheatPose.key(RELEASE_MS - 20, {
                 body: { rotation: -0.09, y: 2, scaleX: 0.98, scaleY: 1.02 },
                 rightArm: { ...RAISED_ARM, rotation: RAISED_ARM.rotation - 0.2 },
             }),
-            key(RELEASE_MS + 110, {
+            BuckwheatPose.key(RELEASE_MS + 110, {
                 body: { rotation: 0.1, y: -2, scaleX: 1.03, scaleY: 0.97 },
                 rightArm: { x: -2, y: -4, rotation: -0.8 },
             }),
-            key(950),
-            key(1400),
+            BuckwheatPose.key(950),
+            BuckwheatPose.key(1400),
         ]),
-        hit: clip(240, 'once', [
-            key(0, { body: { rotation: -0.12, y: 4, scaleX: 1.06, scaleY: 0.92 } }),
-            key(240),
+        hit: BuckwheatPose.clip(240, 'once', [
+            BuckwheatPose.key(0, { body: { rotation: -0.12, y: 4, scaleX: 1.06, scaleY: 0.92 } }),
+            BuckwheatPose.key(240),
         ]),
     },
 };
 
-async function readAsset(name) {
-    const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
-    if (!response.ok) throw new Error('메밀 스프라이트를 불러오지 못했습니다: ' + name);
-    return response;
-}
+class BuckwheatSpriteActor extends SpriteActor {
+    #owner;
+    #instance;
+    #basePoses;
+    #visible;
 
-export async function loadBuckwheatSpriteCanvas() {
-    const [manifest, bytes] = await Promise.all([
-        readAsset('manifest.json').then((response) => response.json()),
-        readAsset('parts.svg').then((response) => response.arrayBuffer()),
-    ]);
-    const spec = manifest?.assets?.['parts.svg'];
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (value) =>
-        value.toString(16).padStart(2, '0'),
-    ).join('');
-    if (manifest?.schemaVersion !== 1 || spec?.bytes !== bytes.byteLength || spec.sha256 !== hash)
-        throw new Error('메밀 SVG 무결성 오류');
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
-    try {
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        const [width, height] = SHEET_SIZE;
-        if (image.naturalWidth !== width || image.naturalHeight !== height)
-            throw new Error('메밀 스프라이트 시트 크기가 다릅니다.');
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        canvas.getContext('2d').drawImage(image, 0, 0);
-        return canvas;
-    } finally {
-        URL.revokeObjectURL(url);
+    constructor(owner) {
+        super();
+        const instance = owner.mesh.createPoseInstance(owner.source);
+        const basePoses = parts.map(({ rotation = 0, scaleX = 1, scaleY = 1 }) => ({
+            x: 0,
+            y: 0,
+            rotation,
+            scaleX,
+            scaleY,
+            opacity: 1,
+        }));
+        const visible = parts.map(() => true);
+        this.#owner = owner;
+        this.#instance = instance;
+        this.#basePoses = basePoses;
+        this.#visible = visible;
+        this.front = owner.emptyHand;
+        this.currentClip = 'idle';
+        this.startedAt = 0;
+        this.elapsed = 0;
+        this.pose = null;
+        this.disposed = false;
     }
-}
 
-// The card portrait: the standing figure in the painter order of the sheet (no seed in hand).
-export function buckwheatSpritePortrait(source, width) {
-    const canvas = document.createElement('canvas');
-    const scale = width / 220;
-    canvas.width = width;
-    canvas.height = width;
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(scale, 0, 0, scale, width / 2, width - 26 * scale);
-    for (const { cell = 'neutral', id, position, rotation = 0, scaleX = 1, scaleY = 1 } of parts) {
-        if (id === 'seed') continue;
-        const {
-            slot,
-            pivot: [px, py],
-        } = cells[cell];
-        ctx.save();
-        ctx.translate(...position);
-        ctx.rotate(rotation);
-        ctx.scale(scaleX, scaleY);
-        ctx.drawImage(source, ...slot, -px, -py, slot[2], slot[3]);
-        ctx.restore();
+    play(name) {
+        this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
+        this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
+        return this;
     }
-    return canvas.toDataURL('image/png');
+
+    seek(time) {
+        if (this.startedAt === null) this.startedAt = time;
+        return this.seekElapsed(time - this.startedAt);
+    }
+
+    seekElapsed(elapsed) {
+        this.elapsed = Math.max(0, elapsed);
+        return this;
+    }
+
+    preparePose() {
+        this.#visible[PART_SEED] =
+            this.currentClip === 'fire' &&
+            this.elapsed >= SEED_SHOWN_MS &&
+            this.elapsed < RELEASE_MS;
+        this.front = this.#visible[PART_SEED] ? this.#owner.front : this.#owner.emptyHand;
+        this.pose = this.#owner.mesh.preparePose(this.#instance, {
+            clipName: this.currentClip,
+            elapsedMs: this.elapsed,
+            basePoses: this.#basePoses,
+            visible: this.#visible,
+            morph: [0, 0],
+        });
+        if (!this.pose) throw new Error('메밀 GPU 포즈를 준비하지 못했습니다.');
+        return this.pose;
+    }
+
+    dispose() {
+        if (this.disposed) return false;
+        this.disposed = true;
+        this.#owner.removeActor(this);
+        return this.#owner.mesh.deletePoseInstance(this.#instance);
+    }
 }
 
 export class BuckwheatSpriteRenderer {
@@ -246,62 +353,13 @@ export class BuckwheatSpriteRenderer {
     }
 
     createActor() {
-        const owner = this;
-        const instance = owner.mesh.createPoseInstance(owner.source);
-        const basePoses = parts.map(({ rotation = 0, scaleX = 1, scaleY = 1 }) => ({
-            x: 0,
-            y: 0,
-            rotation,
-            scaleX,
-            scaleY,
-            opacity: 1,
-        }));
-        const visible = parts.map(() => true);
-        const actor = {
-            front: this.emptyHand,
-            currentClip: 'idle',
-            startedAt: 0,
-            elapsed: 0,
-            pose: null,
-            disposed: false,
-            play(name) {
-                this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
-                this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
-                return this;
-            },
-            seek(time) {
-                if (this.startedAt === null) this.startedAt = time;
-                return this.seekElapsed(time - this.startedAt);
-            },
-            seekElapsed(elapsed) {
-                this.elapsed = Math.max(0, elapsed);
-                return this;
-            },
-            preparePose() {
-                visible[PART_SEED] =
-                    this.currentClip === 'fire' &&
-                    this.elapsed >= SEED_SHOWN_MS &&
-                    this.elapsed < RELEASE_MS;
-                this.front = visible[PART_SEED] ? owner.front : owner.emptyHand;
-                this.pose = owner.mesh.preparePose(instance, {
-                    clipName: this.currentClip,
-                    elapsedMs: this.elapsed,
-                    basePoses,
-                    visible,
-                    morph: [0, 0],
-                });
-                if (!this.pose) throw new Error('메밀 GPU 포즈를 준비하지 못했습니다.');
-                return this.pose;
-            },
-            dispose() {
-                if (this.disposed) return false;
-                this.disposed = true;
-                owner.actors.delete(this);
-                return owner.mesh.deletePoseInstance(instance);
-            },
-        };
-        owner.actors.add(actor);
+        const actor = new BuckwheatSpriteActor(this);
+        this.actors.add(actor);
         return actor;
+    }
+
+    removeActor(actor) {
+        this.actors.delete(actor);
     }
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
@@ -352,9 +410,9 @@ export class BuckwheatSpriteRenderer {
 
 // This unit's sprite contract (src/units/define-unit.js), loaded only by the page, never the Worker.
 export const SPRITE = Object.freeze({
-    load: loadBuckwheatSpriteCanvas,
+    load: BuckwheatSpriteAssets.load,
     renderer: BuckwheatSpriteRenderer,
-    portrait: buckwheatSpritePortrait,
+    portrait: BuckwheatSpriteAssets.portrait,
     groundY: 0,
     pose: 'thorn-thrower',
     artScale: BUCKWHEAT_ART_SCALE,

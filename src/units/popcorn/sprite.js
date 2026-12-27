@@ -1,7 +1,77 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 // Approved popcorn character parts from the reviewed movement mockup.
 import { GRAIN_RIG as RICE_RIG } from '../../render/grain-rig.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
+
+class PopcornSpriteAssets {
+    static async load() {
+        const response = await fetchArt(new URL('manifest.json', ROOT), { cache: 'no-store' });
+        if (!response.ok) throw new Error('팝콘 스프라이트 목록을 불러오지 못했습니다.');
+        const manifest = await response.json();
+        if (
+            manifest?.schemaVersion !== 1 ||
+            !manifest.assets ||
+            JSON.stringify(Object.keys(manifest.assets).sort()) !==
+                JSON.stringify([...FILES].sort())
+        )
+            throw new Error('팝콘 스프라이트 목록이 올바르지 않습니다.');
+        const images = Object.fromEntries(
+            await Promise.all(
+                FILES.map(async (file) => {
+                    const entry = manifest.assets[file];
+                    if (
+                        !entry ||
+                        !Number.isSafeInteger(entry.bytes) ||
+                        entry.bytes < 1 ||
+                        entry.bytes > 2 * 1024 * 1024 ||
+                        !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
+                    )
+                        throw new Error('팝콘 스프라이트 정보가 잘못되었습니다: ' + file);
+                    const res = await fetchArt(new URL(file, ROOT), { cache: 'no-cache' });
+                    if (!res.ok) throw new Error('팝콘 스프라이트를 불러오지 못했습니다: ' + file);
+                    const bytes = await res.arrayBuffer();
+                    const hash = Array.from(
+                        new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+                        (b) => b.toString(16).padStart(2, '0'),
+                    ).join('');
+                    if (bytes.byteLength !== entry.bytes || hash !== entry.sha256)
+                        throw new Error('팝콘 스프라이트 무결성 오류: ' + file);
+                    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+                    try {
+                        const image = new Image();
+                        image.src = url;
+                        await image.decode();
+                        return [file, image];
+                    } finally {
+                        URL.revokeObjectURL(url);
+                    }
+                }),
+            ),
+        );
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        for (const piece of Object.values(PIECES))
+            if (piece.file) ctx.drawImage(images[piece.file], ...piece.crop, ...piece.slot);
+        return canvas;
+    }
+
+    static portrait(canvas, width) {
+        const output = document.createElement('canvas'),
+            scale = width / 320;
+        output.width = width;
+        output.height = Math.round(360 * scale);
+        const ctx = output.getContext('2d');
+        ctx.setTransform(scale, 0, 0, scale, width / 2, 200 * scale);
+        for (const name of ['legL', 'legR', 'armL', 'body', 'armR', 'neutral']) {
+            const part = PIECES[name];
+            ctx.drawImage(canvas, ...part.slot, ...part.rect);
+        }
+        return output.toDataURL('image/png');
+    }
+}
 
 const ROOT = new URL('../../../assets/sprites/popcorn/', import.meta.url);
 const FILES = Object.freeze(['parts.png']);
@@ -88,70 +158,57 @@ const POPCORN_PARTS = [
 ];
 export const POPCORN_RIG = Object.freeze({ parts: POPCORN_PARTS, clips: RICE_RIG.clips });
 
-export async function loadPopcornSpriteCanvas() {
-    const response = await fetchArt(new URL('manifest.json', ROOT), { cache: 'no-store' });
-    if (!response.ok) throw new Error('팝콘 스프라이트 목록을 불러오지 못했습니다.');
-    const manifest = await response.json();
-    if (
-        manifest?.schemaVersion !== 1 ||
-        !manifest.assets ||
-        JSON.stringify(Object.keys(manifest.assets).sort()) !== JSON.stringify([...FILES].sort())
-    )
-        throw new Error('팝콘 스프라이트 목록이 올바르지 않습니다.');
-    const images = Object.fromEntries(
-        await Promise.all(
-            FILES.map(async (file) => {
-                const entry = manifest.assets[file];
-                if (
-                    !entry ||
-                    !Number.isSafeInteger(entry.bytes) ||
-                    entry.bytes < 1 ||
-                    entry.bytes > 2 * 1024 * 1024 ||
-                    !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
-                )
-                    throw new Error('팝콘 스프라이트 정보가 잘못되었습니다: ' + file);
-                const res = await fetchArt(new URL(file, ROOT), { cache: 'no-cache' });
-                if (!res.ok) throw new Error('팝콘 스프라이트를 불러오지 못했습니다: ' + file);
-                const bytes = await res.arrayBuffer();
-                const hash = Array.from(
-                    new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-                    (b) => b.toString(16).padStart(2, '0'),
-                ).join('');
-                if (bytes.byteLength !== entry.bytes || hash !== entry.sha256)
-                    throw new Error('팝콘 스프라이트 무결성 오류: ' + file);
-                const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
-                try {
-                    const image = new Image();
-                    image.src = url;
-                    await image.decode();
-                    return [file, image];
-                } finally {
-                    URL.revokeObjectURL(url);
-                }
-            }),
-        ),
-    );
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-    for (const piece of Object.values(PIECES))
-        if (piece.file) ctx.drawImage(images[piece.file], ...piece.crop, ...piece.slot);
-    return canvas;
-}
+class PopcornSpriteActor extends SpriteActor {
+    #owner;
+    #instance;
 
-export function popcornSpritePortrait(canvas, width) {
-    const output = document.createElement('canvas'),
-        scale = width / 320;
-    output.width = width;
-    output.height = Math.round(360 * scale);
-    const ctx = output.getContext('2d');
-    ctx.setTransform(scale, 0, 0, scale, width / 2, 200 * scale);
-    for (const name of ['legL', 'legR', 'armL', 'body', 'armR', 'neutral']) {
-        const part = PIECES[name];
-        ctx.drawImage(canvas, ...part.slot, ...part.rect);
+    constructor(owner) {
+        super();
+        const instance = owner.mesh.createPoseInstance(owner.source);
+        this.#owner = owner;
+        this.#instance = instance;
+        this.currentClip = 'idle';
+        this.startedAt = 0;
+        this.elapsed = 0;
+        this.pose = null;
+        this.disposed = false;
     }
-    return output.toDataURL('image/png');
+
+    play(clip) {
+        this.currentClip = clip;
+        this.startedAt = clip === 'idle' || clip === 'walk' ? 0 : null;
+        return this;
+    }
+
+    seek(time) {
+        if (this.startedAt === null) this.startedAt = time;
+        this.elapsed = Math.max(0, time - this.startedAt);
+        return this;
+    }
+
+    seekElapsed(ms) {
+        this.elapsed = Math.max(0, Number(ms) || 0);
+        return this;
+    }
+
+    preparePose() {
+        this.pose = this.#owner.mesh.preparePose(this.#instance, {
+            clipName: this.currentClip,
+            elapsedMs: this.elapsed,
+            basePoses: this.#owner.base,
+            visible: this.#owner.visible,
+            morph: this.#owner.morph,
+        });
+        if (!this.pose) throw new Error('팝콘 스프라이트에 GPU 포즈를 사용할 수 없습니다.');
+        return this.pose;
+    }
+
+    dispose() {
+        if (this.disposed) return false;
+        this.disposed = true;
+        this.#owner.removeActor(this);
+        return this.#owner.mesh.deletePoseInstance(this.#instance);
+    }
 }
 
 export class PopcornSpriteRenderer {
@@ -215,48 +272,13 @@ export class PopcornSpriteRenderer {
         context.onDispose(() => this.dispose());
     }
     createActor() {
-        const owner = this,
-            instance = this.mesh.createPoseInstance(this.source);
-        const actor = {
-            currentClip: 'idle',
-            startedAt: 0,
-            elapsed: 0,
-            pose: null,
-            disposed: false,
-            play(clip) {
-                this.currentClip = clip;
-                this.startedAt = clip === 'idle' || clip === 'walk' ? 0 : null;
-                return this;
-            },
-            seek(time) {
-                if (this.startedAt === null) this.startedAt = time;
-                this.elapsed = Math.max(0, time - this.startedAt);
-                return this;
-            },
-            seekElapsed(ms) {
-                this.elapsed = Math.max(0, Number(ms) || 0);
-                return this;
-            },
-            preparePose() {
-                this.pose = owner.mesh.preparePose(instance, {
-                    clipName: this.currentClip,
-                    elapsedMs: this.elapsed,
-                    basePoses: owner.base,
-                    visible: owner.visible,
-                    morph: owner.morph,
-                });
-                if (!this.pose) throw new Error('팝콘 스프라이트에 GPU 포즈를 사용할 수 없습니다.');
-                return this.pose;
-            },
-            dispose() {
-                if (this.disposed) return false;
-                this.disposed = true;
-                owner.actors.delete(this);
-                return owner.mesh.deletePoseInstance(instance);
-            },
-        };
+        const actor = new PopcornSpriteActor(this);
         this.actors.add(actor);
         return actor;
+    }
+
+    removeActor(actor) {
+        this.actors.delete(actor);
     }
     draw(data, actor, matrix, depth, alpha = 1, threshold = 0) {
         const c = this.context;
@@ -299,9 +321,9 @@ export class PopcornSpriteRenderer {
 
 // This unit's sprite contract (src/units/define-unit.js), loaded only by the page, never the Worker.
 export const SPRITE = Object.freeze({
-    load: loadPopcornSpriteCanvas,
+    load: PopcornSpriteAssets.load,
     renderer: PopcornSpriteRenderer,
-    portrait: popcornSpritePortrait,
+    portrait: PopcornSpriteAssets.portrait,
     groundY: 145,
     motion: Object.freeze({ juice: [0.99, 0.94, 0.76], stain: [0.86, 0.7, 0.38] }),
     shell: { draw: 'drawAmmo', flight: 'cone', particleTrail: true },

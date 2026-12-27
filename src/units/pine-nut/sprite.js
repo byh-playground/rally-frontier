@@ -1,6 +1,92 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchAsset, requireAsset } from '../../core/required-asset.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
 import { MuzzleEmission } from '../../render/muzzle-emission.js';
+
+class PineNutPose {
+    static key(timeMs, parts = {}) {
+        return { timeMs, parts, easing: 'inOutSine' };
+    }
+
+    static clip(durationMs, loop, keyframes) {
+        return { durationMs, loop, keyframes };
+    }
+}
+
+class PineNutSpriteAssets {
+    static async load() {
+        const manifestUrl = new URL('manifest.json', ROOT);
+        const entry = await requireAsset(manifestUrl, async () => {
+            const response = await fetchAsset(manifestUrl, { cache: 'no-cache' });
+            const manifest = await response.json();
+            const asset = manifest?.assets?.['parts.svg'];
+            if (
+                manifest?.schemaVersion !== 1 ||
+                !Number.isSafeInteger(asset?.bytes) ||
+                !/^[a-f0-9]{64}$/.test(asset?.sha256 || '')
+            )
+                throw new Error('잣 스프라이트 목록이 올바르지 않습니다.');
+            return asset;
+        });
+        const sheetUrl = new URL('parts.svg', ROOT);
+        return requireAsset(sheetUrl, async () => {
+            const response = await fetchAsset(sheetUrl, { cache: 'no-cache' });
+            const bytes = await response.arrayBuffer();
+            const hash = Array.from(
+                new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+                (value) => value.toString(16).padStart(2, '0'),
+            ).join('');
+            if (entry.bytes !== bytes.byteLength || entry.sha256 !== hash)
+                throw new Error('잣 스프라이트 무결성 오류');
+            const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
+            try {
+                const image = new Image();
+                image.src = url;
+                await image.decode();
+                const [width, height] = SHEET;
+                if (image.naturalWidth !== width || image.naturalHeight !== height)
+                    throw new Error('잣 스프라이트 시트 크기가 다릅니다.');
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                canvas.getContext('2d').drawImage(image, 0, 0);
+                MuzzleEmission.resources.bakeMuzzleWeapon(
+                    canvas,
+                    cells.carbine.slot,
+                    cells.carbineEmitting.slot,
+                    [136.7, 37, 4.6, 8],
+                );
+                return canvas;
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        });
+    }
+
+    static portrait(source, width) {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = width;
+        const scale = width / 225;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(scale, 0, 0, scale, width / 2 - 27 * scale, width - 22 * scale);
+        for (const { cell = 'neutral', point, scale: size = 1, rotation = 0, flip = false } of [
+            ...bodyParts,
+            ...frontParts,
+        ]) {
+            const {
+                slot,
+                pivot: [px, py],
+            } = cells[cell];
+            ctx.save();
+            ctx.translate(...point);
+            ctx.rotate(rotation);
+            ctx.scale(flip ? -size : size, size);
+            ctx.drawImage(source, ...slot, -px, -py, slot[2], slot[3]);
+            ctx.restore();
+        }
+        return canvas.toDataURL('image/png');
+    }
+}
 
 const ROOT = new URL('../../../assets/sprites/pine-nut/', import.meta.url);
 const SHEET = [512, 272];
@@ -44,8 +130,7 @@ const frontParts = [
 ];
 const parts = [...bodyParts, ...frontParts];
 const partIds = new Map(parts.map(({ id }, index) => [id, index]));
-const key = (timeMs, parts = {}) => ({ timeMs, parts, easing: 'inOutSine' });
-const clip = (durationMs, loop, keyframes) => ({ durationMs, loop, keyframes });
+
 const rig = {
     parts: parts.map(({ id, parent, point }) => ({
         id,
@@ -53,101 +138,108 @@ const rig = {
         pivot: point,
     })),
     clips: {
-        idle: clip(1300, 'repeat', [
-            key(0),
-            key(650, { body: { y: -1.5, scaleY: 1.01 }, carbine: { rotation: 0.018 } }),
-            key(1300),
+        idle: PineNutPose.clip(1300, 'repeat', [
+            PineNutPose.key(0),
+            PineNutPose.key(650, { body: { y: -1.5, scaleY: 1.01 }, carbine: { rotation: 0.018 } }),
+            PineNutPose.key(1300),
         ]),
-        walk: clip(680, 'repeat', [
-            key(0, { body: { rotation: -0.035 }, leftFoot: { y: -10, rotation: 0.13 } }),
-            key(170, { body: { y: -3 }, carbine: { rotation: 0.055 } }),
-            key(340, { body: { rotation: 0.036 }, rightFoot: { y: -10, rotation: -0.13 } }),
-            key(510, { body: { y: -3 }, carbine: { rotation: -0.046 } }),
-            key(680, { body: { rotation: -0.035 }, leftFoot: { y: -10, rotation: 0.13 } }),
+        walk: PineNutPose.clip(680, 'repeat', [
+            PineNutPose.key(0, {
+                body: { rotation: -0.035 },
+                leftFoot: { y: -10, rotation: 0.13 },
+            }),
+            PineNutPose.key(170, { body: { y: -3 }, carbine: { rotation: 0.055 } }),
+            PineNutPose.key(340, {
+                body: { rotation: 0.036 },
+                rightFoot: { y: -10, rotation: -0.13 },
+            }),
+            PineNutPose.key(510, { body: { y: -3 }, carbine: { rotation: -0.046 } }),
+            PineNutPose.key(680, {
+                body: { rotation: -0.035 },
+                leftFoot: { y: -10, rotation: 0.13 },
+            }),
         ]),
-        fire: clip(FIRE_MS, 'once', [
-            key(0, { body: { x: -3, rotation: -0.026 }, carbine: { x: -8, rotation: -0.035 } }),
-            key(38, { body: { x: -2, rotation: -0.02 }, carbine: { x: -5, rotation: -0.015 } }),
-            key(FIRE_MS),
+        fire: PineNutPose.clip(FIRE_MS, 'once', [
+            PineNutPose.key(0, {
+                body: { x: -3, rotation: -0.026 },
+                carbine: { x: -8, rotation: -0.035 },
+            }),
+            PineNutPose.key(38, {
+                body: { x: -2, rotation: -0.02 },
+                carbine: { x: -5, rotation: -0.015 },
+            }),
+            PineNutPose.key(FIRE_MS),
         ]),
-        hit: clip(240, 'once', [
-            key(0, { body: { y: 4, rotation: -0.12, scaleX: 1.06, scaleY: 0.91 } }),
-            key(240),
+        hit: PineNutPose.clip(240, 'once', [
+            PineNutPose.key(0, { body: { y: 4, rotation: -0.12, scaleX: 1.06, scaleY: 0.91 } }),
+            PineNutPose.key(240),
         ]),
     },
 };
 
-export async function loadPineNutSprite() {
-    const manifestUrl = new URL('manifest.json', ROOT);
-    const entry = await requireAsset(manifestUrl, async () => {
-        const response = await fetchAsset(manifestUrl, { cache: 'no-cache' });
-        const manifest = await response.json();
-        const asset = manifest?.assets?.['parts.svg'];
-        if (
-            manifest?.schemaVersion !== 1 ||
-            !Number.isSafeInteger(asset?.bytes) ||
-            !/^[a-f0-9]{64}$/.test(asset?.sha256 || '')
-        )
-            throw new Error('잣 스프라이트 목록이 올바르지 않습니다.');
-        return asset;
-    });
-    const sheetUrl = new URL('parts.svg', ROOT);
-    return requireAsset(sheetUrl, async () => {
-        const response = await fetchAsset(sheetUrl, { cache: 'no-cache' });
-        const bytes = await response.arrayBuffer();
-        const hash = Array.from(
-            new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-            (value) => value.toString(16).padStart(2, '0'),
-        ).join('');
-        if (entry.bytes !== bytes.byteLength || entry.sha256 !== hash)
-            throw new Error('잣 스프라이트 무결성 오류');
-        const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
-        try {
-            const image = new Image();
-            image.src = url;
-            await image.decode();
-            const [width, height] = SHEET;
-            if (image.naturalWidth !== width || image.naturalHeight !== height)
-                throw new Error('잣 스프라이트 시트 크기가 다릅니다.');
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            canvas.getContext('2d').drawImage(image, 0, 0);
-            MuzzleEmission.resources.bakeMuzzleWeapon(
-                canvas,
-                cells.carbine.slot,
-                cells.carbineEmitting.slot,
-                [136.7, 37, 4.6, 8],
-            );
-            return canvas;
-        } finally {
-            URL.revokeObjectURL(url);
-        }
-    });
-}
+class PineNutSpriteActor extends SpriteActor {
+    #owner;
+    #instance;
+    #basePoses;
+    #visible;
 
-export function pineNutPortrait(source, width) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = width;
-    const scale = width / 225;
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(scale, 0, 0, scale, width / 2 - 27 * scale, width - 22 * scale);
-    for (const { cell = 'neutral', point, scale: size = 1, rotation = 0, flip = false } of [
-        ...bodyParts,
-        ...frontParts,
-    ]) {
-        const {
-            slot,
-            pivot: [px, py],
-        } = cells[cell];
-        ctx.save();
-        ctx.translate(...point);
-        ctx.rotate(rotation);
-        ctx.scale(flip ? -size : size, size);
-        ctx.drawImage(source, ...slot, -px, -py, slot[2], slot[3]);
-        ctx.restore();
+    constructor(owner) {
+        super();
+        const instance = owner.mesh.createPoseInstance(owner.source);
+        const basePoses = parts.map(({ rotation = 0, scale = 1, flip = false }) => ({
+            x: 0,
+            y: 0,
+            rotation,
+            scaleX: flip ? -scale : scale,
+            scaleY: scale,
+            opacity: 1,
+        }));
+        const visible = parts.map(() => true);
+        this.#owner = owner;
+        this.#instance = instance;
+        this.#basePoses = basePoses;
+        this.#visible = visible;
+        this.currentClip = 'idle';
+        this.startedAt = 0;
+        this.elapsed = 0;
+        this.pose = null;
+        this.disposed = false;
     }
-    return canvas.toDataURL('image/png');
+
+    play(name) {
+        this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
+        this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
+        return this;
+    }
+
+    seek(time) {
+        if (this.startedAt === null) this.startedAt = time;
+        return this.seekElapsed(time - this.startedAt);
+    }
+
+    seekElapsed(elapsed) {
+        this.elapsed = Math.max(0, elapsed);
+        return this;
+    }
+
+    preparePose() {
+        this.pose = this.#owner.mesh.preparePose(this.#instance, {
+            clipName: this.currentClip,
+            elapsedMs: this.elapsed,
+            basePoses: this.#basePoses,
+            visible: this.#visible,
+            morph: [0, 0],
+        });
+        if (!this.pose) throw new Error('잣 GPU 포즈를 준비하지 못했습니다.');
+        return this.pose;
+    }
+
+    dispose() {
+        if (this.disposed) return false;
+        this.disposed = true;
+        this.#owner.removeActor(this);
+        return this.#owner.mesh.deletePoseInstance(this.#instance);
+    }
 }
 
 class PineNutSpriteRenderer {
@@ -221,56 +313,13 @@ class PineNutSpriteRenderer {
     }
 
     createActor() {
-        const owner = this;
-        const instance = this.mesh.createPoseInstance(this.source);
-        const basePoses = parts.map(({ rotation = 0, scale = 1, flip = false }) => ({
-            x: 0,
-            y: 0,
-            rotation,
-            scaleX: flip ? -scale : scale,
-            scaleY: scale,
-            opacity: 1,
-        }));
-        const visible = parts.map(() => true);
-        const actor = {
-            currentClip: 'idle',
-            startedAt: 0,
-            elapsed: 0,
-            pose: null,
-            disposed: false,
-            play(name) {
-                this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
-                this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
-                return this;
-            },
-            seek(time) {
-                if (this.startedAt === null) this.startedAt = time;
-                return this.seekElapsed(time - this.startedAt);
-            },
-            seekElapsed(elapsed) {
-                this.elapsed = Math.max(0, elapsed);
-                return this;
-            },
-            preparePose() {
-                this.pose = owner.mesh.preparePose(instance, {
-                    clipName: this.currentClip,
-                    elapsedMs: this.elapsed,
-                    basePoses,
-                    visible,
-                    morph: [0, 0],
-                });
-                if (!this.pose) throw new Error('잣 GPU 포즈를 준비하지 못했습니다.');
-                return this.pose;
-            },
-            dispose() {
-                if (this.disposed) return false;
-                this.disposed = true;
-                owner.actors.delete(this);
-                return owner.mesh.deletePoseInstance(instance);
-            },
-        };
+        const actor = new PineNutSpriteActor(this);
         this.actors.add(actor);
         return actor;
+    }
+
+    removeActor(actor) {
+        this.actors.delete(actor);
     }
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
@@ -308,9 +357,9 @@ class PineNutSpriteRenderer {
 }
 
 export const SPRITE = Object.freeze({
-    load: loadPineNutSprite,
+    load: PineNutSpriteAssets.load,
     renderer: PineNutSpriteRenderer,
-    portrait: pineNutPortrait,
+    portrait: PineNutSpriteAssets.portrait,
     muzzleEmissionMap: () => MuzzleEmission.resources.muzzleEmissionMap(),
     groundY: 0,
     // Drawn at 0.8 of the grain height: between a rice or pea soldier and a sunflower seed.

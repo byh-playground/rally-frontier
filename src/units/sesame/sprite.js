@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 // The sesame (assets/sprites/sesame/parts.svg, approved sheet SB2, docs/handoff/sesame-buckwheat-art). A rice-family
 // figure in the sticky rice's format holding a small hammer: the ground between its feet is the origin, its height
@@ -5,6 +6,81 @@ import { fetchArt } from '../../core/required-asset.js';
 // follow the sticky rice's poses; its attack swings the hammer. While it builds it takes the shared construction pose
 // (main.js constructionWorkPose: lean and squash toward the site), hammer in hand. No new art: part transforms only.
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
+
+class SesamePose {
+    static key(timeMs, parts = {}) {
+        return { timeMs, parts, easing: 'inOutSine' };
+    }
+
+    static clip(durationMs, loop, keyframes) {
+        return { durationMs, loop, keyframes };
+    }
+}
+
+class SesameSpriteAssets {
+    static async readAsset(name) {
+        const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
+        if (!response.ok) throw new Error('참깨 스프라이트를 불러오지 못했습니다: ' + name);
+        return response;
+    }
+
+    static async load() {
+        const [manifest, bytes] = await Promise.all([
+            SesameSpriteAssets.readAsset('manifest.json').then((response) => response.json()),
+            SesameSpriteAssets.readAsset('parts.svg').then((response) => response.arrayBuffer()),
+        ]);
+        const spec = manifest?.assets?.['parts.svg'];
+        const hash = Array.from(
+            new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+            (value) => value.toString(16).padStart(2, '0'),
+        ).join('');
+        if (
+            manifest?.schemaVersion !== 1 ||
+            spec?.bytes !== bytes.byteLength ||
+            spec.sha256 !== hash
+        )
+            throw new Error('참깨 SVG 무결성 오류');
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
+        try {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            const [width, height] = SHEET_SIZE;
+            if (image.naturalWidth !== width || image.naturalHeight !== height)
+                throw new Error('참깨 스프라이트 시트 크기가 다릅니다.');
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d').drawImage(image, 0, 0);
+            return canvas;
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    // The card portrait: the standing figure in the painter order of the sheet.
+    static portrait(source, width) {
+        const canvas = document.createElement('canvas');
+        const scale = width / 210;
+        canvas.width = width;
+        canvas.height = width;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(scale, 0, 0, scale, width / 2, width - 26 * scale);
+        for (const { cell = 'neutral', position, rotation = 0, scaleX = 1, scaleY = 1 } of parts) {
+            const {
+                slot,
+                pivot: [px, py],
+            } = cells[cell];
+            ctx.save();
+            ctx.translate(...position);
+            ctx.rotate(rotation);
+            ctx.scale(scaleX, scaleY);
+            ctx.drawImage(source, ...slot, -px, -py, slot[2], slot[3]);
+            ctx.restore();
+        }
+        return canvas.toDataURL('image/png');
+    }
+}
 
 const ROOT = new URL('../../../assets/sprites/sesame/', import.meta.url);
 const SHEET_SIZE = [560, 262];
@@ -50,8 +126,7 @@ const frontParts = [
     },
 ];
 const parts = [...bodyParts, ...frontParts];
-const key = (timeMs, parts = {}) => ({ timeMs, parts, easing: 'inOutSine' });
-const clip = (durationMs, loop, keyframes) => ({ durationMs, loop, keyframes });
+
 const rig = {
     parts: parts.map(({ id, position }) => ({
         id,
@@ -59,96 +134,109 @@ const rig = {
         pivot: position,
     })),
     clips: {
-        idle: clip(1200, 'repeat', [
-            key(0),
-            key(600, { body: { y: -2, scaleY: 1.02 } }),
-            key(1200),
+        idle: SesamePose.clip(1200, 'repeat', [
+            SesamePose.key(0),
+            SesamePose.key(600, { body: { y: -2, scaleY: 1.02 } }),
+            SesamePose.key(1200),
         ]),
-        walk: clip(600, 'repeat', [
-            key(0, { body: { rotation: -0.045 }, leftFoot: { y: -11, rotation: 0.16 } }),
-            key(150, { body: { y: -5 } }),
-            key(300, { body: { rotation: 0.045 }, rightFoot: { y: -11, rotation: -0.16 } }),
-            key(450, { body: { y: -5 } }),
-            key(600, { body: { rotation: -0.045 }, leftFoot: { y: -11, rotation: 0.16 } }),
+        walk: SesamePose.clip(600, 'repeat', [
+            SesamePose.key(0, { body: { rotation: -0.045 }, leftFoot: { y: -11, rotation: 0.16 } }),
+            SesamePose.key(150, { body: { y: -5 } }),
+            SesamePose.key(300, {
+                body: { rotation: 0.045 },
+                rightFoot: { y: -11, rotation: -0.16 },
+            }),
+            SesamePose.key(450, { body: { y: -5 } }),
+            SesamePose.key(600, {
+                body: { rotation: -0.045 },
+                leftFoot: { y: -11, rotation: 0.16 },
+            }),
         ]),
         // A hammer blow: raise it back over the shoulder, bring it down, settle.
-        fire: clip(280, 'once', [
-            key(0),
-            key(90, {
+        fire: SesamePose.clip(280, 'once', [
+            SesamePose.key(0),
+            SesamePose.key(90, {
                 body: { y: -3, rotation: -0.06 },
                 hammer: { rotation: -1.1 },
                 rightArm: { y: -6, rotation: -0.5 },
             }),
-            key(170, {
+            SesamePose.key(170, {
                 body: { y: 3, rotation: 0.08, scaleX: 1.05, scaleY: 0.94 },
                 hammer: { rotation: 0.7 },
                 rightArm: { rotation: 0.35 },
             }),
-            key(280),
+            SesamePose.key(280),
         ]),
-        hit: clip(240, 'once', [
-            key(0, { body: { rotation: -0.12, y: 4, scaleX: 1.06, scaleY: 0.92 } }),
-            key(240),
+        hit: SesamePose.clip(240, 'once', [
+            SesamePose.key(0, { body: { rotation: -0.12, y: 4, scaleX: 1.06, scaleY: 0.92 } }),
+            SesamePose.key(240),
         ]),
     },
 };
 
-async function readAsset(name) {
-    const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
-    if (!response.ok) throw new Error('참깨 스프라이트를 불러오지 못했습니다: ' + name);
-    return response;
-}
+class SesameSpriteActor extends SpriteActor {
+    #owner;
+    #instance;
+    #basePoses;
+    #visible;
 
-export async function loadSesameSpriteCanvas() {
-    const [manifest, bytes] = await Promise.all([
-        readAsset('manifest.json').then((response) => response.json()),
-        readAsset('parts.svg').then((response) => response.arrayBuffer()),
-    ]);
-    const spec = manifest?.assets?.['parts.svg'];
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (value) =>
-        value.toString(16).padStart(2, '0'),
-    ).join('');
-    if (manifest?.schemaVersion !== 1 || spec?.bytes !== bytes.byteLength || spec.sha256 !== hash)
-        throw new Error('참깨 SVG 무결성 오류');
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
-    try {
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        const [width, height] = SHEET_SIZE;
-        if (image.naturalWidth !== width || image.naturalHeight !== height)
-            throw new Error('참깨 스프라이트 시트 크기가 다릅니다.');
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        canvas.getContext('2d').drawImage(image, 0, 0);
-        return canvas;
-    } finally {
-        URL.revokeObjectURL(url);
+    constructor(owner) {
+        super();
+        const instance = owner.mesh.createPoseInstance(owner.source);
+        const basePoses = parts.map(({ rotation = 0, scaleX = 1, scaleY = 1 }) => ({
+            x: 0,
+            y: 0,
+            rotation,
+            scaleX,
+            scaleY,
+            opacity: 1,
+        }));
+        const visible = parts.map(() => true);
+        this.#owner = owner;
+        this.#instance = instance;
+        this.#basePoses = basePoses;
+        this.#visible = visible;
+        this.currentClip = 'idle';
+        this.startedAt = 0;
+        this.elapsed = 0;
+        this.pose = null;
+        this.disposed = false;
     }
-}
 
-// The card portrait: the standing figure in the painter order of the sheet.
-export function sesameSpritePortrait(source, width) {
-    const canvas = document.createElement('canvas');
-    const scale = width / 210;
-    canvas.width = width;
-    canvas.height = width;
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(scale, 0, 0, scale, width / 2, width - 26 * scale);
-    for (const { cell = 'neutral', position, rotation = 0, scaleX = 1, scaleY = 1 } of parts) {
-        const {
-            slot,
-            pivot: [px, py],
-        } = cells[cell];
-        ctx.save();
-        ctx.translate(...position);
-        ctx.rotate(rotation);
-        ctx.scale(scaleX, scaleY);
-        ctx.drawImage(source, ...slot, -px, -py, slot[2], slot[3]);
-        ctx.restore();
+    play(name) {
+        this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
+        this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
+        return this;
     }
-    return canvas.toDataURL('image/png');
+
+    seek(time) {
+        if (this.startedAt === null) this.startedAt = time;
+        return this.seekElapsed(time - this.startedAt);
+    }
+
+    seekElapsed(elapsed) {
+        this.elapsed = Math.max(0, elapsed);
+        return this;
+    }
+
+    preparePose() {
+        this.pose = this.#owner.mesh.preparePose(this.#instance, {
+            clipName: this.currentClip,
+            elapsedMs: this.elapsed,
+            basePoses: this.#basePoses,
+            visible: this.#visible,
+            morph: [0, 0],
+        });
+        if (!this.pose) throw new Error('참깨 GPU 포즈를 준비하지 못했습니다.');
+        return this.pose;
+    }
+
+    dispose() {
+        if (this.disposed) return false;
+        this.disposed = true;
+        this.#owner.removeActor(this);
+        return this.#owner.mesh.deletePoseInstance(this.#instance);
+    }
 }
 
 export class SesameSpriteRenderer {
@@ -209,56 +297,13 @@ export class SesameSpriteRenderer {
     }
 
     createActor() {
-        const owner = this;
-        const instance = owner.mesh.createPoseInstance(owner.source);
-        const basePoses = parts.map(({ rotation = 0, scaleX = 1, scaleY = 1 }) => ({
-            x: 0,
-            y: 0,
-            rotation,
-            scaleX,
-            scaleY,
-            opacity: 1,
-        }));
-        const visible = parts.map(() => true);
-        const actor = {
-            currentClip: 'idle',
-            startedAt: 0,
-            elapsed: 0,
-            pose: null,
-            disposed: false,
-            play(name) {
-                this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
-                this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
-                return this;
-            },
-            seek(time) {
-                if (this.startedAt === null) this.startedAt = time;
-                return this.seekElapsed(time - this.startedAt);
-            },
-            seekElapsed(elapsed) {
-                this.elapsed = Math.max(0, elapsed);
-                return this;
-            },
-            preparePose() {
-                this.pose = owner.mesh.preparePose(instance, {
-                    clipName: this.currentClip,
-                    elapsedMs: this.elapsed,
-                    basePoses,
-                    visible,
-                    morph: [0, 0],
-                });
-                if (!this.pose) throw new Error('참깨 GPU 포즈를 준비하지 못했습니다.');
-                return this.pose;
-            },
-            dispose() {
-                if (this.disposed) return false;
-                this.disposed = true;
-                owner.actors.delete(this);
-                return owner.mesh.deletePoseInstance(instance);
-            },
-        };
-        owner.actors.add(actor);
+        const actor = new SesameSpriteActor(this);
+        this.actors.add(actor);
         return actor;
+    }
+
+    removeActor(actor) {
+        this.actors.delete(actor);
     }
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
@@ -292,9 +337,9 @@ export class SesameSpriteRenderer {
 
 // This unit's sprite contract (src/units/define-unit.js), loaded only by the page, never the Worker.
 export const SPRITE = Object.freeze({
-    load: loadSesameSpriteCanvas,
+    load: SesameSpriteAssets.load,
     renderer: SesameSpriteRenderer,
-    portrait: sesameSpritePortrait,
+    portrait: SesameSpriteAssets.portrait,
     groundY: 0,
     artScale: SESAME_ART_SCALE,
     motion: Object.freeze({

@@ -1,3 +1,4 @@
+import { SpriteActor } from '../../render/sprite-actor.js';
 import { fetchArt } from '../../core/required-asset.js';
 // The walnut's ball sheet: a shell, an upright shade and faces, plus the rolling art (dust, wind, spin arcs,
 // impact star) the coconut shares: the renderer and cells are common, each unit loads its own sheet.
@@ -7,13 +8,104 @@ import { GRAIN_SIZE } from '../baseline.js';
 import { Walnut } from './index.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
+export class BallPose {
+    // Ball diameter (205.5 with the outline) is 1.7 times a plain grain's standing height 343.5 (rice,
+    // size GRAIN_SIZE), at their sizes.
+    static artScale(size) {
+        return ((1.7 * 343.5) / 205.5) * (GRAIN_SIZE / size);
+    }
+
+    // a·b for 2D affine matrices [a, b, c, d, e, f]: x' = a x + c y + e, y' = b x + d y + f.
+    static multiply(out, a, b) {
+        const [a0, a1, a2, a3, a4, a5] = a;
+        out[0] = a0 * b[0] + a2 * b[1];
+        out[1] = a1 * b[0] + a3 * b[1];
+        out[2] = a0 * b[2] + a2 * b[3];
+        out[3] = a1 * b[2] + a3 * b[3];
+        out[4] = a0 * b[4] + a2 * b[5] + a4;
+        out[5] = a1 * b[4] + a3 * b[5] + a5;
+        return out;
+    }
+
+    static local(x, y, scaleX = 1, scaleY = 1, angle = 0) {
+        const cos = Math.cos(angle),
+            sin = Math.sin(angle);
+        return [cos * scaleX, sin * scaleX, -sin * scaleY, cos * scaleY, x, y];
+    }
+}
+
+export class BallSpriteAssets {
+    // A ball unit's sheet loader: the unit's own `parts.svg` and `manifest.json` (bytes and SHA-256) in `root`,
+    // drawn once onto a canvas. Ball units share the cells, so every sheet has the same size.
+    static createLoader(root, label) {
+        const readAsset = async (name) => {
+            const response = await fetchArt(new URL(name, root), { cache: 'no-cache' });
+            if (!response.ok) throw new Error(label + ' 스프라이트를 불러오지 못했습니다: ' + name);
+            return response;
+        };
+        return async function loadBallSpriteCanvas() {
+            const [manifest, bytes] = await Promise.all([
+                readAsset('manifest.json').then((response) => response.json()),
+                readAsset('parts.svg').then((response) => response.arrayBuffer()),
+            ]);
+            const spec = manifest?.assets?.['parts.svg'];
+            const hash = Array.from(
+                new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+                (value) => value.toString(16).padStart(2, '0'),
+            ).join('');
+            if (
+                manifest?.schemaVersion !== 1 ||
+                spec?.bytes !== bytes.byteLength ||
+                spec.sha256 !== hash
+            )
+                throw new Error(label + ' SVG 무결성 오류');
+            const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
+            try {
+                const image = new Image();
+                image.src = url;
+                await image.decode();
+                const [width, height] = SHEET_SIZE;
+                if (image.naturalWidth !== width || image.naturalHeight !== height)
+                    throw new Error(label + ' 스프라이트 시트 크기가 다릅니다.');
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                canvas.getContext('2d').drawImage(image, 0, 0);
+                return canvas;
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        };
+    }
+
+    // The deck card: the resting ball turned a little, with its everyday dot-eye face, without speed effects.
+    static portrait(source, width) {
+        const canvas = document.createElement('canvas'),
+            scale = width / 330;
+        canvas.width = width;
+        canvas.height = Math.round(280 * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(scale, 0, 0, scale, 165 * scale, 250 * scale);
+        const piece = (name) => {
+            const [[x, y, w, h], [px, py]] = CELLS[name];
+            ctx.drawImage(source, x, y, w, h, -px, -py, w, h);
+        };
+        ctx.translate(0, -BALL_RADIUS);
+        ctx.save();
+        ctx.rotate((-15 * Math.PI) / 180);
+        piece('shell');
+        ctx.restore();
+        piece('shade');
+        ctx.translate(14, 6);
+        piece('neutral');
+        return canvas.toDataURL('image/png');
+    }
+}
+
 const ROOT = new URL('../../../assets/sprites/walnut/', import.meta.url);
 const SHEET_SIZE = [900, 800];
 // Shell radius, ball centre to ground contact, in sheet units.
 export const BALL_RADIUS = 101;
-// Ball diameter (205.5 with the outline) is 1.7 times a plain grain's standing height 343.5 (rice,
-// size GRAIN_SIZE), at their sizes.
-export const ballArtScale = (size) => ((1.7 * 343.5) / 205.5) * (GRAIN_SIZE / size);
 
 // [x, y, w, h] / pivot inside the cell.
 const CELLS = {
@@ -73,90 +165,74 @@ const CELLS = {
 // The game's 'attack' face is the ball's rush.
 const FACE_ALIAS = { attack: 'rush' };
 
-// A ball unit's sheet loader: the unit's own `parts.svg` and `manifest.json` (bytes and SHA-256) in `root`,
-// drawn once onto a canvas. Ball units share the cells, so every sheet has the same size.
-export function ballSpriteLoader(root, label) {
-    const readAsset = async (name) => {
-        const response = await fetchArt(new URL(name, root), { cache: 'no-cache' });
-        if (!response.ok) throw new Error(label + ' 스프라이트를 불러오지 못했습니다: ' + name);
-        return response;
-    };
-    return async function loadBallSpriteCanvas() {
-        const [manifest, bytes] = await Promise.all([
-            readAsset('manifest.json').then((response) => response.json()),
-            readAsset('parts.svg').then((response) => response.arrayBuffer()),
-        ]);
-        const spec = manifest?.assets?.['parts.svg'];
-        const hash = Array.from(
-            new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-            (value) => value.toString(16).padStart(2, '0'),
-        ).join('');
-        if (
-            manifest?.schemaVersion !== 1 ||
-            spec?.bytes !== bytes.byteLength ||
-            spec.sha256 !== hash
-        )
-            throw new Error(label + ' SVG 무결성 오류');
-        const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
-        try {
-            const image = new Image();
-            image.src = url;
-            await image.decode();
-            const [width, height] = SHEET_SIZE;
-            if (image.naturalWidth !== width || image.naturalHeight !== height)
-                throw new Error(label + ' 스프라이트 시트 크기가 다릅니다.');
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            canvas.getContext('2d').drawImage(image, 0, 0);
-            return canvas;
-        } finally {
-            URL.revokeObjectURL(url);
-        }
-    };
-}
+export const loadWalnutSpriteCanvas = BallSpriteAssets.createLoader(ROOT, '호두');
 
-export const loadWalnutSpriteCanvas = ballSpriteLoader(ROOT, '호두');
+class WalnutSpriteActor extends SpriteActor {
+    #owner;
+    #rollingMotion = null;
 
-// The deck card: the resting ball turned a little, with its everyday dot-eye face, without speed effects.
-export function walnutSpritePortrait(source, width) {
-    const canvas = document.createElement('canvas'),
-        scale = width / 330;
-    canvas.width = width;
-    canvas.height = Math.round(280 * scale);
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(scale, 0, 0, scale, 165 * scale, 250 * scale);
-    const piece = (name) => {
-        const [[x, y, w, h], [px, py]] = CELLS[name];
-        ctx.drawImage(source, x, y, w, h, -px, -py, w, h);
-    };
-    ctx.translate(0, -BALL_RADIUS);
-    ctx.save();
-    ctx.rotate((-15 * Math.PI) / 180);
-    piece('shell');
-    ctx.restore();
-    piece('shade');
-    ctx.translate(14, 6);
-    piece('neutral');
-    return canvas.toDataURL('image/png');
-}
+    constructor(owner) {
+        super();
+        this.#owner = owner;
+        this.currentClip = 'idle';
+        this.startedAt = 0;
+        this.elapsed = 0;
+        this.pose = null;
+        this.disposed = false;
+        this.roll = {
+            theta: 0,
+            heading: 1,
+            scaleX: 1,
+            scaleY: 1,
+            squash: 0,
+            stage: null,
+            face: null,
+            impact: null,
+        };
+    }
 
-// a·b for 2D affine matrices [a, b, c, d, e, f]: x' = a x + c y + e, y' = b x + d y + f.
-function multiply(out, a, b) {
-    const [a0, a1, a2, a3, a4, a5] = a;
-    out[0] = a0 * b[0] + a2 * b[1];
-    out[1] = a1 * b[0] + a3 * b[1];
-    out[2] = a0 * b[2] + a2 * b[3];
-    out[3] = a1 * b[2] + a3 * b[3];
-    out[4] = a0 * b[4] + a2 * b[5] + a4;
-    out[5] = a1 * b[4] + a3 * b[5] + a5;
-    return out;
+    updateRolling(Motion, entity, world, renderTick, now, tps, orientation, hitUntil) {
+        this.#rollingMotion ??= new Motion();
+        this.#rollingMotion.update(
+            this.roll,
+            entity,
+            world,
+            renderTick,
+            now,
+            tps,
+            orientation,
+            hitUntil,
+        );
+        return this.roll;
+    }
+
+    play(name) {
+        this.currentClip = name;
+        this.startedAt = 0;
+        return this;
+    }
+
+    seek(time) {
+        return this.seekElapsed(time - (this.startedAt || 0));
+    }
+
+    seekElapsed(elapsed) {
+        this.elapsed = Math.max(0, elapsed);
+        return this;
+    }
+
+    preparePose() {
+        this.pose = true;
+        return this.pose;
+    }
+
+    dispose() {
+        if (this.disposed) return false;
+        this.disposed = true;
+        this.#owner.removeActor(this);
+        return true;
+    }
 }
-const local = (x, y, scaleX = 1, scaleY = 1, angle = 0) => {
-    const cos = Math.cos(angle),
-        sin = Math.sin(angle);
-    return [cos * scaleX, sin * scaleX, -sin * scaleY, cos * scaleY, x, y];
-};
 
 export class WalnutSpriteRenderer {
     constructor(context, canvas) {
@@ -196,48 +272,13 @@ export class WalnutSpriteRenderer {
     // angle θ, heading (+1 right, -1 left, already in the matrix), stretch, wall squash 0..1, speed stage, face
     // and the latest impact. A walking walnut leaves it at rest: no turn, no dust, the game's face.
     createActor() {
-        const owner = this;
-        const actor = {
-            currentClip: 'idle',
-            startedAt: 0,
-            elapsed: 0,
-            pose: null,
-            disposed: false,
-            roll: {
-                theta: 0,
-                heading: 1,
-                scaleX: 1,
-                scaleY: 1,
-                squash: 0,
-                stage: null,
-                face: null,
-                impact: null,
-            },
-            play(name) {
-                this.currentClip = name;
-                this.startedAt = 0;
-                return this;
-            },
-            seek(time) {
-                return this.seekElapsed(time - (this.startedAt || 0));
-            },
-            seekElapsed(elapsed) {
-                this.elapsed = Math.max(0, elapsed);
-                return this;
-            },
-            preparePose() {
-                this.pose = true;
-                return this.pose;
-            },
-            dispose() {
-                if (this.disposed) return false;
-                this.disposed = true;
-                owner.actors.delete(this);
-                return true;
-            },
-        };
-        owner.actors.add(actor);
+        const actor = new WalnutSpriteActor(this);
+        this.actors.add(actor);
         return actor;
+    }
+
+    removeActor(actor) {
+        this.actors.delete(actor);
     }
 
     draw(name, matrix, depth, alpha = 1, depthWriteAlphaThreshold = 0) {
@@ -257,7 +298,7 @@ export class WalnutSpriteRenderer {
         const { scaleX, scaleY, squash } = actor.roll;
         const sx = scaleX + (0.8 - scaleX) * squash,
             sy = scaleY + (1.1 - scaleY) * squash;
-        return multiply(this.body, matrix, local(0, 0, sx, sy));
+        return BallPose.multiply(this.body, matrix, BallPose.local(0, 0, sx, sy));
     }
 
     // Shell, then the upright shade. The shell turns by θ and is never mirrored, so the formula's
@@ -266,9 +307,13 @@ export class WalnutSpriteRenderer {
         const roll = actor.roll,
             body = this.bodyMatrix(actor, matrix),
             m = this.scratch;
-        multiply(m, body, local(0, -BALL_RADIUS, roll.heading, 1, roll.heading * roll.theta));
+        BallPose.multiply(
+            m,
+            body,
+            BallPose.local(0, -BALL_RADIUS, roll.heading, 1, roll.heading * roll.theta),
+        );
         this.draw('shell', m, depth, 1, 0.05);
-        multiply(m, body, local(0, -BALL_RADIUS));
+        BallPose.multiply(m, body, BallPose.local(0, -BALL_RADIUS));
         this.draw('shade', m, depth, 1, 0.05);
     }
 
@@ -279,11 +324,23 @@ export class WalnutSpriteRenderer {
         if (stage === null || squash > 0) return;
         if (stage === 0) this.draw('dustSlow', matrix, depth);
         else if (stage === 1) {
-            this.draw('dustSlow', multiply(m, matrix, local(-14, 0, 1.2, 1.2)), depth);
-            this.draw('streaksMid', multiply(m, matrix, local(0, -BALL_RADIUS * scaleY)), depth);
+            this.draw(
+                'dustSlow',
+                BallPose.multiply(m, matrix, BallPose.local(-14, 0, 1.2, 1.2)),
+                depth,
+            );
+            this.draw(
+                'streaksMid',
+                BallPose.multiply(m, matrix, BallPose.local(0, -BALL_RADIUS * scaleY)),
+                depth,
+            );
         } else {
             this.draw('dustMax', matrix, depth);
-            this.draw('streaksMax', multiply(m, matrix, local(0, -BALL_RADIUS * scaleY)), depth);
+            this.draw(
+                'streaksMax',
+                BallPose.multiply(m, matrix, BallPose.local(0, -BALL_RADIUS * scaleY)),
+                depth,
+            );
         }
     }
 
@@ -296,11 +353,11 @@ export class WalnutSpriteRenderer {
         const name = roll.face ?? FACE_ALIAS[face] ?? face;
         this.draw(
             CELLS[name] ? name : 'neutral',
-            multiply(m, body, local(14, 6 - BALL_RADIUS)),
+            BallPose.multiply(m, body, BallPose.local(14, 6 - BALL_RADIUS)),
             depth,
         );
         if (roll.stage === 2 && !roll.squash)
-            this.draw('arcs', multiply(m, body, local(0, -BALL_RADIUS)), depth);
+            this.draw('arcs', BallPose.multiply(m, body, BallPose.local(0, -BALL_RADIUS)), depth);
         const impact = roll.impact;
         if (impact && impact.age >= 0 && impact.age < 1) {
             // Pops in, then fades. A wall hit sits flatter against the wall.
@@ -309,10 +366,10 @@ export class WalnutSpriteRenderer {
                 size = (impact.wall ? 0.32 : 0.39) * grow;
             this.draw(
                 'impact',
-                multiply(
+                BallPose.multiply(
                     m,
                     matrix,
-                    local(
+                    BallPose.local(
                         impact.side * (impact.wall ? 82 : 96),
                         impact.wall ? -111 : -BALL_RADIUS,
                         size * (impact.wall ? 0.7 : 1),
@@ -339,9 +396,9 @@ export class WalnutSpriteRenderer {
 export const SPRITE = Object.freeze({
     load: loadWalnutSpriteCanvas,
     renderer: WalnutSpriteRenderer,
-    portrait: walnutSpritePortrait,
+    portrait: BallSpriteAssets.portrait,
     groundY: 0,
-    artScale: ballArtScale(Walnut.unit.size),
+    artScale: BallPose.artScale(Walnut.unit.size),
     motion: Object.freeze({
         juice: [0.8, 0.6, 0.36],
         stain: [0.52, 0.36, 0.18],
