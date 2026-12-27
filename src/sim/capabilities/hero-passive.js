@@ -36,29 +36,12 @@ export class HeroPassive {
     }
 
     // The state a hero body keeps for its passive, or null when it needs none.
-    static initialState(type) {
+    static component(type, prior) {
         const spec = this.declared(type);
-        if (spec?.seedBurst) return { taken: 0 };
-        if (spec?.puddle) return { puddles: [] };
+        if (spec?.seedBurst) return new SeedBurstMeter(prior);
+        if (spec?.puddle) return new PuddleField(prior);
         return null;
     }
-
-    static endSortie(unit) {
-        if (unit.heroPassive) unit.heroPassive = this.initialState(unit.type);
-    }
-
-    // The hero `unit` just lost `dealt` health to an enemy (StrategySim.applyDamage).
-    static onDamaged(sim, unit, dealt) {
-        const burst = HeroGrowth.unlocked(unit, 'passive')?.seedBurst;
-        if (!burst || !(dealt > 0)) return;
-        const state = unit.heroPassive;
-        state.taken += dealt;
-        while (state.taken >= burst.takenPerBurst) {
-            state.taken -= burst.takenPerBurst;
-            if (unit.alive && unit.hp > 0) this.seedBurst(sim, unit, burst);
-        }
-    }
-
     // Seeds fly from the hero to the nearest ground enemy soldiers within the radius, distinct ones first.
     static seedBurst(sim, unit, burst) {
         const { radius } = burst;
@@ -112,55 +95,8 @@ export class HeroPassive {
         return HeroGrowth.unlocked(unit, 'passive')?.echoHit?.ratio ?? null;
     }
 
-    // A lobbed berry of the nth basic came down at (x, y): a puddle stays there.
-    static lobLanded(sim, unit, x, y, zFP) {
-        const spec = HeroGrowth.unlocked(unit, 'passive')?.puddle;
-        if (!spec || unit.heroPassive.puddles.length >= MAX_PUDDLES) return;
-        const sustain = new SustainedAttack();
-        sustain.start(sim, spec);
-        unit.heroPassive.puddles.push({ x, y, zFP, sustain });
-    }
-
-    // The puddles' damage ticks; a puddle whose time is up dries.
-    static update(sim, unit) {
-        const puddles = unit.heroPassive?.puddles;
-        if (!puddles?.length) return;
-        const spec = this.declared(unit.type).puddle;
-        const kept = [];
-        for (const puddle of puddles) {
-            if (!puddle.sustain.advance(sim)) continue;
-            kept.push(puddle);
-            if (!puddle.sustain.takeTick(sim, spec)) continue;
-            const { hits } = sim.applyAreaDamage({
-                sourceSide: unit.side,
-                sourceType: unit.type,
-                sourceEntityId: unit.id,
-                x: puddle.x,
-                y: puddle.y,
-                radius: spec.radius,
-                damage: spec.damage,
-                impactHeightFP: puddle.zFP,
-                // The hero's own damage class (as its landing strike), not the splash class: 3 is 3 on any body.
-                damageClass: UnitDefinition.damageClass(unit.type),
-                damageDelivery: 'status',
-                suppressImpactFx: true,
-            });
-            sim.events.push({
-                type: 'heroPuddlePulse',
-                side: unit.side,
-                sourceId: unit.id,
-                unit: unit.type,
-                x: puddle.x,
-                y: puddle.y,
-                hits,
-            });
-            if (!unit.alive) return;
-        }
-        unit.heroPassive.puddles = kept;
-    }
-
     static validateState(unit, state) {
-        const initial = this.initialState(unit.type);
+        const initial = this.component(unit.type);
         const passive = unit.heroPassive;
         if (!initial && passive === undefined) return;
         const deployed = unit.alive && state.heroes?.[unit.side]?.[unit.type]?.unitId === unit.id;
@@ -191,5 +127,79 @@ export class HeroPassive {
                             puddle.sustain.endTick > state.tick,
                     )));
         if (!valid) throw new Error('게임 snapshot의 영웅 패시브 상태가 잘못되었습니다.');
+    }
+}
+
+class SeedBurstMeter {
+    constructor(state = { taken: 0 }) {
+        Object.assign(this, state);
+    }
+    reset() {
+        this.taken = 0;
+    }
+    // The hero `unit` just lost `dealt` health to an enemy (StrategySim.applyDamage).
+    onDamaged(sim, unit, dealt) {
+        const burst = HeroGrowth.unlocked(unit, 'passive')?.seedBurst;
+        if (!burst || !(dealt > 0)) return;
+        this.taken += dealt;
+        while (this.taken >= burst.takenPerBurst) {
+            this.taken -= burst.takenPerBurst;
+            if (unit.alive && unit.hp > 0) HeroPassive.seedBurst(sim, unit, burst);
+        }
+    }
+}
+class PuddleField {
+    constructor(state = { puddles: [] }) {
+        Object.assign(this, state);
+        for (const p of this.puddles) p.sustain = new SustainedAttack(p.sustain);
+    }
+    reset() {
+        this.puddles = [];
+    }
+    // A lobbed berry of the nth basic came down at (x, y): a puddle stays there.
+    lobLanded(sim, unit, x, y, zFP) {
+        const spec = HeroGrowth.unlocked(unit, 'passive')?.puddle;
+        if (!spec || this.puddles.length >= MAX_PUDDLES) return;
+        const sustain = new SustainedAttack();
+        sustain.start(sim, spec);
+        this.puddles.push({ x, y, zFP, sustain });
+    }
+
+    // The puddles' damage ticks; a puddle whose time is up dries.
+    advance(sim, unit) {
+        const puddles = this.puddles;
+        if (!puddles?.length) return;
+        const spec = HeroPassive.declared(unit.type).puddle;
+        const kept = [];
+        for (const puddle of puddles) {
+            if (!puddle.sustain.advance(sim)) continue;
+            kept.push(puddle);
+            if (!puddle.sustain.takeTick(sim, spec)) continue;
+            const { hits } = sim.applyAreaDamage({
+                sourceSide: unit.side,
+                sourceType: unit.type,
+                sourceEntityId: unit.id,
+                x: puddle.x,
+                y: puddle.y,
+                radius: spec.radius,
+                damage: spec.damage,
+                impactHeightFP: puddle.zFP,
+                // The hero's own damage class (as its landing strike), not the splash class: 3 is 3 on any body.
+                damageClass: UnitDefinition.damageClass(unit.type),
+                damageDelivery: 'status',
+                suppressImpactFx: true,
+            });
+            sim.events.push({
+                type: 'heroPuddlePulse',
+                side: unit.side,
+                sourceId: unit.id,
+                unit: unit.type,
+                x: puddle.x,
+                y: puddle.y,
+                hits,
+            });
+            if (!unit.alive) return;
+        }
+        this.puddles = kept;
     }
 }

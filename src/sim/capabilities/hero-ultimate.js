@@ -49,33 +49,38 @@ export class HeroUltimate {
         return HeroGrowth.declared(type, 'ultimate');
     }
 
-    static initialState() {
-        return { checkClock: null, readyTick: 0, rain: null };
+    constructor(state = { checkClock: null, readyTick: 0, rain: null }) {
+        Object.assign(this, state);
     }
-
-    static endSortie(unit) {
-        if (unit.heroUltimate) unit.heroUltimate = this.initialState();
+    reset() {
+        this.checkClock = null;
+        this.readyTick = 0;
+        this.rain = null;
     }
-
+    recharge(tick) {
+        this.readyTick = tick;
+    }
     // Once per tick for each deployed hero (`hero` its slot), before its roll and shots advance.
-    static update(sim, unit, hero) {
-        const state = unit.heroUltimate;
-        if (!state || !unit.alive) return;
+    advance(sim, unit, hero) {
+        if (!unit.alive) return;
         const spec = HeroGrowth.unlocked(unit, 'ultimate');
         if (!spec) return;
-        if (state.rain) this.advanceRain(sim, unit, state, spec.berryRain);
+        if (this.rain) this.advanceRain(sim, unit, spec.berryRain);
         // The check runs every checkMs (a tickTime `every` clock, carried), the first time on the first tick.
-        const due = state.checkClock === null || sim.time.fires(state.checkClock, spec.checkMs);
-        state.checkClock =
-            state.checkClock === null ? 0 : sim.time.every(state.checkClock, spec.checkMs);
+        const due = this.checkClock === null || sim.time.fires(this.checkClock, spec.checkMs);
+        this.checkClock =
+            this.checkClock === null ? 0 : sim.time.every(this.checkClock, spec.checkMs);
         if (!due) return;
-        if (sim.tick < state.readyTick || hero.mode !== 'advance' || !UnitMotion.isGrounded(unit))
+        if (sim.tick < this.readyTick || hero.mode !== 'advance' || !UnitMotion.isGrounded(unit))
             return;
         const kind = ['siegeRoll', 'boomerang', 'berryRain', 'spinBall'].find((key) => spec[key]);
-        const aim = this[kind](sim, unit, spec[kind], state);
+        const aim =
+            kind === 'berryRain'
+                ? this.berryRain(sim, unit, spec[kind])
+                : HeroUltimate[kind](sim, unit, spec[kind]);
         if (!aim) return;
         // A strike that only winds up here (spinBall) starts its recharge when it actually leaves (HeroBowling).
-        if (!aim.onRelease) state.readyTick = sim.tick + sim.time.ceilTicks(spec.cooldownMs);
+        if (!aim.onRelease) this.recharge(sim.tick + sim.time.ceilTicks(spec.cooldownMs));
         sim.events.push({
             type: 'heroUltimate',
             side: unit.side,
@@ -210,11 +215,11 @@ export class HeroUltimate {
         return { count: enemies.length, x, y, onRelease: true };
     }
 
-    static berryRain(sim, unit, spec, state) {
-        if (state.rain) return null;
+    berryRain(sim, unit, spec) {
+        if (this.rain) return null;
         const sources = sim.visionSources(unit.side);
         const range = UnitDefinition.get(unit.type).range;
-        const enemies = this.enemies(
+        const enemies = HeroUltimate.enemies(
             sim,
             unit,
             unit.x,
@@ -223,7 +228,7 @@ export class HeroUltimate {
             sources,
         );
         let best = null;
-        for (const target of this.candidates(sim, unit, enemies)) {
+        for (const target of HeroUltimate.candidates(sim, unit, enemies)) {
             let count = 0;
             for (const { unit: enemy } of enemies)
                 if (
@@ -235,21 +240,21 @@ export class HeroUltimate {
         }
         if (!best || best.count <= spec.moreThan) return null;
         const { x, y } = best.target;
-        state.rain = {
+        this.rain = {
             x,
             y,
             startTick: sim.tick,
             endTick: sim.tick + Math.max(1, sim.time.ceilTicks(spec.durationMs)),
             dropped: 0,
         };
-        this.advanceRain(sim, unit, state, spec);
+        this.advanceRain(sim, unit, spec);
         return { count: best.count, x, y };
     }
 
     // The berries due by this tick fall, spread over the rain's time; the rain stops once all have fallen (the
     // berries still in the air land on their own).
-    static advanceRain(sim, unit, state, spec) {
-        const rain = state.rain;
+    advanceRain(sim, unit, spec) {
+        const rain = this.rain;
         const span = rain.endTick - rain.startTick;
         const due = Math.min(
             spec.berries,
@@ -267,7 +272,7 @@ export class HeroUltimate {
                 k,
             );
         }
-        if (rain.dropped >= spec.berries) state.rain = null;
+        if (rain.dropped >= spec.berries) this.rain = null;
     }
 
     static validateState(unit, state) {

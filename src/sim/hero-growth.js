@@ -18,9 +18,9 @@ import { LaunchRules } from './launch-rules.js';
 const GROWTH_KEYS = 'kills,level';
 // The Definition blocks an awakening may override, merged once per hero type on first use.
 const AWAKEN_BLOCKS = Object.freeze(['spinAttack', 'fruitAttack']);
-const AWAKENED = new Map();
 
 export class HeroGrowth {
+    static #awakened = new Map();
     // `base` with the fields of `patch` laid over it, nested plain objects merged field by field.
     static overlay(base, patch) {
         const out = { ...base };
@@ -34,15 +34,24 @@ export class HeroGrowth {
 
     static maxLevel = HERO_LEVEL_KILLS.length;
 
-    static initial() {
-        return { kills: 0, level: 1 };
+    constructor(state = { kills: 0, level: 1 }) {
+        Object.assign(this, state);
+    }
+    static atLevel(level) {
+        return new HeroGrowth({ kills: HERO_LEVEL_KILLS[level - 1], level });
+    }
+    static restoreSlots(slots) {
+        for (const side of slots)
+            for (const [type, state] of Object.entries(side))
+                if (state) side[type] = new HeroGrowth(state);
+        return slots;
     }
 
     static emptySlots(deck) {
         return Object.fromEntries(
             deck
                 .filter((type) => LaunchRules.isHeroType(type))
-                .map((type) => [type, this.initial()]),
+                .map((type) => [type, new HeroGrowth()]),
         );
     }
 
@@ -111,7 +120,7 @@ export class HeroGrowth {
         if (!unit.heroGrowth || !base) return base;
         const awaken = this.unlocked(unit, 'awaken');
         if (!awaken?.[block]) return base;
-        let blocks = AWAKENED.get(unit.type);
+        let blocks = HeroGrowth.#awakened.get(unit.type);
         if (!blocks) {
             blocks = {};
             for (const key of AWAKEN_BLOCKS)
@@ -120,7 +129,7 @@ export class HeroGrowth {
                         UnitDefinition.get(unit.type)[key],
                         awaken[key],
                     );
-            AWAKENED.set(unit.type, blocks);
+            HeroGrowth.#awakened.set(unit.type, blocks);
         }
         return blocks[block];
     }
@@ -146,17 +155,17 @@ export class HeroGrowth {
         const hero = sim.liveEntityRefById(sourceEntityId, 'unit')?.entity;
         const growth = hero?.heroGrowth;
         if (!growth || hero.side !== 1 - target.side || BlightBoss.subdued(hero)) return null;
-        growth.kills++;
-        this.levelUp(sim, hero, growth);
+        growth.countKill(sim, hero);
         return hero;
     }
 
-    static levelUp(sim, hero, growth) {
-        const level = this.levelFor(growth.kills);
-        if (level === growth.level) return;
-        growth.level = level;
+    countKill(sim, hero) {
+        this.kills++;
+        const level = HeroGrowth.levelFor(this.kills);
+        if (level === this.level) return;
+        this.level = level;
         // The full health rises to the new level's and the current health by the same amount.
-        const maxHp = this.maxHp(hero.type, level),
+        const maxHp = HeroGrowth.maxHp(hero.type, level),
             hpGain = hero.increaseHealthCapacity(maxHp);
         sim.events.push({
             type: 'heroLevelUp',
@@ -164,7 +173,7 @@ export class HeroGrowth {
             heroType: hero.type,
             unitId: hero.id,
             level,
-            kills: growth.kills,
+            kills: this.kills,
             hp: hero.hp,
             maxHp,
             hpGain,

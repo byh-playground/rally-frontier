@@ -649,7 +649,7 @@ export const WithFruitAttack = (Base) =>
                 ...(rain ? { damageClass: UnitDefinition.damageClass(this.type) } : {}),
             });
             // The passive puddle (HeroPassive `puddle`) stays where the lobbed berry came down.
-            if (!rain) HeroPassive.lobLanded(sim, this, x, y, impactHeightFP);
+            if (!rain) this.heroPassive?.lobLanded?.(sim, this, x, y, impactHeightFP);
             sim.events.push({
                 type: 'fruitBerryLand',
                 side: this.side,

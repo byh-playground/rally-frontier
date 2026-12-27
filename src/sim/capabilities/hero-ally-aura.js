@@ -45,14 +45,17 @@ export class HeroAllyAura {
         return Object.values(growth || {}).some((unlocks) => unlocks.allyAura);
     }
 
-    static initialState() {
-        return { refreshClock: null, regenClock: null, allyIds: [] };
+    constructor(state = { refreshClock: null, regenClock: null, allyIds: [] }) {
+        Object.assign(this, state);
     }
-
-    static endSortie(unit) {
-        if (unit.heroAura) unit.heroAura = this.initialState();
+    reset() {
+        this.refreshClock = this.regenClock = null;
+        this.allyIds = [];
     }
-
+    removeAlly(id) {
+        if (HeroAllyAura.hasId(this.allyIds, id))
+            this.allyIds = this.allyIds.filter((ally) => ally !== id);
+    }
     // Once per tick, right after the runtime indexes are rebuilt: each deployed hero with its aura unlocked
     // refreshes its targets when due, and heals them when its regen is due.
     static update(sim) {
@@ -65,34 +68,28 @@ export class HeroAllyAura {
                 if (!unit?.alive || !unit.heroAura || BlightBoss.subdued(unit)) continue;
                 const spec = HeroGrowth.unlocked(unit, 'allyAura');
                 if (!spec) continue;
-                const aura = unit.heroAura;
-                if (aura.refreshClock === null || sim.time.fires(aura.refreshClock, spec.refreshMs))
-                    aura.allyIds = this.query(sim, unit, spec.radius);
-                aura.refreshClock =
-                    aura.refreshClock === null
-                        ? 0
-                        : sim.time.every(aura.refreshClock, spec.refreshMs);
-                if (!spec.regen) continue;
-                if (
-                    aura.regenClock === null ||
-                    sim.time.fires(aura.regenClock, spec.regen.intervalMs)
-                )
-                    this.regen(sim, unit, aura.allyIds, spec.regen);
-                aura.regenClock =
-                    aura.regenClock === null
-                        ? 0
-                        : sim.time.every(aura.regenClock, spec.regen.intervalMs);
+                unit.heroAura.advance(sim, unit, spec);
             }
     }
 
+    advance(sim, unit, spec) {
+        if (this.refreshClock === null || sim.time.fires(this.refreshClock, spec.refreshMs))
+            this.allyIds = HeroAllyAura.query(sim, unit, spec.radius);
+        this.refreshClock =
+            this.refreshClock === null ? 0 : sim.time.every(this.refreshClock, spec.refreshMs);
+        if (!spec.regen) return;
+        if (this.regenClock === null || sim.time.fires(this.regenClock, spec.regen.intervalMs))
+            HeroAllyAura.regen(sim, unit, this.allyIds, spec.regen);
+        this.regenClock =
+            this.regenClock === null ? 0 : sim.time.every(this.regenClock, spec.regen.intervalMs);
+    }
     // A soldier left `side` (StrategySim.changeUnitSide): that side's hero auras drop it at once, not at their
     // next refresh.
     static forget(sim, side, id) {
         for (const type of LaunchRules.heroTypes) {
             const unitId = sim.heroes[side][type]?.unitId;
             const aura = unitId == null ? null : sim.unitById.get(unitId)?.heroAura;
-            if (aura && HeroAllyAura.hasId(aura.allyIds, id))
-                aura.allyIds = aura.allyIds.filter((ally) => ally !== id);
+            aura?.removeAlly(id);
         }
     }
 

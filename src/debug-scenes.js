@@ -35,7 +35,6 @@ import { SideGoal } from './sim/side-goal.js';
 import { SporeSac } from './sim/spore-sac.js';
 import { UnitDefinition } from './definitions/units.js';
 import { StableSerializationUtil } from './net/lobby-codec.js';
-import { RollingBody } from './sim/capabilities/rolling-body.js';
 import { UnitFlight } from './sim/capabilities/unit-flight.js';
 import { UnitBreathAttack } from './sim/capabilities/unit-breath-attack.js';
 import { UnitChainAttack } from './sim/capabilities/unit-chain-attack.js';
@@ -4210,7 +4209,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                     throw new Error(
                         `${scene} 장면의 heroLevel은 영웅에만, 1~${HERO_LEVEL_KILLS.length}로 씁니다.`,
                     );
-                sim.heroGrowth[0][type] = { kills: HERO_LEVEL_KILLS[level - 1], level };
+                sim.seedHeroLevel(0, type, level);
             }
             // `heroHp`: the hero waits at the cannons with this much health and comes out with it (HeroDeployment).
             if (params.heroHp !== undefined) {
