@@ -35,6 +35,26 @@ jobs:
                   while IFS= read -r -d '' file; do node --check "$file"; done < <(git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.js' '*.cjs' '*.mjs')
                   mapfile -d '' files < <(git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.js' '*.cjs' '*.mjs' '*.html' '*.css' '*.json' '*.md')
                   if (( ${#files[@]} )); then npx --no-install prettier --check --ignore-unknown "${files[@]}"; fi
+            - name: Verify changed matchmaking Worker against isolated local Durable Objects
+              if: github.event_name == 'pull_request'
+              shell: bash
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+                  RELAY_HEALTH_URL: http://127.0.0.1:8787/health
+              run: |
+                  if git diff --quiet "origin/$GITHUB_BASE_REF" HEAD -- server/matchmaking src/net/matchmaking-config.js; then exit 0; fi
+                  npm run prepare:matchmaking
+                  npm install --prefix "$RUNNER_TEMP/cf" --no-audit --no-fund wrangler@4.171.0
+                  "$RUNNER_TEMP/cf/node_modules/.bin/wrangler" dev --local --ip 127.0.0.1 --port 8787 --config server/matchmaking/wrangler.toml --var "BLOOM_RELAY_COMMIT:$GITHUB_SHA" >"$RUNNER_TEMP/relay.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" 2>/dev/null || true' EXIT
+                  for n in $(seq 1 60); do
+                    if curl -fsS "$RELAY_HEALTH_URL" >"$RUNNER_TEMP/relay-health.json"; then break; fi
+                    if ! kill -0 "$worker" 2>/dev/null; then cat "$RUNNER_TEMP/relay.log"; exit 1; fi
+                    sleep 1
+                  done
+                  node -e "const h=require(process.env.RUNNER_TEMP+'/relay-health.json'); if(h.commit!==process.env.GITHUB_SHA || h.available !== true) process.exit(1)"
+                  npm run smoke:matchmaking
             - name: Verify staged browser release
               if: github.event_name == 'pull_request'
               run: npm run build
