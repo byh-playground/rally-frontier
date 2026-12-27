@@ -1,12 +1,13 @@
 import { RallyGamekit } from '../core/gamekit.js';
 import { GRAIN_SPRITES } from '../render/grain-sprite-registry.js';
-export class GrainPortrait {
-    static grainPortrait(type, compiled, width = 160) {
+class GrainPortrait {
+    #images = new Map();
+    grainPortrait(type, compiled, width = 160) {
         const KEY = type + ':' + width;
-        if (!PORTRAITS.has(KEY)) {
-            PORTRAITS.set(KEY, GrainPortrait.renderPortrait(type, compiled, width));
+        if (!this.#images.has(KEY)) {
+            this.#images.set(KEY, GrainPortrait.renderPortrait(type, compiled, width));
         }
-        return PORTRAITS.get(KEY);
+        return this.#images.get(KEY);
     }
     static async renderPortrait(type, compiled, width) {
         const sprite = GRAIN_SPRITES[type];
@@ -30,4 +31,4 @@ export class GrainPortrait {
 const { drawFacePaths } = RallyGamekit;
 
 // Title and card portraits use the same artwork as the battlefield.
-const PORTRAITS = new Map();
+export const grainPortraits = new GrainPortrait();

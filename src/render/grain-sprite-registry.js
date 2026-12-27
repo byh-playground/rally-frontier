@@ -5,13 +5,13 @@
 // bundle carries all sprites in its shared chunks instead of one dynamic
 // chunk request per unit at boot.
 import { UNITS } from '../units/index.js';
-import { loadBlackFogImage } from './black-fog-look.js';
-import { loadBowlingBallImage } from './bowling-ball-image.js';
-import { loadPaintedShellImage } from './painted-shells.js';
+import { BlackFogLook } from './black-fog-look.js';
+import { BowlingBallArt } from './bowling-ball-image.js';
+import { PaintedShells } from './painted-shells.js';
 
 // The other boot art loaders ride this module's chunk: gamekit.js imports
 // the registry once instead of four separate dynamic chunks at boot.
-export { loadBlackFogImage, loadBowlingBallImage, loadPaintedShellImage };
+
 import { SPRITE as WatermelonSprite } from '../units/watermelon/sprite.js';
 import { SPRITE as BananaSprite } from '../units/banana/sprite.js';
 import { SPRITE as GrapeSprite } from '../units/grape/sprite.js';
@@ -39,6 +39,31 @@ import { SPRITE as WalnutSprite } from '../units/walnut/sprite.js';
 import { SPRITE as GinkgoSprite } from '../units/ginkgo/sprite.js';
 import { SPRITE as PlumSprite } from '../units/plum/sprite.js';
 import { SPRITE as PineNutSprite } from '../units/pine-nut/sprite.js';
+class GrainSpriteRegistry {
+    contracts = {};
+    // `boot` is the GameKit startup progress: one item per sprite source. Sources load concurrently;
+    // cards that share a loader (the two beans) share one canvas and one atlas allocation.
+    async loadGrainSpriteCanvases(boot) {
+        UNITS.forEach((card, index) => (this.contracts[card.id] = SPECS[index]));
+        Object.freeze(this.contracts);
+        const loaders = [...new Set(SPECS.map((spec) => spec.load))];
+        boot.begin('sprites', loaders.length);
+        const canvases = new Map(
+            await Promise.all(
+                loaders.map(async (load) => {
+                    const canvas = await load();
+                    boot.advance('sprites');
+                    return [load, canvas];
+                }),
+            ),
+        );
+        return Object.freeze(
+            Object.fromEntries(
+                UNITS.map((card, index) => [card.id, canvases.get(SPECS[index].load)]),
+            ),
+        );
+    }
+}
 
 const SPECS = Object.freeze([
     WatermelonSprite,
@@ -72,25 +97,7 @@ const SPECS = Object.freeze([
 if (SPECS.length !== UNITS.length) throw new Error('Sprite registry must cover every unit');
 
 // Filled once by loadGrainSpriteCanvases before any renderer, portrait or showcase reads it.
-export const GRAIN_SPRITES = {};
+export const grainSprites = new GrainSpriteRegistry();
+export const GRAIN_SPRITES = grainSprites.contracts;
 
-// `boot` is the GameKit startup progress: one item per sprite source. Sources load concurrently;
-// cards that share a loader (the two beans) share one canvas and one atlas allocation.
-export async function loadGrainSpriteCanvases(boot) {
-    UNITS.forEach((card, index) => (GRAIN_SPRITES[card.id] = SPECS[index]));
-    Object.freeze(GRAIN_SPRITES);
-    const loaders = [...new Set(SPECS.map((spec) => spec.load))];
-    boot.begin('sprites', loaders.length);
-    const canvases = new Map(
-        await Promise.all(
-            loaders.map(async (load) => {
-                const canvas = await load();
-                boot.advance('sprites');
-                return [load, canvas];
-            }),
-        ),
-    );
-    return Object.freeze(
-        Object.fromEntries(UNITS.map((card, index) => [card.id, canvases.get(SPECS[index].load)])),
-    );
-}
+export { BlackFogLook, BowlingBallArt, PaintedShells };

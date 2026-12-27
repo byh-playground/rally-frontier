@@ -33,51 +33,48 @@ export class UnitMotionLook {
         return contactAgeMs >= 0 ? SWING_END_MS + contactAgeMs : null;
     }
 
-    static createState() {
-        return {
-            lean: 0,
-            leanV: 0,
-            squash: 0,
-            squashV: 0,
-            push: 0,
-            pushV: 0,
-            at: null,
-            moving: false,
-            x: 0,
-            z: 0,
-            walked: 0,
-        };
-    }
+    lean = 0;
+    leanV = 0;
+    squash = 0;
+    squashV = 0;
+    push = 0;
+    pushV = 0;
+    at = null;
+    moving = false;
+    x = 0;
+    z = 0;
+    walked = 0;
 
     // Advances one unit's springs and walked distance to `now`. `heading` is the screen side it moves to (-1|0|1).
-    static advance(state, now, x, z, moving, heading) {
-        const gap = state.at === null ? Infinity : now - state.at;
+    advance(now, x, z, moving, heading) {
+        const gap = this.at === null ? Infinity : now - this.at;
         if (gap < 0 || gap > REST_AFTER_MS) {
-            state.lean = state.leanV = state.squash = state.squashV = state.push = state.pushV = 0;
+            this.lean = this.leanV = this.squash = this.squashV = this.push = this.pushV = 0;
         } else {
-            const step = Math.hypot(x - state.x, z - state.z);
-            if (step < STRIDE_LIMIT) state.walked += step;
+            const step = Math.hypot(x - this.x, z - this.z);
+            if (step < STRIDE_LIMIT) this.walked += step;
             // Setting off stretches the body, stopping squashes it.
-            if (moving !== state.moving) state.squashV += moving ? -1.6 : 2.4;
+            if (moving !== this.moving) this.squashV += moving ? -1.6 : 2.4;
             const target = moving ? WALK_LEAN * heading : 0;
             let left = gap / 1000;
             while (left > 0) {
                 const dt = Math.min(STEP_S, left);
                 left -= dt;
-                state.leanV +=
-                    this.acceleration(SPRINGS.lean, target - state.lean, state.leanV) * dt;
-                state.lean += state.leanV * dt;
-                state.squashV +=
-                    this.acceleration(SPRINGS.squash, 0 - state.squash, state.squashV) * dt;
-                state.squash += state.squashV * dt;
-                state.pushV += this.acceleration(SPRINGS.push, 0 - state.push, state.pushV) * dt;
-                state.push += state.pushV * dt;
+                this.leanV +=
+                    UnitMotionLook.acceleration(SPRINGS.lean, target - this.lean, this.leanV) * dt;
+                this.lean += this.leanV * dt;
+                this.squashV +=
+                    UnitMotionLook.acceleration(SPRINGS.squash, 0 - this.squash, this.squashV) * dt;
+                this.squash += this.squashV * dt;
+                this.pushV +=
+                    UnitMotionLook.acceleration(SPRINGS.push, 0 - this.push, this.pushV) * dt;
+                this.push += this.pushV * dt;
             }
         }
-        state.at = now;
-        state.x = x;
-        state.z = z;
-        state.moving = moving;
+        this.at = now;
+        this.x = x;
+        this.z = z;
+        this.moving = moving;
     }
 
     static acceleration({ stiffness, damping }, displacement, velocity) {
@@ -85,51 +82,40 @@ export class UnitMotionLook {
     }
 
     // Its own blow lands: a lunge toward the target (`dir`: screen side).
-    static strike(state, dir, lunge = 1) {
-        state.pushV += dir * 380 * lunge;
-        state.squashV -= 3;
-        state.leanV += dir * 3;
+    strike(dir, lunge = 1) {
+        this.pushV += dir * 380 * lunge;
+        this.squashV -= 3;
+        this.leanV += dir * 3;
     }
 
     // It is hit by a blow travelling to screen side `dir`.
     // `strength` below 1 for a light blow (a pellet).
-    static struck(state, dir, strength = 1) {
-        state.pushV += dir * 190 * strength;
-        state.squashV += 3.2 * strength;
-        state.leanV += dir * 3.5 * strength;
+    struck(dir, strength = 1) {
+        this.pushV += dir * 190 * strength;
+        this.squashV += 3.2 * strength;
+        this.leanV += dir * 3.5 * strength;
     }
 
     // `cycleMs`: the length of this rig's walk clip.
     // The height of a hop (0..1) for art with no walk clip of its own (`bob`): one hop per half stride.
-    static hop(state) {
-        return Math.abs(Math.sin((state.walked / STRIDE) * Math.PI * 2));
+    hop() {
+        return Math.abs(Math.sin((this.walked / STRIDE) * Math.PI * 2));
     }
 
-    static walkMs(state, cycleMs = WALK_CYCLE_MS) {
-        return ((state.walked / STRIDE) * cycleMs) % cycleMs;
+    walkMs(cycleMs = WALK_CYCLE_MS) {
+        return ((this.walked / STRIDE) * cycleMs) % cycleMs;
     }
 
     // Applies the springs to a sprite matrix [a, b, c, d, e, f] about the ground point (gx, gy) on screen.
     // `unit` is the screen size of one push step.
     // `brace` 0..1: how far into its windup it is; it crouches and draws back from the target (`side`).
     // `reach`: how far it is thrown toward the target just after its blow lands, in push steps.
-    static compose(
-        m,
-        gx,
-        gy,
-        state,
-        unit,
-        brace = 0,
-        side = 1,
-        reach = 0,
-        lift = 0,
-        braced = false,
-    ) {
+    compose(m, gx, gy, unit, brace = 0, side = 1, reach = 0, lift = 0, braced = false) {
         const drawn = brace * brace,
             limit = braced ? SQUASH_LIMIT / 2 : SQUASH_LIMIT,
-            squash = Math.max(-limit, Math.min(limit, state.squash + 0.16 * drawn)),
-            reactionLean = braced ? Math.max(-0.12, Math.min(0.12, state.lean)) : state.lean,
-            push = braced ? Math.max(-6, Math.min(6, state.push)) : state.push,
+            squash = Math.max(-limit, Math.min(limit, this.squash + 0.16 * drawn)),
+            reactionLean = braced ? Math.max(-0.12, Math.min(0.12, this.lean)) : this.lean,
+            push = braced ? Math.max(-6, Math.min(6, this.push)) : this.push,
             lean = reactionLean - side * 0.2 * drawn,
             cos = Math.cos(lean),
             sin = Math.sin(lean),

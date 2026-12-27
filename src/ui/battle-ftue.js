@@ -1,4 +1,4 @@
-import { msg, t } from '../i18n/locale.js';
+import { RallyLocale } from '../i18n/locale.js';
 import { LaunchRules } from '../sim/launch-rules.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { CAPTURE_RADIUS } from '../definitions/combat-rules.js';
@@ -18,16 +18,16 @@ export class BattleGuide {
                 : 'charging';
         const label =
             phase === 'overheated'
-                ? t('과열 · 발사 불가')
+                ? RallyLocale.t('과열 · 발사 불가')
                 : target === 'capture'
-                  ? t('거점으로 집결 · 떼기')
+                  ? RallyLocale.t('거점으로 집결 · 떼기')
                   : phase === 'full'
                     ? target === 'capture-miss'
-                        ? t('거점 범위 밖')
-                        : t('최대 · 지금 떼기')
+                        ? RallyLocale.t('거점 범위 밖')
+                        : RallyLocale.t('최대 · 지금 떼기')
                     : phase === 'target'
-                      ? t('표적 조준 · 떼기')
-                      : msg('충전 {0}%', Math.floor(power * 100));
+                      ? RallyLocale.t('표적 조준 · 떼기')
+                      : RallyLocale.msg('충전 {0}%', Math.floor(power * 100));
         return { power, phase, label };
     }
     static pointOf(s, id) {
@@ -42,8 +42,8 @@ export class BattleGuide {
         if (building?.construction && building.side === side)
             label =
                 s.wallet[side] <= 0
-                    ? t('식량 대기 · 건설 재개')
-                    : msg(
+                    ? RallyLocale.t('식량 대기 · 건설 재개')
+                    : RallyLocale.msg(
                           '건설 {0}%',
                           Math.floor(ConstructionRules.progress(building.construction) * 100),
                       );
@@ -62,8 +62,11 @@ export class BattleGuide {
                     kind: 'practice',
                     label:
                         stage.id === 'paddy-first-shot' && !s.launchStats?.launches?.[side]
-                            ? t('표적 쪽을 꾹 누르기')
-                            : msg('{0}로 표적 공격', t(UnitDefinition.get(practice.card).name)),
+                            ? RallyLocale.t('표적 쪽을 꾹 누르기')
+                            : RallyLocale.msg(
+                                  '{0}로 표적 공격',
+                                  RallyLocale.t(UnitDefinition.get(practice.card).name),
+                              ),
                 };
             const id = practice.built ?? practice.clamp ?? practice.building;
             return BattleGuide.pointGuide(
@@ -71,7 +74,7 @@ export class BattleGuide {
                 BattleGuide.pointOf(s, id),
                 side,
                 'practice',
-                t('연습 목표'),
+                RallyLocale.t('연습 목표'),
             );
         }
         if (stage.mission?.firstCapture && !s.campaignMission?.firstCaptureComplete) {
@@ -80,10 +83,10 @@ export class BattleGuide {
             const captureAim = point.owner == null && point.enabled;
             const label =
                 point.owner != null && point.owner !== side
-                    ? t('적 거점 공격')
+                    ? RallyLocale.t('적 거점 공격')
                     : captureAim
-                      ? t('거점 쪽을 꾹 누르기')
-                      : t('병력 보내기');
+                      ? RallyLocale.t('거점 쪽을 꾹 누르기')
+                      : RallyLocale.t('병력 보내기');
             return {
                 ...BattleGuide.pointGuide(s, point, side, 'capture', label),
                 captureAim,
@@ -103,7 +106,13 @@ export class BattleGuide {
                         unit.harvestJob?.pointId === point.id,
                 );
                 if (gathering)
-                    return BattleGuide.pointGuide(s, point, side, 'harvest', t('식량 운반 중'));
+                    return BattleGuide.pointGuide(
+                        s,
+                        point,
+                        side,
+                        'harvest',
+                        RallyLocale.t('식량 운반 중'),
+                    );
                 const troopsNearby = s.units?.some(
                     (unit) =>
                         unit.side === side &&
@@ -111,15 +120,33 @@ export class BattleGuide {
                         (unit.x - point.x) ** 2 + (unit.y - point.y) ** 2 <= CAPTURE_RADIUS ** 2,
                 );
                 return troopsNearby
-                    ? BattleGuide.pointGuide(s, point, side, 'harvest', t('식량 준비 중'))
-                    : BattleGuide.pointGuide(s, point, side, 'capture', t('병력 보내기'));
+                    ? BattleGuide.pointGuide(
+                          s,
+                          point,
+                          side,
+                          'harvest',
+                          RallyLocale.t('식량 준비 중'),
+                      )
+                    : BattleGuide.pointGuide(
+                          s,
+                          point,
+                          side,
+                          'capture',
+                          RallyLocale.t('병력 보내기'),
+                      );
             }
             const enemy = s.buildings?.find(
                 (b) =>
                     b.side !== side && b.alive !== false && BuildingDefinition.isMainBase(b.type),
             );
             if (enemy)
-                return { id: enemy.id, x: enemy.x, y: enemy.y, kind: 'base', label: t('적 본진') };
+                return {
+                    id: enemy.id,
+                    x: enemy.x,
+                    y: enemy.y,
+                    kind: 'base',
+                    label: RallyLocale.t('적 본진'),
+                };
         }
         return null;
     }
@@ -136,7 +163,7 @@ export class BattleGuide {
                 nearest = point;
             }
         }
-        return BattleGuide.pointGuide(s, nearest, side, 'oil', t('기름 거점'));
+        return BattleGuide.pointGuide(s, nearest, side, 'oil', RallyLocale.t('기름 거점'));
     }
     // Compact silhouettes are generated from the same volley geometry as the aiming rings.
     // Single ordinary shells need no badge. No extra card row or new gameplay data.
@@ -286,7 +313,7 @@ export class BattleFtue {
         marker.toggleAttribute('data-edge', edge);
         marker.tabIndex = edge ? 0 : -1;
         marker.setAttribute('aria-hidden', String(!edge));
-        const label = edge ? msg('{0} · 이동', target.label) : target.label;
+        const label = edge ? RallyLocale.msg('{0} · 이동', target.label) : target.label;
         if (marker.dataset.label !== label) {
             marker.dataset.label = label;
             marker.querySelector('span').textContent = label;

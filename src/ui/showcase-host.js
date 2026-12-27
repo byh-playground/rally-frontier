@@ -59,7 +59,7 @@ class ShowcasePlayback {
     static async prepare({ surface, scene, signal, present }) {
         let prepare = TitleSceneDirection.prepareTitleScenes;
         if (scene.kind !== 'title')
-            prepare = (await import('./unit-showcase.js')).prepareUnitShowcase;
+            prepare = (await import('./unit-showcase.js')).UnitShowcase.prepareUnitShowcase;
         signal.throwIfAborted();
         const playback = new ShowcasePlayback(surface, scene, present);
         const { renderer } = surface;

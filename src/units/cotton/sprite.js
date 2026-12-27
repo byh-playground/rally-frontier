@@ -1,5 +1,5 @@
 import { SpriteActor } from '../../render/sprite-actor.js';
-import { fetchArt } from '../../core/required-asset.js';
+import { RequiredAsset } from '../../core/required-asset.js';
 // The cotton (assets/sprites/cotton/parts.svg, approved sheet G1, docs/handoff/cotton-art). A rice-family figure in
 // the sticky rice's format: the ground between its feet is the origin, its height (stem tip to ground, 203.4 sheet
 // units) is 0.94 of rice's 343.5. Walk, idle, attack and hurt follow the sticky rice's poses. While it channels its
@@ -27,7 +27,7 @@ class CottonPose {
 
 class CottonSpriteAssets {
     static async readAsset(name) {
-        const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
+        const response = await RequiredAsset.fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
         if (!response.ok) throw new Error('목화솜 스프라이트를 불러오지 못했습니다: ' + name);
         return response;
     }

@@ -139,28 +139,6 @@ export class TitleSceneDirection {
         });
         launch(6, 0, cannon, 'corn', impact);
         launch(6, 1, guestCannon, 'corn', { x: 2342, y: 2626 });
-        let opening;
-        const openingShot = (ticks, renderer) => {
-            const start = { x: cannon.x, y: cannon.y, zoom: 2.2 };
-            const age = ticks - (opening?.tick ?? Infinity);
-            if (!(age >= 2)) return start;
-            const shell = renderer.snapshot.projectiles.find(
-                (projectile) => projectile.id === opening.fire.projectileId,
-            );
-            const point = shell && renderer.resolveRenderWorldPosition(shell, 'projectile');
-            const x = point?.x ?? opening.impact?.x ?? opening.fire.aimX;
-            const y = point?.z ?? opening.impact?.y ?? opening.fire.aimY;
-            const terrain = sim.world.terrain.surfaces;
-            const height = point?.y ?? terrain.heightAt(x, y);
-            const startHeight = terrain.heightAt(start.x, start.y);
-            const k = TitleSceneDirection.smooth((age - 2) / 4);
-            return {
-                x: start.x + (x - start.x) * k,
-                y: start.y + (y - start.y) * k,
-                zoom: 2.2 + (1.35 - 2.2) * k,
-                height: startHeight + (height - startHeight) * k,
-            };
-        };
 
         // Shot 1: a loose fight out on the east flank. Three coconuts set off far out on three sides of the host's half
         // (left, below, lower right) and come in near full speed, one after another, into the enemy ranks. A coconut
@@ -218,30 +196,10 @@ export class TitleSceneDirection {
         launch(70, 0, cannon, 'peanut', TitleSceneDirection.along(outpost, back, 150));
         launch(84, 0, cannon, 'rice', { x: 1840, y: 2380 });
 
-        return {
-            sim,
-            placements,
-            shots: [
-                openingShot,
-                () => ({ ...TitleSceneDirection.along(flank, charge, -50), zoom: 1.25 }),
-                () => ({ x: 1885, y: 2310, zoom: 1.65 }),
-            ],
-            // Called after every battle tick: catches the opening shell's launch and landing for its camera.
-            watch(tick) {
-                if (tick === 1) opening = null;
-                for (const event of sim.events) {
-                    if (!opening && event.type === 'launchFire' && event.cannonId === cannon.id)
-                        opening = { fire: event, tick };
-                    else if (
-                        opening &&
-                        !opening.impact &&
-                        event.type === 'launchImpact' &&
-                        event.projectileId === opening.fire.projectileId
-                    )
-                        opening.impact = event;
-                }
-            },
-        };
+        return new TitleBattle(sim, cannon, placements, [
+            () => ({ ...TitleSceneDirection.along(flank, charge, -50), zoom: 1.25 }),
+            () => ({ x: 1885, y: 2310, zoom: 1.65 }),
+        ]);
     }
     /**
      * Prepares the title battle, looping. `advanceTick` steps the sim (the debug host times it); the returned handle
@@ -364,3 +322,49 @@ const ASSAULT = Object.freeze(['redbean', 'rice', 'popcorn', 'chestnut', 'pea', 
 
 // The R2 low-discrepancy sequence: evenly spread points that never line up in rows.
 const R2 = Object.freeze([0.7548776662466927, 0.5698402909980532]);
+
+class TitleBattle {
+    #cannon;
+    #opening;
+    constructor(sim, cannon, placements, shots) {
+        this.sim = sim;
+        this.#cannon = cannon;
+        this.placements = placements;
+        this.shots = [(ticks, r) => this.openingShot(ticks, r), ...shots];
+    }
+    openingShot(ticks, renderer) {
+        const start = { x: this.#cannon.x, y: this.#cannon.y, zoom: 2.2 };
+        const age = ticks - (this.#opening?.tick ?? Infinity);
+        if (!(age >= 2)) return start;
+        const shell = renderer.snapshot.projectiles.find(
+            (projectile) => projectile.id === this.#opening.fire.projectileId,
+        );
+        const point = shell && renderer.resolveRenderWorldPosition(shell, 'projectile');
+        const x = point?.x ?? this.#opening.impact?.x ?? this.#opening.fire.aimX;
+        const y = point?.z ?? this.#opening.impact?.y ?? this.#opening.fire.aimY;
+        const terrain = this.sim.world.terrain.surfaces;
+        const height = point?.y ?? terrain.heightAt(x, y);
+        const startHeight = terrain.heightAt(start.x, start.y);
+        const k = TitleSceneDirection.smooth((age - 2) / 4);
+        return {
+            x: start.x + (x - start.x) * k,
+            y: start.y + (y - start.y) * k,
+            zoom: 2.2 + (1.35 - 2.2) * k,
+            height: startHeight + (height - startHeight) * k,
+        };
+    }
+    watch(tick) {
+        if (tick === 1) this.#opening = null;
+        for (const event of this.sim.events) {
+            if (!this.#opening && event.type === 'launchFire' && event.cannonId === this.#cannon.id)
+                this.#opening = { fire: event, tick };
+            else if (
+                this.#opening &&
+                !this.#opening.impact &&
+                event.type === 'launchImpact' &&
+                event.projectileId === this.#opening.fire.projectileId
+            )
+                this.#opening.impact = event;
+        }
+    }
+}

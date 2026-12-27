@@ -44,7 +44,7 @@ import { StrategySim } from './sim/strategy-sim.js';
 import { ShowcaseSurface } from './ui/showcase-host.js';
 import { SimScene } from './ui/sim-scene.js';
 import { TitleSceneDirection } from './ui/title-scenes.js';
-import { prepareUnitShowcase } from './ui/unit-showcase.js';
+import { UnitShowcase } from './ui/unit-showcase.js';
 
 // The virtual clock starts here, so absolute-time animation is the same on every open. A page must open its
 // scene before this much real time has passed, or a published presentation time would run backwards.
@@ -4869,7 +4869,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
             const type = params.unit;
             const stage = openStage(undefined, undefined, params.theme);
             return host(stage, 'card', params, (advanceTick, onError) =>
-                prepareUnitShowcase({
+                UnitShowcase.prepareUnitShowcase({
                     renderer: stage.renderer,
                     createScenario,
                     FramePresentationView,

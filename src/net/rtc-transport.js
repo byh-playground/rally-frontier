@@ -5,7 +5,19 @@ import { recoveryFlight } from '../diagnostics/recovery-flight-recorder.js';
 import { LobbyControlCodec } from './lobby-codec.js';
 import { P2P_CONNECT_ATTEMPT_TIMEOUT_MS } from '../core/session-timing.js';
 import { PRODUCT_VERSION } from '../core/product-version.js';
-import { msg, t } from '../i18n/locale.js';
+import { RallyLocale } from '../i18n/locale.js';
+export class RtcTransport {
+    // A local (same page) match is addressed by a four-digit code derived from its token.
+    static localRoomCode(token) {
+        let h = 2166136261 >>> 0;
+        const text = String(token);
+        for (let i = 0; i < text.length; i++) {
+            h ^= text.charCodeAt(i);
+            h = Math.imul(h, 16777619) >>> 0;
+        }
+        return String(h % 10000).padStart(4, '0');
+    }
+}
 
 const RALLY_NOSTR_NAMESPACE = 'ssalkongpang';
 const RALLY_NOSTR_RELAYS = ['wss://nos.lol', 'wss://relay.damus.io', 'wss://relay.snort.social'];
@@ -25,17 +37,6 @@ const GUEST_PROFILE_KIND = 'guest-profile';
 const GUEST_PROFILE_TIMEOUT_MS = 1500;
 // Give the reliable app channel a short window to deliver a deliberately sent exit before closing the peer.
 const ONLINE_EXIT_FLUSH_MS = 500;
-
-// A local (same page) match is addressed by a four-digit code derived from its token.
-function localRoomCode(token) {
-    let h = 2166136261 >>> 0;
-    const text = String(token);
-    for (let i = 0; i < text.length; i++) {
-        h ^= text.charCodeAt(i);
-        h = Math.imul(h, 16777619) >>> 0;
-    }
-    return String(h % 10000).padStart(4, '0');
-}
 
 class RoomTransport {
     constructor(
@@ -88,7 +89,7 @@ class RoomTransport {
         ) {
             this.onError({
                 type: 'nostr-module-unavailable',
-                message: t('온라인 연결을 준비하지 못했어요.'),
+                message: RallyLocale.t('온라인 연결을 준비하지 못했어요.'),
             });
             return false;
         }
@@ -97,7 +98,7 @@ class RoomTransport {
             room = await netcode.createNostrRoom({
                 signal: controller.signal,
                 role: this.role === 'guest' ? 'join' : 'host',
-                room: local ? localRoomCode(this.roomCode) : String(this.roomCode),
+                room: local ? RtcTransport.localRoomCode(this.roomCode) : String(this.roomCode),
                 namespace: this.matchNamespace ?? RALLY_NOSTR_NAMESPACE,
                 version: PRODUCT_VERSION,
                 relays: this.signalerFactory ? [] : RALLY_NOSTR_RELAYS,
@@ -117,7 +118,9 @@ class RoomTransport {
                     type: error?.code || 'room-create-failed',
                     message:
                         error?.code === 'room-in-use'
-                            ? t('이미 사용 중인 방 코드예요. 다른 코드로 다시 만들어 주세요.')
+                            ? RallyLocale.t(
+                                  '이미 사용 중인 방 코드예요. 다른 코드로 다시 만들어 주세요.',
+                              )
                             : String(error?.message || error),
                     error,
                 });
@@ -180,7 +183,7 @@ class RoomTransport {
             this.onError({
                 type: event.code || 'room-error',
                 nonFatal: true,
-                message: t(
+                message: RallyLocale.t(
                     String(event.error?.message || event.message || event.code || '연결 오류'),
                 ),
                 error: event.error,
@@ -215,10 +218,10 @@ class RoomTransport {
             nonFatal: true,
             expectedVersion: PRODUCT_VERSION,
             remoteVersion: remote,
-            message: msg(
+            message: RallyLocale.msg(
                 '게임 버전이 달라요. 내 v{0} / 상대 {1}. 양쪽 모두 같은 최신 게임으로 새로고침하세요.',
                 PRODUCT_VERSION,
-                remote ?? t('확인 불가'),
+                remote ?? RallyLocale.t('확인 불가'),
             ),
         });
     }

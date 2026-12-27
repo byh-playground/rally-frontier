@@ -1,6 +1,6 @@
 // The active view and the network module loader.
 import { LogUtil, UiController, UiRegistry } from '../main.js';
-import { msg, t } from '../i18n/locale.js';
+import { RallyLocale } from '../i18n/locale.js';
 
 /* Mutable state ownership: each cohesive runtime/presentation concern owns its state. */
 
@@ -31,17 +31,17 @@ class NetworkModuleLoader {
             return true;
         }
         NetworkModuleLoader.networkLoadState = 'error';
-        NetworkModuleLoader.networkLoadError = t('온라인 연결을 준비하지 못했어요.');
+        NetworkModuleLoader.networkLoadError = RallyLocale.t('온라인 연결을 준비하지 못했어요.');
         LogUtil.status('온라인 네트워크 모듈 준비 실패');
         if (UiRegistry.refs.createDialog.open) {
-            UiRegistry.refs.createStatus.textContent = msg(
+            UiRegistry.refs.createStatus.textContent = RallyLocale.msg(
                 '{0} 새로고침해 최신 게임을 열어 주세요.',
                 NetworkModuleLoader.networkLoadError,
             );
             UiController.setElementVisible(UiRegistry.refs.createRetry, true);
         }
         if (UiRegistry.refs.joinDialog.open)
-            UiRegistry.refs.joinError.textContent = msg(
+            UiRegistry.refs.joinError.textContent = RallyLocale.msg(
                 '{0} 새로고침해 최신 게임을 열어 주세요.',
                 NetworkModuleLoader.networkLoadError,
             );

@@ -100,9 +100,13 @@ test('Pages artifact bundles both executable entries and preserves assets and re
         'session-modules.bin',
         'simulation-host-worker.js',
     ]);
-    const { decodeGamekitBundle, moduleFiles } = require('../src/core/gamekit-release.js');
-    const bundle = decodeGamekitBundle(fs.readFileSync(path.join(sdkDir, 'modules.bin')));
-    const session = decodeGamekitBundle(fs.readFileSync(path.join(sdkDir, 'session-modules.bin')));
+    const { GamekitRelease, moduleFiles } = require('../src/core/gamekit-release.js');
+    const bundle = GamekitRelease.decodeGamekitBundle(
+        fs.readFileSync(path.join(sdkDir, 'modules.bin')),
+    );
+    const session = GamekitRelease.decodeGamekitBundle(
+        fs.readFileSync(path.join(sdkDir, 'session-modules.bin')),
+    );
     assert.deepEqual(session.get('input').bytes, bundle.get('input').bytes);
     assert.deepEqual(
         [...bundle.keys()].sort(),

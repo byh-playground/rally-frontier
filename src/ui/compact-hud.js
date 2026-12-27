@@ -1,4 +1,4 @@
-import { msg, t } from '../i18n/locale.js';
+import { RallyLocale } from '../i18n/locale.js';
 import { RESOURCES } from './resource-display.js';
 
 // Live-only screen layout. Game state and commands remain owned by LaunchPresentation / the sim.
@@ -98,7 +98,10 @@ export class CompactHud {
         this.mapExpanded = !!this.mode && open;
         this.root.toggleAttribute('data-map-expanded', this.mapExpanded);
         this.map.setAttribute('aria-pressed', String(this.mapExpanded));
-        this.map.setAttribute('aria-label', t(this.mapExpanded ? '미니맵 축소' : '미니맵 확대'));
+        this.map.setAttribute(
+            'aria-label',
+            RallyLocale.t(this.mapExpanded ? '미니맵 축소' : '미니맵 확대'),
+        );
         this.map.textContent = this.mapExpanded ? '↙' : '↗';
         requestAnimationFrame(() => this.redrawMinimap());
     }
@@ -113,11 +116,11 @@ export class CompactHud {
         this.summary[2].toggleAttribute('data-limit', total >= limit);
         this.wallet.setAttribute(
             'aria-label',
-            msg(
+            RallyLocale.msg(
                 '자원과 인구 상세 · {0} · {1} · {2}',
-                `${t(RESOURCES[0].name)} ${balance.basic}`,
-                `${t(RESOURCES[1].name)} ${balance.premium}`,
-                msg('인구 {0} / {1}{2}', total, limit, ''),
+                `${RallyLocale.t(RESOURCES[0].name)} ${balance.basic}`,
+                `${RallyLocale.t(RESOURCES[1].name)} ${balance.premium}`,
+                RallyLocale.msg('인구 {0} / {1}{2}', total, limit, ''),
             ),
         );
     }

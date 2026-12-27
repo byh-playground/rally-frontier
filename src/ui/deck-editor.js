@@ -1,4 +1,4 @@
-import { msg, t } from '../i18n/locale.js';
+import { RallyLocale } from '../i18n/locale.js';
 import { ResourceDisplay } from './resource-display.js';
 
 // Saved player loadouts are local preferences (the decks record of src/ui/player-saves.js);
@@ -29,14 +29,14 @@ export class DeckEditor {
         this.starter = starter;
         this.limit = limit;
         this.heroLimit = heroLimit;
-        this.nameOf = (type) => t(nameOf(type));
+        this.nameOf = (type) => RallyLocale.t(nameOf(type));
         this.statsOf = statsOf;
         this.portraitOf = portraitOf;
         this.infoOf = infoOf;
         this.renderDetails = renderDetails;
         this.isUnlocked = isUnlocked;
         this.isTemporary = isTemporary;
-        this.unlockHint = (type) => t(unlockHint(type));
+        this.unlockHint = (type) => RallyLocale.t(unlockHint(type));
         this.store = store;
         this.filter = 'grain';
         this.selectedSlot = null;
@@ -148,13 +148,13 @@ export class DeckEditor {
     static refresh() {
         const deck = this.getDeck(),
             tabs = document.getElementById('deckTabs');
-        document.getElementById('deckSummary').textContent = msg(
+        document.getElementById('deckSummary').textContent = RallyLocale.msg(
             '덱 {0} · {1}/{2}칸',
             this.state.selected + 1,
             deck.length,
             this.limit,
         );
-        document.getElementById('deckCount').textContent = msg(
+        document.getElementById('deckCount').textContent = RallyLocale.msg(
             '{0} / {1}칸',
             deck.length,
             this.limit,
@@ -163,7 +163,7 @@ export class DeckEditor {
         for (let index = 0; index < DECK_COUNT; index++) {
             const button = document.createElement('button');
             button.type = 'button';
-            button.textContent = msg('덱 {0}', index + 1);
+            button.textContent = RallyLocale.msg('덱 {0}', index + 1);
             button.dataset.deckIndex = String(index);
             button.setAttribute('aria-pressed', String(index === this.state.selected));
             button.addEventListener('click', () => {
@@ -193,12 +193,12 @@ export class DeckEditor {
         button.type = 'button';
         button.className = 'launch-card-info deck-card-info';
         button.dataset.deckCardInfo = type;
-        button.setAttribute('aria-label', msg('{0} 상세', this.nameOf(type)));
+        button.setAttribute('aria-label', RallyLocale.msg('{0} 상세', this.nameOf(type)));
         button.setAttribute('aria-haspopup', 'dialog');
         button.textContent = 'i';
         button.addEventListener('click', () => {
             this.detailTrigger = button;
-            this.details.setAttribute('aria-label', msg('{0} 상세', this.nameOf(type)));
+            this.details.setAttribute('aria-label', RallyLocale.msg('{0} 상세', this.nameOf(type)));
             this.closeDetails = this.renderDetails(type, this.detailsContent);
             this.details.showModal();
             this.detailsContent.querySelector('[data-sheet-close]')?.focus();
@@ -222,7 +222,7 @@ export class DeckEditor {
                 slot.toggleAttribute('data-hero', this.heroes().includes(type));
                 slot.setAttribute(
                     'aria-label',
-                    msg('{0}번 칸 {1} · 덱에서 제외', index + 1, this.nameOf(type)),
+                    RallyLocale.msg('{0}번 칸 {1} · 덱에서 제외', index + 1, this.nameOf(type)),
                 );
                 const name = document.createElement('span');
                 name.textContent = this.nameOf(type);
@@ -230,8 +230,8 @@ export class DeckEditor {
                 tile.append(this.infoButton(type));
             } else {
                 slot.classList.add('deck-slot-empty');
-                slot.textContent = t('빈 칸');
-                slot.setAttribute('aria-label', msg('{0}번 빈 칸 선택', index + 1));
+                slot.textContent = RallyLocale.t('빈 칸');
+                slot.setAttribute('aria-label', RallyLocale.msg('{0}번 빈 칸 선택', index + 1));
                 slot.setAttribute('aria-pressed', String(this.selectedSlot === index));
             }
             slot.addEventListener('click', () => {
@@ -240,7 +240,7 @@ export class DeckEditor {
                 } else {
                     this.selectedSlot = index;
                     this.renderSlots();
-                    document.getElementById('deckNotice').textContent = msg(
+                    document.getElementById('deckNotice').textContent = RallyLocale.msg(
                         '{0}번 칸에 넣을 카드를 골라 주세요.',
                         index + 1,
                     );
@@ -283,26 +283,34 @@ export class DeckEditor {
                 const hint = this.unlockHint(type);
                 detail.textContent = hint;
                 button.title = hint;
-                button.setAttribute('aria-label', msg('{0} 잠김 · {1}', this.nameOf(type), hint));
-            } else {
-                detail.innerHTML = heroCatalog ? t('영웅') : ResourceDisplay.costMarkup(stats);
-                button.title = blockReason || `${t(info.role)} · ${t(info.feature)}`;
                 button.setAttribute(
                     'aria-label',
-                    msg(
+                    RallyLocale.msg('{0} 잠김 · {1}', this.nameOf(type), hint),
+                );
+            } else {
+                detail.innerHTML = heroCatalog
+                    ? RallyLocale.t('영웅')
+                    : ResourceDisplay.costMarkup(stats);
+                button.title =
+                    blockReason || `${RallyLocale.t(info.role)} · ${RallyLocale.t(info.feature)}`;
+                button.setAttribute(
+                    'aria-label',
+                    RallyLocale.msg(
                         '{0}, {1}, 비용 {2}, {3}명, {4}, {5}',
                         this.nameOf(type),
-                        t(info.role),
+                        RallyLocale.t(info.role),
                         ResourceDisplay.costText(stats, true),
                         stats.count,
-                        t(info.feature),
-                        chosen ? t('덱에서 제외') : blockReason || t('덱에 추가'),
+                        RallyLocale.t(info.feature),
+                        chosen
+                            ? RallyLocale.t('덱에서 제외')
+                            : blockReason || RallyLocale.t('덱에 추가'),
                     ),
                 );
             }
             check.className = 'deck-card-check';
             check.setAttribute('aria-hidden', 'true');
-            check.textContent = locked ? t('잠김') : chosen ? '✓' : '+';
+            check.textContent = locked ? RallyLocale.t('잠김') : chosen ? '✓' : '+';
             button.append(this.makePortrait(type), name, detail, check);
             button.addEventListener('click', () => {
                 if (this.toggleCard(type))
@@ -321,9 +329,15 @@ export class DeckEditor {
             heroes.includes(type) &&
             deck.filter((card) => heroes.includes(card)).length >= this.heroLimit
         )
-            return msg('영웅은 최대 {0}명이에요. 기존 영웅을 먼저 빼 주세요.', this.heroLimit);
+            return RallyLocale.msg(
+                '영웅은 최대 {0}명이에요. 기존 영웅을 먼저 빼 주세요.',
+                this.heroLimit,
+            );
         if (deck.length >= this.limit)
-            return msg('덱은 최대 {0}칸이에요. 카드 한 장을 먼저 빼 주세요.', this.limit);
+            return RallyLocale.msg(
+                '덱은 최대 {0}칸이에요. 카드 한 장을 먼저 빼 주세요.',
+                this.limit,
+            );
         return '';
     }
 
@@ -337,7 +351,7 @@ export class DeckEditor {
             index = slots.indexOf(type);
         if (index >= 0) {
             if (this.getDeck().length === 1) {
-                notice.textContent = t('카드를 한 장 이상 골라야 해요.');
+                notice.textContent = RallyLocale.t('카드를 한 장 이상 골라야 해요.');
                 return false;
             }
             slots[index] = null;
@@ -362,15 +376,15 @@ export class DeckEditor {
         const notice = document.getElementById('deckNotice');
         this.refresh();
         if (this.isTemporary()) {
-            notice.textContent = t('디버그 덱은 이번 접속에서만 유지돼요.');
+            notice.textContent = RallyLocale.t('디버그 덱은 이번 접속에서만 유지돼요.');
             return;
         }
         const pending = (this.pendingSave = this.save());
         void pending.then((saved) => {
             if (pending !== this.pendingSave) return;
             notice.textContent = saved
-                ? t('이 기기에 저장됐어요.')
-                : t('이 기기에 저장할 수 없어 이번에만 유지돼요.');
+                ? RallyLocale.t('이 기기에 저장됐어요.')
+                : RallyLocale.t('이 기기에 저장할 수 없어 이번에만 유지돼요.');
         });
     }
 }

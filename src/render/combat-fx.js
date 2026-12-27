@@ -49,115 +49,115 @@ const SCORCH_FILL = Object.freeze([0.38, 0.3, 0.17, 1]),
 const DROPS = 7,
     SHARDS = 9;
 
-function trace(c, shape) {
-    c.beginPath();
-    if (shape === 'star') {
-        for (let i = 0; i < 12; i++) {
-            const a = (i * Math.PI) / 6,
-                d = i % 2 ? 9 : i % 4 ? 18 : 26;
-            c.lineTo(Math.cos(a) * d, Math.sin(a) * d);
-        }
-    } else if (shape === 'drop') c.ellipse(0, 0, 22, 8, 0, 0, Math.PI * 2);
-    else if (shape === 'shard') {
-        c.moveTo(-24, 0);
-        c.quadraticCurveTo(0, -30, 24, 0);
-        c.quadraticCurveTo(0, -4, -24, 0);
-    } else if (shape === 'chunk') {
-        c.moveTo(-24, -10);
-        c.lineTo(7, -20);
-        c.lineTo(24, 7);
-        c.lineTo(-10, 20);
-    } else if (shape === 'puff') {
-        c.arc(0, 0, 27, 0, Math.PI * 2);
-    } else if (shape === 'arc') {
-        c.arc(-8, 4, 34, -1.6, 0.9);
-        c.arc(-17, 8, 27, 0.9, -1.6, true);
-    } else {
-        for (let i = 0; i <= 12; i++) {
-            const a = (i / 12) * Math.PI * 2,
-                d = 13 + ((i * 7) % 5),
-                mid = a - Math.PI / 12;
-            if (i)
-                c.quadraticCurveTo(
-                    Math.cos(mid) * 21,
-                    Math.sin(mid) * 21,
-                    Math.cos(a) * d,
-                    Math.sin(a) * d,
-                );
-            else c.moveTo(d, 0);
-        }
-        for (const [x, y, r] of [
-            [24, -8, 4],
-            [26, 10, 3],
-            [-24, 12, 3],
-            [18, 22, 2.5],
-        ]) {
-            c.moveTo(x + r, y);
-            c.arc(x, y, r, 0, Math.PI * 2);
-        }
-    }
-    c.closePath();
-}
-
-function atlasCanvas() {
-    const canvas = document.createElement('canvas');
-    canvas.width = CELL * SHAPES.length;
-    canvas.height = CELL;
-    const c = canvas.getContext('2d');
-    c.lineJoin = c.lineCap = 'round';
-    SHAPES.forEach((name, i) => {
-        c.save();
-        c.translate(i * CELL + CELL / 2, CELL / 2);
-        c.fillStyle = c.strokeStyle = '#fff';
-        if (name === 'ring') {
-            c.lineWidth = 5;
-            c.beginPath();
-            c.arc(0, 0, 27, 0, Math.PI * 2);
-            c.stroke();
-        } else {
-            trace(c, name);
-            if (name === 'arc') {
-                // The blade's trail: solid and outlined toward the edge that cuts, thinning out only over the
-                // third where the swing started.
-                const trail = (rgb) => {
-                    const gradient = c.createLinearGradient(0, -32, 0, 26);
-                    gradient.addColorStop(0, `rgba(${rgb},0)`);
-                    gradient.addColorStop(0.34, `rgba(${rgb},1)`);
-                    return gradient;
-                };
-                c.strokeStyle = trail('74,44,20');
-                c.lineWidth = 7;
-                c.stroke();
-                c.fillStyle = trail('255,255,255');
-                c.fill();
-                c.restore();
-                return;
-            }
-            if (name !== 'splat' && name !== 'puff') {
-                c.strokeStyle = OUTLINE;
-                c.lineWidth = 6;
-                c.stroke();
-            }
-            c.fill();
-        }
-        c.restore();
-    });
-    return canvas;
-}
-
-const random = (seed, i) => {
-    let h = Math.imul(seed ^ Math.imul(i + 1, 0x9e3779b1), 0x85ebca6b) >>> 0;
-    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
-    return h / 4294967296;
-};
-const tint = (color, mix) => [
-    color[0] + (1 - color[0]) * mix,
-    color[1] + (1 - color[1]) * mix,
-    color[2] + (1 - color[2]) * mix,
-    1,
-];
-
 export class CombatFxLook {
+    static trace(c, shape) {
+        c.beginPath();
+        if (shape === 'star') {
+            for (let i = 0; i < 12; i++) {
+                const a = (i * Math.PI) / 6,
+                    d = i % 2 ? 9 : i % 4 ? 18 : 26;
+                c.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+            }
+        } else if (shape === 'drop') c.ellipse(0, 0, 22, 8, 0, 0, Math.PI * 2);
+        else if (shape === 'shard') {
+            c.moveTo(-24, 0);
+            c.quadraticCurveTo(0, -30, 24, 0);
+            c.quadraticCurveTo(0, -4, -24, 0);
+        } else if (shape === 'chunk') {
+            c.moveTo(-24, -10);
+            c.lineTo(7, -20);
+            c.lineTo(24, 7);
+            c.lineTo(-10, 20);
+        } else if (shape === 'puff') {
+            c.arc(0, 0, 27, 0, Math.PI * 2);
+        } else if (shape === 'arc') {
+            c.arc(-8, 4, 34, -1.6, 0.9);
+            c.arc(-17, 8, 27, 0.9, -1.6, true);
+        } else {
+            for (let i = 0; i <= 12; i++) {
+                const a = (i / 12) * Math.PI * 2,
+                    d = 13 + ((i * 7) % 5),
+                    mid = a - Math.PI / 12;
+                if (i)
+                    c.quadraticCurveTo(
+                        Math.cos(mid) * 21,
+                        Math.sin(mid) * 21,
+                        Math.cos(a) * d,
+                        Math.sin(a) * d,
+                    );
+                else c.moveTo(d, 0);
+            }
+            for (const [x, y, r] of [
+                [24, -8, 4],
+                [26, 10, 3],
+                [-24, 12, 3],
+                [18, 22, 2.5],
+            ]) {
+                c.moveTo(x + r, y);
+                c.arc(x, y, r, 0, Math.PI * 2);
+            }
+        }
+        c.closePath();
+    }
+    static atlasCanvas() {
+        const canvas = document.createElement('canvas');
+        canvas.width = CELL * SHAPES.length;
+        canvas.height = CELL;
+        const c = canvas.getContext('2d');
+        c.lineJoin = c.lineCap = 'round';
+        SHAPES.forEach((name, i) => {
+            c.save();
+            c.translate(i * CELL + CELL / 2, CELL / 2);
+            c.fillStyle = c.strokeStyle = '#fff';
+            if (name === 'ring') {
+                c.lineWidth = 5;
+                c.beginPath();
+                c.arc(0, 0, 27, 0, Math.PI * 2);
+                c.stroke();
+            } else {
+                CombatFxLook.trace(c, name);
+                if (name === 'arc') {
+                    // The blade's trail: solid and outlined toward the edge that cuts, thinning out only over the
+                    // third where the swing started.
+                    const trail = (rgb) => {
+                        const gradient = c.createLinearGradient(0, -32, 0, 26);
+                        gradient.addColorStop(0, `rgba(${rgb},0)`);
+                        gradient.addColorStop(0.34, `rgba(${rgb},1)`);
+                        return gradient;
+                    };
+                    c.strokeStyle = trail('74,44,20');
+                    c.lineWidth = 7;
+                    c.stroke();
+                    c.fillStyle = trail('255,255,255');
+                    c.fill();
+                    c.restore();
+                    return;
+                }
+                if (name !== 'splat' && name !== 'puff') {
+                    c.strokeStyle = OUTLINE;
+                    c.lineWidth = 6;
+                    c.stroke();
+                }
+                c.fill();
+            }
+            c.restore();
+        });
+        return canvas;
+    }
+    static random(seed, i) {
+        let h = Math.imul(seed ^ Math.imul(i + 1, 0x9e3779b1), 0x85ebca6b) >>> 0;
+        h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+        return h / 4294967296;
+    }
+    static tint(color, mix) {
+        return [
+            color[0] + (1 - color[0]) * mix,
+            color[1] + (1 - color[1]) * mix,
+            color[2] + (1 - color[2]) * mix,
+            1,
+        ];
+    }
+
     static popMs = LIFE.popMs;
     static lifeMs = LIFE.popMs + LIFE.stain;
 
@@ -188,7 +188,7 @@ export class CombatFxLook {
     // Uploads the shape atlas (loading time, never on the first blow).
     prepare() {
         if (this.region) return;
-        const canvas = atlasCanvas(),
+        const canvas = CombatFxLook.atlasCanvas(),
             device = this.context.device,
             region = device.textureAtlas.allocate(canvas.width, canvas.height, {
                 filter: 'linear',
@@ -230,8 +230,8 @@ export class CombatFxLook {
         if (effect.juice) {
             const juice = [effect.juice[0], effect.juice[1], effect.juice[2], 1];
             effect.juice = juice;
-            effect.mid = tint(juice, 0.15);
-            effect.bright = tint(juice, 0.6);
+            effect.mid = CombatFxLook.tint(juice, 0.15);
+            effect.bright = CombatFxLook.tint(juice, 0.6);
         }
         list.push(effect);
         if (list.length > CAPS[kind]) list.shift();
@@ -243,13 +243,18 @@ export class CombatFxLook {
     // `color`: only a blow that does not cut passes it; its spark is the larger, in the attacker's own colour.
     hit({ at, size, shift, dir, juice, color, clock, seed }) {
         const effect = { at, size, shift, dir, juice, seed };
-        this.add('spark', { ...effect, color: color && tint(color, 0) }, clock, LIFE.spark);
+        this.add(
+            'spark',
+            { ...effect, color: color && CombatFxLook.tint(color, 0) },
+            clock,
+            LIFE.spark,
+        );
         this.add('spray', { ...effect }, clock, LIFE.spray);
     }
 
     // One pellet landing: a small spark in the shooter's colour and three crumbs thrown on along its flight.
     pellet({ at, size, shift, dir, juice, color, clock, seed }) {
-        const effect = { at, size, shift, dir, juice, seed, color: tint(color, 0) };
+        const effect = { at, size, shift, dir, juice, seed, color: CombatFxLook.tint(color, 0) };
         this.add('pellet', effect, clock, LIFE.pellet);
     }
 
@@ -260,7 +265,7 @@ export class CombatFxLook {
 
     // Where a smash lands: a flat ring thrown out over the ground under the struck body.
     thud({ at, size, shift, color, clock }) {
-        const fill = tint(color, 0),
+        const fill = CombatFxLook.tint(color, 0),
             edge = [color[0] * 0.45, color[1] * 0.45, color[2] * 0.45, 1];
         this.add('thud', { at, size, shift, fill, edge }, clock, LIFE.thud);
     }
@@ -386,12 +391,12 @@ export class CombatFxLook {
             if (age < 0) return;
             const grow = Math.min(1, age / 90),
                 fade = age > 3000 ? 1 - (age - 3000) / (LIFE.stain - 3000) : 1,
-                width = (50 + random(e.seed, 1) * 18) * s * grow;
+                width = (50 + CombatFxLook.random(e.seed, 1) * 18) * s * grow;
             this.quad(
                 'splat',
-                x + (random(e.seed, 2) - 0.5) * 18 * s + e.dir.x * 8 * s,
-                y + (random(e.seed, 4) - 0.5) * 8 * s,
-                width * (random(e.seed, 5) < 0.5 ? -1 : 1),
+                x + (CombatFxLook.random(e.seed, 2) - 0.5) * 18 * s + e.dir.x * 8 * s,
+                y + (CombatFxLook.random(e.seed, 4) - 0.5) * 8 * s,
+                width * (CombatFxLook.random(e.seed, 5) < 0.5 ? -1 : 1),
                 width * 0.5,
                 0,
                 e.juice,
@@ -412,16 +417,16 @@ export class CombatFxLook {
                 alpha = t > 1 ? 1 - (t - 1) / 0.5 : 1,
                 g = 620;
             for (let i = 0; i < SHARDS; i++) {
-                const a = base + (random(e.seed, i + 60) - 0.5) * 3,
-                    v = 50 + random(e.seed, i + 70) * 120,
-                    up = 130 + random(e.seed, i + 80) * 110,
+                const a = base + (CombatFxLook.random(e.seed, i + 60) - 0.5) * 3,
+                    v = 50 + CombatFxLook.random(e.seed, i + 70) * 120,
+                    up = 130 + CombatFxLook.random(e.seed, i + 80) * 110,
                     land = (up + Math.sqrt(up * up + 2 * g * 24)) / g;
                 if (t >= land !== landed) continue;
                 const q = Math.min(t, land),
                     px = x + Math.cos(a) * v * q * s,
                     py = y + (-24 + Math.sin(a) * v * 0.4 * q - up * q + 0.5 * g * q * q) * s,
-                    angle = q * (random(e.seed, i) - 0.5) * 22,
-                    size = (17 + random(e.seed, i + 90) * 11) * s;
+                    angle = q * (CombatFxLook.random(e.seed, i) - 0.5) * 22,
+                    size = (17 + CombatFxLook.random(e.seed, i + 90) * 11) * s;
                 this.quad('shard', px, py, size, size, angle, i % 3 ? e.juice : e.bright, alpha);
             }
         });
@@ -436,21 +441,21 @@ export class CombatFxLook {
                 g = 640,
                 alpha = age > e.life - 350 ? (e.life - age) / 350 : 1;
             for (let i = 0; i < e.count; i++) {
-                const side = e.dir || (random(e.seed, i + 3) < 0.5 ? -1 : 1),
-                    vx = side * e.speed * (0.25 + random(e.seed, i + 20)),
-                    up = e.speed * (0.7 + random(e.seed, i + 40) * 1.4),
-                    drop = e.drop * (0.5 + random(e.seed, i + 60)),
+                const side = e.dir || (CombatFxLook.random(e.seed, i + 3) < 0.5 ? -1 : 1),
+                    vx = side * e.speed * (0.25 + CombatFxLook.random(e.seed, i + 20)),
+                    up = e.speed * (0.7 + CombatFxLook.random(e.seed, i + 40) * 1.4),
+                    drop = e.drop * (0.5 + CombatFxLook.random(e.seed, i + 60)),
                     land = (up + Math.sqrt(up * up + 2 * g * drop)) / g;
                 if (t >= land !== landed) continue;
                 const q = Math.min(t, land),
-                    size = (7 + random(e.seed, i + 80) * 8) * s;
+                    size = (7 + CombatFxLook.random(e.seed, i + 80) * 8) * s;
                 this.quad(
                     'chunk',
                     x + vx * q * s,
                     y + (-up * q + 0.5 * g * q * q) * s,
                     size,
                     size,
-                    q * (random(e.seed, i + 90) - 0.5) * 16,
+                    q * (CombatFxLook.random(e.seed, i + 90) - 0.5) * 16,
                     e.juice,
                     alpha,
                 );
@@ -527,10 +532,10 @@ export class CombatFxLook {
                 alpha = 1 - (t / life) ** 2,
                 length = (11 * (1 - t / life) + 7) * s;
             for (let i = 0; i < DROPS; i++) {
-                const a = base + (random(e.seed, i) - 0.5) * 1.7,
-                    v = 90 + random(e.seed, i + 20) * 190,
+                const a = base + (CombatFxLook.random(e.seed, i) - 0.5) * 1.7,
+                    v = 90 + CombatFxLook.random(e.seed, i + 20) * 190,
                     vx = Math.cos(a) * v,
-                    vy = Math.sin(a) * v * 0.55 - 90 - random(e.seed, i + 40) * 70,
+                    vy = Math.sin(a) * v * 0.55 - 90 - CombatFxLook.random(e.seed, i + 40) * 70,
                     px = x + vx * t * s,
                     py = y + (vy * t + 520 * t * t - 26) * s,
                     angle = Math.atan2(vy + 1040 * t, vx);
@@ -566,16 +571,25 @@ export class CombatFxLook {
         this.each(renderer, 'pellet', LIFE.pellet, 0.0034, (e, age, x, y, s) => {
             const t = age / LIFE.pellet,
                 // Hits on one body are scattered over it instead of stacking on one point.
-                px = x + (random(e.seed, 1) - 0.5) * 22 * s,
-                py = y - (14 + random(e.seed, 2) * 22) * s,
+                px = x + (CombatFxLook.random(e.seed, 1) - 0.5) * 22 * s,
+                py = y - (14 + CombatFxLook.random(e.seed, 2) * 22) * s,
                 base = Math.atan2(e.dir.y, e.dir.x);
             if (t < 0.7) {
                 const size = (22 + 10 * t) * s;
-                this.quad('star', px, py, size, size, random(e.seed, 3) * 3, e.color, 1);
+                this.quad(
+                    'star',
+                    px,
+                    py,
+                    size,
+                    size,
+                    CombatFxLook.random(e.seed, 3) * 3,
+                    e.color,
+                    1,
+                );
             }
             for (let i = 0; i < 3; i++) {
-                const a = base + (random(e.seed, i + 4) - 0.5) * 2.4,
-                    far = (6 + (22 + random(e.seed, i + 8) * 18) * t) * s,
+                const a = base + (CombatFxLook.random(e.seed, i + 4) - 0.5) * 2.4,
+                    far = (6 + (22 + CombatFxLook.random(e.seed, i + 8) * 18) * t) * s,
                     size = (11 - 4 * t) * s;
                 this.quad(
                     'chunk',
@@ -604,8 +618,8 @@ export class CombatFxLook {
                 out = 1 - (1 - t) ** 2,
                 size = e.reach * (0.5 + out) * s;
             for (let i = 0; i < e.count; i++) {
-                const a = ((i + random(e.seed, i)) / e.count) * Math.PI * 2,
-                    far = e.spread * out * (0.6 + random(e.seed, i + 11) * 0.6) * s;
+                const a = ((i + CombatFxLook.random(e.seed, i)) / e.count) * Math.PI * 2,
+                    far = e.spread * out * (0.6 + CombatFxLook.random(e.seed, i + 11) * 0.6) * s;
                 this.quad(
                     'puff',
                     x + Math.cos(a) * far,

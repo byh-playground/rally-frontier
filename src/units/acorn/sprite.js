@@ -1,5 +1,5 @@
 import { SpriteActor } from '../../render/sprite-actor.js';
-import { fetchArt } from '../../core/required-asset.js';
+import { RequiredAsset } from '../../core/required-asset.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
 class AcornPose {
@@ -48,7 +48,9 @@ class AcornPose {
 
 class AcornSpriteAssets {
     static async load() {
-        const response = await fetchArt(new URL('manifest.json', ROOT), { cache: 'no-store' });
+        const response = await RequiredAsset.fetchArt(new URL('manifest.json', ROOT), {
+            cache: 'no-store',
+        });
         if (!response.ok) throw new Error('도토리 스프라이트 목록을 불러오지 못했습니다.');
         const manifest = await response.json();
         if (
@@ -68,7 +70,7 @@ class AcornSpriteAssets {
                         !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
                     )
                         throw new Error('도토리 스프라이트 정보가 올바르지 않습니다: ' + file);
-                    const imageResponse = await fetchArt(new URL(file, ROOT), {
+                    const imageResponse = await RequiredAsset.fetchArt(new URL(file, ROOT), {
                         cache: 'no-cache',
                     });
                     if (!imageResponse.ok)

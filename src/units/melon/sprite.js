@@ -1,9 +1,9 @@
 import { SpriteActor, WithDashTrail } from '../../render/sprite-actor.js';
-import { fetchArt } from '../../core/required-asset.js';
+import { RequiredAsset } from '../../core/required-asset.js';
 // The melon's art: its SVG parts (assets/sprites/melon, verified against the manifest) on a small rig with the held
 // melon ball. Poses face +x; main.js mirrors the whole body toward the other side.
 import { BOWLING_BALLS } from '../../definitions/bowling-balls.js';
-import { msg, t } from '../../i18n/locale.js';
+import { RallyLocale } from '../../i18n/locale.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
 import { HeroBasicMotion } from '../../render/hero-basic-motion.js';
 import { HeroDashMotion } from '../../render/hero-dash-look.js';
@@ -157,8 +157,9 @@ class MelonSpriteAssets {
     #layouts = new WeakMap();
 
     async readAsset(name) {
-        const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
-        if (!response.ok) throw new Error(msg('멜론 스프라이트를 불러오지 못했습니다: {0}', name));
+        const response = await RequiredAsset.fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
+        if (!response.ok)
+            throw new Error(RallyLocale.msg('멜론 스프라이트를 불러오지 못했습니다: {0}', name));
         return response;
     }
 
@@ -179,7 +180,7 @@ class MelonSpriteAssets {
             spec.bytes !== bytes.byteLength ||
             spec.sha256 !== hash
         )
-            throw new Error(t('멜론 SVG 무결성 오류'));
+            throw new Error(RallyLocale.t('멜론 SVG 무결성 오류'));
         const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
         try {
             const image = new Image();
@@ -429,7 +430,7 @@ class MelonSpriteActor extends WithDashTrail(SpriteActor) {
             visible: this.#visible,
             morph: this.#owner.morph,
         });
-        if (!this.pose) throw new Error(t('멜론에 GPU 포즈를 사용할 수 없습니다.'));
+        if (!this.pose) throw new Error(RallyLocale.t('멜론에 GPU 포즈를 사용할 수 없습니다.'));
         return this.pose;
     }
 

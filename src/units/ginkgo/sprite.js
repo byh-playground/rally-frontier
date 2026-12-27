@@ -1,7 +1,7 @@
 import { SpriteActor } from '../../render/sprite-actor.js';
 // The ginkgo's standing pose shares the rice family's split body and expression passes.
 // The sling reuses the lob presentation clock: the pouch opens at the visual release (620 ms).
-import { fetchAsset, requireAsset } from '../../core/required-asset.js';
+import { RequiredAsset } from '../../core/required-asset.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
 class GinkgoPose {
@@ -30,8 +30,8 @@ class GinkgoPose {
 class GinkgoSpriteAssets {
     static async load() {
         const manifestUrl = new URL('manifest.json', ROOT);
-        const entry = await requireAsset(manifestUrl, async () => {
-            const response = await fetchAsset(manifestUrl, { cache: 'no-cache' });
+        const entry = await RequiredAsset.requireAsset(manifestUrl, async () => {
+            const response = await RequiredAsset.fetchAsset(manifestUrl, { cache: 'no-cache' });
             const manifest = await response.json();
             const asset = manifest?.assets?.['parts.svg'];
             if (
@@ -43,8 +43,8 @@ class GinkgoSpriteAssets {
             return asset;
         });
         const sheetUrl = new URL('parts.svg', ROOT);
-        return requireAsset(sheetUrl, async () => {
-            const response = await fetchAsset(sheetUrl, { cache: 'no-cache' });
+        return RequiredAsset.requireAsset(sheetUrl, async () => {
+            const response = await RequiredAsset.fetchAsset(sheetUrl, { cache: 'no-cache' });
             const bytes = await response.arrayBuffer();
             const hash = Array.from(
                 new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),

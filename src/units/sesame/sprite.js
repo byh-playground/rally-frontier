@@ -1,5 +1,5 @@
 import { SpriteActor } from '../../render/sprite-actor.js';
-import { fetchArt } from '../../core/required-asset.js';
+import { RequiredAsset } from '../../core/required-asset.js';
 // The sesame (assets/sprites/sesame/parts.svg, approved sheet SB2, docs/handoff/sesame-buckwheat-art). A rice-family
 // figure in the sticky rice's format holding a small hammer: the ground between its feet is the origin, its height
 // (body top to the feet's ground contact, 164 sheet units) shows rice's 343.5 at its own body size. Idle, walk and hurt
@@ -19,7 +19,7 @@ class SesamePose {
 
 class SesameSpriteAssets {
     static async readAsset(name) {
-        const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
+        const response = await RequiredAsset.fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
         if (!response.ok) throw new Error('참깨 스프라이트를 불러오지 못했습니다: ' + name);
         return response;
     }
