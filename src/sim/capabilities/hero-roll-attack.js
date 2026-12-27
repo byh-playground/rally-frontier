@@ -36,10 +36,6 @@ export class HeroRollAttack {
         return UnitMotion.canCommit(unit, tick);
     }
 
-    static cancel(unit) {
-        if (unit.heroRoll) unit.heroRoll = null;
-    }
-
     static canStart(unit, tick) {
         return (
             !unit.heroRoll &&
@@ -47,39 +43,6 @@ export class HeroRollAttack {
             !unit.combat.attackWindupUntil &&
             this.canDrive(unit, tick)
         );
-    }
-
-    // The level-5 siege roll (HeroUltimate `siegeRoll`): a hop in place, then a roll along (dx, dy).
-    static siege(sim, unit, dx, dy, spec) {
-        this.start(sim, unit, 'siege', dx, dy, spec.distance);
-        unit.heroRoll.phase = 'hop';
-        unit.heroRoll.phaseEndTick = sim.tick + sim.time.ceilTicks(spec.hopMs);
-        unit.combat.clearAttackArc();
-    }
-
-    // A roll with no hop, straight along (dx, dy) for `length` (the landing strike's retreat).
-    static retreat(sim, unit, dx, dy, length) {
-        this.start(sim, unit, 'retreat', dx, dy, length);
-    }
-
-    static start(sim, unit, mode, dx, dy, length) {
-        UnitMotion.clearShove(unit);
-        unit.heroRoll = {
-            mode,
-            startTick: sim.tick,
-            phase: 'roll',
-            phaseStartTick: sim.tick,
-            phaseEndTick: null,
-            distance: 0,
-            length,
-            dx,
-            dy,
-            hitIds: [],
-            buildingHitIds: [],
-        };
-        unit.combat.cancelWindup();
-        unit.constructionWork = null;
-        unit.clearCombatTarget();
     }
 
     // What the rolling body is in this roll: its speed, hit radius, unit damage and building damage (0: none).
@@ -99,123 +62,6 @@ export class HeroRollAttack {
             damage: siege.damage,
             buildingDamage: siege.buildingDamage,
         };
-    }
-
-    static advance(sim, unit) {
-        const roll = unit.heroRoll;
-        if (!this.canDrive(unit, sim.tick)) {
-            this.cancel(unit);
-            return;
-        }
-
-        if (roll.phase === 'unfold') {
-            if (sim.tick >= roll.phaseEndTick) this.cancel(unit);
-            return;
-        }
-        if (roll.phase === 'hop') {
-            if (sim.tick < roll.phaseEndTick) return;
-            UnitMotion.clearShove(unit);
-            roll.phase = 'roll';
-            roll.phaseStartTick = sim.tick;
-            roll.phaseEndTick = null;
-            // Touchdown is the shared boundary between a stationary hop and the first roll interval.
-            this.land(sim, unit);
-            return;
-        }
-
-        const definition = UnitDefinition.get(unit.type);
-        const spec = this.rollSpec(unit, roll, definition);
-        const { x, y } = unit;
-        const { dx, dy } = roll;
-        const terrainRadius = sim.unitRadius(unit);
-        const rollHitRadius = spec.hitRadius;
-        const speed = spec.speed * GinkgoCloud.moveScale(sim, unit);
-        const step = Math.min(speed / sim.tps, roll.length - roll.distance);
-        const vx = dx * step;
-        const vy = dy * step;
-        const motion = sim.navigation.motion;
-        // Round from the total travel so fractional steps do not shorten the roll.
-        const originX = x - Math.round(dx * roll.distance * FP) / FP;
-        const originY = y - Math.round(dy * roll.distance * FP) / FP;
-        const advanceTo = (distance) => {
-            if (distance <= 0) return;
-            const travel = roll.distance + distance;
-            motion.commit(unit, { x: originX + dx * travel, y: originY + dy * travel });
-            unit.movement.lastMoveTick = sim.tick;
-        };
-        const { blocked, distance: traced } = sim.navigation.traceStraightTravel(
-            x,
-            y,
-            dx,
-            dy,
-            step,
-            terrainRadius,
-        );
-        // A siege roll stops at the first enemy building its body meets, and hits it.
-        const building = spec.buildingDamage
-            ? this.buildingContact(sim, unit, roll, x, y, vx, vy, step, rollHitRadius)
-            : null;
-        const struck = !!building && building.distance <= traced;
-        const wallDistance = struck ? building.distance : traced;
-        const contacts = [];
-        const found = sim.nearbyUnits(
-            x,
-            y,
-            wallDistance + rollHitRadius + sim.maxUnitRadius,
-            1 - unit.side,
-            SWEEP_QUERY,
-        );
-        for (let k = 0; k < found; k++) {
-            const index = SWEEP_QUERY.items[k];
-            const target = sim.units[index];
-            if (
-                !target?.alive ||
-                roll.hitIds.includes(target.id) ||
-                !UnitMotion.isGrounded(target) ||
-                !sim.canAttackEntity(unit.type, target)
-            )
-                continue;
-
-            const rx = x - target.x;
-            const ry = y - target.y;
-            const reach = rollHitRadius + sim.unitRadius(target);
-            const hitTime =
-                rx ** 2 + ry ** 2 <= reach ** 2
-                    ? 0
-                    : SweptCircleContact.cast(rx, ry, vx, vy, reach, CONTACT, CONTACT_HIT)
-                      ? CONTACT_HIT.t
-                      : null;
-            if (hitTime == null) continue;
-            const distance = hitTime * step;
-            if (distance > wallDistance + STOP_EPSILON) continue;
-            const hitX = x + dx * distance;
-            const hitY = y + dy * distance;
-            if (!sim.navigation.field.segmentClear(hitX, hitY, target.x, target.y, 0)) continue;
-            contacts.push({ target, distance, hitX, hitY });
-        }
-        contacts.sort((a, b) => a.distance - b.distance || (a.target.id < b.target.id ? -1 : 1));
-        for (const { target, distance, hitX, hitY } of contacts) {
-            if (!target.alive || !UnitMotion.isGrounded(target)) continue;
-            roll.hitIds.push(target.id);
-            advanceTo(distance);
-            this.hit(sim, unit, target, spec, hitX, hitY);
-            // Detonating a primed enemy can still kill the hero.
-            if (!unit.heroRoll) return;
-        }
-
-        advanceTo(wallDistance);
-        roll.distance = Math.min(roll.length, roll.distance + wallDistance);
-        if (struck) {
-            roll.buildingHitIds.push(building.target.id);
-            this.hitBuilding(sim, unit, building.target, spec.buildingDamage);
-            if (!unit.heroRoll) return;
-        }
-        if (blocked || struck || roll.distance >= roll.length - STOP_EPSILON) {
-            if (!blocked && !struck) roll.distance = roll.length;
-            roll.phase = 'unfold';
-            roll.phaseStartTick = sim.tick;
-            roll.phaseEndTick = sim.tick + sim.time.ceilTicks(definition.rollAttack.unfoldMs);
-        }
     }
 
     // The nearest living enemy building the rolling body touches within this step (its swept circle against the
@@ -268,52 +114,6 @@ export class HeroRollAttack {
             mode: unit.heroRoll.mode,
             targetId: target.id,
             building: target.type,
-            x: target.x,
-            y: target.y,
-            dealt: capture.dealt ?? 0,
-        });
-    }
-
-    // The siege roll's touchdown after its hop: the ground shakes around the hero.
-    static land(sim, unit) {
-        const { radius, damage } = HeroGrowth.declared(unit.type, 'ultimate').siegeRoll.landing;
-        const { x, y, side } = unit;
-        // The landing shock shoves the enemies around a little before it hurts them.
-        const hits = HeroLandingStrike.blast(sim, unit, {
-            x,
-            y,
-            radius,
-            damage,
-            knockback: 'splash',
-            impactHeightFP: Math.round(sim.world.terrain.surfaces.heightAt(x, y) * FP),
-        });
-        sim.events.push({ type: 'heroRollLand', side, sourceId: unit.id, x, y, radius, hits });
-    }
-
-    // The rolling body strikes the target along the contact normal (from where it touched to the target) before
-    // the damage, so a target the hit kills is thrown too.
-    static hit(sim, unit, target, spec, x, y) {
-        Knockback.hit(sim, target, {
-            dx: target.x - x,
-            dy: target.y - y,
-            mass: sim.mass(unit),
-            speed: spec.speed,
-            gain: KnockbackRules.gain.roll,
-            sourceId: unit.id,
-            originX: x,
-            originY: y,
-        });
-        const capture = {};
-        sim.applyDamage(unit.side, unit.type, target, false, spec.damage, unit.id, {
-            suppressImpactFx: true,
-            capture,
-        });
-        sim.events.push({
-            type: 'heroRollHit',
-            side: unit.side,
-            sourceId: unit.id,
-            mode: unit.heroRoll?.mode ?? null,
-            targetId: target.id,
             x: target.x,
             y: target.y,
             dealt: capture.dealt ?? 0,
@@ -386,3 +186,209 @@ export class HeroRollAttack {
             throw new Error('게임 snapshot의 영웅 구르기 단계가 잘못되었습니다.');
     }
 }
+
+// Live capability transitions; the matching static rules still accept plain snapshot DTOs.
+export const WithHeroRoll = (Base) =>
+    class RollingHero extends Base {
+        cancelHeroRoll() {
+            if (this.heroRoll) this.heroRoll = null;
+        }
+
+        // The level-5 siege roll (HeroUltimate `siegeRoll`): a hop in place, then a roll along (dx, dy).
+        beginSiegeRoll(sim, dx, dy, spec) {
+            this.startHeroRoll(sim, 'siege', dx, dy, spec.distance);
+            this.heroRoll.phase = 'hop';
+            this.heroRoll.phaseEndTick = sim.tick + sim.time.ceilTicks(spec.hopMs);
+            this.combat.clearAttackArc();
+        }
+
+        // A roll with no hop, straight along (dx, dy) for `length` (the landing strike's retreat).
+        beginRetreatRoll(sim, dx, dy, length) {
+            this.startHeroRoll(sim, 'retreat', dx, dy, length);
+        }
+
+        startHeroRoll(sim, mode, dx, dy, length) {
+            UnitMotion.clearShove(this);
+            this.heroRoll = {
+                mode,
+                startTick: sim.tick,
+                phase: 'roll',
+                phaseStartTick: sim.tick,
+                phaseEndTick: null,
+                distance: 0,
+                length,
+                dx,
+                dy,
+                hitIds: [],
+                buildingHitIds: [],
+            };
+            this.combat.cancelWindup();
+            this.constructionWork = null;
+            this.clearCombatTarget();
+        }
+
+        advanceHeroRoll(sim) {
+            const roll = this.heroRoll;
+            if (!HeroRollAttack.canDrive(this, sim.tick)) {
+                this.cancelHeroRoll();
+                return;
+            }
+
+            if (roll.phase === 'unfold') {
+                if (sim.tick >= roll.phaseEndTick) this.cancelHeroRoll();
+                return;
+            }
+            if (roll.phase === 'hop') {
+                if (sim.tick < roll.phaseEndTick) return;
+                UnitMotion.clearShove(this);
+                roll.phase = 'roll';
+                roll.phaseStartTick = sim.tick;
+                roll.phaseEndTick = null;
+                // Touchdown is the shared boundary between a stationary hop and the first roll interval.
+                this.landHeroRoll(sim);
+                return;
+            }
+
+            const definition = UnitDefinition.get(this.type);
+            const spec = HeroRollAttack.rollSpec(this, roll, definition);
+            const { x, y } = this;
+            const { dx, dy } = roll;
+            const terrainRadius = sim.unitRadius(this);
+            const rollHitRadius = spec.hitRadius;
+            const speed = spec.speed * GinkgoCloud.moveScale(sim, this);
+            const step = Math.min(speed / sim.tps, roll.length - roll.distance);
+            const vx = dx * step;
+            const vy = dy * step;
+            const motion = sim.navigation.motion;
+            // Round from the total travel so fractional steps do not shorten the roll.
+            const originX = x - Math.round(dx * roll.distance * FP) / FP;
+            const originY = y - Math.round(dy * roll.distance * FP) / FP;
+            const advanceTo = (distance) => {
+                if (distance <= 0) return;
+                const travel = roll.distance + distance;
+                motion.commit(this, { x: originX + dx * travel, y: originY + dy * travel });
+                this.movement.recordMove(sim.tick);
+            };
+            const { blocked, distance: traced } = sim.navigation.traceStraightTravel(
+                x,
+                y,
+                dx,
+                dy,
+                step,
+                terrainRadius,
+            );
+            // A siege roll stops at the first enemy building its body meets, and hits it.
+            const building = spec.buildingDamage
+                ? HeroRollAttack.buildingContact(sim, this, roll, x, y, vx, vy, step, rollHitRadius)
+                : null;
+            const struck = !!building && building.distance <= traced;
+            const wallDistance = struck ? building.distance : traced;
+            const contacts = [];
+            const found = sim.nearbyUnits(
+                x,
+                y,
+                wallDistance + rollHitRadius + sim.maxUnitRadius,
+                1 - this.side,
+                SWEEP_QUERY,
+            );
+            for (let k = 0; k < found; k++) {
+                const index = SWEEP_QUERY.items[k];
+                const target = sim.units[index];
+                if (
+                    !target?.alive ||
+                    roll.hitIds.includes(target.id) ||
+                    !UnitMotion.isGrounded(target) ||
+                    !sim.canAttackEntity(this.type, target)
+                )
+                    continue;
+
+                const rx = x - target.x;
+                const ry = y - target.y;
+                const reach = rollHitRadius + sim.unitRadius(target);
+                const hitTime =
+                    rx ** 2 + ry ** 2 <= reach ** 2
+                        ? 0
+                        : SweptCircleContact.cast(rx, ry, vx, vy, reach, CONTACT, CONTACT_HIT)
+                          ? CONTACT_HIT.t
+                          : null;
+                if (hitTime == null) continue;
+                const distance = hitTime * step;
+                if (distance > wallDistance + STOP_EPSILON) continue;
+                const hitX = x + dx * distance;
+                const hitY = y + dy * distance;
+                if (!sim.navigation.field.segmentClear(hitX, hitY, target.x, target.y, 0)) continue;
+                contacts.push({ target, distance, hitX, hitY });
+            }
+            contacts.sort(
+                (a, b) => a.distance - b.distance || (a.target.id < b.target.id ? -1 : 1),
+            );
+            for (const { target, distance, hitX, hitY } of contacts) {
+                if (!target.alive || !UnitMotion.isGrounded(target)) continue;
+                roll.hitIds.push(target.id);
+                advanceTo(distance);
+                this.hitWithHeroRoll(sim, target, spec, hitX, hitY);
+                // Detonating a primed enemy can still kill the hero.
+                if (!this.heroRoll) return;
+            }
+
+            advanceTo(wallDistance);
+            roll.distance = Math.min(roll.length, roll.distance + wallDistance);
+            if (struck) {
+                roll.buildingHitIds.push(building.target.id);
+                HeroRollAttack.hitBuilding(sim, this, building.target, spec.buildingDamage);
+                if (!this.heroRoll) return;
+            }
+            if (blocked || struck || roll.distance >= roll.length - STOP_EPSILON) {
+                if (!blocked && !struck) roll.distance = roll.length;
+                roll.phase = 'unfold';
+                roll.phaseStartTick = sim.tick;
+                roll.phaseEndTick = sim.tick + sim.time.ceilTicks(definition.rollAttack.unfoldMs);
+            }
+        }
+
+        // The siege roll's touchdown after its hop: the ground shakes around the hero.
+        landHeroRoll(sim) {
+            const { radius, damage } = HeroGrowth.declared(this.type, 'ultimate').siegeRoll.landing;
+            const { x, y, side } = this;
+            // The landing shock shoves the enemies around a little before it hurts them.
+            const hits = HeroLandingStrike.blast(sim, this, {
+                x,
+                y,
+                radius,
+                damage,
+                knockback: 'splash',
+                impactHeightFP: Math.round(sim.world.terrain.surfaces.heightAt(x, y) * FP),
+            });
+            sim.events.push({ type: 'heroRollLand', side, sourceId: this.id, x, y, radius, hits });
+        }
+
+        // The rolling body strikes the target along the contact normal (from where it touched to the target) before
+        // the damage, so a target the hit kills is thrown too.
+        hitWithHeroRoll(sim, target, spec, x, y) {
+            Knockback.hit(sim, target, {
+                dx: target.x - x,
+                dy: target.y - y,
+                mass: sim.mass(this),
+                speed: spec.speed,
+                gain: KnockbackRules.gain.roll,
+                sourceId: this.id,
+                originX: x,
+                originY: y,
+            });
+            const capture = {};
+            sim.applyDamage(this.side, this.type, target, false, spec.damage, this.id, {
+                suppressImpactFx: true,
+                capture,
+            });
+            sim.events.push({
+                type: 'heroRollHit',
+                side: this.side,
+                sourceId: this.id,
+                mode: this.heroRoll?.mode ?? null,
+                targetId: target.id,
+                x: target.x,
+                y: target.y,
+                dealt: capture.dealt ?? 0,
+            });
+        }
+    };

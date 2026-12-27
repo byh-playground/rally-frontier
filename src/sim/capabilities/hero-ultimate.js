@@ -156,7 +156,7 @@ export class HeroUltimate {
         const endX = unit.x + dx * spec.distance,
             endY = unit.y + dy * spec.distance;
         if (sim.blightBoss && !BlightBoss.allowsDash(sim, unit, endX, endY)) return null;
-        HeroRollAttack.siege(sim, unit, dx, dy, spec);
+        unit.beginSiegeRoll(sim, dx, dy, spec);
         return { count, x: unit.x + dx * spec.distance, y: unit.y + dy * spec.distance };
     }
 
@@ -193,7 +193,7 @@ export class HeroUltimate {
             if (!best || count > best.count) best = { target, count, end };
         }
         if (!best || best.count <= spec.moreThan) return null;
-        FruitHeroAttack.ultimateBoomerang(sim, unit, best.target, spec);
+        unit.launchFruitBoomerang(sim, best.target, spec);
         return { count: best.count, x: best.end.x, y: best.end.y };
     }
 
@@ -206,7 +206,7 @@ export class HeroUltimate {
             dx = x - unit.x,
             dy = y - unit.y,
             length = fixedMath.sqrt(dx * dx + dy * dy) || 1;
-        if (!HeroBowling.spinBall(sim, unit, spec, dx / length, dy / length)) return null;
+        if (!unit.spinBowlingBall(sim, spec, dx / length, dy / length)) return null;
         return { count: enemies.length, x, y, onRelease: true };
     }
 
@@ -259,9 +259,8 @@ export class HeroUltimate {
             const k = rain.dropped,
                 r = spec.radius * fixedMath.sqrt((k + 0.5) / spec.berries),
                 angle = k * GOLDEN_ANGLE;
-            FruitHeroAttack.rainBerry(
+            unit.rainBerry(
                 sim,
-                unit,
                 rain.x + fixedMath.cos(angle) * r,
                 rain.y + fixedMath.sin(angle) * r,
                 spec,

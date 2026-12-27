@@ -88,14 +88,6 @@ class RollingBody {
             UnitMotion.isGrounded(unit)
         );
     }
-    // The launch direction, from the shell's flight, is the first heading.
-    static aim(unit, dx, dy, launchPct) {
-        const length = fixedMath.hypot(dx, dy);
-        if (!unit.rolling || !(length > 0)) return;
-        unit.rolling.dx = dx / length;
-        unit.rolling.dy = dy / length;
-        if (launchPct != null) unit.rolling.launchPct = launchPct;
-    }
     // Nearest visible enemy unit or building in sight (ties by id number, units before buildings).
     static nearestEnemy(sim, unit, vision) {
         const sight = UnitDefinition.get(unit.type).sight,
@@ -173,118 +165,6 @@ class RollingBody {
             return target;
         return point;
     }
-    // The motor, once per tick before contacts: turn toward the goal, then drive minus drag.
-    // The heading is the direction of travel, so a bounce turns the coconut with it.
-    static step(sim, unit, vision) {
-        const spec = this.spec(unit),
-            state = unit.rolling;
-        if (!spec || !state || !UnitMotion.isGrounded(unit)) return;
-        const tps = sim.tps,
-            mass = sim.mass(unit);
-        const m = unit.impactMotion;
-        // A knocked coconut coasts on the shared drag until it has settled from its own landing.
-        if (
-            !state.kicked &&
-            m &&
-            !(state.launchPct != null && m.kind === 'deploy') &&
-            (m.vxFP || m.vyFP || sim.tick < m.endTick)
-        )
-            return;
-        let vx = (m?.vxFP || 0) / FP,
-            vy = (m?.vyFP || 0) / FP,
-            speed = fixedMath.hypot(vx, vy);
-        const slowScale = GinkgoCloud.moveScale(sim, unit);
-        const topSpeed = spec.topSpeed * slowScale;
-        const goal = this.steerPoint(sim, unit, vision);
-        let gx = (goal?.x ?? unit.x) - unit.x,
-            gy = (goal?.y ?? unit.y) - unit.y;
-        const goalLength = fixedMath.hypot(gx, gy);
-        if (goalLength > 1e-9) {
-            gx /= goalLength;
-            gy /= goalLength;
-        }
-        let hx = state.dx,
-            hy = state.dy;
-        if (speed > 1e-9) {
-            hx = vx / speed;
-            hy = vy / speed;
-        } else if (!(fixedMath.hypot(hx, hy) > 0)) {
-            hx = goalLength > 1e-9 ? gx : 1;
-            hy = goalLength > 1e-9 ? gy : 0;
-        }
-        if (!state.kicked) {
-            // Landing: half the top speed along the launch direction.
-            state.kicked = true;
-            speed =
-                topSpeed *
-                (state.launchPct != null ? state.launchPct / 100 : spec.launchSpeedRatio);
-            state.launchPct = null;
-        } else if (goalLength > 1e-9) {
-            // The turn rate falls from turnRateSlow at rest to turnRateTop at full speed. The rotation
-            // is the rational half-angle form, so it uses only basic arithmetic.
-            const ratio = Math.min(1, speed / spec.topSpeed),
-                limit =
-                    ((spec.turnRateSlow + (spec.turnRateTop - spec.turnRateSlow) * ratio) *
-                        DEGREE) /
-                    tps,
-                t = limit / 2,
-                cos = (1 - t * t) / (1 + t * t),
-                sin = (2 * t) / (1 + t * t),
-                cross = hx * gy - hy * gx,
-                dot = hx * gx + hy * gy;
-            if (dot > 0 && Math.abs(cross) * cos <= dot * sin) {
-                hx = gx;
-                hy = gy;
-            } else {
-                const turn = cross >= 0 ? sin : -sin,
-                    nx = hx * cos - hy * turn,
-                    ny = hx * turn + hy * cos,
-                    length = fixedMath.hypot(nx, ny);
-                hx = nx / length;
-                hy = ny / length;
-            }
-            // Drive pushes only along the heading's share of the goal: a coconut facing away coasts
-            // and turns, it never drives away from what it chases.
-            const along = Math.max(0, hx * gx + hy * gy),
-                drive = topSpeed * spec.drag * along;
-            speed = Math.max(0, speed + (drive - spec.drag * speed) / tps);
-        }
-        state.dx = hx;
-        state.dy = hy;
-        if (slowScale < 1) speed = Math.min(speed, topSpeed);
-        const tx = Math.round(hx * speed * FP),
-            ty = Math.round(hy * speed * FP);
-        if (!m)
-            sim.navigation.motion.applyImpulse(
-                unit,
-                { x: (tx / FP) * mass, y: (ty / FP) * mass },
-                { kind: 'roll', sourceId: unit.id },
-            );
-        else {
-            m.vxFP = tx;
-            m.vyFP = ty;
-            m.kind = 'roll';
-        }
-        // hits is a flat list of (key, tick) pairs; drop the ones past the rehit window.
-        const hits = state.hits,
-            since = sim.tick - sim.time.ceilTicks(spec.rehitMs);
-        let write = 0;
-        for (let k = 0; k < hits.length; k += 2)
-            if (hits[k + 1] > since) {
-                hits[write++] = hits[k];
-                hits[write++] = hits[k + 1];
-            }
-        hits.length = write;
-    }
-    // A strike on `key` outside the rehit window is recorded and counts; one inside it does not.
-    static mayHit(sim, unit, key) {
-        const hits = unit.rolling.hits,
-            since = sim.tick - sim.time.ceilTicks(this.spec(unit).rehitMs);
-        for (let k = 0; k < hits.length; k += 2)
-            if (hits[k] === key && hits[k + 1] > since) return false;
-        hits.push(key, sim.tick);
-        return true;
-    }
     static queue(sim, source, target, building, amount, x, y, nx, ny) {
         let list = pendingHits.get(sim);
         if (!list) pendingHits.set(sim, (list = { count: 0, refs: [], numbers: [] }));
@@ -332,9 +212,8 @@ class RollingBody {
                     y: bodies.y[i] / FP - ev.ny * sim.unitRadius(a),
                     speed: Math.round(solver.closing(ev)),
                 });
-            this.hitSurface(
+            a.hitRollingSurface(
                 sim,
-                a,
                 ev.obstacle ? ev.obstacle.buildingId : null,
                 ev.nx,
                 ev.ny,
@@ -366,8 +245,8 @@ class RollingBody {
         }
         if (!(solver.closing(ev) > 0)) return false;
         // A strike is the first hit on a target outside the rolling body's rehit window.
-        const strikeB = rollingA && this.mayHit(sim, a, RollingBody.unitHitKey(b)),
-            strikeA = rollingB && this.mayHit(sim, b, RollingBody.unitHitKey(a));
+        const strikeB = rollingA && a.registerRollingContact(sim, RollingBody.unitHitKey(b)),
+            strikeA = rollingB && b.registerRollingContact(sim, RollingBody.unitHitKey(a));
         if (rollingA) a.rolling.bumpTick = sim.tick;
         if (rollingB) b.rolling.bumpTick = sim.tick;
         const gainA = !rollingA && strikeA ? KnockbackRules.gain.roll : 1,
@@ -411,10 +290,12 @@ class RollingBody {
                 rolls = side === 0 ? rollingA : rollingB,
                 m = motion.impactRecord(unit);
             if (!rolls)
-                m.vzFP += Math.round(
-                    ((impulse * KnockbackRules.liftRatio * (side === 0 ? gainA : gainB)) /
-                        sim.mass(unit)) *
-                        FP,
+                m.lift(
+                    Math.round(
+                        ((impulse * KnockbackRules.liftRatio * (side === 0 ? gainA : gainB)) /
+                            sim.mass(unit)) *
+                            FP,
+                    ),
                 );
             motion.markImpact(
                 unit,
@@ -495,26 +376,6 @@ class RollingBody {
             }
         }
     }
-    // A wall or building contact, before the bounce removes the inward speed. (x, y) is the coconut at the contact.
-    static hitSurface(sim, unit, obstacleId, nx, ny, inwardSpeed, x, y) {
-        const spec = this.spec(unit);
-        const building = obstacleId == null ? null : sim.buildingById.get(obstacleId),
-            hostile = !!building && sim.isHostileCombatBuilding(unit.side, building);
-        // The bump the sprite shows (sprite contract rolling).
-        unit.rolling.wallTick = sim.tick;
-        if (!hostile || !this.mayHit(sim, unit, RollingBody.buildingHitKey(building))) return;
-        this.queue(
-            sim,
-            unit,
-            building,
-            true,
-            Math.round((spec.buildingDamageAtTop * inwardSpeed) / spec.topSpeed),
-            x - nx * sim.unitRadius(unit),
-            y - ny * sim.unitRadius(unit),
-            -nx,
-            -ny,
-        );
-    }
     // After every body has moved for the tick: allies step aside, then damage lands. Struck units
     // already carry their knockback.
     static flushHits(sim) {
@@ -589,3 +450,150 @@ class RollingBody {
 }
 
 export { RollingBody };
+
+// Live capability transitions; the matching static rules still accept plain snapshot DTOs.
+export const WithRollingBody = (Base) =>
+    class RollingUnit extends Base {
+        // The launch direction, from the shell's flight, is the first heading.
+        aimRollingBody(dx, dy, launchPct) {
+            const length = fixedMath.hypot(dx, dy);
+            if (!this.rolling || !(length > 0)) return;
+            this.rolling.dx = dx / length;
+            this.rolling.dy = dy / length;
+            if (launchPct != null) this.rolling.launchPct = launchPct;
+        }
+
+        // The motor, once per tick before contacts: turn toward the goal, then drive minus drag.
+        // The heading is the direction of travel, so a bounce turns the coconut with it.
+        driveRollingBody(sim, vision) {
+            const spec = RollingBody.spec(this),
+                state = this.rolling;
+            if (!spec || !state || !UnitMotion.isGrounded(this)) return;
+            const tps = sim.tps,
+                mass = sim.mass(this);
+            const m = this.impactMotion;
+            // A knocked coconut coasts on the shared drag until it has settled from its own landing.
+            if (
+                !state.kicked &&
+                m &&
+                !(state.launchPct != null && m.kind === 'deploy') &&
+                (m.vxFP || m.vyFP || sim.tick < m.endTick)
+            )
+                return;
+            let vx = (m?.vxFP || 0) / FP,
+                vy = (m?.vyFP || 0) / FP,
+                speed = fixedMath.hypot(vx, vy);
+            const slowScale = GinkgoCloud.moveScale(sim, this);
+            const topSpeed = spec.topSpeed * slowScale;
+            const goal = RollingBody.steerPoint(sim, this, vision);
+            let gx = (goal?.x ?? this.x) - this.x,
+                gy = (goal?.y ?? this.y) - this.y;
+            const goalLength = fixedMath.hypot(gx, gy);
+            if (goalLength > 1e-9) {
+                gx /= goalLength;
+                gy /= goalLength;
+            }
+            let hx = state.dx,
+                hy = state.dy;
+            if (speed > 1e-9) {
+                hx = vx / speed;
+                hy = vy / speed;
+            } else if (!(fixedMath.hypot(hx, hy) > 0)) {
+                hx = goalLength > 1e-9 ? gx : 1;
+                hy = goalLength > 1e-9 ? gy : 0;
+            }
+            if (!state.kicked) {
+                // Landing: half the top speed along the launch direction.
+                state.kicked = true;
+                speed =
+                    topSpeed *
+                    (state.launchPct != null ? state.launchPct / 100 : spec.launchSpeedRatio);
+                state.launchPct = null;
+            } else if (goalLength > 1e-9) {
+                // The turn rate falls from turnRateSlow at rest to turnRateTop at full speed. The rotation
+                // is the rational half-angle form, so it uses only basic arithmetic.
+                const ratio = Math.min(1, speed / spec.topSpeed),
+                    limit =
+                        ((spec.turnRateSlow + (spec.turnRateTop - spec.turnRateSlow) * ratio) *
+                            DEGREE) /
+                        tps,
+                    t = limit / 2,
+                    cos = (1 - t * t) / (1 + t * t),
+                    sin = (2 * t) / (1 + t * t),
+                    cross = hx * gy - hy * gx,
+                    dot = hx * gx + hy * gy;
+                if (dot > 0 && Math.abs(cross) * cos <= dot * sin) {
+                    hx = gx;
+                    hy = gy;
+                } else {
+                    const turn = cross >= 0 ? sin : -sin,
+                        nx = hx * cos - hy * turn,
+                        ny = hx * turn + hy * cos,
+                        length = fixedMath.hypot(nx, ny);
+                    hx = nx / length;
+                    hy = ny / length;
+                }
+                // Drive pushes only along the heading's share of the goal: a coconut facing away coasts
+                // and turns, it never drives away from what it chases.
+                const along = Math.max(0, hx * gx + hy * gy),
+                    drive = topSpeed * spec.drag * along;
+                speed = Math.max(0, speed + (drive - spec.drag * speed) / tps);
+            }
+            state.dx = hx;
+            state.dy = hy;
+            if (slowScale < 1) speed = Math.min(speed, topSpeed);
+            const tx = Math.round(hx * speed * FP),
+                ty = Math.round(hy * speed * FP);
+            if (!m)
+                sim.navigation.motion.applyImpulse(
+                    this,
+                    { x: (tx / FP) * mass, y: (ty / FP) * mass },
+                    { kind: 'roll', sourceId: this.id },
+                );
+            else {
+                m.driveRoll(tx, ty);
+            }
+            // hits is a flat list of (key, tick) pairs; drop the ones past the rehit window.
+            const hits = state.hits,
+                since = sim.tick - sim.time.ceilTicks(spec.rehitMs);
+            let write = 0;
+            for (let k = 0; k < hits.length; k += 2)
+                if (hits[k + 1] > since) {
+                    hits[write++] = hits[k];
+                    hits[write++] = hits[k + 1];
+                }
+            hits.length = write;
+        }
+
+        // A strike on `key` outside the rehit window is recorded and counts; one inside it does not.
+        registerRollingContact(sim, key) {
+            const hits = this.rolling.hits,
+                since = sim.tick - sim.time.ceilTicks(RollingBody.spec(this).rehitMs);
+            for (let k = 0; k < hits.length; k += 2)
+                if (hits[k] === key && hits[k + 1] > since) return false;
+            hits.push(key, sim.tick);
+            return true;
+        }
+
+        // A wall or building contact, before the bounce removes the inward speed. (x, y) is the coconut at the contact.
+        hitRollingSurface(sim, obstacleId, nx, ny, inwardSpeed, x, y) {
+            const spec = RollingBody.spec(this);
+            const building = obstacleId == null ? null : sim.buildingById.get(obstacleId),
+                hostile = !!building && sim.isHostileCombatBuilding(this.side, building);
+            // The bump the sprite shows (sprite contract rolling).
+            this.rolling.wallTick = sim.tick;
+            if (!hostile || !this.registerRollingContact(sim, RollingBody.buildingHitKey(building)))
+                return;
+            RollingBody.queue(
+                sim,
+                this,
+                building,
+                true,
+                Math.round((spec.buildingDamageAtTop * inwardSpeed) / spec.topSpeed),
+                x - nx * sim.unitRadius(this),
+                y - ny * sim.unitRadius(this),
+                -nx,
+                -ny,
+            );
+        }
+    };

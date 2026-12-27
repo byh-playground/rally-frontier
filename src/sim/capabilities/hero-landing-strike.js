@@ -85,7 +85,7 @@ export class HeroLandingStrike {
     static land(sim, unit, strike, x, y, impactHeightFP, release) {
         // A bowling hero's landing is its opening delivery (HeroBowling): no shock, no backing off.
         if (strike.delivery) {
-            if (unit.alive) HeroBowling.open(sim, unit);
+            if (unit.alive) unit.openBowling(sim);
             return;
         }
         const { dx, dy } = this.homeDirection(sim, unit.side, x, y);
@@ -132,7 +132,7 @@ export class HeroLandingStrike {
         if (!unit.alive) return;
         const { motion, distance } = strike.retreat;
         if (motion === 'roll') {
-            HeroRollAttack.retreat(sim, unit, dx, dy, distance);
+            unit.beginRetreatRoll(sim, dx, dy, distance);
             return;
         }
         // A hop back: the release lift, and the ground speed that carries the body `distance` before it settles.

@@ -279,8 +279,7 @@ class LaunchImpact {
             UnitResultStats.add(sim.unitResultStats, group.side, group.type, 'deployed');
             if (group.holdPointId) u.launchHoldPointId = group.holdPointId;
             if (group.dirX != null)
-                RollingBody.aim(
-                    u,
+                u.aimRollingBody?.(
                     group.dirX,
                     group.dirY,
                     group.emergencyDropHeightFP == null ? grain.rollingDeployPct : undefined,
@@ -437,7 +436,7 @@ class LaunchImpact {
             else {
                 u.restorePassengerHealth(group.passengerHp);
                 // How the soldier flew decides when it picks a cannon again.
-                CannonRider.land(sim, u, UnitDefinition.get(u.type).cannonRider, group.ride);
+                u.landCannonRide(sim, UnitDefinition.get(u.type).cannonRider, group.ride);
             }
             if (!HeroDeployment.land(sim, group, u) && group.holdPointId)
                 u.launchHoldPointId = group.holdPointId;

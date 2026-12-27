@@ -132,149 +132,6 @@ export class UnitSpinAttack {
         return false;
     }
 
-    static start(sim, unit, d, vision) {
-        this.validate(d);
-        if (!this.canStart(sim, unit, d, vision)) return false;
-        const spec = d.spinAttack;
-        if (spec.arcSweep) {
-            const activeStartTick = sim.tick + Math.max(1, sim.time.ceilTicks(spec.windupMs));
-            const activeEndTick = activeStartTick + Math.max(1, sim.time.ceilTicks(spec.activeMs));
-            unit.spinAttack = {
-                startTick: sim.tick,
-                activeStartTick,
-                activeEndTick,
-                endTick: activeEndTick + Math.max(1, sim.time.ceilTicks(spec.recoverMs)),
-                hitIds: {},
-                lastUpdatedTick: sim.tick - 1,
-            };
-        } else unit.sustain.start(sim, d.sustain, sim.auraAttackSpeedPct(unit));
-        sim.events.push({
-            type: 'spinStart',
-            side: unit.side,
-            sourceId: unit.id,
-            x: unit.x,
-            y: unit.y,
-        });
-        return true;
-    }
-
-    // Runs a started spin for this tick: true (`active`) while it holds the unit's combat action.
-    static update(sim, unit, d) {
-        // A hero sweeps with its level's attack (HeroGrowth.atk).
-        const spec = d.spinAttack,
-            damage = HeroGrowth.atk(unit, d);
-        if (!(spec.arcSweep ? unit?.spinAttack : unit?.sustain.active)) return INACTIVE;
-        this.validate(d);
-        if (!Number.isFinite(damage) || damage <= 0)
-            throw new TypeError('회전 공격 피해가 올바르지 않습니다.');
-        if (spec.arcSweep) return this.updateSweep(sim, unit, spec, damage);
-        if (!unit.alive) {
-            this.cancel(sim, unit);
-            return INACTIVE;
-        }
-        // Knocked off its feet: the spin ends here and its cooldown counts in full from this tick.
-        if (!UnitMotion.isGrounded(unit)) {
-            this.cancel(sim, unit);
-            return INACTIVE;
-        }
-        if (!unit.sustain.advance(sim)) {
-            this.ended(sim, unit);
-            return INACTIVE;
-        }
-        if (!unit.sustain.takeTick(sim, d.sustain)) return { active: true, winner: null };
-        // takeTick advances nextTick using the shared cadence. No future damage tick means finisher.
-        const finisher = !SustainedAttack.ticking(sim, unit.sustain, d.sustain);
-        return { active: true, winner: this.pulse(sim, unit, spec, damage, finisher) };
-    }
-
-    static updateSweep(sim, unit, spec, damage) {
-        const spin = unit.spinAttack;
-        if (!unit.alive || sim.tick >= spin.endTick) {
-            this.cancel(sim, unit);
-            return INACTIVE;
-        }
-        if (spin.lastUpdatedTick === sim.tick) return { active: true, winner: null };
-        spin.lastUpdatedTick = sim.tick;
-        if (
-            sim.tick >= spin.activeStartTick &&
-            sim.tick <= spin.activeEndTick &&
-            UnitMotion.isGrounded(unit)
-        )
-            this.updateArcSweep(sim, unit, spec, damage);
-        return { active: true, winner: null };
-    }
-
-    // One spin hit: the nearest enemy ground soldiers (up to the cap) and every hostile building in reach.
-    static pulse(sim, unit, spec, damage, finisher) {
-        const z = this.heightFP(sim, unit);
-        let hits = 0;
-        sim.nearbyUnits(
-            unit.x,
-            unit.y,
-            spec.radius + sim.maxUnitRadius,
-            1 - unit.side,
-            PULSE_QUERY,
-        );
-        // Nearest target first; stable IDs resolve equal distances.
-        PULSE_QUERY.sort((a, b) => {
-            const da = (sim.units[a].x - unit.x) ** 2 + (sim.units[a].y - unit.y) ** 2;
-            const db = (sim.units[b].x - unit.x) ** 2 + (sim.units[b].y - unit.y) ** 2;
-            const left = String(sim.units[a].id),
-                right = String(sim.units[b].id);
-            return da - db || (left < right ? -1 : left > right ? 1 : 0);
-        });
-        for (let k = 0; k < PULSE_QUERY.count; k++) {
-            const target = sim.units[PULSE_QUERY.items[k]];
-            if (
-                !target?.alive ||
-                !UnitMotion.isGrounded(target) ||
-                target.side === unit.side ||
-                !sim.canAttackEntity(unit.type, target)
-            )
-                continue;
-            if (!this.inReach(sim, unit, target, spec, z)) continue;
-            if (!this.hitUnit(sim, unit, target, spec, damage, finisher)) continue;
-            hits++;
-            if (hits >= spec.maxUnitHitsPerPulse) break;
-        }
-        let winner = null;
-        sim.nearbyBuildingIndices(unit.x, unit.y, spec.radius + sim.maxBuildingRadius, PULSE_QUERY);
-        PULSE_QUERY.sort((a, b) => {
-            const left = String(sim.buildings[a].id),
-                right = String(sim.buildings[b].id);
-            return left < right ? -1 : left > right ? 1 : 0;
-        });
-        for (let k = 0; k < PULSE_QUERY.count; k++) {
-            const target = sim.buildings[PULSE_QUERY.items[k]];
-            if (
-                !sim.isHostileCombatBuilding(unit.side, target) ||
-                !sim.canAttackEntity(unit.type, target, true)
-            )
-                continue;
-            if (
-                LaunchImpact.distanceToBody(sim, target, unit.x, unit.y, z, true).surfaceDistance >
-                spec.radius
-            )
-                continue;
-            const capture = {};
-            winner =
-                sim.applyDamage(unit.side, unit.type, target, true, damage, unit.id, {
-                    capture,
-                }) || winner;
-            if (capture.dealt > 0) hits++;
-        }
-        sim.events.push({
-            type: 'spinPulse',
-            side: unit.side,
-            sourceId: unit.id,
-            x: unit.x,
-            y: unit.y,
-            hits,
-            finisher,
-        });
-        return winner;
-    }
-
     static inReach(sim, unit, target, spec, heightFP) {
         return (
             LaunchImpact.distanceToBody(sim, target, unit.x, unit.y, heightFP).surfaceDistance <=
@@ -282,11 +139,6 @@ export class UnitSpinAttack {
             (!spec.arcSweep ||
                 sim.world.terrain.field.polygonSegmentClear(unit.x, unit.y, target.x, target.y, 0))
         );
-    }
-
-    // A basic hit that landed on a soldier (BasicSplash.hit) counts toward the next sweep.
-    static countBasic(unit, rhythm) {
-        unit.spinAttackBasicHits = Math.min(unit.spinAttackBasicHits + 1, rhythm.basicsPerSweep);
     }
 
     static hitUnit(sim, unit, target, spec, damage, knockback = true) {
@@ -312,63 +164,6 @@ export class UnitSpinAttack {
         return true;
     }
 
-    static updateArcSweep(sim, unit, spec, damage) {
-        const rhythm = HeroGrowth.spec(unit, 'spinAttack').rhythm;
-        if (rhythm && unit.spinAttackBasicHits >= rhythm.basicsPerSweep) {
-            unit.spinAttackBasicHits = 0;
-            sim.commitAttackTiming(unit, UnitDefinition.get(unit.type));
-        }
-        const spin = unit.spinAttack;
-        const elapsed = sim.tick - spin.activeStartTick;
-        const duration = spin.activeEndTick - spin.activeStartTick;
-        const from = (Math.PI * Math.max(0, elapsed - 1)) / duration;
-        const to = (Math.PI * elapsed) / duration;
-        const midpoint = (from + to) / 2;
-        const halfArc = (to - from) / 2;
-        const heightFP = this.heightFP(sim, unit);
-        const found = sim.nearbyUnits(
-            unit.x,
-            unit.y,
-            spec.radius + sim.maxUnitRadius,
-            1 - unit.side,
-            SWEEP_QUERY,
-        );
-        for (let k = 0; k < found; k++) {
-            const index = SWEEP_QUERY.items[k];
-            const target = sim.units[index];
-            if (
-                !target?.alive ||
-                target.side !== 1 - unit.side ||
-                Object.hasOwn(spin.hitIds, target.id) ||
-                !UnitMotion.isGrounded(target) ||
-                !sim.canAttackEntity(unit.type, target) ||
-                !this.inReach(sim, unit, target, spec, heightFP)
-            )
-                continue;
-            const dx = target.x - unit.x,
-                dy = target.y - unit.y,
-                distance = fixedMath.hypot(dx, dy),
-                radius = sim.unitRadius(target),
-                angle = fixedMath.atan2(dy, dx) - midpoint;
-            const padding = distance <= radius ? Math.PI : fixedMath.asin(radius / distance);
-            // Doubling folds both opposing arm angles onto the same interval.
-            const offset = Math.abs(RallyGamekit.angleDelta(2 * angle, 0)) / 2;
-            if (offset > halfArc + padding) continue;
-            spin.hitIds[target.id] = true;
-            this.hitUnit(sim, unit, target, spec, damage);
-        }
-    }
-
-    // Stops a running spin early (a fall, death, a returning hero); a pulsing spin's cooldown counts from here.
-    static cancel(sim, unit) {
-        if (unit?.spinAttack) unit.spinAttack = null;
-        else if (unit?.sustain?.active && UnitDefinition.get(unit.type).spinAttack)
-            unit.sustain.cut(sim, UnitDefinition.get(unit.type).sustain);
-        else return false;
-        this.ended(sim, unit);
-        return true;
-    }
-
     static ended(sim, unit) {
         sim.events.push({
             type: 'spinEnd',
@@ -379,3 +174,221 @@ export class UnitSpinAttack {
         });
     }
 }
+
+// Live capability transitions; the matching static rules still accept plain snapshot DTOs.
+export const WithSpinAttack = (Base) =>
+    class SpinningUnit extends Base {
+        startSpin(sim, d, vision) {
+            UnitSpinAttack.validate(d);
+            if (!UnitSpinAttack.canStart(sim, this, d, vision)) return false;
+            const spec = d.spinAttack;
+            if (spec.arcSweep) {
+                const activeStartTick = sim.tick + Math.max(1, sim.time.ceilTicks(spec.windupMs));
+                const activeEndTick =
+                    activeStartTick + Math.max(1, sim.time.ceilTicks(spec.activeMs));
+                this.spinAttack = {
+                    startTick: sim.tick,
+                    activeStartTick,
+                    activeEndTick,
+                    endTick: activeEndTick + Math.max(1, sim.time.ceilTicks(spec.recoverMs)),
+                    hitIds: {},
+                    lastUpdatedTick: sim.tick - 1,
+                };
+            } else this.sustain.start(sim, d.sustain, sim.auraAttackSpeedPct(this));
+            sim.events.push({
+                type: 'spinStart',
+                side: this.side,
+                sourceId: this.id,
+                x: this.x,
+                y: this.y,
+            });
+            return true;
+        }
+
+        // Runs a started spin for this tick: true (`active`) while it holds the unit's combat action.
+        advanceSpin(sim, d) {
+            // A hero sweeps with its level's attack (HeroGrowth.atk).
+            const spec = d.spinAttack,
+                damage = HeroGrowth.atk(this, d);
+            if (!(spec.arcSweep ? this?.spinAttack : this?.sustain.active)) return INACTIVE;
+            UnitSpinAttack.validate(d);
+            if (!Number.isFinite(damage) || damage <= 0)
+                throw new TypeError('회전 공격 피해가 올바르지 않습니다.');
+            if (spec.arcSweep) return this.advanceSpinSweep(sim, spec, damage);
+            if (!this.alive) {
+                this.cancelSpin(sim);
+                return INACTIVE;
+            }
+            // Knocked off its feet: the spin ends here and its cooldown counts in full from this tick.
+            if (!UnitMotion.isGrounded(this)) {
+                this.cancelSpin(sim);
+                return INACTIVE;
+            }
+            if (!this.sustain.advance(sim)) {
+                UnitSpinAttack.ended(sim, this);
+                return INACTIVE;
+            }
+            if (!this.sustain.takeTick(sim, d.sustain)) return { active: true, winner: null };
+            // takeTick advances nextTick using the shared cadence. No future damage tick means finisher.
+            const finisher = !SustainedAttack.ticking(sim, this.sustain, d.sustain);
+            return { active: true, winner: this.pulseSpin(sim, spec, damage, finisher) };
+        }
+
+        advanceSpinSweep(sim, spec, damage) {
+            const spin = this.spinAttack;
+            if (!this.alive || sim.tick >= spin.endTick) {
+                this.cancelSpin(sim);
+                return INACTIVE;
+            }
+            if (spin.lastUpdatedTick === sim.tick) return { active: true, winner: null };
+            spin.lastUpdatedTick = sim.tick;
+            if (
+                sim.tick >= spin.activeStartTick &&
+                sim.tick <= spin.activeEndTick &&
+                UnitMotion.isGrounded(this)
+            )
+                this.advanceArcSpin(sim, spec, damage);
+            return { active: true, winner: null };
+        }
+
+        // One spin hit: the nearest enemy ground soldiers (up to the cap) and every hostile building in reach.
+        pulseSpin(sim, spec, damage, finisher) {
+            const z = UnitSpinAttack.heightFP(sim, this);
+            let hits = 0;
+            sim.nearbyUnits(
+                this.x,
+                this.y,
+                spec.radius + sim.maxUnitRadius,
+                1 - this.side,
+                PULSE_QUERY,
+            );
+            // Nearest target first; stable IDs resolve equal distances.
+            PULSE_QUERY.sort((a, b) => {
+                const da = (sim.units[a].x - this.x) ** 2 + (sim.units[a].y - this.y) ** 2;
+                const db = (sim.units[b].x - this.x) ** 2 + (sim.units[b].y - this.y) ** 2;
+                const left = String(sim.units[a].id),
+                    right = String(sim.units[b].id);
+                return da - db || (left < right ? -1 : left > right ? 1 : 0);
+            });
+            for (let k = 0; k < PULSE_QUERY.count; k++) {
+                const target = sim.units[PULSE_QUERY.items[k]];
+                if (
+                    !target?.alive ||
+                    !UnitMotion.isGrounded(target) ||
+                    target.side === this.side ||
+                    !sim.canAttackEntity(this.type, target)
+                )
+                    continue;
+                if (!UnitSpinAttack.inReach(sim, this, target, spec, z)) continue;
+                if (!UnitSpinAttack.hitUnit(sim, this, target, spec, damage, finisher)) continue;
+                hits++;
+                if (hits >= spec.maxUnitHitsPerPulse) break;
+            }
+            let winner = null;
+            sim.nearbyBuildingIndices(
+                this.x,
+                this.y,
+                spec.radius + sim.maxBuildingRadius,
+                PULSE_QUERY,
+            );
+            PULSE_QUERY.sort((a, b) => {
+                const left = String(sim.buildings[a].id),
+                    right = String(sim.buildings[b].id);
+                return left < right ? -1 : left > right ? 1 : 0;
+            });
+            for (let k = 0; k < PULSE_QUERY.count; k++) {
+                const target = sim.buildings[PULSE_QUERY.items[k]];
+                if (
+                    !sim.isHostileCombatBuilding(this.side, target) ||
+                    !sim.canAttackEntity(this.type, target, true)
+                )
+                    continue;
+                if (
+                    LaunchImpact.distanceToBody(sim, target, this.x, this.y, z, true)
+                        .surfaceDistance > spec.radius
+                )
+                    continue;
+                const capture = {};
+                winner =
+                    sim.applyDamage(this.side, this.type, target, true, damage, this.id, {
+                        capture,
+                    }) || winner;
+                if (capture.dealt > 0) hits++;
+            }
+            sim.events.push({
+                type: 'spinPulse',
+                side: this.side,
+                sourceId: this.id,
+                x: this.x,
+                y: this.y,
+                hits,
+                finisher,
+            });
+            return winner;
+        }
+
+        // A basic hit that landed on a soldier (BasicSplash.hit) counts toward the next sweep.
+        countSpinBasic(rhythm) {
+            this.spinAttackBasicHits = Math.min(
+                this.spinAttackBasicHits + 1,
+                rhythm.basicsPerSweep,
+            );
+        }
+
+        advanceArcSpin(sim, spec, damage) {
+            const rhythm = HeroGrowth.spec(this, 'spinAttack').rhythm;
+            if (rhythm && this.spinAttackBasicHits >= rhythm.basicsPerSweep) {
+                this.spinAttackBasicHits = 0;
+                sim.commitAttackTiming(this, UnitDefinition.get(this.type));
+            }
+            const spin = this.spinAttack;
+            const elapsed = sim.tick - spin.activeStartTick;
+            const duration = spin.activeEndTick - spin.activeStartTick;
+            const from = (Math.PI * Math.max(0, elapsed - 1)) / duration;
+            const to = (Math.PI * elapsed) / duration;
+            const midpoint = (from + to) / 2;
+            const halfArc = (to - from) / 2;
+            const heightFP = UnitSpinAttack.heightFP(sim, this);
+            const found = sim.nearbyUnits(
+                this.x,
+                this.y,
+                spec.radius + sim.maxUnitRadius,
+                1 - this.side,
+                SWEEP_QUERY,
+            );
+            for (let k = 0; k < found; k++) {
+                const index = SWEEP_QUERY.items[k];
+                const target = sim.units[index];
+                if (
+                    !target?.alive ||
+                    target.side !== 1 - this.side ||
+                    Object.hasOwn(spin.hitIds, target.id) ||
+                    !UnitMotion.isGrounded(target) ||
+                    !sim.canAttackEntity(this.type, target) ||
+                    !UnitSpinAttack.inReach(sim, this, target, spec, heightFP)
+                )
+                    continue;
+                const dx = target.x - this.x,
+                    dy = target.y - this.y,
+                    distance = fixedMath.hypot(dx, dy),
+                    radius = sim.unitRadius(target),
+                    angle = fixedMath.atan2(dy, dx) - midpoint;
+                const padding = distance <= radius ? Math.PI : fixedMath.asin(radius / distance);
+                // Doubling folds both opposing arm angles onto the same interval.
+                const offset = Math.abs(RallyGamekit.angleDelta(2 * angle, 0)) / 2;
+                if (offset > halfArc + padding) continue;
+                spin.hitIds[target.id] = true;
+                UnitSpinAttack.hitUnit(sim, this, target, spec, damage);
+            }
+        }
+
+        // Stops a running spin early (a fall, death, a returning hero); a pulsing spin's cooldown counts from here.
+        cancelSpin(sim) {
+            if (this?.spinAttack) this.spinAttack = null;
+            else if (this?.sustain?.active && UnitDefinition.get(this.type).spinAttack)
+                this.sustain.cut(sim, UnitDefinition.get(this.type).sustain);
+            else return false;
+            UnitSpinAttack.ended(sim, this);
+            return true;
+        }
+    };
