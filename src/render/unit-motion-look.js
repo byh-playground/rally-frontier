@@ -11,12 +11,6 @@ const WALK_CYCLE_MS = 480,
     // A jump this long in one frame is a re-entry or a teleport, not a step.
     STRIDE_LIMIT = 80;
 
-const SPRINGS = Object.freeze({
-    lean: UnitMotionLook.spring(3.2, 0.35),
-    squash: UnitMotionLook.spring(5, 0.28),
-    // In rig-art pixels at the mockup's display scale (see `unit` in compose).
-    push: UnitMotionLook.spring(4.5, 0.4),
-});
 const WALK_LEAN = 0.16,
     SQUASH_LIMIT = 0.28,
     STEP_S = 1 / 120,
@@ -157,3 +151,10 @@ export class UnitMotionLook {
         m[5] = b * tx + d * ty + gy - lift * unit;
     }
 }
+
+const SPRINGS = Object.freeze({
+    lean: UnitMotionLook.spring(3.2, 0.35),
+    squash: UnitMotionLook.spring(5, 0.28),
+    // In rig-art pixels at the mockup's display scale (see `unit` in compose).
+    push: UnitMotionLook.spring(4.5, 0.4),
+});
