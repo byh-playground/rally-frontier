@@ -13229,13 +13229,13 @@ class AppLifecycle {
                 AppLifecycle.finishBootGate();
                 return;
             }
-            const { createDebugScenes } = await import('./debug-scenes.js');
+            const { DebugSceneCatalog } = await import('./debug-scenes.js');
             const debug = RallyGamekit.installDebugHost({
-                scenes: createDebugScenes({
+                scenes: new DebugSceneCatalog({
                     createRenderer,
                     createScenario: RallyGamekit.createScenario,
                     FramePresentationView,
-                }),
+                }).routes(),
             });
             await debug.done;
             AppLifecycle.finishBootGate();

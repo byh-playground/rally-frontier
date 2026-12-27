@@ -50,6 +50,19 @@ jobs:
                   if ! git diff --quiet "origin/$GITHUB_BASE_REF" HEAD -- src/sim/impact-motion.js src/sim/launch-impact.js src/sim/navigation.js src/sim/capabilities/rolling-body.js scripts/launch-impact-e2e.cjs; then
                     node scripts/launch-impact-e2e.cjs
                   fi
+            - name: Compare debug scene measurements to the actual base revision
+              if: github.event_name == 'pull_request'
+              shell: bash
+              timeout-minutes: 15
+              run: |
+                  if ! git diff --quiet "origin/$GITHUB_BASE_REF" HEAD -- src/debug-scenes.js src/debug scripts/debug-scene.cjs scripts/debug-catalog-parity.cjs; then
+                    base="$RUNNER_TEMP/rally-debug-base"
+                    git worktree add --detach "$base" "origin/$GITHUB_BASE_REF"
+                    ln -s "$PWD/node_modules" "$base/node_modules"
+                    mkdir -p "$base/.cache"
+                    ln -s "$PWD/.cache/gamekit" "$base/.cache/gamekit"
+                    node scripts/debug-catalog-parity.cjs "$base"
+                  fi
     prepare:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         needs: verify
