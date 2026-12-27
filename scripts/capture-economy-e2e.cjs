@@ -17,7 +17,11 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkMod
     const browser = await chromium.launch({
         channel: process.env.QA_BROWSER_CHANNEL || 'chromium',
     });
-    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1280, height: 800 } }),
+    const context = await browser.newContext({
+        locale: 'ko-KR',
+        viewport: { width: 1280, height: 800 },
+    });
+    const page = await context.newPage(),
         pageErrors = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
     try {
@@ -2073,7 +2077,7 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkMod
         console.log('Authoritative capture/economy cases passed:', result.rows.length);
         // Test purchase/receipt over real peer connections and Workers, not the separate public
         // discovery service. Only the production invite signaler interface is supplied locally.
-        const guest = await page.context().newPage();
+        const guest = await context.newPage();
         guest.on('pageerror', (error) => pageErrors.push(error.message));
         await routePinnedSDK(guest);
         await guest.goto(server.url + '?tps=20&netcode=' + mode);
