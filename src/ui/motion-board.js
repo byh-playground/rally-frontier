@@ -4,13 +4,13 @@
  * 선언한 병종에서 만든다. 눈으로 보는 확인 도구이고 판정은 하지 않는다. 일반 실행에서는 불러오지 않는다.
  * 주소 선택: `unit=<id>`(한 병종), `group=<n>`(6병종씩), `speed=0.25`.
  */
-import { UNITS, unitCard } from '../units/index.js';
+import { UNITS, UnitCatalog } from '../units/index.js';
 import { GRAIN_SPRITES } from '../render/grain-sprite-registry.js';
 import { StrategySim } from '../sim/strategy-sim.js';
 import { UnitDefinition } from '../definitions/units.js';
 import { SimScene } from './sim-scene.js';
 import { ShowcaseSurface } from './showcase-host.js';
-import { useDebugStyle } from './debug-style.js';
+import { DebugPages } from './debug-menu.js';
 export class MotionBoard {
     // A flat open field with both bases far off and silent, and one fight per unit in a two-column grid.
     static createLanes(units) {
@@ -56,7 +56,7 @@ export class MotionBoard {
                 sim,
                 0,
                 [id],
-                unitCard(id).hero ? 1 : COUNT,
+                UnitCatalog.card(id).hero ? 1 : COUNT,
                 { x: cx - GAP, y: cy },
                 { x: 1, y: 0 },
             );
@@ -89,8 +89,8 @@ export class MotionBoard {
         const declared = UNITS.map((card) => card.id).filter((id) => GRAIN_SPRITES[id]?.motion),
             names = new Map(UNITS.map((card) => [card.id, card.unit.name])),
             // A group is one match's deck, which holds one hero: each hero leads a group of its own.
-            heroes = declared.filter((id) => unitCard(id).hero),
-            others = declared.filter((id) => !unitCard(id).hero),
+            heroes = declared.filter((id) => UnitCatalog.card(id).hero),
+            others = declared.filter((id) => !UnitCatalog.card(id).hero),
             groups = [];
         while (others.length || heroes.length) {
             const hero = heroes.shift();
@@ -111,7 +111,7 @@ export class MotionBoard {
             owed = 0,
             last = null;
 
-        useDebugStyle();
+        DebugPages.installStyle();
 
         const page = document.createElement('div');
         page.className = 'motion-board';

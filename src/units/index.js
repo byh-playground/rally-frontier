@@ -58,12 +58,16 @@ export const UNITS = Object.freeze([
     PineNut,
 ]);
 
-const byId = new Map();
-for (const card of UNITS) {
-    if (byId.has(card.id)) throw new Error('병종 id가 겹칩니다: ' + card.id);
-    byId.set(card.id, card);
-}
-
-export function unitCard(id) {
-    return byId.get(id) || null;
+// Presentation catalog. The authored records remain the read-only unit definition DTOs.
+export class UnitCatalog {
+    static #cards = new Map();
+    static {
+        for (const card of UNITS) {
+            if (UnitCatalog.#cards.has(card.id)) throw new Error('병종 id가 겹칩니다: ' + card.id);
+            UnitCatalog.#cards.set(card.id, card);
+        }
+    }
+    static card(id) {
+        return UnitCatalog.#cards.get(id) || null;
+    }
 }

@@ -201,16 +201,13 @@ export class LandscapeLayout {
             high: [ramp.highA, ramp.highB].map((p) => [p.x, p.y]),
             outline: [ramp.lowA, ramp.lowB, ramp.highB, ramp.highA].map((p) => [p.x, p.y]),
         });
-        return {
+        return new TerrainPresentationSurface(surfaces, {
             triangles,
             faces,
             rims,
             ramps: surfaces.ramps.filter((ramp) => !ramp.bank).map(slope),
             banks: surfaces.ramps.filter((ramp) => ramp.bank).map(slope),
-            heightAt: (x, y) => surfaces.heightAt(x, y),
-            // The id of the bridge whose deck is under a point, or null.
-            bridgeAt: (x, y) => surfaces.sample(x, y)?.bridge?.id ?? null,
-        };
+        });
     }
     static polygonEdgeDistance(x, y, points) {
         let distance = Infinity;
@@ -319,7 +316,7 @@ export class LandscapeLayout {
             blockerPolygons.some((points) => LandscapeLayout.pointInPolygon(x, y, points));
         // ---- terrain: raised and sunken ground, water, bridges ----
         const terrain = LandscapeLayout.terrainSurfaces(geometry.surfaces, W, H),
-            { heightAt } = terrain;
+            heightAt = (x, y) => terrain.heightAt(x, y);
         const onRamp = (x, y) =>
             terrain.ramps.some((ramp) => LandscapeLayout.pointInPolygon(x, y, ramp.outline));
         // A bridge deck: its corners (the first two along one long side, the last two back along the other), and a
@@ -1195,4 +1192,19 @@ class LandscapeRandomStream {
         t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+}
+
+// A presentation surface owns its draw shapes and queries the same terrain atlas for height and bridge placement.
+class TerrainPresentationSurface {
+    #atlas;
+    constructor(atlas, geometry) {
+        this.#atlas = atlas;
+        Object.assign(this, geometry);
+    }
+    heightAt(x, y) {
+        return this.#atlas.heightAt(x, y);
+    }
+    bridgeAt(x, y) {
+        return this.#atlas.sample(x, y)?.bridge?.id ?? null;
+    }
 }

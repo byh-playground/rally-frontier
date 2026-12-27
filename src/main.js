@@ -13278,8 +13278,8 @@ class AppLifecycle {
             const query = new URLSearchParams(location.search);
             // No scene and no page named: the debug mode's own page, which links to the others.
             if (!query.has('scene') && !query.has('board')) {
-                const { openDebugMenu } = await import('./ui/debug-menu.js');
-                openDebugMenu();
+                const { DebugPages } = await import('./ui/debug-menu.js');
+                DebugPages.openMenu();
                 AppLifecycle.finishBootGate();
                 return;
             }
