@@ -1,13 +1,12 @@
 // Both realms load the pinned simulation and session SDK; the page also prepares its art.
-import { fetchArt, fetchAsset, requireAsset } from './required-asset.js';
+import { RequiredAsset } from './required-asset.js';
 import {
     GAMEKIT_BUNDLE_FILE,
     GAMEKIT_SESSION_BUNDLE_FILE,
     SESSION_MODULE_NAMES,
     BROWSER_MODULE_NAMES,
-    decodeGamekitBundle,
     moduleFiles as gamekitModuleFiles,
-    validateLock,
+    GamekitRelease,
 } from './gamekit-release.js';
 const SIM_WORKER = typeof WorkerGlobalScope !== 'undefined';
 // Resolve from this module so the page and the Worker realm load the same files.
@@ -58,7 +57,9 @@ async function importVerifiedBytes(bytes, sha256, name) {
     }
 }
 async function loadRallyVectorAssets(loaderModule, boot) {
-    const response = await fetchAsset(RALLY_VECTOR_ASSET_MANIFEST_URL, { cache: 'no-store' });
+    const response = await RequiredAsset.fetchAsset(RALLY_VECTOR_ASSET_MANIFEST_URL, {
+        cache: 'no-store',
+    });
     const manifest = await response.json();
     if (
         !manifest ||
@@ -94,7 +95,7 @@ async function loadRallyVectorAssets(loaderModule, boot) {
     if (typeof loaderModule?.createVectorAssetLoader !== 'function')
         throw new Error('Gamekit vector asset loader API가 없습니다.');
     const loader = loaderModule.createVectorAssetLoader({
-        fetch: fetchArt,
+        fetch: RequiredAsset.fetchArt,
         maxEntries: manifest.assets.length,
     });
     boot.begin('units', manifest.assets.length);
@@ -102,7 +103,7 @@ async function loadRallyVectorAssets(loaderModule, boot) {
     const loaded = await Promise.all(
         manifest.assets.map(async (entry) => {
             const url = new URL(entry.sourcePath, RALLY_ASSET_ROOT).href;
-            const asset = await requireAsset(url, () =>
+            const asset = await RequiredAsset.requireAsset(url, () =>
                 loader.load(url, {
                     sourcePath: entry.sourcePath,
                     expectedSha256: entry.sha256,
@@ -125,11 +126,11 @@ async function loadRallyVectorAssets(loaderModule, boot) {
     return { assets: Object.freeze(Object.fromEntries(loaded)), loader };
 }
 try {
-    const gamekitLock = await requireAsset(RALLY_GAMEKIT_SOURCE.lock, async () => {
+    const gamekitLock = await RequiredAsset.requireAsset(RALLY_GAMEKIT_SOURCE.lock, async () => {
         const response = await fetch(RALLY_GAMEKIT_SOURCE.lock, { cache: 'no-store' });
         if (!response.ok) throw new Error('HTTP ' + response.status);
         const lock = await response.json();
-        validateLock(lock);
+        GamekitRelease.validateLock(lock);
         return lock;
     });
     const gamekitSource = Object.freeze({
@@ -144,10 +145,10 @@ try {
     );
     const base = (sdkBase = gamekitReleaseBase(gamekitSource));
     const bundleUrl = base + (SIM_WORKER ? GAMEKIT_SESSION_BUNDLE_FILE : GAMEKIT_BUNDLE_FILE);
-    const bundle = await requireAsset(bundleUrl, async () => {
+    const bundle = await RequiredAsset.requireAsset(bundleUrl, async () => {
         const response = await fetch(bundleUrl);
         if (!response.ok) throw new Error('Gamekit bundle load failed: HTTP ' + response.status);
-        return decodeGamekitBundle(await response.arrayBuffer());
+        return GamekitRelease.decodeGamekitBundle(await response.arrayBuffer());
     });
     for (const [name, entry] of moduleFiles) {
         const bundled = bundle.get(name);
@@ -209,22 +210,18 @@ try {
     const namespaces = { boot: bootModule, ...Object.fromEntries(loaded) };
     const modules = moduleFiles.map(([name]) => [name, namespaces[name]]);
     if (!SIM_WORKER) {
-        const loaded = await requireAsset(RALLY_VECTOR_ASSET_MANIFEST_URL, () =>
+        const loaded = await RequiredAsset.requireAsset(RALLY_VECTOR_ASSET_MANIFEST_URL, () =>
             loadRallyVectorAssets(namespaces.vectorAssetsLoader, RallyBoot),
         );
-        const {
-            loadBlackFogImage,
-            loadBowlingBallImage,
-            loadGrainSpriteCanvases,
-            loadPaintedShellImage,
-        } = await import('../render/grain-sprite-registry.js');
+        const { grainSprites, BlackFogLook, BowlingBallArt, PaintedShells } =
+            await import('../render/grain-sprite-registry.js');
         globalThis.RallyVectorAssets = loaded.assets;
         globalThis.RallyVectorAssetLoader = loaded.loader;
         // Registry order matches atlas allocation order; shared canvases count once.
-        globalThis.RallySpriteCanvases = await loadGrainSpriteCanvases(RallyBoot);
-        globalThis.RallyShellImage = await loadPaintedShellImage();
-        globalThis.RallyBlackFogImage = await loadBlackFogImage();
-        globalThis.RallyBowlingBallImage = await loadBowlingBallImage();
+        globalThis.RallySpriteCanvases = await grainSprites.loadGrainSpriteCanvases(RallyBoot);
+        globalThis.RallyShellImage = await PaintedShells.loadAtlas();
+        globalThis.RallyBlackFogImage = await BlackFogLook.loadBlackFogImage();
+        globalThis.RallyBowlingBallImage = await BowlingBallArt.loadBowlingBallImage();
     }
     RallyNetcode = Object.freeze({
         ...namespaces.rollback,

@@ -1,6 +1,6 @@
 import { MAP_ATLAS_SIZE, MAP_TILE, SurfaceMaterial } from './map-material-atlas.js';
 import { BLACK_FOG_SLOTS } from './black-fog-look.js';
-import { spriteMaterialPlanes } from './sprite-material-planes.js';
+import { SpriteMaterialMaps } from './sprite-material-planes.js';
 import { WORLD_SUN } from './world-cel.js';
 
 export const SPRITE_SUN = [
@@ -35,7 +35,7 @@ class BakedWorldMaps {
             source.width = w;
             source.height = h;
             source.getContext('2d').drawImage(sheet, x, y, w, h, 0, 0, w, h);
-            maps.set(key, spriteMaterialPlanes(source, [[0, 0, w, h]]));
+            maps.set(key, SpriteMaterialMaps.spriteMaterialPlanes(source, [[0, 0, w, h]]));
         }
         return maps.get(key);
     }
@@ -142,7 +142,7 @@ class BakedWorldMaps {
         }
         const value = {
             frames: swatches,
-            planes: spriteMaterialPlanes(source, swatches, lobes),
+            planes: SpriteMaterialMaps.spriteMaterialPlanes(source, swatches, lobes),
             mapped,
         };
         byType.set(type, value);

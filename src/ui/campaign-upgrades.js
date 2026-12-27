@@ -1,4 +1,4 @@
-import { t, msg } from '../i18n/locale.js';
+import { RallyLocale } from '../i18n/locale.js';
 import { SUNSHINE } from '../definitions/roster.js';
 
 // The campaign's upgrade sheet: every upgrade of the cards the player owns, with its state or the sunshine price to
@@ -38,7 +38,7 @@ export class CampaignUpgradeSheet {
         if (!listed.length) {
             const empty = document.createElement('p');
             empty.className = 'campaign-upgrade-empty';
-            empty.textContent = t('병종을 얻으면 강화 목록이 여기에 표시돼요.');
+            empty.textContent = RallyLocale.t('병종을 얻으면 강화 목록이 여기에 표시돼요.');
             host.append(empty);
             return;
         }
@@ -58,13 +58,13 @@ export class CampaignUpgradeSheet {
             (src) => (image.src = src),
             () => image.remove(),
         );
-        name.textContent = `${t(this.nameOf(type))} · ${t(upgrade.name)}`;
-        summary.textContent = t(upgrade.summary);
+        name.textContent = `${RallyLocale.t(this.nameOf(type))} · ${RallyLocale.t(upgrade.name)}`;
+        summary.textContent = RallyLocale.t(upgrade.summary);
         text.append(name, summary);
         row.append(image, text);
         if (this.roster.hasUpgrade(type)) {
             const state = document.createElement('em');
-            state.textContent = t('해금');
+            state.textContent = RallyLocale.t('해금');
             row.append(state);
             return row;
         }
@@ -75,12 +75,14 @@ export class CampaignUpgradeSheet {
         button.className = 'launch-btn campaign-upgrade-open';
         button.disabled = missing > 0 || this.temporary();
         button.textContent =
-            missing > 0 ? msg('☀ {0} · 햇살 {1} 부족', price, missing) : msg('☀ {0} · 해금', price);
+            missing > 0
+                ? RallyLocale.msg('☀ {0} · 햇살 {1} 부족', price, missing)
+                : RallyLocale.msg('☀ {0} · 해금', price);
         button.addEventListener('click', async () => {
             button.disabled = true;
             this.$('campaignUpgradeNotice').textContent = (await this.roster.openUpgrade(type))
-                ? msg('{0} 강화를 해금했어요.', t(this.nameOf(type)))
-                : t('강화를 해금하지 못했어요.');
+                ? RallyLocale.msg('{0} 강화를 해금했어요.', RallyLocale.t(this.nameOf(type)))
+                : RallyLocale.t('강화를 해금하지 못했어요.');
             this.paint();
         });
         row.append(button);

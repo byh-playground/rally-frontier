@@ -1,4 +1,4 @@
-import { locale, msg, t } from '../i18n/locale.js';
+import { locale, RallyLocale } from '../i18n/locale.js';
 import { SIM_TPS } from '../core/game-rules.js';
 import { SimulationTiming } from '../core/simulation-timing.js';
 import { LaunchRules } from '../sim/launch-rules.js';
@@ -10,36 +10,15 @@ export const RESOURCES = Object.freeze([
 ]);
 
 const INCOME_WINDOW_MS = 5000;
-const incomeByHost = new WeakMap();
-
-export class ResourceDisplay {
-    static translatePointLabel(label) {
-        const numbered = /^(.+) (\d+)$/.exec(label);
-        return numbered ? `${t(numbered[1])} ${numbered[2]}` : t(label);
-    }
-
-    static pointLabel(point) {
-        return ResourceDisplay.translatePointLabel(point.label || point.lane);
-    }
-
-    static depositName(point, kind) {
-        // Map descriptors are part of match identity, so translate their stored names at display time.
-        const label = point.label || point.lane;
-        const name = kind.key === 'basic' ? label.replace(/보급(?= 거점$)/, kind.name) : label;
-        const display = ResourceDisplay.translatePointLabel(name);
-        if (name.includes(kind.name)) return display;
-        return locale === 'en' && / 거점(?: \d+)?$/.test(name)
-            ? `${display} · ${t(kind.name)}`
-            : msg('{0} {1} 거점', display, t(kind.name));
-    }
-
-    static resetIncome(host) {
-        incomeByHost.delete(host);
+class IncomeWindows {
+    #windows = new WeakMap();
+    reset(host) {
+        this.#windows.delete(host);
     }
 
     // Read credited totals directly. Comparing the wallet balance would count buying cards
     // against the actual income, while counting active carriers would count undelivered cargo.
-    static observeIncome(host, s, side, session) {
+    observe(host, s, side, session) {
         const tps = s.tps || SIM_TPS;
         const tick = s.tick;
         const sample = {
@@ -47,7 +26,7 @@ export class ResourceDisplay {
             basic: s.harvestIncome.basic[side],
             premium: s.harvestIncome.premium[side],
         };
-        let window = incomeByHost.get(host);
+        let window = this.#windows.get(host);
         const last = window?.samples.at(-1);
         if (
             !last ||
@@ -59,7 +38,7 @@ export class ResourceDisplay {
             sample.premium < last.premium
         ) {
             window = { session, side, tps, samples: [] };
-            incomeByHost.set(host, window);
+            this.#windows.set(host, window);
         }
         const { samples } = window;
         if (samples.at(-1)?.tick === tick) samples[samples.length - 1] = sample;
@@ -82,6 +61,29 @@ export class ResourceDisplay {
             );
         return { basic: rate('basic'), premium: rate('premium') };
     }
+}
+
+export class ResourceDisplay {
+    static income = new IncomeWindows();
+    static translatePointLabel(label) {
+        const numbered = /^(.+) (\d+)$/.exec(label);
+        return numbered ? `${RallyLocale.t(numbered[1])} ${numbered[2]}` : RallyLocale.t(label);
+    }
+
+    static pointLabel(point) {
+        return ResourceDisplay.translatePointLabel(point.label || point.lane);
+    }
+
+    static depositName(point, kind) {
+        // Map descriptors are part of match identity, so translate their stored names at display time.
+        const label = point.label || point.lane;
+        const name = kind.key === 'basic' ? label.replace(/보급(?= 거점$)/, kind.name) : label;
+        const display = ResourceDisplay.translatePointLabel(name);
+        if (name.includes(kind.name)) return display;
+        return locale === 'en' && / 거점(?: \d+)?$/.test(name)
+            ? `${display} · ${RallyLocale.t(kind.name)}`
+            : RallyLocale.msg('{0} {1} 거점', display, RallyLocale.t(kind.name));
+    }
 
     static harvestWorkersByPoint(snapshot, side) {
         const counts = new Map();
@@ -98,11 +100,11 @@ export class ResourceDisplay {
         if (!host.childElementCount) {
             host.innerHTML = RESOURCES.map(
                 ({ key, symbol, name }) =>
-                    `<div class="launch-resource" data-resource="${key}"><span class="launch-resource-name"><span class="ui-resource-symbol">${symbol}</span> ${t(name)}</span><b class="launch-resource-balance"></b><span class="launch-resource-meter" aria-hidden="true"><span></span></span><span class="launch-resource-state"></span></div>`,
+                    `<div class="launch-resource" data-resource="${key}"><span class="launch-resource-name"><span class="ui-resource-symbol">${symbol}</span> ${RallyLocale.t(name)}</span><b class="launch-resource-balance"></b><span class="launch-resource-meter" aria-hidden="true"><span></span></span><span class="launch-resource-state"></span></div>`,
             ).join('');
         }
         const workers = this.harvestWorkersByPoint(s, side);
-        const rate = this.observeIncome(host, s, side, session);
+        const rate = this.income.observe(host, s, side, session);
         for (const [index, { key }] of RESOURCES.entries()) {
             const panel = host.children[index];
             const cap = LaunchRules.walletLimit(key);
@@ -117,12 +119,16 @@ export class ResourceDisplay {
                 `${Math.min(100, Math.round((100 * amount) / cap))}%`,
             );
             let status;
-            if (full) status = t('한도 대기');
-            else if (rate?.[key] > 0) status = msg('최근 5초 +{0}/초', +rate[key].toFixed(1));
-            else if (key === 'premium' && !sites.length) status = t('기름 거점 필요');
+            if (full) status = RallyLocale.t('한도 대기');
+            else if (rate?.[key] > 0)
+                status = RallyLocale.msg('최근 5초 +{0}/초', +rate[key].toFixed(1));
+            else if (key === 'premium' && !sites.length) status = RallyLocale.t('기름 거점 필요');
             else if (sites.length && !sites.some((point) => workers.has(point.id)))
-                status = t('운반 병력 필요');
-            else status = rate ? msg('최근 5초 +{0}/초', 0) : t('수입 집계 중');
+                status = RallyLocale.t('운반 병력 필요');
+            else
+                status = rate
+                    ? RallyLocale.msg('최근 5초 +{0}/초', 0)
+                    : RallyLocale.t('수입 집계 중');
             panel.querySelector('.launch-resource-state').textContent = status;
         }
     }
@@ -165,8 +171,11 @@ export class ResourceDisplay {
     static costText(price, named = false) {
         return (
             this.costs(price)
-                .map(({ name, symbol, amount }) => `${named ? t(name) : symbol} ${amount}`)
-                .join(' · ') || t('무료')
+                .map(
+                    ({ name, symbol, amount }) =>
+                        `${named ? RallyLocale.t(name) : symbol} ${amount}`,
+                )
+                .join(' · ') || RallyLocale.t('무료')
         );
     }
 
@@ -176,7 +185,9 @@ export class ResourceDisplay {
 
     static shortageText(price, balance) {
         return this.shortfalls(price, balance)
-            .map(({ key, name, amount }) => msg('{0} {1} 부족', t(name), amount - balance[key]))
+            .map(({ key, name, amount }) =>
+                RallyLocale.msg('{0} {1} 부족', RallyLocale.t(name), amount - balance[key]),
+            )
             .join(' · ');
     }
 
@@ -187,7 +198,7 @@ export class ResourceDisplay {
                     ({ key, symbol, amount }) =>
                         `<span data-cost-resource="${key}"><span class="ui-resource-symbol">${symbol}</span>${amount}</span>`,
                 )
-                .join('') || t('무료')
+                .join('') || RallyLocale.t('무료')
         );
     }
 }

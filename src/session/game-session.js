@@ -39,7 +39,7 @@ import {
 } from '../core/session-timing.js';
 import { sessionNetcode, SessionNetcodePreference } from '../core/config.js';
 import { PRODUCT_VERSION } from '../core/product-version.js';
-import { msg, t } from '../i18n/locale.js';
+import { RallyLocale } from '../i18n/locale.js';
 import { RallyStateCodec } from '../core/rally-state-codec.js';
 import {
     FramePresentationEvent,
@@ -1065,10 +1065,10 @@ class GameSession {
                 nonFatal: true,
                 expectedVersion: PRODUCT_VERSION,
                 remoteVersion: m.gameVersion,
-                message: msg(
+                message: RallyLocale.msg(
                     '게임 버전이 달라요. 내 v{0} / 상대 {1}. 양쪽 모두 같은 최신 게임으로 새로고침하세요.',
                     PRODUCT_VERSION,
-                    m.gameVersion ?? t('확인 불가'),
+                    m.gameVersion ?? RallyLocale.t('확인 불가'),
                 ),
             });
             return;

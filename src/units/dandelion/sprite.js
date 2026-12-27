@@ -1,5 +1,5 @@
 import { SpriteActor } from '../../render/sprite-actor.js';
-import { fetchArt } from '../../core/required-asset.js';
+import { RequiredAsset } from '../../core/required-asset.js';
 // The dandelion seed (assets/sprites/dandelion/parts.svg, approved variant B). Art units are rice's (standing
 // height 343.5 = artScale 1); the body's origin is the ground between its feet. On the ground it is a seed with a
 // stalk stub. It leaves the shell bare; its stalk and fluff (canopy) open as it takes off and, while flying, it hangs
@@ -88,7 +88,7 @@ class DandelionSpriteAssets {
     #portraitSheets = new WeakMap();
 
     async readAsset(name) {
-        const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
+        const response = await RequiredAsset.fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
         if (!response.ok) throw new Error('민들레씨 스프라이트를 불러오지 못했습니다: ' + name);
         return response;
     }

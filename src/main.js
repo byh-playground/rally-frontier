@@ -7,7 +7,7 @@ import { FieldFxShader } from './render/field-fx-shader.js';
 import { WorldMaterials } from './render/world-materials.js';
 import { GROUND_GPU_FLOATS, SurfaceMaterial, WORLD_CEL_GLSL } from './render/world-cel.js';
 import './i18n/shell.js';
-import { locale, msg, t as translate } from './i18n/locale.js';
+import { locale, RallyLocale } from './i18n/locale.js';
 import { RESOURCES, ResourceDisplay } from './ui/resource-display.js';
 import { CampaignCatalog } from './definitions/campaign.js';
 import { PVP_MAP_POOL, RangeUtil, SIM_TPS } from './core/game-rules.js';
@@ -120,7 +120,7 @@ import { PlayerSaves } from './ui/player-saves.js';
 import { CampaignProgress } from './ui/campaign-progress.js';
 import { Roster } from './ui/roster.js';
 import { CampaignPresentation, CampaignGoalPresentation } from './ui/campaign-presentation.js';
-import { GrainPortrait } from './ui/grain-portrait.js';
+import { grainPortraits } from './ui/grain-portrait.js';
 import { DevQuery } from './ui/dev-query.js';
 import { CampaignActs } from './ui/campaign-acts.js';
 import { AudioSystem } from './audio/audio-system.js';
@@ -999,7 +999,7 @@ class GLRenderer {
             const limit = this.device.maxArrayTextureLayers;
             this.device.dispose();
             throw new Error(
-                msg(
+                RallyLocale.msg(
                     '게임 그래픽을 준비하려면 텍스처 레이어 {0}장이 필요하지만 이 기기는 {1}장까지 지원합니다.',
                     this.webglAttrs.textureAtlas.layers,
                     limit,
@@ -1099,7 +1099,7 @@ class GLRenderer {
             colorMask: [true, true, true, true],
         };
         if (!this.gl)
-            throw new Error(translate('쌀콩팡! requires WebGL for battlefield rendering.'));
+            throw new Error(RallyLocale.t('쌀콩팡! requires WebGL for battlefield rendering.'));
         this.backend = 'WebGL';
         this.canvas.dataset.rendererBackend = this.backend;
 
@@ -1535,7 +1535,8 @@ class GLRenderer {
             this.bowlingLook ||= new BowlingLook(C, globalThis.RallyBowlingBallImage);
             this.grainFaces.prepare();
             this.combatFxLook.prepare();
-            if (!C.beginFrame()) throw new Error(translate('그래픽 장치를 준비할 수 없습니다.'));
+            if (!C.beginFrame())
+                throw new Error(RallyLocale.t('그래픽 장치를 준비할 수 없습니다.'));
             // The blight ring's screen-width stroke needs a real CSS viewport.
             if (this.canvas.clientWidth > 0 && this.canvas.clientHeight > 0) {
                 for (const ring of Object.values(this.grainTeamRings)) C.drawMesh(ring);
@@ -1624,7 +1625,7 @@ class GLRenderer {
             this.device.clear({ color: [0, 0, 0, 0] });
             this.gl.finish();
             if (this.device.state !== 'ready' || this.gl.isContextLost())
-                throw new Error(translate('그래픽 장치 연결이 끊겼습니다.'));
+                throw new Error(RallyLocale.t('그래픽 장치 연결이 끊겼습니다.'));
             this.gameResourceHolds = holds;
         } catch (error) {
             if (C.active) C.endFrame();
@@ -2415,7 +2416,7 @@ class GLRenderer {
             size = Math.min(struck.fxSize, source.fxSize),
             // A larger body is struck on the attacker's side of it, not at its middle.
             reach = Math.max(0, struck.fxSize / size - 1) * 20;
-        if (struck.sway) UnitMotionLook.struck(struck.sway, dir.x < 0 ? -1 : 1);
+        if (struck.sway) struck.sway.struck(dir.x < 0 ? -1 : 1);
         // A large body (a hero, a nut shell) does not flash: the wash is laid over all its parts at once, so parts
         // hidden behind others would show through it. It is only shoved.
         if (struck.sprite && (UnitDefinition.get(e.targetType)?.size || 0) < LARGE_BODY_SIZE) {
@@ -2460,8 +2461,7 @@ class GLRenderer {
             now = this.presentationNow();
         if (!(struck.pelletUntil > now)) {
             struck.pelletUntil = now + PELLET_NUDGE_GAP_MS;
-            if (struck.sway)
-                UnitMotionLook.struck(struck.sway, dir.x < 0 ? -1 : 1, PELLET_NUDGE_STRENGTH);
+            if (struck.sway) struck.sway.struck(dir.x < 0 ? -1 : 1, PELLET_NUDGE_STRENGTH);
             if (struck.sprite && (UnitDefinition.get(e.targetType)?.size || 0) < LARGE_BODY_SIZE) {
                 struck.flashUntil = now + GRAIN_HIT_FLASH_MS;
                 const juice = this.juiceOf(e.targetType);
@@ -3967,7 +3967,7 @@ class GLRenderer {
                     continue;
                 }
                 kind = 'dodge';
-                text = translate('빗나감');
+                text = RallyLocale.t('빗나감');
             } else if (e.type === 'heroLevelUp') {
                 // A hero's level-up rises above it in gold (HeroGrowth).
                 if (!this.eventVisible(e)) {
@@ -4234,16 +4234,16 @@ class GLRenderer {
                 ellipse(x, y, 100);
             }
             const text = !cannon.held
-                ? msg('{0} 함락', translate(cannon.name))
+                ? RallyLocale.msg('{0} 함락', RallyLocale.t(cannon.name))
                 : targeted
-                  ? msg('{0} · 적의 목표', translate(cannon.name))
+                  ? RallyLocale.msg('{0} · 적의 목표', RallyLocale.t(cannon.name))
                   : next
-                    ? msg(
+                    ? RallyLocale.msg(
                           '{0} · 다음 목표 {1}초',
-                          translate(cannon.name),
+                          RallyLocale.t(cannon.name),
                           Math.max(0, Math.ceil((assault.switchTick - this.snapshot.tick) / tps)),
                       )
-                    : translate(cannon.name);
+                    : RallyLocale.t(cannon.name);
             ctx.font = `900 ${14 * ratio}px system-ui,sans-serif`;
             const label = labelPosition(
                 x,
@@ -4298,7 +4298,7 @@ class GLRenderer {
         const color = BuildingDefinition.get(BlackCannon.BUILDING).beacon.color;
         for (const landing of coming) {
             const seconds = Math.max(0, Math.ceil((landing.landTick - this.snapshot.tick) / tps));
-            mark(landing, 52, color, msg('검은 감자 {0}초', seconds), true);
+            mark(landing, 52, color, RallyLocale.msg('검은 감자 {0}초', seconds), true);
             // A ring closing on the place, once every beat.
             const [x, y] = this.worldToPx(this.viewX(landing.x), this.viewY(landing.y)),
                 radius = 52 + 48 * (1 - phase);
@@ -4320,12 +4320,18 @@ class GLRenderer {
         }
         for (const u of this.snapshot.units)
             if (u.alive && u.rootsAs && !this.isFriendlySide(u.side))
-                mark(u, 34, color, this.visibleRaw(u.x, u.y) ? '' : translate('검은 감자'), false);
+                mark(
+                    u,
+                    34,
+                    color,
+                    this.visibleRaw(u.x, u.y) ? '' : RallyLocale.t('검은 감자'),
+                    false,
+                );
         for (const b of this.snapshot.buildings) {
             if (b.alive === false || this.isFriendlySide(b.side)) continue;
             const definition = BuildingDefinition.get(b.type);
             if (!definition?.beacon || this.visibleRaw(b.x, b.y)) continue;
-            mark(b, 58, color, translate(definition.name), false);
+            mark(b, 58, color, RallyLocale.t(definition.name), false);
         }
     }
     drawStrategicLabels(ctx = this.fxCtx) {
@@ -4416,17 +4422,17 @@ class GLRenderer {
             if (harvestGuide) continue;
             const owner = visibleConstruction
                 ? outpost.side === side
-                    ? translate('아군 건설 중')
-                    : translate('적 건설 중')
+                    ? RallyLocale.t('아군 건설 중')
+                    : RallyLocale.t('적 건설 중')
                 : cp.owner === side
-                  ? translate('아군 거점')
+                  ? RallyLocale.t('아군 거점')
                   : cp.owner == null
                     ? rebuildSeconds > 0
-                        ? msg('재건 대기 {0}초', rebuildSeconds)
+                        ? RallyLocale.msg('재건 대기 {0}초', rebuildSeconds)
                         : locked
-                          ? translate('오브젝트 잠김')
-                          : translate('점령 가능')
-                    : translate('적 거점');
+                          ? RallyLocale.t('오브젝트 잠김')
+                          : RallyLocale.t('점령 가능')
+                    : RallyLocale.t('적 거점');
             ctx.font = `900 ${Math.max(9, 11 * sc)}px system-ui,sans-serif`;
             ctx.lineWidth = Math.max(2, 3 * sc);
             ctx.strokeStyle = 'rgba(0,0,0,.60)';
@@ -4446,26 +4452,26 @@ class GLRenderer {
                 ? ''
                 : !workers.length
                   ? outpost.side === side
-                      ? translate('작업자 필요')
-                      : translate('작업자 미확인')
+                      ? RallyLocale.t('작업자 필요')
+                      : RallyLocale.t('작업자 미확인')
                   : workers.every((u) => u.constructionWork.phase === 'waiting')
-                    ? translate('자원 대기')
+                    ? RallyLocale.t('자원 대기')
                     : workers.every((u) => u.constructionWork.phase === 'defend')
-                      ? msg('{0}명 응전 중', workers.length)
+                      ? RallyLocale.msg('{0}명 응전 중', workers.length)
                       : workers.every((u) => u.constructionWork.phase === 'approach')
-                        ? msg('{0}명 접근 중', workers.length)
-                        : msg('{0}명 작업 중', workers.length);
+                        ? RallyLocale.msg('{0}명 접근 중', workers.length)
+                        : RallyLocale.msg('{0}명 작업 중', workers.length);
             const cost = BuildingDefinition.get(BuildingDefinition.forRole('outpost')).construction
                 .cost;
             const guide = visibleConstruction
-                ? msg(
+                ? RallyLocale.msg(
                       '건설 {0}% · ◆ {1}/{2}',
                       Math.round(ConstructionRules.progress(construction) * 1000) / 10,
                       construction.invested,
                       construction.cost,
                   )
                 : cp.owner === side
-                  ? msg(
+                  ? RallyLocale.msg(
                         '운반 {0}/{1} · 반납 {2} {3}',
                         harvestWorkers.get(cp.id) ?? 0,
                         LaunchRules.outpostCarrierLimit,
@@ -4475,8 +4481,8 @@ class GLRenderer {
                   : cp.owner != null
                     ? ''
                     : locked
-                      ? translate('연결된 전술 오브젝트 처치 필요')
-                      : msg('병력으로 건설 · ◆ {0}', cost);
+                      ? RallyLocale.t('연결된 전술 오브젝트 처치 필요')
+                      : RallyLocale.msg('병력으로 건설 · ◆ {0}', cost);
             const label = labelPosition(
                 px,
                 py,
@@ -4522,8 +4528,8 @@ class GLRenderer {
                     impact?.fx.spend > 0
                         ? `◆ −${impact.fx.spend}`
                         : next
-                          ? msg('다음 ◆ {0}', next.amount)
-                          : translate('추가 지출 없음');
+                          ? RallyLocale.msg('다음 ◆ {0}', next.amount)
+                          : RallyLocale.t('추가 지출 없음');
                 ctx.font = `800 ${Math.max(9, 9 * sc)}px system-ui,sans-serif`;
                 ctx.strokeText(`${payment} · ${workState}`, x, barY + 28, width);
                 ctx.fillStyle = impact?.fx.spend > 0 ? '#ffe1a1' : '#d8ebff';
@@ -4640,7 +4646,7 @@ class GLRenderer {
             ctx.lineWidth = Math.max(3, 5 * sc);
             ctx.strokeStyle = 'rgba(60,20,0,.9)';
             ctx.fillStyle = '#ffe27a';
-            const text = msg('강타 ×{0}', peak.toFixed(1)),
+            const text = RallyLocale.msg('강타 ×{0}', peak.toFixed(1)),
                 ty = y - radius * 0.55 - 26 * sc * ease;
             ctx.strokeText(text, x, ty);
             ctx.fillText(text, x, ty);
@@ -6682,10 +6688,10 @@ class GLRenderer {
                 facingSide = 0,
                 reach = 0;
             if (motionStyle) {
-                const sway = (grain.sway ??= UnitMotionLook.createState()),
+                const sway = (grain.sway ??= new UnitMotionLook()),
                     screenDx = delta.x * (this.orientationRole() === 'guest' ? -1 : 1),
                     heading = Math.abs(screenDx) > 0.01 ? Math.sign(screenDx) : 0;
-                UnitMotionLook.advance(sway, now, world.x, world.z, moving, heading);
+                sway.advance(now, world.x, world.z, moving, heading);
                 if (pop) {
                     clip = 'hit';
                     motionElapsed = 35;
@@ -6737,7 +6743,7 @@ class GLRenderer {
                     }
                     if (contactAge >= 0 && grain.strikeFor !== grain.attackUntil) {
                         grain.strikeFor = grain.attackUntil;
-                        UnitMotionLook.strike(sway, grain.aimSide || 1, motionStyle.lunge || 1);
+                        sway.strike(grain.aimSide || 1, motionStyle.lunge || 1);
                     }
                 }
             }
@@ -7091,10 +7097,7 @@ class GLRenderer {
                 !motionStyle.rigid &&
                 (motionElapsed !== null || (clip === 'walk' && !work?.active))
             ) {
-                actor.seekFrom(
-                    now - (motionElapsed ?? UnitMotionLook.walkMs(grain.sway, motionStyle.walkMs)),
-                    now,
-                );
+                actor.seekFrom(now - (motionElapsed ?? grain.sway.walkMs(motionStyle.walkMs)), now);
             } else
                 actor.seek(
                     work?.active && work.clip === 'idle'
@@ -7187,17 +7190,16 @@ class GLRenderer {
                 // A braced body keeps its authoritative action clip. Its hit
                 // springs deform the finished pose, not the attack clock.
                 const reactionOnly = spinning || impact.active || !!action;
-                UnitMotionLook.compose(
+                grain.sway.compose(
                     m,
                     p.x,
                     p.y + r * 0.55,
-                    grain.sway,
                     bodyUnit,
                     reactionOnly ? 0 : brace,
                     facingSide || 1,
                     reactionOnly ? 0 : reach,
                     !reactionOnly && moving && motionStyle.bob
-                        ? UnitMotionLook.hop(grain.sway) * motionStyle.bob
+                        ? grain.sway.hop() * motionStyle.bob
                         : 0,
                     !!spinDefinition?.poise,
                 );
@@ -8428,7 +8430,7 @@ class GLRenderer {
     }
     drawLobKernel(projectile, world) {
         const renderer = this.spriteRenderers[projectile.sourceType];
-        if (!renderer) throw new Error(translate('곡사 투사체 자원이 준비되지 않았습니다.'));
+        if (!renderer) throw new Error(RallyLocale.t('곡사 투사체 자원이 준비되지 않았습니다.'));
         const now = this.presentationNow(),
             model = this.renderState.model('unitLob', projectile.id, now),
             sampled = model?.entity || projectile,
@@ -11314,7 +11316,7 @@ class UiController {
         UiRegistry.refs.joinError.textContent = '';
         UiRegistry.refs.room.value = '';
         UiRegistry.refs.joinConfirm.disabled = false;
-        UiRegistry.refs.joinConfirm.textContent = translate('참가하기');
+        UiRegistry.refs.joinConfirm.textContent = RallyLocale.t('참가하기');
 
         UiController.openUiModal('join');
 
@@ -11379,12 +11381,12 @@ class DebugFormatUtil {
 class ConnectionPresentation {
     static showVersionMismatch(info, role) {
         const message = info.expectedVersion
-            ? msg(
+            ? RallyLocale.msg(
                   '게임 버전이 달라요. 내 v{0} / 상대 {1}. 양쪽 모두 같은 최신 게임으로 새로고침하세요.',
                   info.expectedVersion,
-                  info.remoteVersion ?? translate('확인 불가'),
+                  info.remoteVersion ?? RallyLocale.t('확인 불가'),
               )
-            : translate(
+            : RallyLocale.t(
                   String(
                       info.message ||
                           '게임 버전이 달라요. 양쪽 모두 새로고침해 같은 최신 게임을 사용하세요.',
@@ -11397,7 +11399,7 @@ class ConnectionPresentation {
             MatchLifecycle.stopSinglePlayer();
         } else if (role === 'host') {
             UiRegistry.refs.createStatus.textContent =
-                message + translate(' · 현재 방은 참가 대기를 유지해요.');
+                message + RallyLocale.t(' · 현재 방은 참가 대기를 유지해요.');
         } else {
             UiRegistry.refs.joinError.textContent = message;
             MatchLifecycle.setJoinBusy(false);
@@ -11448,12 +11450,12 @@ class ConnectionPresentation {
         );
         const state = info.state || 'connected';
         UiRegistry.refs.p2pHealth.classList.add(state === 'fatal' ? 'disconnected' : state);
-        if (state === 'fatal') UiRegistry.refs.p2pHealthText.textContent = translate('오류');
+        if (state === 'fatal') UiRegistry.refs.p2pHealthText.textContent = RallyLocale.t('오류');
         else if (state === 'disconnected')
-            UiRegistry.refs.p2pHealthText.textContent = translate('끊김');
+            UiRegistry.refs.p2pHealthText.textContent = RallyLocale.t('끊김');
         else if (state === 'unstable')
             UiRegistry.refs.p2pHealthText.textContent =
-                info.rtt == null ? translate('불안정') : `⚠ ${Math.round(info.rtt)}ms`;
+                info.rtt == null ? RallyLocale.t('불안정') : `⚠ ${Math.round(info.rtt)}ms`;
         else
             UiRegistry.refs.p2pHealthText.textContent =
                 info.rtt == null ? (isLocal ? '● LOCAL' : '● P2P') : `● ${Math.round(info.rtt)}ms`;
@@ -11468,7 +11470,7 @@ class ConnectionPresentation {
                 `${ActiveSimulationTiming.tps()} TPS`,
             );
         if (rp?.fps > 0) detail.push(`${Math.round(rp.fps)} FPS`);
-        UiRegistry.refs.p2pHealth.title = detail.join(' · ') || translate('동기화 진단 열기');
+        UiRegistry.refs.p2pHealth.title = detail.join(' · ') || RallyLocale.t('동기화 진단 열기');
         ConnectionPresentation.positionP2PHealthNextToMenu();
     }
     static renderLockstepDebugPanel() {
@@ -11480,7 +11482,7 @@ class ConnectionPresentation {
                 '#performanceTimingPanel b',
             ))
                 el.textContent = '-';
-            UiRegistry.refs.lockstepDebugSummary.textContent = translate(
+            UiRegistry.refs.lockstepDebugSummary.textContent = RallyLocale.t(
                 '활성 경기에서 확정 입력을 검사할 수 있습니다.',
             );
             UiRegistry.refs.synctestRunBtn.disabled = true;
@@ -11493,7 +11495,7 @@ class ConnectionPresentation {
         const text = (id, value) => {
             UiRegistry.refs[id].textContent = value;
         };
-        text('dbgSyncStatus', report?.status || translate('미실행'));
+        text('dbgSyncStatus', report?.status || RallyLocale.t('미실행'));
         text('dbgSyncChecked', sync ? String(sync.checkedTicks) : '-');
         text('dbgSyncResimulated', sync ? String(sync.resimulatedTicks) : '-');
         text('dbgSyncDistance', sync ? String(sync.checkDistance) : '-');
@@ -11515,7 +11517,7 @@ class ConnectionPresentation {
                       failure.expectedHash.toString(16).padStart(8, '0') +
                       ' / ' +
                       failure.actualHash.toString(16).padStart(8, '0')
-                : translate(failure?.message || report?.error || '없음'),
+                : RallyLocale.t(failure?.message || report?.error || '없음'),
         );
         text(
             'dbgCoreLatency',
@@ -11560,7 +11562,7 @@ class ConnectionPresentation {
         UiRegistry.refs.dbgPerfTail.textContent = `${fmtMs(perf.projectileMs)} / ${fmtMs(perf.collisionMs)} / ${fmtMs(perf.postMs)}`;
         UiRegistry.refs.dbgPerfSnapshot.textContent = perf.snapshotSamples
             ? `${fmtMs(perf.snapshotMs)} / ${fmtMs(perf.maxSnapshotMs)}`
-            : translate('표본 수집 중');
+            : RallyLocale.t('표본 수집 중');
         UiRegistry.refs.dbgPerfEntities.textContent = `${perf.aliveUnits || 0} / ${perf.combatUnits || 0} / ${perf.projectiles || 0}`;
         UiRegistry.refs.dbgPerfSpatial.textContent = `${perf.spatialQueries || 0} / ${perf.spatialCandidates || 0} (${avgCandidates.toFixed(1)})`;
         UiRegistry.refs.dbgPerfTarget.textContent = `target ${perf.targetQueries || 0} · reject ${perf.targetVisibilityRejects || 0} / vis ${perf.visibilityChecks || 0} · sideQ ${perf.sideSpatialQueries || 0}`;
@@ -11577,7 +11579,7 @@ class ConnectionPresentation {
         const timing = (row) =>
             row?.samples
                 ? `${fmtMs(row.currentMs)} / ${fmtMs(row.ewmaMs)} / ${fmtMs(row.maxMs)}`
-                : translate('표본 수집 중');
+                : RallyLocale.t('표본 수집 중');
         active.performanceStats.sampleConnection(active);
         text(
             'dbgPerfInputDelay',
@@ -11585,7 +11587,7 @@ class ConnectionPresentation {
         );
         text(
             'dbgPerfCommandConfirm',
-            t.commandConfirm?.samples ? timing(t.commandConfirm) : translate('입력 없음'),
+            t.commandConfirm?.samples ? timing(t.commandConfirm) : RallyLocale.t('입력 없음'),
         );
         const commandNow = performance.now();
         let pendingCommandMs = 0;
@@ -11594,28 +11596,32 @@ class ConnectionPresentation {
                 pendingCommandMs = Math.max(pendingCommandMs, commandNow - ticket.submittedAt);
         text(
             'dbgPerfCommandPending',
-            msg('{0}개 · {1}', active.pendingNetcodeCommands.size, fmtMs(pendingCommandMs)),
+            RallyLocale.msg(
+                '{0}개 · {1}',
+                active.pendingNetcodeCommands.size,
+                fmtMs(pendingCommandMs),
+            ),
         );
         const iceAge = stats.iceFetchedAt === null ? null : performance.now() - stats.iceFetchedAt;
         text(
             'dbgPerfIceRtt',
             !active.transport?.room?.peerConnection?.getStats
-                ? translate('지원 안 됨')
+                ? RallyLocale.t('지원 안 됨')
                 : stats.iceError
-                  ? translate('조회 실패')
+                  ? RallyLocale.t('조회 실패')
                   : stats.iceRttMs === null
-                    ? translate('ICE RTT 표본 없음')
-                    : msg('{0} · {1} 전 조회', fmtMs(stats.iceRttMs), fmtMs(iceAge)),
+                    ? RallyLocale.t('ICE RTT 표본 없음')
+                    : RallyLocale.msg('{0} · {1} 전 조회', fmtMs(stats.iceRttMs), fmtMs(iceAge)),
         );
         text(
             'dbgPerfEventLoop',
-            timing(m?.timings.eventLoop) + (document.hidden ? translate(' · 백그라운드') : ''),
+            timing(m?.timings.eventLoop) + (document.hidden ? RallyLocale.t(' · 백그라운드') : ''),
         );
         text(
             'dbgPerfLongTask',
             !m?.observer
-                ? translate('지원 안 됨')
-                : msg(
+                ? RallyLocale.t('지원 안 됨')
+                : RallyLocale.msg(
                       '{0}회 · 최근 {1} / 최대 {2}',
                       m.longTasks,
                       fmtMs(m.longTaskMs),
@@ -11629,7 +11635,7 @@ class ConnectionPresentation {
             'dbgPerfResimulation',
             metrics.resimulatedTicks
                 ? `${fmtMs(metrics.latestResimulationMs)} / ${fmtMs(metrics.resimulationCostMs)}`
-                : translate('미실행'),
+                : RallyLocale.t('미실행'),
         );
         text(
             'dbgPerfPresentation',
@@ -11639,7 +11645,7 @@ class ConnectionPresentation {
             'dbgPerfFrameInterval',
             rp
                 ? `${fmtMs(rp.frameIntervalMs)} / ${fmtMs(rp.ewmaFrameIntervalMs)} / ${fmtMs(rp.maxFrameIntervalMs)}`
-                : translate('표본 수집 중'),
+                : RallyLocale.t('표본 수집 중'),
         );
         const pass = (name) => rp?.passes?.[name],
             passMs = (name) => (pass(name) ? fmtMs(pass(name).ms) : '-'),
@@ -11648,7 +11654,7 @@ class ConnectionPresentation {
             'dbgPerfDeviceBegin',
             begin
                 ? `${fmtMs(begin.ms)} / ${fmtMs(begin.ewmaMs)} / ${fmtMs(begin.maxMs)}`
-                : translate('표본 수집 중'),
+                : RallyLocale.t('표본 수집 중'),
         );
         text(
             'dbgPerfRenderPasses',
@@ -11670,7 +11676,7 @@ class ConnectionPresentation {
         text('dbgPerfProjection', nav ? `${nav.rayHits} / ${nav.nextCalls}` : '-');
         text(
             'dbgPerfDrawCalls',
-            msg(
+            RallyLocale.msg(
                 '{0} / {1} · 전송 대기 {2}',
                 rp?.drawCalls || 0,
                 DebugFormatUtil.formatDebugBytes(rp?.bufferUploadBytes || 0),
@@ -11680,14 +11686,14 @@ class ConnectionPresentation {
         const activeTps = ActiveSimulationTiming.tps(),
             allowanceMs = 1000 / activeTps;
         UiRegistry.refs.dbgPerfAllowanceLabel.textContent =
-            activeTps + translate(' TPS 틱 허용시간');
+            activeTps + RallyLocale.t(' TPS 틱 허용시간');
         UiRegistry.refs.dbgPerfAllowance.textContent = fmtMs(allowanceMs);
         UiRegistry.refs.dbgPerfUsedLabel.textContent =
-            translate('사용시간 · 현재 런타임 step EWMA');
+            RallyLocale.t('사용시간 · 현재 런타임 step EWMA');
         const sampled = perf.stepSamples > 0;
         if (!sampled) {
             UiRegistry.refs.dbgPerfUsed.textContent = UiRegistry.refs.dbgPerfBudget.textContent =
-                translate('표본 수집 중');
+                RallyLocale.t('표본 수집 중');
         } else {
             const usedMs = perf.ewmaStepMs,
                 remainingMs = Math.max(0, allowanceMs - usedMs),
@@ -11696,13 +11702,13 @@ class ConnectionPresentation {
                 fmtMs(usedMs) +
                 ' · ' +
                 ((usedMs / allowanceMs) * 100).toFixed(1) +
-                translate('% 사용');
+                RallyLocale.t('% 사용');
             UiRegistry.refs.dbgPerfBudget.textContent =
                 fmtMs(remainingMs) +
                 ' · ' +
                 ((remainingMs / allowanceMs) * 100).toFixed(1) +
-                translate('% 남음') +
-                (overrunMs > 0 ? ' · ' + fmtMs(overrunMs) + translate(' 초과') : '');
+                RallyLocale.t('% 남음') +
+                (overrunMs > 0 ? ' · ' + fmtMs(overrunMs) + RallyLocale.t(' 초과') : '');
         }
         UiRegistry.refs.dbgEndurancePeaks.textContent = `${perf.peakAliveUnits || 0} / ${perf.peakBuildings || 0} / ${perf.peakProjectiles || 0}`;
 
@@ -11711,7 +11717,7 @@ class ConnectionPresentation {
             t == null ? '-' : `${ActiveSimulationTiming.ticksToSeconds(t).toFixed(1)}s`;
         const pairTicks = (a) => `${formatTickTime(a?.[0])} / ${formatTickTime(a?.[1])}`;
         const avgArmy = [0, 1].map((side) => (bs.samples ? bs.armyTotal[side] / bs.samples : 0));
-        UiRegistry.refs.dbgBalanceTime.textContent = `${formatTickTime(active.sim?.tick)} / ${bs.gameEndTick == null ? translate('진행 중') : `${formatTickTime(bs.gameEndTick)} · ${bs.winner || '-'}`}`;
+        UiRegistry.refs.dbgBalanceTime.textContent = `${formatTickTime(active.sim?.tick)} / ${bs.gameEndTick == null ? RallyLocale.t('진행 중') : `${formatTickTime(bs.gameEndTick)} · ${bs.winner || '-'}`}`;
         UiRegistry.refs.dbgBalanceCombat.textContent = formatTickTime(bs.firstCombatTick);
         UiRegistry.refs.dbgBalanceCapture.textContent = pairTicks(bs.firstCaptureTick);
         UiRegistry.refs.dbgBalanceArmy.textContent = `${bs.currentArmy[0]}/${avgArmy[0].toFixed(1)}/${bs.armyPeak[0]} · ${bs.currentArmy[1]}/${avgArmy[1].toFixed(1)}/${bs.armyPeak[1]}`;
@@ -11729,10 +11735,10 @@ class ConnectionPresentation {
             UiRegistry.refs.manualRecoveryBtn.disabled =
                 !active.sim || active.simEnded || !active.transport;
             UiRegistry.refs.manualRecoveryBtn.textContent = recovering
-                ? translate('복구 처음부터 다시 시작')
+                ? RallyLocale.t('복구 처음부터 다시 시작')
                 : active.simpleRecoveryNeedsManual || active.recoveryPhase === 'needs-manual'
-                  ? translate('복구 필요 · 입력 이력으로 재접속')
-                  : translate('입력 이력으로 연결 복구');
+                  ? RallyLocale.t('복구 필요 · 입력 이력으로 재접속')
+                  : RallyLocale.t('입력 이력으로 연결 복구');
         }
 
         if (UiRegistry.refs.fullConnectionResetBtn) {
@@ -11741,8 +11747,8 @@ class ConnectionPresentation {
         }
 
         UiRegistry.refs.lockstepDebugSummary.textContent =
-            translate('확정 입력 Synctest · ') +
-            (sync ? 'S[0]~S[' + sync.tick + ']' : translate('미실행')) +
+            RallyLocale.t('확정 입력 Synctest · ') +
+            (sync ? 'S[0]~S[' + sync.tick + ']' : RallyLocale.t('미실행')) +
             ' · ' +
             core.profile.mode +
             ' · Core ' +
@@ -11752,12 +11758,12 @@ class ConnectionPresentation {
             (report?.status === 'failed' ? 'bad' : report?.status === 'passed' ? 'ok' : 'warn');
         UiRegistry.refs.lockstepDebugVerdict.textContent =
             report?.status === 'passed'
-                ? translate('검사한 입력 구간의 저장·복원·재실행 결과가 일치했습니다.')
+                ? RallyLocale.t('검사한 입력 구간의 저장·복원·재실행 결과가 일치했습니다.')
                 : report?.status === 'failed'
-                  ? translate('Synctest가 실패했습니다. 위 라이브러리 실패 정보를 확인하세요.')
+                  ? RallyLocale.t('Synctest가 실패했습니다. 위 라이브러리 실패 정보를 확인하세요.')
                   : report?.status === 'running'
-                    ? translate('공통 Synctest 검사 중…')
-                    : translate('Synctest를 실행하면 라이브러리가 측정한 결과를 표시합니다.');
+                    ? RallyLocale.t('공통 Synctest 검사 중…')
+                    : RallyLocale.t('Synctest를 실행하면 라이브러리가 측정한 결과를 표시합니다.');
     }
     static renderConnectionGate() {
         if (!UiRegistry.refs.disconnectGate || ReplayPresentation.replayPlayer) {
@@ -11778,10 +11784,10 @@ class ConnectionPresentation {
             UiController.openUiModal('disconnect');
             ConnectionPresentation.setDisconnectPhase('resuming');
             const n = Math.max(1, Math.ceil((active.postRecoveryResumeAt - now) / 1000));
-            UiRegistry.refs.disconnectGateTitle.textContent = translate('연결 복구 완료');
+            UiRegistry.refs.disconnectGateTitle.textContent = RallyLocale.t('연결 복구 완료');
             UiRegistry.refs.disconnectGateCount.textContent = String(n);
             UiRegistry.refs.disconnectGateCount.classList.add('resume');
-            UiRegistry.refs.disconnectGateCopy.textContent = translate(
+            UiRegistry.refs.disconnectGateCopy.textContent = RallyLocale.t(
                 '방장 상태 확인 완료 · 게임을 곧 재개해요.',
             );
             UiRegistry.refs.disconnectGateActions.classList.add('hidden');
@@ -11789,7 +11795,8 @@ class ConnectionPresentation {
         }
         if (active.disconnectGraceDeadlineAt > now) {
             UiController.openUiModal('disconnect');
-            UiRegistry.refs.disconnectGateTitle.textContent = translate('상대와 연결이 끊겼어요');
+            UiRegistry.refs.disconnectGateTitle.textContent =
+                RallyLocale.t('상대와 연결이 끊겼어요');
             UiRegistry.refs.disconnectGateCount.textContent = GraceTimeFormatUtil.formatGraceTime(
                 active.disconnectGraceDeadlineAt - now,
             );
@@ -11800,13 +11807,13 @@ class ConnectionPresentation {
                 active.recoveryPhase !== 'needs-manual';
             ConnectionPresentation.setDisconnectPhase(recovering ? 'recovering' : 'grace');
             UiRegistry.refs.disconnectGateCopy.textContent = recovering
-                ? translate('다시 접속해 방장 기준 상태를 복구하는 중이에요.')
-                : translate('게임은 지금 정지돼 있어요. 제한시간 안에 다시 접속할 수 있어요.');
+                ? RallyLocale.t('다시 접속해 방장 기준 상태를 복구하는 중이에요.')
+                : RallyLocale.t('게임은 지금 정지돼 있어요. 제한시간 안에 다시 접속할 수 있어요.');
             UiRegistry.refs.disconnectGateActions.classList.remove('hidden');
             UiRegistry.refs.disconnectReconnectBtn.disabled = !!recovering;
             UiRegistry.refs.disconnectReconnectBtn.textContent = recovering
-                ? translate('재접속 중…')
-                : translate('재접속 시도');
+                ? RallyLocale.t('재접속 중…')
+                : RallyLocale.t('재접속 시도');
             return;
         }
         ConnectionPresentation.setDisconnectPhase('hidden');
@@ -11867,14 +11874,14 @@ class ConnectionPresentation {
         if (NetworkModuleLoader.networkLoadState === 'error') {
             if (onWaiting)
                 onWaiting(
-                    translate(
+                    RallyLocale.t(
                         NetworkModuleLoader.networkLoadError || '온라인 연결을 준비하지 못했어요.',
                     ),
                     true,
                 );
             return;
         }
-        if (onWaiting) onWaiting(translate('네트워크를 준비하고 있어요…'), false);
+        if (onWaiting) onWaiting(RallyLocale.t('네트워크를 준비하고 있어요…'), false);
     }
 }
 
@@ -12015,9 +12022,9 @@ class ReplayPresentation {
             const captures = (snapshot.capturePoints || []).filter(
                 (cp) => cp.owner === side,
             ).length;
-            return `<div class="replay-side-card ${side === 0 ? 'host' : 'guest'}"><div class="replay-side-name">${side === 0 ? 'HOST' : 'GUEST'}</div><div class="replay-side-line"><span>◆ ${translate('자원')}</span><b>${Math.floor(snapshot.wallet?.[side] || 0)}</b></div><div class="replay-side-line"><span>⚔ ${translate('병력')}</span><b>${army}</b></div><div class="replay-side-line"><span>⌂ ${translate('건물 · 거점')}</span><b>${buildings} · ${captures}</b></div></div>`;
+            return `<div class="replay-side-card ${side === 0 ? 'host' : 'guest'}"><div class="replay-side-name">${side === 0 ? 'HOST' : 'GUEST'}</div><div class="replay-side-line"><span>◆ ${RallyLocale.t('자원')}</span><b>${Math.floor(snapshot.wallet?.[side] || 0)}</b></div><div class="replay-side-line"><span>⚔ ${RallyLocale.t('병력')}</span><b>${army}</b></div><div class="replay-side-line"><span>⌂ ${RallyLocale.t('건물 · 거점')}</span><b>${buildings} · ${captures}</b></div></div>`;
         };
-        return `<div class="replay-stats-title">${translate('REPLAY · 양측 현황')}</div><div class="replay-stats-grid">${card(0)}${card(1)}</div>`;
+        return `<div class="replay-stats-title">${RallyLocale.t('REPLAY · 양측 현황')}</div><div class="replay-stats-grid">${card(0)}${card(1)}</div>`;
     }
     static applyReplayPerspective({ preserveCenter = false } = {}) {
         if (!ReplayPresentation.replayPlayer || !ActiveViewState.renderer) return;
@@ -12112,7 +12119,7 @@ class ReplayPresentation {
     }
     static renderReplaySnapshot(s, { snapTargets = false } = {}) {
         if (!ReplayPresentation.replayPlayer) return;
-        if (snapTargets) ResourceDisplay.resetIncome(UiRegistry.refs.launchResources);
+        if (snapTargets) ResourceDisplay.income.reset(UiRegistry.refs.launchResources);
         UiController.setUiScreen('replay');
         ActiveViewState.snap = s;
         if (!ActiveViewState.renderer) {
@@ -12170,8 +12177,8 @@ class ReplayPresentation {
             UiRegistry.refs.replayTime.textContent = `${ReplayPresentation.formatReplayTime(tick)} / ${ReplayPresentation.formatReplayTime(end)}`;
         if (UiRegistry.refs.replayPlayPauseBtn)
             UiRegistry.refs.replayPlayPauseBtn.textContent = ReplayPresentation.replayPlayer.playing
-                ? translate('⏸ 일시정지')
-                : translate('▶ 재생');
+                ? RallyLocale.t('⏸ 일시정지')
+                : RallyLocale.t('▶ 재생');
         if (UiRegistry.refs.replaySpeed)
             UiRegistry.refs.replaySpeed.value = String(ReplayPresentation.replayPlayer.speed);
         if (UiRegistry.refs.replayZoomValue)
@@ -12181,24 +12188,26 @@ class ReplayPresentation {
     }
     static replayImportFailureMessage(error) {
         const detail = String(error?.message || error || '');
-        let reason = translate(
+        let reason = RallyLocale.t(
             '파일을 읽거나 검증하지 못했어요. JSON 형식과 필수 데이터가 올바른지 확인하세요.',
         );
         if (error instanceof SyntaxError || /json|unexpected token|unexpected end/i.test(detail))
-            reason = translate('JSON으로 읽을 수 없어요. 파일이 잘렸거나 JSON 형식이 아니에요.');
+            reason = RallyLocale.t(
+                'JSON으로 읽을 수 없어요. 파일이 잘렸거나 JSON 형식이 아니에요.',
+            );
         else if (/version|sim_version|버전/i.test(detail))
-            reason = translate(
+            reason = RallyLocale.t(
                 '다른 게임 버전에서 저장한 리플레이예요. 현재 게임 버전과 맞는 파일을 선택하세요.',
             );
         else if (/checksum|check.?point|체크포인트|체크섬/i.test(detail))
-            reason = translate('시작 데이터 검증에 실패했어요. 파일이 손상되었을 수 있어요.');
+            reason = RallyLocale.t('시작 데이터 검증에 실패했어요. 파일이 손상되었을 수 있어요.');
         else if (/protocol|쌀콩팡|형식/i.test(detail))
-            reason = translate(
+            reason = RallyLocale.t(
                 '지원하지 않는 형식이에요. 쌀콩팡!에서 저장한 리플레이 JSON을 선택하세요.',
             );
         else if (/command|payload|초기 상태|리플레이 데이터|손상/i.test(detail))
-            reason = translate('리플레이 데이터가 없거나 손상되었어요.');
-        return msg('리플레이를 열지 못했어요. {0} 다른 파일을 골라 주세요.', reason);
+            reason = RallyLocale.t('리플레이 데이터가 없거나 손상되었어요.');
+        return RallyLocale.msg('리플레이를 열지 못했어요. {0} 다른 파일을 골라 주세요.', reason);
     }
     static showReplayImportError(error) {
         const status = UiRegistry.refs.singleStatus;
@@ -12317,8 +12326,8 @@ class MatchLifecycle {
         const state = this.singleStart;
         const dialog = DomUtil.byId('singleStartDialog');
         const message = {
-            preparing: translate('상대 AI를 준비하고 있어요.'),
-            syncing: translate('전장을 불러오고 있어요.'),
+            preparing: RallyLocale.t('상대 AI를 준비하고 있어요.'),
+            syncing: RallyLocale.t('전장을 불러오고 있어요.'),
             failed: state.message,
         }[state.phase];
         if (!message) {
@@ -12327,12 +12336,12 @@ class MatchLifecycle {
         }
         DomUtil.byId('singleStartTitle').textContent =
             state.phase === 'failed'
-                ? translate('경기를 시작하지 못했어요')
-                : translate('경기 준비 중');
+                ? RallyLocale.t('경기를 시작하지 못했어요')
+                : RallyLocale.t('경기 준비 중');
         DomUtil.byId('singleStartMessage').textContent = message;
         DomUtil.byId('singleStartRetry').hidden = state.phase !== 'failed';
         DomUtil.byId('singleStartCancel').textContent =
-            state.phase === 'failed' ? translate('닫기') : translate('취소');
+            state.phase === 'failed' ? RallyLocale.t('닫기') : RallyLocale.t('취소');
         if (!dialog.open) dialog.showModal();
         if (state.phase === 'failed') DomUtil.byId('singleStartRetry').focus();
     }
@@ -12367,8 +12376,10 @@ class MatchLifecycle {
         }
         const message =
             phase === 'preparing'
-                ? translate('상대 AI를 준비하지 못했어요. 같은 경기로 다시 시도할 수 있어요.')
-                : translate('경기 연결을 완료하지 못했어요. 같은 경기로 다시 시도할 수 있어요.');
+                ? RallyLocale.t('상대 AI를 준비하지 못했어요. 같은 경기로 다시 시도할 수 있어요.')
+                : RallyLocale.t(
+                      '경기 연결을 완료하지 못했어요. 같은 경기로 다시 시도할 수 있어요.',
+                  );
         this.singleStart = { phase: 'failed', intent, message };
         this.renderSingleStart();
     }
@@ -12468,7 +12479,7 @@ class MatchLifecycle {
                 const fatal = info.simulationFatalInfo || {};
                 LogUtil.status('시뮬레이션 오류로 일시 중단됨');
                 if (SinglePlayerModeUtil.isSinglePlayer()) {
-                    UiRegistry.refs.singleStatus.textContent = translate(
+                    UiRegistry.refs.singleStatus.textContent = RallyLocale.t(
                         '진행 오류 · 안전을 위해 경기를 중단했어요.',
                     );
                     UiController.setElementVisible(UiRegistry.refs.singleStatus, true);
@@ -12493,7 +12504,7 @@ class MatchLifecycle {
 
                 if (SinglePlayerModeUtil.isSinglePlayer()) {
                     UiRegistry.refs.singleStatus.textContent =
-                        translate('다시 연결했어요. 이어서 해요.');
+                        RallyLocale.t('다시 연결했어요. 이어서 해요.');
                     UiController.setElementVisible(UiRegistry.refs.singleStatus, true);
                 }
             }
@@ -12534,7 +12545,7 @@ class MatchLifecycle {
                 if (r === 'host') {
                     UiRegistry.refs.codeArea.classList.remove('hidden');
                     UiRegistry.refs.createStatus.textContent =
-                        translate('방이 열렸어요. 상대 참가를 기다려요.');
+                        RallyLocale.t('방이 열렸어요. 상대 참가를 기다려요.');
                 }
             }
         };
@@ -12545,13 +12556,13 @@ class MatchLifecycle {
                 profileStarted = true;
                 online?.profilePending();
                 void Promise.resolve()
-                    .then(() => trans.exchangeProfile(rallyGuestProfile().get()))
+                    .then(() => trans.exchangeProfile(guestProfiles.current().get()))
                     .catch(() => null)
                     .then((peer) => {
                         if (!isCurrent()) return;
                         online?.profileReceived(peer);
                         const opponent = DomUtil.byId('matchOpponentName');
-                        opponent.textContent = guestProfileLabel(peer, '상대');
+                        opponent.textContent = GuestProfileDirectory.label(peer, '상대');
                         DomUtil.byId('matchOpponentRow').hidden = false;
                     });
             }
@@ -12582,7 +12593,7 @@ class MatchLifecycle {
 
                 if (attempt && recovering) {
                     UiRegistry.refs.singleStatus.textContent =
-                        translate('새 연결 완료 · 방장 게임 상태 복원 중');
+                        RallyLocale.t('새 연결 완료 · 방장 게임 상태 복원 중');
                     UiController.setElementVisible(UiRegistry.refs.singleStatus, true);
                 }
             }
@@ -12610,25 +12621,25 @@ class MatchLifecycle {
             }
             if (ActiveViewState.role === r) {
                 const detail = e.message || e.type || '연결 오류';
-                const message = translate(detail);
+                const message = RallyLocale.t(detail);
                 LogUtil.status('연결 오류');
                 if (SinglePlayerModeUtil.isSinglePlayer()) {
                     if (trans.everOpened) {
                         UiRegistry.refs.singleStatus.textContent =
-                            translate('연결 복구 중 · ') + message;
+                            RallyLocale.t('연결 복구 중 · ') + message;
                         UiController.setElementVisible(UiRegistry.refs.singleStatus, true);
                     }
                 } else if (r === 'host') {
                     UiRegistry.refs.createStatus.textContent =
-                        translate('방 연결에 실패했어요: ') + message;
+                        RallyLocale.t('방 연결에 실패했어요: ') + message;
                     UiController.setElementVisible(UiRegistry.refs.createRetry, true);
                 } else {
                     const friendly =
                         detail === 'signal-timeout' || detail === 'nostr-module-unavailable'
-                            ? translate(
+                            ? RallyLocale.t(
                                   '해당 방을 찾을 수 없어요. 방 코드와 방장이 아직 접속 중인지 확인해 주세요.',
                               )
-                            : translate('연결에 실패했어요: ') + message;
+                            : RallyLocale.t('연결에 실패했어요: ') + message;
                     UiRegistry.refs.joinError.textContent = friendly;
                     MatchLifecycle.setJoinBusy(false);
                 }
@@ -12653,7 +12664,7 @@ class MatchLifecycle {
                 );
 
                 if (SinglePlayerModeUtil.isSinglePlayer()) {
-                    UiRegistry.refs.singleStatus.textContent = translate(
+                    UiRegistry.refs.singleStatus.textContent = RallyLocale.t(
                         '연결이 끊겼어요 · 복구 버튼으로 방장 기준 상태로 다시 연결해 주세요.',
                     );
                     UiController.setElementVisible(UiRegistry.refs.singleStatus, true);
@@ -12708,8 +12719,8 @@ class MatchLifecycle {
         this.joinBusy = !!busy;
         UiRegistry.refs.joinConfirm.disabled = this.joinBusy;
         UiRegistry.refs.joinConfirm.textContent = this.joinBusy
-            ? translate('연결 중…')
-            : translate('참가하기');
+            ? RallyLocale.t('연결 중…')
+            : RallyLocale.t('참가하기');
     }
     static cancelOnlinePreparation() {
         NetworkModuleLoader.pendingPeerAction = null;
@@ -12846,12 +12857,13 @@ class MatchLifecycle {
         UiRegistry.refs.code.textContent = c;
         UiRegistry.refs.codeArea.classList.add('hidden');
         UiController.setElementVisible(UiRegistry.refs.createRetry, false);
-        UiRegistry.refs.createStatus.textContent = translate('방을 준비하고 있어요…');
+        UiRegistry.refs.createStatus.textContent = RallyLocale.t('방을 준비하고 있어요…');
 
         ConnectionPresentation.runWhenNetworkReady(
             () => {
                 NetworkModuleLoader.pendingPeerAction = null;
-                UiRegistry.refs.createStatus.textContent = translate('방 코드를 확보하고 있어요…');
+                UiRegistry.refs.createStatus.textContent =
+                    RallyLocale.t('방 코드를 확보하고 있어요…');
                 MatchLifecycle.connect('host', c, deckMode);
             },
             (msg, failed) => {
@@ -12866,7 +12878,8 @@ class MatchLifecycle {
         UiRegistry.refs.room.value = c;
 
         if (c.length !== 4) {
-            UiRegistry.refs.joinError.textContent = translate('4자리 숫자 코드를 입력해 주세요.');
+            UiRegistry.refs.joinError.textContent =
+                RallyLocale.t('4자리 숫자 코드를 입력해 주세요.');
             return;
         }
 
@@ -12893,8 +12906,8 @@ class MatchLifecycle {
         if (!active || active.simEnded) return false;
         const ok = window.confirm(
             leave
-                ? translate('지금 나가면 패배예요. 나갈까요?')
-                : translate('항복하면 패배 처리돼요. 항복할까요?'),
+                ? RallyLocale.t('지금 나가면 패배예요. 나갈까요?')
+                : RallyLocale.t('항복하면 패배 처리돼요. 항복할까요?'),
         );
         if (!ok) return false;
         if (!active.surrender()) return false;
@@ -12949,37 +12962,38 @@ class MatchLifecycle {
         // The story assumes the stage was won, so a loss shows no story.
         LaunchScreens.renderCampaignResult(next, cleared ? stage : null);
         UiRegistry.refs.resultTitle.textContent = disconnect
-            ? translate('경기 종료 · 연결 끊김')
+            ? RallyLocale.t('경기 종료 · 연결 끊김')
             : draw
-              ? translate('무승부')
+              ? RallyLocale.t('무승부')
               : mine
-                ? translate('승리')
-                : translate('패배');
+                ? RallyLocale.t('승리')
+                : RallyLocale.t('패배');
         if (reason === 'surrender')
             UiRegistry.refs.resultText.textContent = mine
-                ? translate('상대가 항복했어요.')
-                : translate('항복했어요.');
+                ? RallyLocale.t('상대가 항복했어요.')
+                : RallyLocale.t('항복했어요.');
         else if (reason === 'disconnect-timeout')
-            UiRegistry.refs.resultText.textContent = translate(
+            UiRegistry.refs.resultText.textContent = RallyLocale.t(
                 '연결을 60초 안에 복구하지 못해 경기가 중단되었어요.',
             );
         else if (reason === 'draw')
-            UiRegistry.refs.resultText.textContent = translate('양쪽 본진이 동시에 파괴되었어요.');
+            UiRegistry.refs.resultText.textContent =
+                RallyLocale.t('양쪽 본진이 동시에 파괴되었어요.');
         else
             UiRegistry.refs.resultText.textContent = mine
-                ? translate('적 본진을 파괴했어요.')
-                : translate('내 본진이 파괴되었어요.');
+                ? RallyLocale.t('적 본진을 파괴했어요.')
+                : RallyLocale.t('내 본진이 파괴되었어요.');
         if (stage?.mission?.surviveMs && reason === 'base-destroyed') {
             const lost = ActiveViewState.snap?.campaignMission?.lostPoint,
                 cannon = stage.mission.guard.cannons.find(({ point }) => point === lost);
             UiRegistry.refs.resultText.textContent = mine
-                ? translate('제한 시간 동안 대포를 모두 지켰어요.')
+                ? RallyLocale.t('제한 시간 동안 대포를 모두 지켰어요.')
                 : cannon && lost !== CampaignDefense.BASE
-                  ? msg('{0}가 무너졌어요.', translate(cannon.name))
-                  : translate('내 본진이 파괴되었어요.');
+                  ? RallyLocale.msg('{0}가 무너졌어요.', RallyLocale.t(cannon.name))
+                  : RallyLocale.t('내 본진이 파괴되었어요.');
         }
         if (cleared && !next && !stage.act)
-            UiRegistry.refs.resultText.textContent = translate('캠페인을 모두 완료했어요.');
+            UiRegistry.refs.resultText.textContent = RallyLocale.t('캠페인을 모두 완료했어요.');
         const end = ActiveViewState.snap,
             stats = end?.launchStats,
             mySide = ConnectionSideUtil.roleSide(viewRole);
@@ -13013,10 +13027,10 @@ class MatchLifecycle {
                 UiRegistry.refs.matchMenuSurrenderBtn.classList.add('hidden');
             if (UiRegistry.refs.matchMenuLeaveBtn) {
                 UiRegistry.refs.matchMenuLeaveBtn.classList.remove('hidden');
-                UiRegistry.refs.matchMenuLeaveBtn.textContent = translate('리플레이 종료');
+                UiRegistry.refs.matchMenuLeaveBtn.textContent = RallyLocale.t('리플레이 종료');
             }
             if (UiRegistry.refs.matchMenuWarning)
-                UiRegistry.refs.matchMenuWarning.textContent = translate(
+                UiRegistry.refs.matchMenuWarning.textContent = RallyLocale.t(
                     '리플레이 재생은 경기 결과에 영향을 주지 않아요.',
                 );
             UiController.openUiModal('match-menu');
@@ -13033,8 +13047,8 @@ class MatchLifecycle {
             UiRegistry.refs.matchMenuReplaySaveBtn.disabled = !replayReady;
         if (UiRegistry.refs.matchMenuWarning)
             UiRegistry.refs.matchMenuWarning.textContent = active.sim
-                ? translate('진행 중인 경기에서 항복하거나 나가면 패배 처리돼요.')
-                : translate('경기 준비 중에 항복하거나 나가도 패배 처리돼요.');
+                ? RallyLocale.t('진행 중인 경기에서 항복하거나 나가면 패배 처리돼요.')
+                : RallyLocale.t('경기 준비 중에 항복하거나 나가도 패배 처리돼요.');
         UiController.openUiModal('match-menu');
     }
     static closeMatchMenu() {
@@ -13128,12 +13142,12 @@ class AppLifecycle {
         if (UiRegistry.refs.bootBuild)
             UiRegistry.refs.bootBuild.textContent = BUILD_META.commit
                 ? `v${PRODUCT_VERSION} · BUILD ${BUILD_META.commit.slice(0, 12)}`
-                : msg(
+                : RallyLocale.msg(
                       'v{0} · BUILD · 배포 정보 {1}',
                       PRODUCT_VERSION,
                       BUILD_META.status === 'pending'
-                          ? translate('확인 중')
-                          : translate('확인 불가'),
+                          ? RallyLocale.t('확인 중')
+                          : RallyLocale.t('확인 불가'),
                   );
     }
     static finishBootGate() {
@@ -13141,7 +13155,7 @@ class AppLifecycle {
         UiRegistry.refs.bootGate?.setAttribute('aria-busy', 'false');
         RallyBoot.complete();
         usageMetrics?.bootReady(RallyBootMarks);
-        AppLifecycle.setBootLabel(translate('게임 준비 완료'));
+        AppLifecycle.setBootLabel(RallyLocale.t('게임 준비 완료'));
         requestAnimationFrame(() => {
             UiRegistry.refs.bootGate?.classList.add('ready');
             setTimeout(() => {
@@ -13152,7 +13166,7 @@ class AppLifecycle {
     }
     static async runBootAndStartApp() {
         if (!window.__RALLY_STARTUP__.begin()) return;
-        AppLifecycle.setBootLabel(translate('게임 준비 중'));
+        AppLifecycle.setBootLabel(RallyLocale.t('게임 준비 중'));
         try {
             // Paint the stage change before the synchronous resource build blocks the thread.
             RallyBoot.begin('graphics');
@@ -13179,7 +13193,7 @@ class AppLifecycle {
     // Installs the GameKit debug host on src/debug-scenes.js, loaded only for a debug address.
     static async openDebugScene(createRenderer) {
         if (!window.__RALLY_STARTUP__.begin()) return;
-        AppLifecycle.setBootLabel(translate('확인 장면 준비 중'));
+        AppLifecycle.setBootLabel(RallyLocale.t('확인 장면 준비 중'));
         try {
             const query = new URLSearchParams(location.search);
             // No scene and no page named: the debug mode's own page, which links to the others.
@@ -13190,14 +13204,14 @@ class AppLifecycle {
                 return;
             }
             if (query.get('board') === 'pbr-resources') {
-                const { openPbrResourceBoard } = await import('./ui/pbr-resource-board.js');
-                openPbrResourceBoard({
+                const { PbrResourceBoard } = await import('./ui/pbr-resource-board.js');
+                PbrResourceBoard.openPbrResourceBoard({
                     gamekit: RallyGamekit,
                     specs: GRAIN_SPRITES,
                     sheets: globalThis.RallySpriteCanvases,
                     unitName: (type) => UnitDefinition.get(type)?.name ?? type,
                     unitPortrait: (type) =>
-                        GrainPortrait.grainPortrait(type, globalThis.RallyVectorAssets[type]),
+                        grainPortraits.grainPortrait(type, globalThis.RallyVectorAssets[type]),
                     buildings: BuildingDefinition.all,
                     fogSheet: globalThis.RallyBlackFogImage,
                 });
@@ -13206,8 +13220,8 @@ class AppLifecycle {
             }
             // `board=motion`: a live page, not a tick-stepped scene.
             if (query.get('board') === 'motion') {
-                const { openMotionBoard } = await import('./ui/motion-board.js');
-                openMotionBoard({
+                const { MotionBoard } = await import('./ui/motion-board.js');
+                MotionBoard.openMotionBoard({
                     createRenderer,
                     createScenario: RallyGamekit.createScenario,
                     FramePresentationView,
@@ -13272,13 +13286,14 @@ class BuildMetadataPresentation {
                       minute: '2-digit',
                       hour12: false,
                   }).format(updated)
-                : translate('시간 미상');
+                : RallyLocale.t('시간 미상');
             let label;
-            if (BUILD_META.status === 'pending') label = translate('배포 정보 확인 중');
-            else if (BUILD_META.status !== 'available') label = translate('배포 정보 확인 불가');
-            else if (!validUpdated) label = translate('업데이트 시간 미상');
-            else if (dayDiff === 0) label = msg('오늘 {0}', hm);
-            else if (dayDiff === 1) label = msg('어제 {0}', hm);
+            if (BUILD_META.status === 'pending') label = RallyLocale.t('배포 정보 확인 중');
+            else if (BUILD_META.status !== 'available')
+                label = RallyLocale.t('배포 정보 확인 불가');
+            else if (!validUpdated) label = RallyLocale.t('업데이트 시간 미상');
+            else if (dayDiff === 0) label = RallyLocale.msg('오늘 {0}', hm);
+            else if (dayDiff === 1) label = RallyLocale.msg('어제 {0}', hm);
             else
                 label = new Intl.DateTimeFormat(locale, {
                     timeZone: 'Asia/Seoul',
@@ -13289,50 +13304,50 @@ class BuildMetadataPresentation {
                     minute: '2-digit',
                     hour12: false,
                 }).format(updated);
-            el.textContent = msg(
+            el.textContent = RallyLocale.msg(
                 'v{0} · 최근 업데이트 · {1}{2}',
                 PRODUCT_VERSION,
                 label,
                 BUILD_META.commit ? ` · ${BUILD_META.commit.slice(0, 12)}` : '',
             );
             el.title = BUILD_META.updatedAt
-                ? msg(
+                ? RallyLocale.msg(
                       '제품 v{0} · 배포 기록 {1} · 복사 시각 {2} · build.json',
                       PRODUCT_VERSION,
                       BUILD_META.commit,
                       BUILD_META.updatedAt,
                   )
-                : msg(
+                : RallyLocale.msg(
                       '제품 v{0} · 배포 정보 {1}',
                       PRODUCT_VERSION,
                       BUILD_META.status === 'pending'
-                          ? translate('확인 중')
-                          : translate('확인 불가'),
+                          ? RallyLocale.t('확인 중')
+                          : RallyLocale.t('확인 불가'),
                   );
         }
         if (UiRegistry.refs.bootBuild)
             UiRegistry.refs.bootBuild.textContent = BUILD_META.commit
                 ? `v${PRODUCT_VERSION} · BUILD ${BUILD_META.commit.slice(0, 12)}`
-                : msg(
+                : RallyLocale.msg(
                       'v{0} · BUILD · 배포 정보 {1}',
                       PRODUCT_VERSION,
                       BUILD_META.status === 'pending'
-                          ? translate('확인 중')
-                          : translate('확인 불가'),
+                          ? RallyLocale.t('확인 중')
+                          : RallyLocale.t('확인 불가'),
                   );
     }
 }
 
 // 조준 중 예상 착지와 최대 사거리를 표시하고, 실제 착탄 흔적은 권위 사건을 따른다.
 class LaunchPresentation {
-    static premiumResourceHint = translate('미니맵의 ✦ 기름 거점을 확보하세요.');
+    static premiumResourceHint = RallyLocale.t('미니맵의 ✦ 기름 거점을 확보하세요.');
     static card = null;
     static deckKey = '';
     static lastPower = null;
     static marks = [];
     static hold = null;
     static feedbackTimer = 0;
-    static jammedMessage = translate('적 찹쌀이 포구를 막고 있어 이 대포는 쏠 수 없어요.');
+    static jammedMessage = RallyLocale.t('적 찹쌀이 포구를 막고 있어 이 대포는 쏠 수 없어요.');
     static feedback(message) {
         const el = DomUtil.byId('launchFeedback');
         if (!el) return;
@@ -13353,7 +13368,7 @@ class LaunchPresentation {
         this.lastPower = null;
         this.marks = [];
         this.hold = null;
-        ResourceDisplay.resetIncome(UiRegistry.refs.launchResources);
+        ResourceDisplay.income.reset(UiRegistry.refs.launchResources);
         clearTimeout(this.feedbackTimer);
         this.feedbackTimer = 0;
         DomUtil.byId('launchFeedback')?.classList.add('hidden');
@@ -13377,22 +13392,23 @@ class LaunchPresentation {
             const elapsedMs = Math.max(0, Math.round(performance.now() - this.hold.armedAt));
             const charge = BattleGuide.chargeFeedback(elapsedMs, this.hold.chargeTarget);
             state = charge.phase === 'overheated' ? 'blocked' : 'aiming';
-            text = charge.phase === 'charging' ? translate('조준 중 · 떼면 발사') : charge.label;
+            text =
+                charge.phase === 'charging' ? RallyLocale.t('조준 중 · 떼면 발사') : charge.label;
         } else if (!this.card) {
-            text = translate('발사할 카드를 선택하세요');
+            text = RallyLocale.t('발사할 카드를 선택하세요');
         } else if (LaunchRules.population(s, side).total >= LaunchRules.populationLimit) {
             state = 'blocked';
-            text = translate('인구가 가득 찼어요.');
+            text = RallyLocale.t('인구가 가득 찼어요.');
         } else if (this.ammoWarning(s, side, this.card)) {
             state = 'blocked';
-            text = translate('탄약 충전 중 · 다른 카드를 선택하세요');
+            text = RallyLocale.t('탄약 충전 중 · 다른 카드를 선택하세요');
         } else if (this.resourceWarning(s, side, LaunchRules.payload(this.card))) {
             state = 'blocked';
             text = this.resourceWarning(s, side, LaunchRules.payload(this.card));
         } else {
-            text = msg(
+            text = RallyLocale.msg(
                 '{0} · 전장을 꾹 누른 뒤 떼면 발사',
-                translate(UnitDefinition.get(this.card).name),
+                RallyLocale.t(UnitDefinition.get(this.card).name),
             );
         }
         if (el.textContent !== text) el.textContent = text;
@@ -13448,7 +13464,10 @@ class LaunchPresentation {
     static ammoWarning(s, side, type) {
         const ammo = this.ammoState(s, side, type);
         if (!ammo || ammo.rounds > 0) return '';
-        return msg('탄약 충전 중 · {0}초 뒤 1발', (ammo.waitTicks / (s.tps || SIM_TPS)).toFixed(1));
+        return RallyLocale.msg(
+            '탄약 충전 중 · {0}초 뒤 1발',
+            (ammo.waitTicks / (s.tps || SIM_TPS)).toFixed(1),
+        );
     }
     static renderAmmo(el, ammo) {
         const dots = el.querySelectorAll('.launch-card-rounds i');
@@ -13502,17 +13521,17 @@ class LaunchPresentation {
                 if (ammo) this.renderAmmo(el, ammo);
                 el.setAttribute(
                     'aria-label',
-                    msg(
+                    RallyLocale.msg(
                         '{0} {1}명 · {2}{3}{4}{5}',
-                        translate(UnitDefinition.get(t).name),
+                        RallyLocale.t(UnitDefinition.get(t).name),
                         payload.count,
                         ResourceDisplay.costText(payload, true),
-                        ammo ? msg(' · 탄약 {0}/{1}', ammo.rounds, ammo.max) : '',
-                        ' · ' + translate(LaunchScreens.grainInfo(t).fire),
+                        ammo ? RallyLocale.msg(' · 탄약 {0}/{1}', ammo.rounds, ammo.max) : '',
+                        ' · ' + RallyLocale.t(LaunchScreens.grainInfo(t).fire),
                         empty || warning ? ' · ' + (empty || warning) : '',
                     ),
                 );
-                el.title = empty || warning || translate(LaunchScreens.grainInfo(t).fire);
+                el.title = empty || warning || RallyLocale.t(LaunchScreens.grainInfo(t).fire);
             }
         }
         ResourceDisplay.renderWallet(
@@ -13525,12 +13544,16 @@ class LaunchPresentation {
         const limit = LaunchRules.populationLimit,
             atLimit = population.total >= limit,
             populationText = UiRegistry.refs.launchPopulationText,
-            breakdown = msg('전장 {0}명 · 출격 대기 {1}명', population.alive, population.reserved);
-        populationText.textContent = msg(
+            breakdown = RallyLocale.msg(
+                '전장 {0}명 · 출격 대기 {1}명',
+                population.alive,
+                population.reserved,
+            );
+        populationText.textContent = RallyLocale.msg(
             '인구 {0} / {1}{2}',
             population.total,
             limit,
-            atLimit ? translate(' · 출격 한도') : '',
+            atLimit ? RallyLocale.t(' · 출격 한도') : '',
         );
         populationText.title = breakdown;
         populationText.setAttribute('aria-label', `${populationText.textContent} · ${breakdown}`);
@@ -13544,21 +13567,21 @@ class LaunchPresentation {
             warning = maxed ? '' : this.resourceWarning(s, side, price),
             rangeButton = UiRegistry.refs.launchRangeBtn;
         UiRegistry.refs.launchReachText.textContent = this.card
-            ? msg(
+            ? RallyLocale.msg(
                   '{0} 최대 사거리 {1}',
-                  translate(UnitDefinition.get(this.card).name),
+                  RallyLocale.t(UnitDefinition.get(this.card).name),
                   LaunchRules.maxReachOf(this.card, level).toLocaleString(locale),
               )
-            : translate('발사할 카드 없음');
+            : RallyLocale.t('발사할 카드 없음');
         UiRegistry.refs.launchRangeText.textContent = maxed
-            ? msg('사거리 ×{0} · 최대', LaunchRules.rangeMultiplier(level))
-            : msg(
+            ? RallyLocale.msg('사거리 ×{0} · 최대', LaunchRules.rangeMultiplier(level))
+            : RallyLocale.msg(
                   '사거리 ×{0} → ×{1}',
                   LaunchRules.rangeMultiplier(level),
                   LaunchRules.rangeMultiplier(level + 1),
               );
         UiRegistry.refs.launchRangeCost.textContent = maxed
-            ? translate('강화 완료')
+            ? RallyLocale.t('강화 완료')
             : ResourceDisplay.costText(price);
         UiRegistry.refs.launchRangeStatus.hidden = !warning;
         UiRegistry.refs.launchRangeStatus.textContent = warning
@@ -13569,35 +13592,38 @@ class LaunchPresentation {
         rangeButton.title =
             warning ||
             (maxed
-                ? translate('모든 대포의 발사 사거리가 최대로 강화됐어요.')
-                : msg('모든 대포의 발사 사거리 강화 · {0}', ResourceDisplay.costText(price, true)));
+                ? RallyLocale.t('모든 대포의 발사 사거리가 최대로 강화됐어요.')
+                : RallyLocale.msg(
+                      '모든 대포의 발사 사거리 강화 · {0}',
+                      ResourceDisplay.costText(price, true),
+                  ));
         this.renderActionHint(s, side);
         this.renderHud(s, side);
         for (const event of s.events || [])
             if (event.type === 'launchRejected' && event.side === side)
                 this.feedback(
                     {
-                        reloading: translate('대포가 재장전 중이에요.'),
+                        reloading: RallyLocale.t('대포가 재장전 중이에요.'),
                         'cannon-jammed': LaunchPresentation.jammedMessage,
-                        'insufficient-basic-resources': msg(
+                        'insufficient-basic-resources': RallyLocale.msg(
                             '{0}이 부족해요.',
-                            translate(RESOURCES[0].name),
+                            RallyLocale.t(RESOURCES[0].name),
                         ),
-                        'insufficient-premium-resources': msg(
+                        'insufficient-premium-resources': RallyLocale.msg(
                             '기름이 부족해요. {0}',
                             LaunchPresentation.premiumResourceHint,
                         ),
-                        'card-out-of-ammo': translate(
+                        'card-out-of-ammo': RallyLocale.t(
                             '이 카드의 탄약이 없어요. 충전을 기다려 주세요.',
                         ),
-                        'population-limit': translate('인구가 가득 찼어요.'),
-                        'hero-already-deployed': translate('영웅이 이미 출격 중이에요.'),
-                        'hero-unavailable': translate(
+                        'population-limit': RallyLocale.t('인구가 가득 찼어요.'),
+                        'hero-already-deployed': RallyLocale.t('영웅이 이미 출격 중이에요.'),
+                        'hero-unavailable': RallyLocale.t(
                             '전사한 영웅은 이번 경기에 다시 출격할 수 없어요.',
                         ),
-                        'cannon-unavailable': translate('사용할 수 있는 대포가 없어요.'),
-                        'invalid-unit': translate('발사할 병종을 확인해 주세요.'),
-                    }[event.reason] || translate('발사할 수 없어요.'),
+                        'cannon-unavailable': RallyLocale.t('사용할 수 있는 대포가 없어요.'),
+                        'invalid-unit': RallyLocale.t('발사할 병종을 확인해 주세요.'),
+                    }[event.reason] || RallyLocale.t('발사할 수 없어요.'),
                 );
         this.marks = this.marks.filter(
             (m) => !m.clock.expired && m.clock.ageMs < LaunchRules.landingMarkMs,
@@ -13614,7 +13640,7 @@ class LaunchPresentation {
                 !BattleFtue.interceptionHintSeen
             ) {
                 BattleFtue.interceptionHintSeen = true;
-                this.feedback(translate('포탄 격추 · 병력이 비상 착지해요.'));
+                this.feedback(RallyLocale.t('포탄 격추 · 병력이 비상 착지해요.'));
             }
             if (event.type === 'launchFire' && event.side === side && this.active(snapshot)) {
                 const hint = compactHud.confirmLaunch() ?? DomUtil.byId('launchActionHint');
@@ -13643,8 +13669,8 @@ class LaunchPresentation {
                 continue;
             }
             if (event.type === 'heroRecovered' && event.side === side && this.active(snapshot)) {
-                const name = translate(UnitDefinition.get(event.heroType)?.name ?? '영웅');
-                this.feedback(msg('{0} 회수 · 다시 출격할 수 있어요.', name));
+                const name = RallyLocale.t(UnitDefinition.get(event.heroType)?.name ?? '영웅');
+                this.feedback(RallyLocale.msg('{0} 회수 · 다시 출격할 수 있어요.', name));
                 continue;
             }
             if (event.type !== 'launchImpact' || event.side !== side) continue;
@@ -13678,13 +13704,13 @@ class LaunchPresentation {
             mode = hero?.mode;
         el.disabled = mode === 'dead' || !this.active(s);
         const label = {
-            advance: [translate('ON · 진격'), translate('영웅 복귀')],
-            return: [translate('OFF · 복귀'), translate('영웅 진격 재개')],
+            advance: [RallyLocale.t('ON · 진격'), RallyLocale.t('영웅 복귀')],
+            return: [RallyLocale.t('OFF · 복귀'), RallyLocale.t('영웅 진격 재개')],
             dead: [
-                translate('전사'),
-                translate('전사한 영웅은 이번 경기에 다시 출격할 수 없어요.'),
+                RallyLocale.t('전사'),
+                RallyLocale.t('전사한 영웅은 이번 경기에 다시 출격할 수 없어요.'),
             ],
-        }[mode] ?? [translate('무료'), translate('영웅 발사')];
+        }[mode] ?? [RallyLocale.t('무료'), RallyLocale.t('영웅 발사')];
         badge.textContent = label[0];
         const definition = UnitDefinition.get(type),
             unit = hero?.unitId ? s.units?.find((entry) => entry.id === hero.unitId) : null,
@@ -13707,7 +13733,7 @@ class LaunchPresentation {
             el,
             mode === 'dead' ? null : (unit?.heroGrowth ?? s.heroGrowth?.[side]?.[type]),
         );
-        el.title = `${label[1]}${recovering ? translate(' · 회복 중') : ''}${levelHint}`;
+        el.title = `${label[1]}${recovering ? RallyLocale.t(' · 회복 중') : ''}${levelHint}`;
         // The counter's length as the hero's level has it (an awakening can shorten it, HeroGrowth.spec).
         const fruitSpec = unit ? HeroGrowth.spec(unit, 'fruitAttack') : definition.fruitAttack,
             spinSpec = unit ? HeroGrowth.spec(unit, 'spinAttack') : definition.spinAttack;
@@ -13724,12 +13750,12 @@ class LaunchPresentation {
         );
         el.setAttribute(
             'aria-label',
-            msg(
+            RallyLocale.msg(
                 '{0} · {1} · 체력 {2}{3}{4}{5}',
-                translate(definition.name),
+                RallyLocale.t(definition.name),
                 label[0],
                 hpText,
-                recovering ? translate(' · 회복 중') : '',
+                recovering ? RallyLocale.t(' · 회복 중') : '',
                 attackCounter,
                 levelHint,
             ),
@@ -13767,8 +13793,8 @@ class LaunchPresentation {
             next === null ? '100%' : `${(100 * growth.kills) / next}%`,
         );
         return next === null
-            ? msg(' · {0}레벨 · 처치 {1}', growth.level, growth.kills)
-            : msg(' · {0}레벨 · 처치 {1}/{2}', growth.level, growth.kills, next);
+            ? RallyLocale.msg(' · {0}레벨 · 처치 {1}', growth.level, growth.kills)
+            : RallyLocale.msg(' · {0}레벨 · 처치 {1}/{2}', growth.level, growth.kills, next);
     }
     static renderAttackCounter(el, current, required) {
         let counter = el.querySelector('.hero-card-counter');
@@ -13786,7 +13812,7 @@ class LaunchPresentation {
         counter.hidden = false;
         counter.textContent = attackCounterDots(count, required);
         counter.toggleAttribute('data-ready', count === required);
-        return msg(' · 공격 연계 {0}/{1}', count, required);
+        return RallyLocale.msg(' · 공격 연계 {0}/{1}', count, required);
     }
     // What is announced on the map and is off screen, as badges on the screen edge (LaunchScreens.renderMapAlerts).
     static mapEdgeAlerts(r, s, tps) {
@@ -13889,7 +13915,7 @@ class LaunchPresentation {
                     sortieId: hero.sortieId,
                 })
             )
-                this.feedback(translate('영웅 명령을 내릴 수 없어요.'));
+                this.feedback(RallyLocale.t('영웅 명령을 내릴 수 없어요.'));
             return;
         }
         // An empty card is not selected: the press only says when its next round arrives.
@@ -13937,13 +13963,13 @@ class LaunchPresentation {
             cannon = s && this.nearestCannon(s, side, a.x, a.y);
         if (!cannon || !this.card) return null;
         if (LaunchRules.population(s, side).total >= LaunchRules.populationLimit) {
-            this.feedback(translate('인구가 가득 찼어요.'));
+            this.feedback(RallyLocale.t('인구가 가득 찼어요.'));
             return null;
         }
         const wait = Math.max(0, (Number(cannon.launchReadyTick) || 0) - s.tick);
         if (wait > 0) {
             this.feedback(
-                msg(
+                RallyLocale.msg(
                     '대포 재장전 중 · {0}초',
                     (wait / (s.tps || ActiveSimulationTiming.tps())).toFixed(1),
                 ),
@@ -14207,11 +14233,13 @@ class LaunchPresentation {
             unitType: hold.card,
         });
         if (!accepted) {
-            this.feedback(translate('연결을 확인한 뒤 다시 발사해 주세요.'));
+            this.feedback(RallyLocale.t('연결을 확인한 뒤 다시 발사해 주세요.'));
             return;
         }
         if (LaunchRules.overheated(holdMs)) {
-            this.feedback(msg('과열! 대포가 {0}초간 멈춰요.', LaunchRules.overheatMs / 1000));
+            this.feedback(
+                RallyLocale.msg('과열! 대포가 {0}초간 멈춰요.', LaunchRules.overheatMs / 1000),
+            );
             if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
             return;
         }
@@ -15137,18 +15165,21 @@ const playerSaves = battlePreview
     : new PlayerSaves(RallyGamekit, {
           isolated: debugAddress || navigator.webdriver === true,
       });
-let guestProfileStore;
-function rallyGuestProfile() {
-    return (guestProfileStore ??= RallyNetcode.createGuestProfile({
-        gameCode: ONLINE_GAME_CODE,
-        locale,
-    }));
+class GuestProfileDirectory {
+    #store;
+    current() {
+        return (this.#store ??= RallyNetcode.createGuestProfile({
+            gameCode: ONLINE_GAME_CODE,
+            locale,
+        }));
+    }
+    static label(profile, fallback) {
+        if (!profile) return RallyLocale.t(fallback);
+        const tag = RallyNetcode.formatGuestDisplayTag(profile.displayId);
+        return `${profile.nickname}${tag ?? ''}`;
+    }
 }
-function guestProfileLabel(profile, fallback) {
-    if (!profile) return translate(fallback);
-    const tag = RallyNetcode.formatGuestDisplayTag(profile.displayId);
-    return `${profile.nickname}${tag ?? ''}`;
-}
+const guestProfiles = new GuestProfileDirectory();
 
 if (battlePreview) {
     musicPlayer.setEnabled(false);
@@ -15280,7 +15311,7 @@ async function startTitleApp() {
         starter: () => LaunchRules.starterDeck,
         limit: LaunchRules.deckLimit,
         heroLimit: LaunchRules.deckHeroLimit,
-        nameOf: (type) => translate(UnitDefinition.get(type)?.name || type),
+        nameOf: (type) => RallyLocale.t(UnitDefinition.get(type)?.name || type),
         statsOf: (type) => ({ ...LaunchRules.payload(type), ...UnitDefinition.get(type) }),
         infoOf: (type) => LaunchScreens.grainInfo(type),
         // A match-only card needs no campaign reward.
@@ -15289,27 +15320,27 @@ async function startTitleApp() {
         isTemporary: () => campaignProgress.debugUnlocked,
         unlockHint: (type) => {
             const stage = campaignProgress.unlockStage(type);
-            return stage ? msg('{0} 클리어 시 해금', translate(stage.title)) : '';
+            return stage ? RallyLocale.msg('{0} 클리어 시 해금', RallyLocale.t(stage.title)) : '';
         },
         renderDetails: (type, host) => LaunchScreens.renderCardDetail(type, host),
-        portraitOf: (type) => GrainPortrait.grainPortrait(type, window.RallyVectorAssets[type]),
+        portraitOf: (type) => grainPortraits.grainPortrait(type, window.RallyVectorAssets[type]),
     });
     CampaignDeck.install({
         roster,
         owns: (type) => campaignProgress.debugUnlocked || roster.owns(type),
         temporary: () => campaignProgress.debugUnlocked,
         heroTypes: LaunchRules.heroTypes,
-        nameOf: (type) => translate(UnitDefinition.get(type)?.name || type),
+        nameOf: (type) => RallyLocale.t(UnitDefinition.get(type)?.name || type),
         statsOf: (type) => ({ ...LaunchRules.payload(type), ...UnitDefinition.get(type) }),
-        portraitOf: (type) => GrainPortrait.grainPortrait(type, window.RallyVectorAssets[type]),
+        portraitOf: (type) => grainPortraits.grainPortrait(type, window.RallyVectorAssets[type]),
     });
     CampaignUpgradeSheet.install({
         roster,
         owns: (type) => campaignProgress.debugUnlocked || roster.owns(type),
         temporary: () => campaignProgress.debugUnlocked,
         heroTypes: LaunchRules.heroTypes,
-        nameOf: (type) => translate(UnitDefinition.get(type)?.name || type),
-        portraitOf: (type) => GrainPortrait.grainPortrait(type, window.RallyVectorAssets[type]),
+        nameOf: (type) => RallyLocale.t(UnitDefinition.get(type)?.name || type),
+        portraitOf: (type) => grainPortraits.grainPortrait(type, window.RallyVectorAssets[type]),
         upgradeOf: (type) => UnitDefinition.get(type)?.campaignUpgrade ?? null,
         cards: () => LaunchRules.deck,
     });
@@ -15325,7 +15356,7 @@ async function startTitleApp() {
             empty: '아직 대기 중인 상대가 없어요',
             unknown: '매칭 상태를 확인할 수 없어요',
         };
-        label.textContent = translate(text[status]);
+        label.textContent = RallyLocale.t(text[status]);
     });
     const syncPresence = () =>
         presence.setActive(
@@ -15337,21 +15368,21 @@ async function startTitleApp() {
     const guestId = DomUtil.byId('rallyGuestId');
     const guestMessage = DomUtil.byId('rallyGuestFeedback');
     const renderGuestProfile = () => {
-        const profile = rallyGuestProfile().get();
-        guestName.textContent = guestProfileLabel(profile, '나');
+        const profile = guestProfiles.current().get();
+        guestName.textContent = GuestProfileDirectory.label(profile, '나');
         guestNick.value = profile.nickname;
         guestId.textContent = RallyNetcode.formatGuestDisplayTag(profile.displayId) ?? '';
     };
     DomUtil.byId('rallyGuestForm').addEventListener('submit', (event) => {
         event.preventDefault();
         try {
-            rallyGuestProfile().setNickname(guestNick.value);
+            guestProfiles.current().setNickname(guestNick.value);
             renderGuestProfile();
             guestNick.removeAttribute('aria-invalid');
-            guestMessage.textContent = translate('닉네임을 저장했어요.');
+            guestMessage.textContent = RallyLocale.t('닉네임을 저장했어요.');
         } catch {
             guestNick.setAttribute('aria-invalid', 'true');
-            guestMessage.textContent = translate(
+            guestMessage.textContent = RallyLocale.t(
                 '글자·숫자·공백·하이픈·밑줄로 16자까지 입력해 주세요.',
             );
         }
@@ -15391,23 +15422,27 @@ async function startTitleApp() {
             const $ = DomUtil.byId;
             $('onlineMatchStatus').textContent = text;
             $('onlineMatchVersus').hidden = !showVersus;
-            const myName = showVersus ? guestProfileLabel(rallyGuestProfile().get(), '나') : '';
-            const opponentName = showVersus ? guestProfileLabel(opponentProfile, '상대') : '';
+            const myName = showVersus
+                ? GuestProfileDirectory.label(guestProfiles.current().get(), '나')
+                : '';
+            const opponentName = showVersus
+                ? GuestProfileDirectory.label(opponentProfile, '상대')
+                : '';
             const sameLabel = showVersus && opponentProfile && myName === opponentName;
             $('onlineMatchMyName').textContent = sameLabel
-                ? `${translate('나')}: ${myName}`
+                ? `${RallyLocale.t('나')}: ${myName}`
                 : myName;
             $('onlineMatchOpponentName').textContent = sameLabel
-                ? `${translate('상대')}: ${opponentName}`
+                ? `${RallyLocale.t('상대')}: ${opponentName}`
                 : opponentName;
             $('onlineMatchCountdown').hidden = !countdown;
             $('onlineMatchCountdown').textContent = countdown || '';
             const retry = $('onlineMatchRetry');
-            retry.textContent = translate(failed ? '다시 찾기' : '상대 찾기');
+            retry.textContent = RallyLocale.t(failed ? '다시 찾기' : '상대 찾기');
             retry.hidden = !canSearch;
             $('onlineMatchKeepWaiting').hidden = !showWait;
             $('onlineMatchAi').hidden = !showAi;
-            $('onlineMatchCancel').textContent = translate(canSearch ? '돌아가기' : '취소');
+            $('onlineMatchCancel').textContent = RallyLocale.t(canSearch ? '돌아가기' : '취소');
             if (failed && LaunchScreens.navigation.snapshot().screen === 'online') retry.focus();
         },
     });
@@ -15476,7 +15511,7 @@ async function startTitleApp() {
                 if (UiRuntimeState.value.modal === 'match-menu') MatchLifecycle.closeMatchMenu();
             },
             grains: () => [...LaunchRules.heroTypes, ...LaunchRules.deck],
-            grainName: (t) => translate(UnitDefinition.get(t)?.name || t),
+            grainName: (t) => RallyLocale.t(UnitDefinition.get(t)?.name || t),
             grainStats: (t) => ({ ...LaunchRules.payload(t), ammo: LaunchRules.ammo(t) }),
             grainRangeLevel: () =>
                 ActiveViewState.snap?.launchRangeLevel?.[
@@ -15492,7 +15527,7 @@ async function startTitleApp() {
                     : snap?.heroGrowth?.[side]?.[type];
                 return growth?.level ?? 1;
             },
-            portraitSource: (t) => GrainPortrait.grainPortrait(t, window.RallyVectorAssets[t]),
+            portraitSource: (t) => grainPortraits.grainPortrait(t, window.RallyVectorAssets[t]),
             toggleMusic: () => {
                 musicPlayer.setEnabled(!musicPlayer.enabled);
                 keepSound('music', musicPlayer.enabled);

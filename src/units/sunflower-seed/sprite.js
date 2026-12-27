@@ -1,5 +1,5 @@
 import { SpriteActor } from '../../render/sprite-actor.js';
-import { fetchArt } from '../../core/required-asset.js';
+import { RequiredAsset } from '../../core/required-asset.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
 import { MuzzleEmission } from '../../render/muzzle-emission.js';
 
@@ -75,7 +75,7 @@ class SunflowerSeedSpriteAssets {
     #loadedBelt = new WeakMap();
 
     async readAsset(name) {
-        const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
+        const response = await RequiredAsset.fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
         if (!response.ok) throw new Error('해바라기씨 스프라이트를 불러오지 못했습니다: ' + name);
         return response;
     }

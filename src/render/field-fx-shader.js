@@ -32,24 +32,28 @@ void main(){
  if(c.a<.001)discard;
  gl_FragColor=vec4(c.rgb*c.a,c.a);
 }`;
-const pigments = new Map();
-function paint(value) {
-    let cached = pigments.get(value);
-    if (cached) return cached;
-    if (typeof value === 'string' && /^#[\da-f]{3}$/i.test(value)) {
-        cached = Array.from(value.slice(1), (x) => parseInt(x + x, 16) / 255).concat(1);
-    } else if (/^#[\da-f]{6}$/i.test(value)) {
-        cached = [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16) / 255).concat(1);
-    } else if (typeof value === 'string' && /^rgba?\(/.test(value)) {
-        const nums = value
-            .slice(value.indexOf('(') + 1, -1)
-            .split(',')
-            .map(Number);
-        cached = [nums[0] / 255, nums[1] / 255, nums[2] / 255, nums[3] ?? 1];
-    } else throw new TypeError('Unregistered field FX pigment: ' + value);
-    pigments.set(value, cached);
-    return cached;
+class FxPigments {
+    #pigments = new Map();
+    color(value) {
+        let cached = this.#pigments.get(value);
+        if (cached) return cached;
+        if (typeof value === 'string' && /^#[\da-f]{3}$/i.test(value)) {
+            cached = Array.from(value.slice(1), (x) => parseInt(x + x, 16) / 255).concat(1);
+        } else if (/^#[\da-f]{6}$/i.test(value)) {
+            cached = [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16) / 255).concat(1);
+        } else if (typeof value === 'string' && /^rgba?\(/.test(value)) {
+            const nums = value
+                .slice(value.indexOf('(') + 1, -1)
+                .split(',')
+                .map(Number);
+            cached = [nums[0] / 255, nums[1] / 255, nums[2] / 255, nums[3] ?? 1];
+        } else throw new TypeError('Unregistered field FX pigment: ' + value);
+        this.#pigments.set(value, cached);
+        return cached;
+    }
 }
+const pigments = new FxPigments();
+
 const arcSteps = 24;
 const ARC = Array.from({ length: arcSteps }, (_, i) => [
     Math.cos((i * 2 * Math.PI) / arcSteps),
@@ -186,7 +190,7 @@ class FieldEffectBrush {
             x,
             y,
             maxWidth,
-            stroke: paint(this.strokeStyle),
+            stroke: pigments.color(this.strokeStyle),
             width: this.lineWidth,
         };
     }
@@ -200,7 +204,7 @@ class FieldEffectBrush {
             x,
             y,
             maxWidth,
-            paint(this.fillStyle),
+            pigments.color(this.fillStyle),
             same ? s.stroke : [0, 0, 0, 0],
             same ? s.width : 0,
         );
@@ -262,8 +266,8 @@ class FieldEffectBrush {
             y,
             size,
             font,
-            paint(fill),
-            paint(stroke),
+            pigments.color(fill),
+            pigments.color(stroke),
             alpha,
             width,
         );
@@ -326,14 +330,14 @@ class FieldEffectBrush {
         const g = {
             stops: [],
             addColorStop(t, value) {
-                g.stops.push([t, paint(value)]);
+                g.stops.push([t, pigments.color(value)]);
             },
         };
         return g;
     }
     fillRect(x, y, w, h) {
         if (w <= 0 || h <= 0) return;
-        const c = paint(this.fillStyle),
+        const c = pigments.color(this.fillStyle),
             a = this.point(x, y),
             b = this.point(x + w, y),
             d = this.point(x, y + h),
@@ -347,7 +351,7 @@ class FieldEffectBrush {
         const stops = typeof style === 'string' ? null : style.stops;
         if (stops && (stops.length !== 2 || stops[0][0] !== 0 || stops[1][0] !== 1))
             throw new Error('Invalid field FX radial stops');
-        const lo = stops ? stops[0][1] : paint(style),
+        const lo = stops ? stops[0][1] : pigments.color(style),
             hi = stops ? stops[1][1] : lo;
         for (const p of this.parts) {
             if (p.type === 'ellipse') this.batch.disk(p.c, p.u, p.v, lo, hi, this.globalAlpha);
@@ -365,7 +369,7 @@ class FieldEffectBrush {
         }
     }
     stroke() {
-        const color = paint(this.strokeStyle);
+        const color = pigments.color(this.strokeStyle);
         const [a, b, c, d] = this.matrix;
         const scale = Math.max(0.001, Math.sqrt(Math.abs(a * d - b * c))),
             width = this.lineWidth * scale;
@@ -638,3 +642,5 @@ export class FieldFxShader {
         this.command = null;
     }
 }
+
+export { FieldEffectBrush };

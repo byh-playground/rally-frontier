@@ -1,7 +1,7 @@
 import { SpriteActor } from './sprite-actor.js';
-import { fetchArt } from '../core/required-asset.js';
+import { RequiredAsset } from '../core/required-asset.js';
 // Approved bean artwork is assembled once into a shared texture; poses are evaluated by GameKit.
-import { msg, t } from '../i18n/locale.js';
+import { RallyLocale } from '../i18n/locale.js';
 import { GRAIN_RIG as RICE_RIG } from './grain-rig.js';
 import { DeadUnitLook } from './dead-unit-look.js';
 class BeanSpriteAtlasPool {
@@ -16,7 +16,7 @@ class BeanSpriteAtlasPool {
         let entry = this.#cache.get(context);
         if (entry) {
             if (entry.canvas !== canvas)
-                throw new Error(t('콩·팥 공유 아틀라스가 일치하지 않습니다.'));
+                throw new Error(RallyLocale.t('콩·팥 공유 아틀라스가 일치하지 않습니다.'));
             entry.refs++;
             return entry;
         }
@@ -37,8 +37,11 @@ class BeanSpriteAtlasPool {
 export class BeanSpriteArt {
     static resources = new BeanSpriteAtlasPool();
     static async loadBeanSpriteCanvases() {
-        const response = await fetchArt(new URL('manifest.json', root), { cache: 'no-store' });
-        if (!response.ok) throw new Error(t('콩·팥 스프라이트 목록을 불러오지 못했습니다.'));
+        const response = await RequiredAsset.fetchArt(new URL('manifest.json', root), {
+            cache: 'no-store',
+        });
+        if (!response.ok)
+            throw new Error(RallyLocale.t('콩·팥 스프라이트 목록을 불러오지 못했습니다.'));
         const manifest = await response.json();
         const expected = Object.keys(slots)
             .map((name) => name + '.png')
@@ -48,7 +51,7 @@ export class BeanSpriteArt {
             !manifest.assets ||
             JSON.stringify(Object.keys(manifest.assets).sort()) !== JSON.stringify(expected)
         )
-            throw new Error(t('콩·팥 스프라이트 목록이 올바르지 않습니다.'));
+            throw new Error(RallyLocale.t('콩·팥 스프라이트 목록이 올바르지 않습니다.'));
         const images = await Promise.all(
             Object.keys(slots).map(async (name) => {
                 const file = name + '.png',
@@ -60,17 +63,23 @@ export class BeanSpriteArt {
                     entry.bytes > 524288 ||
                     !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
                 )
-                    throw new Error(msg('콩·팥 스프라이트 정보가 잘못되었습니다: {0}', name));
-                const result = await fetchArt(new URL(file, root), { cache: 'no-cache' });
+                    throw new Error(
+                        RallyLocale.msg('콩·팥 스프라이트 정보가 잘못되었습니다: {0}', name),
+                    );
+                const result = await RequiredAsset.fetchArt(new URL(file, root), {
+                    cache: 'no-cache',
+                });
                 if (!result.ok)
-                    throw new Error(msg('콩·팥 스프라이트를 불러오지 못했습니다: {0}', name));
+                    throw new Error(
+                        RallyLocale.msg('콩·팥 스프라이트를 불러오지 못했습니다: {0}', name),
+                    );
                 const bytes = await result.arrayBuffer();
                 const hash = Array.from(
                     new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
                     (b) => b.toString(16).padStart(2, '0'),
                 ).join('');
                 if (bytes.byteLength !== entry.bytes || hash !== entry.sha256)
-                    throw new Error(msg('콩·팥 스프라이트 무결성 오류: {0}', name));
+                    throw new Error(RallyLocale.msg('콩·팥 스프라이트 무결성 오류: {0}', name));
                 const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
                 try {
                     const image = new Image();
@@ -169,7 +178,8 @@ class BeanSpriteActor extends SpriteActor {
             visible: this.#owner.visible,
             morph: this.#owner.morph,
         });
-        if (!this.pose) throw new Error(t('콩·팥 스프라이트에 GPU 포즈를 사용할 수 없습니다.'));
+        if (!this.pose)
+            throw new Error(RallyLocale.t('콩·팥 스프라이트에 GPU 포즈를 사용할 수 없습니다.'));
         return this.pose;
     }
     dispose() {

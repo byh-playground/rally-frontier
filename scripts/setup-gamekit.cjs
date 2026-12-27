@@ -2,13 +2,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const { moduleFiles, validateLock } = require('../src/core/gamekit-release.js');
+const { moduleFiles, GamekitRelease } = require('../src/core/gamekit-release.js');
 const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const cacheDirectory = (root) => path.join(root, '.cache', 'gamekit');
 
 function readLock(root) {
     const lock = JSON.parse(fs.readFileSync(path.join(root, 'gamekit.lock.json'), 'utf8'));
-    validateLock(lock);
+    GamekitRelease.validateLock(lock);
     return lock;
 }
 

@@ -1,5 +1,5 @@
 import { PRODUCT_VERSION } from '../core/product-version.js';
-import { msg, t } from '../i18n/locale.js';
+import { RallyLocale } from '../i18n/locale.js';
 import { ONLINE_GAME_CODE, MATCHMAKING_URL } from './matchmaking-config.js';
 
 export { ONLINE_GAME_CODE };
@@ -84,7 +84,10 @@ export class OnlineMatchSearch {
             failed: failure,
         };
         this.render({
-            text: phase === 'countdown' ? msg('전투 시작까지 {0}초', countdown) : t(text[phase]),
+            text:
+                phase === 'countdown'
+                    ? RallyLocale.msg('전투 시작까지 {0}초', countdown)
+                    : RallyLocale.t(text[phase]),
             opponentProfile: this.attempt?.opponentProfile ?? null,
             showVersus: phase === 'syncing' || phase === 'countdown',
             countdown: phase === 'countdown' ? countdown : 0,

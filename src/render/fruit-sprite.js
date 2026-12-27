@@ -1,6 +1,6 @@
 import { SpriteActor, WithDashTrail } from './sprite-actor.js';
-import { fetchArt } from '../core/required-asset.js';
-import { msg, t } from '../i18n/locale.js';
+import { RequiredAsset } from '../core/required-asset.js';
+import { RallyLocale } from '../i18n/locale.js';
 import { HeroBasicMotion } from './hero-basic-motion.js';
 import { DeadUnitLook } from './dead-unit-look.js';
 import { HeroDashMotion } from './hero-dash-look.js';
@@ -27,7 +27,7 @@ class FruitSpriteResources {
             spec.bytes !== bytes.byteLength ||
             spec.sha256 !== hash
         )
-            throw new Error(msg('과일 영웅 SVG 무결성 오류: {0}', type));
+            throw new Error(RallyLocale.msg('과일 영웅 SVG 무결성 오류: {0}', type));
         const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
         try {
             const image = new Image();
@@ -37,7 +37,9 @@ class FruitSpriteResources {
             canvas.width = image.naturalWidth;
             canvas.height = image.naturalHeight;
             if (canvas.width !== layout.sheet[0] || canvas.height !== layout.sheet[1])
-                throw new Error(msg('과일 영웅 스프라이트 시트 크기가 다릅니다: {0}', type));
+                throw new Error(
+                    RallyLocale.msg('과일 영웅 스프라이트 시트 크기가 다릅니다: {0}', type),
+                );
             const layers = rig.layers(layout);
             for (const {
                 slot: [x, y, width, height],
@@ -51,7 +53,10 @@ class FruitSpriteResources {
                     y + height > canvas.height
                 )
                     throw new Error(
-                        msg('과일 영웅 스프라이트 파츠가 시트를 벗어났습니다: {0}', type),
+                        RallyLocale.msg(
+                            '과일 영웅 스프라이트 파츠가 시트를 벗어났습니다: {0}',
+                            type,
+                        ),
                     );
             }
             canvas.getContext('2d').drawImage(image, 0, 0);
@@ -174,9 +179,11 @@ export class FruitSpriteArt {
         };
     }
     static async readAsset(root, name) {
-        const response = await fetchArt(new URL(name, root), { cache: 'no-cache' });
+        const response = await RequiredAsset.fetchArt(new URL(name, root), { cache: 'no-cache' });
         if (!response.ok)
-            throw new Error(msg('과일 영웅 스프라이트를 불러오지 못했습니다: {0}', name));
+            throw new Error(
+                RallyLocale.msg('과일 영웅 스프라이트를 불러오지 못했습니다: {0}', name),
+            );
         return response;
     }
     // `rig` is the hero's own art contract: { file, layers(layout), arm, combatAmmo }.
@@ -226,7 +233,8 @@ class FruitSpriteActor extends WithDashTrail(SpriteActor) {
             visible: this.#visible,
             morph: [0, 0],
         });
-        if (!this.pose) throw new Error(t('과일 영웅의 GPU 포즈를 준비하지 못했습니다.'));
+        if (!this.pose)
+            throw new Error(RallyLocale.t('과일 영웅의 GPU 포즈를 준비하지 못했습니다.'));
         return this.pose;
     }
     dispose() {

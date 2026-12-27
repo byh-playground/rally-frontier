@@ -1,6 +1,6 @@
 import { ResourceDisplay } from './resource-display.js';
 import { BattleGuide } from './battle-ftue.js';
-import { locale, msg, t } from '../i18n/locale.js';
+import { locale, RallyLocale } from '../i18n/locale.js';
 import { CAMPAIGN_DIFFICULTIES } from '../definitions/campaign-pace.js';
 import { SUNSHINE } from '../definitions/roster.js';
 import { CampaignActs } from './campaign-acts.js';
@@ -25,7 +25,20 @@ const SUNSHINE_LABELS = Object.freeze({
 // Campaign styles are not boot-critical: neither the title nor the showcase
 // demo needs them, so they load on first campaign/match entry instead of
 // competing with the entry graph in index.html.
-let campaignStylesLoaded = false;
+class CampaignStyles {
+    #loaded = false;
+    load() {
+        if (this.#loaded) return;
+        this.#loaded = true;
+        for (const file of ['campaign-presentation.css', 'campaign-screen.css']) {
+            const style = document.createElement('link');
+            style.rel = 'stylesheet';
+            style.href = new URL('../styles/' + file, import.meta.url).href;
+            document.head.append(style);
+        }
+    }
+}
+const campaignStyles = new CampaignStyles();
 
 const SCREENS = new Set([
     'main',
@@ -49,16 +62,6 @@ const DEBUG_HOLD_MS = 800;
 const TITLE_FIRST_FRAME_TIMEOUT_MS = 3000;
 
 export class LaunchScreens {
-    static useCampaignStyles() {
-        if (campaignStylesLoaded) return;
-        campaignStylesLoaded = true;
-        for (const file of ['campaign-presentation.css', 'campaign-screen.css']) {
-            const style = document.createElement('link');
-            style.rel = 'stylesheet';
-            style.href = new URL('../styles/' + file, import.meta.url).href;
-            document.head.append(style);
-        }
-    }
     // Give the browser a paint opportunity before starting or releasing an expensive
     // scene. The timer also retires resources if animation frames stop in a hidden tab.
     static afterPaint(task) {
@@ -142,7 +145,9 @@ export class LaunchScreens {
             ViewZoom.formatViewZoom(DEFAULT_LIVE_ZOOM);
         guide.querySelector('[data-help-max-zoom]').textContent =
             ViewZoom.formatViewZoom(MAX_VIEW_ZOOM);
-        const names = UNITS.filter((card) => card.hero).map((card) => t(card.unit.name));
+        const names = UNITS.filter((card) => card.hero).map((card) =>
+            RallyLocale.t(card.unit.name),
+        );
         for (const slot of guide.querySelectorAll('[data-unit-hero-names]'))
             slot.replaceWith(
                 locale === 'en' ? new Intl.ListFormat('en').format(names) : names.join(', '),
@@ -155,11 +160,11 @@ export class LaunchScreens {
                 ...entries.map(({ summary, paragraphs }) => {
                     const details = document.createElement('details'),
                         title = document.createElement('summary');
-                    title.textContent = t(summary);
+                    title.textContent = RallyLocale.t(summary);
                     details.append(title);
                     for (const text of paragraphs) {
                         const p = document.createElement('p');
-                        p.textContent = t(text);
+                        p.textContent = RallyLocale.t(text);
                         details.append(p);
                     }
                     return details;
@@ -223,7 +228,7 @@ export class LaunchScreens {
         }
         this.renderSoundButtons();
         const CAMPAIGN = SCREEN === 'campaign';
-        if (CAMPAIGN || SCREEN === 'play') LaunchScreens.useCampaignStyles();
+        if (CAMPAIGN || SCREEN === 'play') campaignStyles.load();
         if (CAMPAIGN && !CampaignScreen.render(ITEM, route.query)) {
             this.replace('campaign');
             return;
@@ -278,16 +283,16 @@ export class LaunchScreens {
         const complete = done === total;
         const started = done > 0 || !campaignProgress.needsIntroduction;
         const button = this.$('campaignBtn');
-        button.querySelector('span').textContent = t(
+        button.querySelector('span').textContent = RallyLocale.t(
             complete ? '캠페인 다시 보기' : started ? '캠페인 이어하기' : '캠페인 시작',
         );
         button.querySelector('small').textContent = started
-            ? msg('{0}/{1}판 해방', done, total)
-            : t('병종을 익히고 해금하세요');
+            ? RallyLocale.msg('{0}/{1}판 해방', done, total)
+            : RallyLocale.t('병종을 익히고 해금하세요');
     }
 
     static openTitleCampaign() {
-        LaunchScreens.useCampaignStyles();
+        campaignStyles.load();
         const { roster, campaignProgress } = this.actions;
         if (campaignProgress.needsIntroduction) {
             this.go('campaign', CampaignScreen.introRoute);
@@ -306,8 +311,8 @@ export class LaunchScreens {
 
     static renderSoundButtons() {
         const A = this.actions,
-            music = t(A.musicOn() ? '음악 끄기' : '음악 켜기'),
-            effects = t(A.effectsOn() ? '효과음 끄기' : '효과음 켜기');
+            music = RallyLocale.t(A.musicOn() ? '음악 끄기' : '음악 켜기'),
+            effects = RallyLocale.t(A.effectsOn() ? '효과음 끄기' : '효과음 켜기');
         for (const id of ['settingsMusicBtn', 'matchMenuMusicBtn']) this.$(id).textContent = music;
         for (const id of ['settingsEffectsBtn', 'matchMenuEffectsBtn'])
             this.$(id).textContent = effects;
@@ -318,8 +323,8 @@ export class LaunchScreens {
     static syncOnlineDeck() {
         const size = this.actions.onlineDeckSize();
         this.$('onlineDeckSummary').textContent = size
-            ? msg('내 덱 · {0}장', size)
-            : t('추천 덱으로 출전');
+            ? RallyLocale.msg('내 덱 · {0}장', size)
+            : RallyLocale.t('추천 덱으로 출전');
     }
 
     static syncFriendDeckChoice() {
@@ -327,8 +332,8 @@ export class LaunchScreens {
             own = this.$('friendDeckOwn');
         own.disabled = size === 0;
         this.$('friendDeckOwnLabel').textContent = size
-            ? msg('내 덱 · {0}장', size)
-            : t('내 덱 · 비어 있음');
+            ? RallyLocale.msg('내 덱 · {0}장', size)
+            : RallyLocale.t('내 덱 · 비어 있음');
         if (own.disabled) this.$('friendDeckRandom').checked = true;
     }
     // A tap opens the settings; a long press goes to the debug mode's address.
@@ -360,7 +365,7 @@ export class LaunchScreens {
         this.$('launchInspectBtn').setAttribute('aria-pressed', String(open));
         this.$('launchInspectBtn').setAttribute(
             'aria-label',
-            t(open ? '정보를 볼 병종을 선택하세요' : '병종 정보'),
+            RallyLocale.t(open ? '정보를 볼 병종을 선택하세요' : '병종 정보'),
         );
     }
 
@@ -520,7 +525,7 @@ export class LaunchScreens {
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = 'campaign-difficulty-option';
-                button.textContent = t(title);
+                button.textContent = RallyLocale.t(title);
                 button.dataset.difficulty = id;
                 button.setAttribute('aria-pressed', String(id === picked));
                 button.onclick = async () => {
@@ -547,8 +552,9 @@ export class LaunchScreens {
         const showPreview = Boolean(teaser && Number.isSafeInteger(count) && count > 0);
         preview.hidden = !showPreview;
         if (showPreview) {
-            $('resultNextCampaignTitle').textContent = t(nextStage.title);
-            $('resultNextCampaignGoal').textContent = `${t('보조 목표')} · ${msg(teaser, count)}`;
+            $('resultNextCampaignTitle').textContent = RallyLocale.t(nextStage.title);
+            $('resultNextCampaignGoal').textContent =
+                `${RallyLocale.t('보조 목표')} · ${RallyLocale.msg(teaser, count)}`;
             nextButton.setAttribute('aria-describedby', preview.id);
         } else nextButton.removeAttribute('aria-describedby');
         $('rematchBtn').hidden = !!nextStage;
@@ -560,9 +566,9 @@ export class LaunchScreens {
         this.resultReward = reward;
         $('resultCampaignReward').hidden = !reward;
         if (!reward) return;
-        $('resultRewardText').textContent = msg(
+        $('resultRewardText').textContent = RallyLocale.msg(
             '{0} 카드를 얻었어요',
-            t(this.actions.grainName(reward)),
+            RallyLocale.t(this.actions.grainName(reward)),
         );
         const portrait = $('resultRewardPortrait');
         portrait.removeAttribute('src');
@@ -580,7 +586,7 @@ export class LaunchScreens {
         line.hidden = !result?.sunshine;
         if (line.hidden) return;
         line.textContent = `☀ +${result.sunshine} · ${result.paid
-            .map((key) => `${t(SUNSHINE_LABELS[key])} ${SUNSHINE[key]}`)
+            .map((key) => `${RallyLocale.t(SUNSHINE_LABELS[key])} ${SUNSHINE[key]}`)
             .join(' · ')}`;
     }
     static closeSheet() {
@@ -713,11 +719,11 @@ export class LaunchScreens {
     static cardMarkup(type, hero) {
         const A = this.actions,
             STATS = A.grainStats(type),
-            NAME = t(A.grainName(type)),
+            NAME = RallyLocale.t(A.grainName(type)),
             AMMO = STATS.ammo
                 ? `<span class="launch-card-ammo" aria-hidden="true"><span class="launch-card-rounds">${'<i></i>'.repeat(STATS.ammo.max)}</span><span class="launch-card-charge"></span></span>`
                 : '';
-        return `<div class="launch-card-slot"><button type="button" class="launch-card" data-launch-card="${type}">${AMMO}${hero ? '' : BattleGuide.patternMarkup(type)}<img class="launch-card-portrait" data-portrait="${type}" alt=""><b><span class="launch-card-name">${NAME}</span>${hero ? '' : ` <span class="launch-card-count">×${STATS.count}</span>`}</b><em>${ResourceDisplay.costMarkup(STATS)}</em></button><button type="button" class="launch-card-info" data-card-info="${type}" aria-label="${msg('{0} 상세', NAME)}">i</button></div>`;
+        return `<div class="launch-card-slot"><button type="button" class="launch-card" data-launch-card="${type}">${AMMO}${hero ? '' : BattleGuide.patternMarkup(type)}<img class="launch-card-portrait" data-portrait="${type}" alt=""><b><span class="launch-card-name">${NAME}</span>${hero ? '' : ` <span class="launch-card-count">×${STATS.count}</span>`}</b><em>${ResourceDisplay.costMarkup(STATS)}</em></button><button type="button" class="launch-card-info" data-card-info="${type}" aria-label="${RallyLocale.msg('{0} 상세', NAME)}">i</button></div>`;
     }
     static fillCardPortraits(host) {
         for (const IMG of host.querySelectorAll('img[data-portrait]')) {
@@ -734,7 +740,7 @@ export class LaunchScreens {
         const A = this.actions,
             copy = this.grainInfo(type),
             stats = UnitCardStats.unitCardStats(type, A.grainRangeLevel(), copy, A.heroLevel(type)),
-            sections = ['소개', '병력', '포탄'].map(t);
+            sections = ['소개', '병력', '포탄'].map(RallyLocale.t);
         const detail = {
             type,
             host,
@@ -748,18 +754,18 @@ export class LaunchScreens {
             `<div class="unit-stat-groups">${groups
                 .map(
                     ([title, rows, notes = []]) =>
-                        `<section class="unit-stat-group"><h3>${t(title)}</h3><dl>${rows.map(([label, value]) => `<div><dt>${t(label)}</dt><dd>${t(value)}</dd></div>`).join('')}</dl>${notes.map((line) => `<p>${t(line)}</p>`).join('')}</section>`,
+                        `<section class="unit-stat-group"><h3>${RallyLocale.t(title)}</h3><dl>${rows.map(([label, value]) => `<div><dt>${RallyLocale.t(label)}</dt><dd>${RallyLocale.t(value)}</dd></div>`).join('')}</dl>${notes.map((line) => `<p>${RallyLocale.t(line)}</p>`).join('')}</section>`,
                 )
                 .join('')}</div>`;
         const panels = [
-            `<div class="launch-unit-showcase"></div><p>${t(copy.airNote ?? copy.notes[0] ?? copy.feature)}</p>`,
+            `<div class="launch-unit-showcase"></div><p>${RallyLocale.t(copy.airNote ?? copy.notes[0] ?? copy.feature)}</p>`,
             renderStats(stats.troop),
-            `<p class="unit-stat-note">${t('대포 1대 · 현재 사거리 강화 기준')}</p>${renderStats(stats.shell)}`,
+            `<p class="unit-stat-note">${RallyLocale.t('대포 1대 · 현재 사거리 강화 기준')}</p>${renderStats(stats.shell)}`,
         ];
-        host.innerHTML = `<div class="launch-detail"><img data-portrait="${type}" alt=""><div><h2>${t(A.grainName(type))}</h2><p>${t(copy.role)}</p></div></div>
-<div class="deck-tabs" role="tablist" aria-label="${t('병종 정보')}">${sections.map((label, index) => `<button type="button" role="tab" id="${host.id}-tab-${index}" aria-controls="${host.id}-panel-${index}" aria-selected="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${label}</button>`).join('')}</div>
+        host.innerHTML = `<div class="launch-detail"><img data-portrait="${type}" alt=""><div><h2>${RallyLocale.t(A.grainName(type))}</h2><p>${RallyLocale.t(copy.role)}</p></div></div>
+<div class="deck-tabs" role="tablist" aria-label="${RallyLocale.t('병종 정보')}">${sections.map((label, index) => `<button type="button" role="tab" id="${host.id}-tab-${index}" aria-controls="${host.id}-panel-${index}" aria-selected="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${label}</button>`).join('')}</div>
 ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" id="${host.id}-panel-${index}" aria-labelledby="${host.id}-tab-${index}"${index === 0 ? '' : ' hidden'}>${body}</section>`).join('')}
-<button type="button" class="launch-btn primary" data-sheet-close>${t('닫기')}</button>`;
+<button type="button" class="launch-btn primary" data-sheet-close>${RallyLocale.t('닫기')}</button>`;
         this.bindCardDetailTabs(detail);
         this.fillCardPortraits(host);
         const panel = host.querySelector('.launch-unit-showcase');
@@ -769,7 +775,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
             const play = document.createElement('button');
             play.type = 'button';
             play.className = 'launch-btn';
-            play.textContent = t('소개 재생');
+            play.textContent = RallyLocale.t('소개 재생');
             play.addEventListener(
                 'click',
                 () => void this.startUnitShowcase(detail, panel, motion, true),
@@ -814,7 +820,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
     static startUnitShowcase(detail, panel, motion, manual) {
         if (this.cardDetail !== detail) return;
         delete panel.dataset.static;
-        panel.innerHTML = `<p role="status">${t('소개를 준비하고 있어요.')}</p>`;
+        panel.innerHTML = `<p role="status">${RallyLocale.t('소개를 준비하고 있어요.')}</p>`;
         let mount;
         const active = () =>
             this.cardDetail === detail &&
@@ -827,7 +833,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
             detail.syncPlayback = null;
             mount?.dispose();
             panel.dataset.static = 'true';
-            panel.innerHTML = `<p role="status">${t('소개를 불러오지 못했어요.')}</p>`;
+            panel.innerHTML = `<p role="status">${RallyLocale.t('소개를 불러오지 못했어요.')}</p>`;
             console.error(error);
             this.syncTitleBattle?.();
         };
@@ -892,7 +898,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
     }
 
     static landingLabel(type) {
-        return t(unitCard(type)?.card.land || '');
+        return RallyLocale.t(unitCard(type)?.card.land || '');
     }
     // Top HUD: both main bases' health and the elapsed match time. enemyDirection is null while the base is on screen.
     static renderHud({ myHpPct, enemyHpPct, elapsedMs, enemyDirection }) {
@@ -908,14 +914,14 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
                 value.textContent = percent;
                 team.style.setProperty('--base-hp', percent);
             }
-            team.setAttribute('aria-label', msg(label, hp));
+            team.setAttribute('aria-label', RallyLocale.msg(label, hp));
         }
         $('launchHudTime').textContent = LaunchScreens.formatClock(elapsedMs);
         const ARROW = $('enemyBaseArrow');
         ARROW.classList.toggle('hidden', !enemyDirection);
         if (enemyDirection) {
             ARROW.querySelector('i').style.transform = `rotate(${enemyDirection.angle}rad)`;
-            ARROW.querySelector('b').textContent = msg(
+            ARROW.querySelector('b').textContent = RallyLocale.msg(
                 '적 본진 {0}',
                 LaunchScreens.formatNumber(Math.round(enemyDirection.distance)),
             );
@@ -949,10 +955,19 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
             badge.setAttribute(
                 'aria-label',
                 alert.kind === 'fog'
-                    ? msg('검은 안개 {0}초 뒤 등장, 누르면 그 자리로 이동', alert.seconds)
+                    ? RallyLocale.msg(
+                          '검은 안개 {0}초 뒤 등장, 누르면 그 자리로 이동',
+                          alert.seconds,
+                      )
                     : alert.kind === 'cannon'
-                      ? msg('검은 감자 {0}초 뒤 착지, 누르면 그 자리로 이동', alert.seconds)
-                      : msg('적의 다음 목표, {0}초 뒤 전환. 누르면 그 자리로 이동', alert.seconds),
+                      ? RallyLocale.msg(
+                            '검은 감자 {0}초 뒤 착지, 누르면 그 자리로 이동',
+                            alert.seconds,
+                        )
+                      : RallyLocale.msg(
+                            '적의 다음 목표, {0}초 뒤 전환. 누르면 그 자리로 이동',
+                            alert.seconds,
+                        ),
             );
         }
     }
@@ -969,20 +984,20 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
         LABEL.classList.toggle('hidden', !at);
         if (!at) return;
         const SHARED = cannonCount > 1,
-            NAME = t(this.actions.grainName(type)),
+            NAME = RallyLocale.t(this.actions.grainName(type)),
             STATS = this.actions.grainStats(type),
             BONUS = passengerCount - STATS.count,
             TEXT = SHARED
-                ? msg(
+                ? RallyLocale.msg(
                       '{0}대 · {1}명{2}',
                       cannonCount,
                       passengerCount,
                       BONUS > 0 ? ' (+' + BONUS + ')' : '',
                   )
-                : msg('{0} ×{1}', NAME, passengerCount),
+                : RallyLocale.msg('{0} ×{1}', NAME, passengerCount),
             CUE = charge?.label ?? '',
-            HINT = showVolleyHint && SHARED ? t('비용 1회 · 나눠 싣기') : '',
-            LOADS = SHARED ? msg('대포별 {0}명', cannonLoads.join(' / ')) : '';
+            HINT = showVolleyHint && SHARED ? RallyLocale.t('비용 1회 · 나눠 싣기') : '',
+            LOADS = SHARED ? RallyLocale.msg('대포별 {0}명', cannonLoads.join(' / ')) : '';
         LABEL.classList.toggle('shared', SHARED);
         LABEL.dataset.chargePhase = charge?.phase ?? 'charging';
         LABEL.style.setProperty('--launch-charge', (charge?.power ?? 0) * 100 + '%');
@@ -992,9 +1007,9 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
                 : [TEXT, LOADS, HINT, CUE].filter(Boolean).join(' · ');
         if (LABEL.textContent !== line) LABEL.textContent = line;
         LABEL.title =
-            t(unitCard(type)?.card.fire || this.landingLabel(type)) +
+            RallyLocale.t(unitCard(type)?.card.fire || this.landingLabel(type)) +
             ' · ' +
-            msg('최대 사거리 {0}', LaunchScreens.formatNumber(maxReach));
+            RallyLocale.msg('최대 사거리 {0}', LaunchScreens.formatNumber(maxReach));
         // A single compact badge, clamped within the existing battlefield, not a HUD row.
         LABEL.style.setProperty('--aim-x', Math.round(at.x) + 'px');
         LABEL.style.setProperty('--aim-y', Math.round(at.y) + 'px');
@@ -1002,7 +1017,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
     static renderResult({ durationMs, launches, sent, kills, unitStats, deck, partial = false }) {
         const $ = this.$;
         $('resultStats').innerHTML =
-            `<div>${t('경기 시간')}<b>${LaunchScreens.formatClock(durationMs)}</b></div><div>${t('발사', 'stats')}<b>${msg('{0}회', launches)}</b></div><div>${t('내보낸 병사')}<b>${sent}</b></div><div>${t('처치')}<b>${kills}</b></div>`;
+            `<div>${RallyLocale.t('경기 시간')}<b>${LaunchScreens.formatClock(durationMs)}</b></div><div>${RallyLocale.t('발사', 'stats')}<b>${RallyLocale.msg('{0}회', launches)}</b></div><div>${RallyLocale.t('내보낸 병사')}<b>${sent}</b></div><div>${RallyLocale.t('처치')}<b>${kills}</b></div>`;
         const section = $('resultByUnit'),
             rows = $('resultByUnitRows');
         rows.replaceChildren();
@@ -1017,7 +1032,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
             const row = document.createElement('tr');
             const name = document.createElement('th');
             name.scope = 'row';
-            name.textContent = t(this.actions.grainName(type));
+            name.textContent = RallyLocale.t(this.actions.grainName(type));
             row.append(name);
             for (const value of [
                 stat.deployed,
@@ -1029,14 +1044,14 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
                 row.append(cell);
             }
             const damage = row.lastElementChild;
-            damage.title = msg(
+            damage.title = RallyLocale.msg(
                 '병사 {0} · 건물 {1}',
                 LaunchScreens.formatNumber(stat.unitDamage),
                 LaunchScreens.formatNumber(stat.buildingDamage),
             );
             damage.setAttribute(
                 'aria-label',
-                msg(
+                RallyLocale.msg(
                     '유효 피해 {0}, 병사 {1}, 건물 {2}',
                     damage.textContent,
                     stat.unitDamage,

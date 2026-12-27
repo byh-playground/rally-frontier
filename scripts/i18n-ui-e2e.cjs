@@ -46,7 +46,9 @@ async function run() {
             'Learn and unlock troops',
         );
         const catalogErrors = await page.evaluate(async () => {
-            const { t, shellText } = await import('./src/i18n/locale.js');
+            const {
+                RallyLocale: { t, shellText },
+            } = await import('./src/i18n/locale.js');
             const { UNITS } = await import('./src/units/index.js');
             const { CAMPAIGN_ACT_STAGES } = await import('./src/definitions/campaign.js');
             const errors = [];

@@ -1,5 +1,5 @@
 import { SpriteActor } from '../../render/sprite-actor.js';
-import { fetchArt } from '../../core/required-asset.js';
+import { RequiredAsset } from '../../core/required-asset.js';
 // The walnut's ball sheet: a shell, an upright shade and faces, plus the rolling art (dust, wind, spin arcs,
 // impact star) the coconut shares: the renderer and cells are common, each unit loads its own sheet.
 // Every piece is an unposed atlas quad placed by its own matrix, built from the battlefield matrix
@@ -39,7 +39,9 @@ export class BallSpriteAssets {
     // drawn once onto a canvas. Ball units share the cells, so every sheet has the same size.
     static createLoader(root, label) {
         const readAsset = async (name) => {
-            const response = await fetchArt(new URL(name, root), { cache: 'no-cache' });
+            const response = await RequiredAsset.fetchArt(new URL(name, root), {
+                cache: 'no-cache',
+            });
             if (!response.ok) throw new Error(label + ' 스프라이트를 불러오지 못했습니다: ' + name);
             return response;
         };

@@ -2,7 +2,7 @@
 // one image (assets/boss/black-fog.svg) rasterized at boot and uploaded with the other game art, so the body, its
 // range and every whispered soldier's two marks are quads of one atlas batch: nothing is compiled or uploaded during
 // a match, and the draw count does not follow the number of soldiers.
-import { fetchAsset, requireAsset } from '../core/required-asset.js';
+import { RequiredAsset } from '../core/required-asset.js';
 
 const FILE = new URL('../../assets/boss/black-fog.svg', import.meta.url);
 const WIDTH = 756,
@@ -37,28 +37,28 @@ export const BLACK_FOG_LOOK = Object.freeze({
     smallBelow: 0.5,
 });
 
-export async function loadBlackFogImage() {
-    return requireAsset(FILE, async () => {
-        const response = await fetchAsset(FILE, { cache: 'no-cache' });
-        const url = URL.createObjectURL(
-            new Blob([await response.text()], { type: 'image/svg+xml' }),
-        );
-        try {
-            const image = new Image();
-            image.src = url;
-            await image.decode();
-            const canvas = document.createElement('canvas');
-            canvas.width = WIDTH;
-            canvas.height = HEIGHT;
-            canvas.getContext('2d').drawImage(image, 0, 0, WIDTH, HEIGHT);
-            return canvas;
-        } finally {
-            URL.revokeObjectURL(url);
-        }
-    });
-}
-
 export class BlackFogLook {
+    static async loadBlackFogImage() {
+        return RequiredAsset.requireAsset(FILE, async () => {
+            const response = await RequiredAsset.fetchAsset(FILE, { cache: 'no-cache' });
+            const url = URL.createObjectURL(
+                new Blob([await response.text()], { type: 'image/svg+xml' }),
+            );
+            try {
+                const image = new Image();
+                image.src = url;
+                await image.decode();
+                const canvas = document.createElement('canvas');
+                canvas.width = WIDTH;
+                canvas.height = HEIGHT;
+                canvas.getContext('2d').drawImage(image, 0, 0, WIDTH, HEIGHT);
+                return canvas;
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        });
+    }
+
     constructor(context, image) {
         this.context = context;
         const atlas = context.device.textureAtlas,

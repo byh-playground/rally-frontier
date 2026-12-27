@@ -15,7 +15,7 @@ const {
     GAMEKIT_SESSION_BUNDLE_FILE,
     SESSION_MODULE_NAMES,
     BROWSER_MODULE_NAMES,
-    encodeGamekitBundle,
+    GamekitRelease,
     moduleFiles,
 } = require('../src/core/gamekit-release.js');
 const sourcePaths = [
@@ -113,7 +113,7 @@ function verifySource(root = path.resolve(__dirname, '..')) {
 // 게시와 로컬 QA는 같은 페이지·세션 번들과 별도 Worker 엔트리를 제공한다.
 function gamekitArtifacts(modules) {
     const bundle = (names) =>
-        encodeGamekitBundle(
+        GamekitRelease.encodeGamekitBundle(
             names.map((name) => ({
                 name,
                 file: moduleFiles[name],

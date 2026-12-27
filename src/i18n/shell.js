@@ -1,4 +1,4 @@
-import { locale, t, shellText } from './locale.js';
+import { locale, RallyLocale } from './locale.js';
 
 const select = document.getElementById('languageSelect');
 select.value = locale;
@@ -12,18 +12,18 @@ if (locale === 'en') {
         const raw = node.nodeValue;
         const key = raw.trim();
         if (!key) continue;
-        const translated = shellText(key);
+        const translated = RallyLocale.shellText(key);
         if (translated !== key) node.nodeValue = raw.replace(key, () => translated);
     }
     for (const attr of ['aria-label', 'title', 'placeholder', 'alt']) {
         for (const element of document.querySelectorAll('[' + attr + ']')) {
             const value = element.getAttribute(attr);
-            const translated = t(value);
+            const translated = RallyLocale.t(value);
             if (translated !== value) element.setAttribute(attr, translated);
         }
     }
     for (const meta of document.querySelectorAll('meta[content]')) {
         const value = meta.content;
-        if (t(value) !== value) meta.content = t(value);
+        if (RallyLocale.t(value) !== value) meta.content = RallyLocale.t(value);
     }
 }

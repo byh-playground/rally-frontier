@@ -1,5 +1,5 @@
 import { SpriteActor } from '../../render/sprite-actor.js';
-import { fetchArt } from '../../core/required-asset.js';
+import { RequiredAsset } from '../../core/required-asset.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
 class StickyRicePose {
@@ -32,7 +32,7 @@ class StickyRicePose {
 
 class StickyRiceSpriteAssets {
     static async readAsset(name) {
-        const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
+        const response = await RequiredAsset.fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
         if (!response.ok) throw new Error('찹쌀 스프라이트를 불러오지 못했습니다: ' + name);
         return response;
     }

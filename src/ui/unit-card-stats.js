@@ -4,11 +4,11 @@ import { KnockbackRules } from '../definitions/knockback-rules.js';
 import { UnitDefinition } from '../definitions/units.js';
 import { HeroGrowth } from '../sim/hero-growth.js';
 import { LaunchRules } from '../sim/launch-rules.js';
-import { locale, msg, t } from '../i18n/locale.js';
+import { locale, RallyLocale } from '../i18n/locale.js';
 import { ResourceDisplay } from './resource-display.js';
 export class UnitCardStats {
     static seconds(ms) {
-        return msg('{0}초', number.format(ms / 1000));
+        return RallyLocale.msg('{0}초', number.format(ms / 1000));
     }
     static perShell(shots, key) {
         const values = shots.map((shot) => shot[key]);
@@ -33,7 +33,7 @@ export class UnitCardStats {
             acid = unit.plumAcid;
 
         const movement = [
-            ...(hero ? [['레벨', msg('{0}레벨', number.format(heroLevel))]] : []),
+            ...(hero ? [['레벨', RallyLocale.msg('{0}레벨', number.format(heroLevel))]] : []),
             ['체력', number.format(hp)],
             ['이동 속도', number.format(unit.speed)],
         ];
@@ -62,7 +62,7 @@ export class UnitCardStats {
         const attack = chain
             ? [
                   ['번개 사거리', number.format(unit.range)],
-                  ['연결 수', msg('{0}명', number.format(chain.links))],
+                  ['연결 수', RallyLocale.msg('{0}명', number.format(chain.links))],
                   ['튀는 거리', number.format(chain.bounceRange)],
                   ['건물 피해', `${number.format(chain.buildingDamageScale * 100)}%`],
                   ['대공', '공중 적 타격(투입탄 제외)'],
@@ -71,7 +71,10 @@ export class UnitCardStats {
               ? [
                     ['불줄기 길이', number.format(breath.length)],
                     ['불줄기 각도', `${number.format(breath.arcDegrees)}°`],
-                    ['방향 전환', msg('초당 {0}°', number.format(breath.turnDegreesPerSecond))],
+                    [
+                        '방향 전환',
+                        RallyLocale.msg('초당 {0}°', number.format(breath.turnDegreesPerSecond)),
+                    ],
                     ['건물 피해', `${number.format(breath.buildingDamageScale * 100)}%`],
                 ]
               : [
@@ -107,7 +110,7 @@ export class UnitCardStats {
         if (bowling) {
             const ball = BOWLING_BALLS[bowling.ball];
             attack.push(
-                ['볼링 투구', msg('{0}번째 공격마다', number.format(bowling.every))],
+                ['볼링 투구', RallyLocale.msg('{0}번째 공격마다', number.format(bowling.every))],
                 ['멜론볼 최대 피해', number.format(ball.damage)],
                 ['멜론볼 건물 피해', number.format(ball.buildingDamage)],
             );
@@ -115,7 +118,7 @@ export class UnitCardStats {
         if (unit.basicSplash)
             attack.push([
                 '기본 공격 주변 피해',
-                msg(
+                RallyLocale.msg(
                     '반경 {0} · {1}%',
                     number.format(unit.basicSplash.radius),
                     number.format(unit.basicSplash.damageRatio * 100),
@@ -143,7 +146,10 @@ export class UnitCardStats {
                   [
                       '변신',
                       [
-                          [msg('{0}까지', t(cannon.name)), UnitCardStats.seconds(grows.delayMs)],
+                          [
+                              RallyLocale.msg('{0}까지', RallyLocale.t(cannon.name)),
+                              UnitCardStats.seconds(grows.delayMs),
+                          ],
                           ['대포 체력', number.format(cannon.hp)],
                           ['초당 체력 감소', number.format(cannon.decay.hpPerSecond)],
                           [
@@ -252,7 +258,7 @@ export class UnitCardStats {
                                 rider.cannonSearchReachMultiplier,
                         ),
                     ],
-                    ['재발사 인원', msg('{0}명', 1)],
+                    ['재발사 인원', RallyLocale.msg('{0}명', 1)],
                     ['재발사 비용', '무료'],
                 ],
                 copy.notes.slice(1),
@@ -260,7 +266,7 @@ export class UnitCardStats {
 
         const deployment = [
             ['투입 비용', ResourceDisplay.costText(payload, true)],
-            ['투입 인원', msg('{0}명', number.format(payload.count))],
+            ['투입 인원', RallyLocale.msg('{0}명', number.format(payload.count))],
             ['착지 배치', copy.land],
         ];
         // Card ammo (CardAmmo); a hero has none.
@@ -268,7 +274,7 @@ export class UnitCardStats {
         if (ammo)
             deployment.splice(1, 0, [
                 '탄약',
-                msg(
+                RallyLocale.msg(
                     '{0}발 · 한 발 충전 {1}',
                     number.format(ammo.max),
                     UnitCardStats.seconds(ammo.rechargeMs),
@@ -279,11 +285,14 @@ export class UnitCardStats {
             [
                 '포탄 수',
                 grain.fire.mode === 'airSplit'
-                    ? msg('1발 → {0}발', number.format(shots.length))
-                    : msg('{0}발', number.format(grain.fire.mode === 'bounce' ? 1 : shots.length)),
+                    ? RallyLocale.msg('1발 → {0}발', number.format(shots.length))
+                    : RallyLocale.msg(
+                          '{0}발',
+                          number.format(grain.fire.mode === 'bounce' ? 1 : shots.length),
+                      ),
             ],
             ...(grain.fire.mode === 'bounce'
-                ? [['착탄 횟수', msg('{0}회', number.format(shots.length))]]
+                ? [['착탄 횟수', RallyLocale.msg('{0}회', number.format(shots.length))]]
                 : []),
             ['최대 발사 거리', number.format(LaunchRules.maxReachOf(type, rangeLevel))],
         ];
@@ -297,7 +306,7 @@ export class UnitCardStats {
             [
                 '포탄 체력 · 발당',
                 grain.fire.mode === 'airSplit'
-                    ? msg(
+                    ? RallyLocale.msg(
                           '{0} → {1}',
                           number.format(grain.shellHp),
                           number.format(grain.shellHp / shots.length),
@@ -310,20 +319,23 @@ export class UnitCardStats {
                 ? [
                       [
                           '착지 공격',
-                          msg(
+                          RallyLocale.msg(
                               '{0}반경 {1} · 피해 {2}',
                               strike.scatter
-                                  ? msg('{0}곳 · ', number.format(strike.scatter.count + 1))
+                                  ? RallyLocale.msg(
+                                        '{0}곳 · ',
+                                        number.format(strike.scatter.count + 1),
+                                    )
                                   : '',
                               number.format(strike.radius),
                               strike.atkRatio
-                                  ? msg('공격 ×{0}', number.format(strike.atkRatio))
+                                  ? RallyLocale.msg('공격 ×{0}', number.format(strike.atkRatio))
                                   : number.format(strike.damage),
                           ),
                       ],
                       [
                           '착지 뒤 빠지기',
-                          msg(
+                          RallyLocale.msg(
                               strike.retreat.motion === 'roll' ? '굴러서 {0}' : '뛰어서 {0}',
                               number.format(Math.round(strike.retreat.distance)),
                           ),
@@ -359,9 +371,9 @@ export class UnitCardStats {
         ];
         const localized = (groups) =>
             groups.map(([title, rows, notes]) => [
-                t(title),
-                rows.map(([label, value]) => [t(label), t(value)]),
-                notes?.map((note) => t(note)),
+                RallyLocale.t(title),
+                rows.map(([label, value]) => [RallyLocale.t(label), RallyLocale.t(value)]),
+                notes?.map((note) => RallyLocale.t(note)),
             ]);
         return { troop: localized(troop), shell: localized(shell) };
     }
