@@ -76,7 +76,7 @@ jobs:
               env:
                   QA_BROWSER_CHANNEL: chrome
               run: |
-                  if ! git diff --quiet "origin/$GITHUB_BASE_REF" HEAD -- src/sim/construction-job.js src/sim/outpost-field.js src/sim/harvest-job.js src/sim/outpost-harvest.js; then
+                  if ! git diff --quiet "origin/$GITHUB_BASE_REF" HEAD -- src/sim/construction-job.js src/sim/outpost-field.js src/sim/harvest-job.js src/sim/outpost-harvest.js scripts/capture-economy-e2e.cjs; then
                     node scripts/capture-economy-e2e.cjs
                   fi
             - name: Compare debug scene measurements to the actual base revision

@@ -2156,15 +2156,26 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkMod
                 i === 0 ? 'host' : 'guest',
             );
         }
+        // A background seat may not paint even while the RTC and worker ticks progress.
+        // Observe the authoritative state on a Node timer, not the tab's requestAnimationFrame.
+        const waitForSeats = async (predicate) => {
+            const deadline = Date.now() + 30000;
+            do {
+                if (
+                    (await Promise.all(peers.map((peer) => peer.evaluate(predicate)))).every(
+                        Boolean,
+                    )
+                )
+                    return;
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            } while (Date.now() < deadline);
+            throw Error('Both native RTC seats did not reach the required worker state in 30s');
+        };
         try {
-            await Promise.all(
-                peers.map((peer) =>
-                    peer.waitForFunction(() => {
-                        const s = window.__economyE2E.ActiveViewState.session;
-                        return s?.netcodeSession?.ready && s.sim.tick >= 4;
-                    }),
-                ),
-            );
+            await waitForSeats(() => {
+                const s = window.__economyE2E.ActiveViewState.session;
+                return s?.netcodeSession?.ready && s.sim.tick >= 4;
+            });
         } catch (error) {
             console.error('signaling trace', addresses.size, signals, pending.length, routing);
             for (const peer of peers)
@@ -2188,10 +2199,9 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkMod
             throw error;
         }
         await page.locator('#launchRangeBtn').click();
-        for (const peer of peers)
-            await peer.waitForFunction(
-                () => window.__economyE2E.ActiveViewState.snap?.launchRangeLevel?.[0] === 1,
-            );
+        await waitForSeats(
+            () => window.__economyE2E.ActiveViewState.snap?.launchRangeLevel?.[0] === 1,
+        );
         await page.waitForFunction(
             () => document.querySelector('#launchRangeBtn')?.textContent.includes('375'),
             null,
