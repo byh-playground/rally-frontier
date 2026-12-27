@@ -6991,7 +6991,7 @@ class GLRenderer {
             if (actor.setChannel)
                 this.prepareChainBolt(u, entity, grain, world, renderTick, now, grounded);
             // A flying unit's art (the dandelion's fluff), on the render tick's clock. A landing is the fall that
-            // UnitFlight.drop starts (impact kind 'landing'); the height it fell from is drawn in screen pixels so the
+            // dropFlight starts (impact kind 'landing'); the height it fell from is drawn in screen pixels so the
             // fluff torn off there can stay up while the body drops.
             if (actor.setFlight) {
                 const tps = this.snapshot.tps || SIM_TPS,

@@ -27,19 +27,23 @@
 import { SimulationTiming } from '../../core/simulation-timing.js';
 
 class SustainedAttack {
-    static initialState() {
-        return {
-            active: false,
-            startTick: 0,
-            endTick: 0,
-            nextTick: 0,
-            readyTick: 0,
-            uses: 0,
-            ticks: 0,
-            durationPhase: 0,
-            tickPhase: 0,
-            cooldownPhase: 0,
-        };
+    constructor(state) {
+        Object.assign(
+            this,
+            {
+                active: false,
+                startTick: 0,
+                endTick: 0,
+                nextTick: 0,
+                readyTick: 0,
+                uses: 0,
+                ticks: 0,
+                durationPhase: 0,
+                tickPhase: 0,
+                cooldownPhase: 0,
+            },
+            state,
+        );
     }
     // The Definition block's checks (define-unit.js): every time positive and the damage step within the attack.
     static validate(id, spec) {
@@ -54,50 +58,49 @@ class SustainedAttack {
             throw new Error(`병종 ${id}의 sustain.tickMs는 durationMs보다 길 수 없습니다.`);
     }
     // Ends an attack whose time is up; true while it still runs this tick.
-    static advance(sim, state) {
-        if (state.active && sim.tick >= state.endTick) state.active = false;
-        return state.active;
+    advance(sim) {
+        if (this.active && sim.tick >= this.endTick) this.active = false;
+        return this.active;
     }
     static ready(sim, state) {
         return !state.active && sim.tick >= state.readyTick;
     }
     // `speedPct` over 100 shortens the cooldown (a hero's ally aura, HeroAllyAura attackSpeedPct).
-    static start(sim, state, spec, speedPct = 100) {
-        state.active = true;
-        state.startTick = sim.tick;
-        state.nextTick = sim.tick + this.windupTicks(sim.tps, spec);
-        state.endTick =
-            state.nextTick +
-            this.span(sim, state, 'durationPhase', spec.durationMs) +
-            this.recoverTicks(sim.tps, spec);
+    start(sim, spec, speedPct = 100) {
+        this.active = true;
+        this.startTick = sim.tick;
+        this.nextTick = sim.tick + SustainedAttack.windupTicks(sim.tps, spec);
+        this.endTick =
+            this.nextTick +
+            this.span(sim, 'durationPhase', spec.durationMs) +
+            SustainedAttack.recoverTicks(sim.tps, spec);
         // A timed effect that is started once and never again (a hero's lingering puddle, HeroPassive) has no
         // cooldownMs; it is ready again when it ends.
-        state.readyTick =
-            state.endTick +
+        this.readyTick =
+            this.endTick +
             (spec.cooldownMs
                 ? this.span(
                       sim,
-                      state,
                       'cooldownPhase',
                       speedPct > 100
                           ? Math.round((spec.cooldownMs * 100) / speedPct)
                           : spec.cooldownMs,
                   )
                 : 0);
-        state.uses++;
+        this.uses++;
     }
     // True once per damage tick while the attack's duration runs (consumes it).
-    static takeTick(sim, state, spec) {
+    takeTick(sim, spec) {
         if (
-            !state.active ||
-            sim.tick < state.nextTick ||
-            sim.tick >= state.endTick - this.recoverTicks(sim.tps, spec)
+            !this.active ||
+            sim.tick < this.nextTick ||
+            sim.tick >= this.endTick - SustainedAttack.recoverTicks(sim.tps, spec)
         )
             return false;
-        const step = this.span(sim, state, 'tickPhase', spec.tickMs);
-        state.nextTick += step;
-        if (state.nextTick <= sim.tick) state.nextTick = sim.tick + step;
-        state.ticks++;
+        const step = this.span(sim, 'tickPhase', spec.tickMs);
+        this.nextTick += step;
+        if (this.nextTick <= sim.tick) this.nextTick = sim.tick + step;
+        this.ticks++;
         return true;
     }
     // Does the running attack still have a damage tick to come (its duration not yet over)? A query: no state changes.
@@ -110,11 +113,11 @@ class SustainedAttack {
     }
     // Ends a running attack here (knocked off its feet, its locked target lost, dead): its cooldown counts in full from
     // this tick, whatever stage it was in. Nothing happens when no attack runs.
-    static cut(sim, state, spec) {
-        if (!state.active) return;
-        state.active = false;
-        state.endTick = sim.tick;
-        state.readyTick = sim.tick + this.span(sim, state, 'cooldownPhase', spec.cooldownMs);
+    cut(sim, spec) {
+        if (!this.active) return;
+        this.active = false;
+        this.endTick = sim.tick;
+        this.readyTick = sim.tick + this.span(sim, 'cooldownPhase', spec.cooldownMs);
     }
     // The running attack's stages in ticks (presentation): start, duration start and end, end. Fills `out`.
     static phases(state, spec, tps, out) {
@@ -141,9 +144,9 @@ class SustainedAttack {
         return spec.recoverMs ? SimulationTiming.time(tps).ceilTicks(spec.recoverMs) : 0;
     }
     // Ticks for one span of ms, carrying the remainder in state[key] (as the basic attack's cooldown phase does).
-    static span(sim, state, key, ms) {
-        const timer = SimulationTiming.carriedTicks(sim.time, ms, state[key]);
-        state[key] = timer.carry;
+    span(sim, key, ms) {
+        const timer = SimulationTiming.carriedTicks(sim.time, ms, this[key]);
+        this[key] = timer.carry;
         return timer.ticks;
     }
 }

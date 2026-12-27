@@ -1130,7 +1130,7 @@ class StrategySim {
             x = q.x;
             y = q.y;
         }
-        const u = new Unit({
+        const u = Unit.create({
             id: 'u' + ++this.seq,
             type,
             side,
@@ -1193,12 +1193,12 @@ class StrategySim {
         if (d.burstAttack) UnitBurstAttack.cancel(this, u, d);
         if (d.breathAttack) UnitBreathAttack.stop(this, u, d);
         if (d.chainAttack) UnitChainAttack.stop(this, u, d);
-        if (d.contactMelee) u.contactAttack = null;
+        if (d.contactMelee) u.clearContactAttack();
         if (d.leapAttack) u.leapAttack = { phase: 'ready', cooldownUntil: 0 };
         // What it was doing for its old side: a construction job, a muzzle it held, a cannon it rode, its post.
         u.constructionWork = null;
         delete u.harvestJob;
-        if (d.stickyCling) u.stickyCling = StickyCling.initialState();
+        if (d.stickyCling) u.releaseCling();
         if (d.cannonRider) CannonRider.land(this, u, d.cannonRider);
         delete u.holdPost;
         if (u.launchHoldPointId) u.launchHoldPointId = null;
@@ -2089,7 +2089,7 @@ class StrategySim {
 
         if (UnitDefinition.get(target.type)?.spinAttack) UnitSpinAttack.cancel(this, target);
         target.markDefeated();
-        UnitFlight.onDeath(this, target);
+        target.dropFlightOnDeath?.(this);
         HeroDeployment.unitDied(this, target);
         if ((sourceSide === 0 || sourceSide === 1) && target.side === 1 - sourceSide)
             this.launchStats.kills[sourceSide]++;
@@ -2610,7 +2610,7 @@ class StrategySim {
         if (
             d.flight &&
             (!u.harvestJob || UnitFlight.airborne(u)) &&
-            UnitFlight.step(this, u, d.flight, vision[u.side])
+            u.stepFlight(this, d.flight, vision[u.side])
         )
             return null;
         if (d.stickyCling && StickyCling.heldBuilding(this, u)) return null;
@@ -2644,11 +2644,11 @@ class StrategySim {
                 );
             return null;
         }
-        if (d.leapAttack && UnitLeapAttack.update(this, u)) {
+        if (d.leapAttack && u.updateAttackLeap(this)) {
             u.constructionWork = null;
             return null;
         }
-        if (d.contactMelee && ContactMelee.recover(this, u, d)) return null;
+        if (d.contactMelee && u.recoverContact(this, d)) return null;
         const site = d.construction ? this.constructionSite(u) : null;
         const activeSite = site?.construction ? site : null;
         if (d.spinAttack) {
@@ -2791,7 +2791,7 @@ class StrategySim {
 
         if (!found) {
             u.combat.cancelWindup();
-            if (d.contactMelee) ContactMelee.cancelCharge(u);
+            if (d.contactMelee) u.cancelContactCharge();
             u.clearCombatTarget();
             // A running breath (a sustained attack) burns out its time where it stands, aim held.
             if (d.breathAttack && UnitBreathAttack.burning(this, u))
@@ -2815,7 +2815,7 @@ class StrategySim {
                 !this.canSeeCombatTarget(u.side, t, vision[u.side]))
         ) {
             u.combat.cancelWindup();
-            if (d.contactMelee) ContactMelee.cancelCharge(u);
+            if (d.contactMelee) u.cancelContactCharge();
             u.clearCombatTarget();
             if (d.breathAttack && UnitBreathAttack.burning(this, u))
                 return UnitBreathAttack.burn(this, u, d);
@@ -2841,7 +2841,7 @@ class StrategySim {
         if (dist > max || dist < min) {
             // Wind-up is valid only while the target remains in legal attack range.
             if (u.combat.windupPending()) u.combat.cancelWindup();
-            if (d.contactMelee) ContactMelee.cancelCharge(u);
+            if (d.contactMelee) u.cancelContactCharge();
             // A running breath stays where it is and turns toward the target it lost.
             if (d.breathAttack && UnitBreathAttack.burning(this, u))
                 return UnitBreathAttack.burn(this, u, d, t.x, t.y);
@@ -2849,7 +2849,7 @@ class StrategySim {
             if (
                 !found.isBuilding &&
                 d.leapAttack &&
-                UnitLeapAttack.start(this, u, t, d.leapAttack, max, vision[u.side])
+                u.startAttackLeap(this, t, d.leapAttack, max, vision[u.side])
             )
                 return null;
             this.moveToGoal(
@@ -2872,9 +2872,8 @@ class StrategySim {
         }
 
         if (d.contactMelee)
-            return ContactMelee.charge(
+            return u.chargeContact(
                 this,
-                u,
                 t,
                 found,
                 d,
@@ -3319,7 +3318,7 @@ class StrategySim {
             this.navigation.motion.finishImpulseStep(u);
             const definition = UnitDefinition.get(u.type);
             if (definition?.leapAttack)
-                UnitLeapAttack.flush(this, u, definition.leapAttack, definition.atk);
+                u.flushAttackLeap(this, definition.leapAttack, definition.atk);
         }
         const collisionMs = profile ? now() - mark : 0;
 

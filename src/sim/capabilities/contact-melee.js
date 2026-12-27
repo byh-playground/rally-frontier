@@ -16,7 +16,6 @@ import { UnitDefinition } from '../../definitions/units.js';
 import { ConstructionRules } from '../construction-rules.js';
 import { InteractionGeometry, NavigationGoal } from '../navigation.js';
 import { CampaignUpgrades } from '../campaign-upgrades.js';
-import { StickyCling } from './sticky-cling.js';
 import { UpgradeChainCharge } from './upgrade-chain-charge.js';
 import { UpgradeFirstStrike } from './upgrade-first-strike.js';
 
@@ -46,105 +45,6 @@ export class ContactMelee {
                 this.contactDistance(sim, u, target, isBuilding) +
                     ConstructionRules.contactTolerance
         );
-    }
-    // A soldier backing off after a hit keeps retreating until its recovery ends.
-    static recover(sim, u, d) {
-        if (u.contactAttack?.phase !== 'recover') return false;
-        if (sim.tick < u.contactAttack.untilTick) {
-            const speed = (d.speed * sim.timedModifierPct(u, 'movePct')) / 100;
-            sim.moveToward(u, u.contactAttack.retreatX, u.contactAttack.retreatY, speed, {
-                allowContactRecovery: true,
-            });
-            // The next wind-up runs while backing off, so a short interval (millet's 3.5 ticks) is not
-            // stretched by the retreat; the windup waits for the same cooldown as everywhere else.
-            if (!u.combat.windupPending() && !u.combat.cooldownActive(sim)) {
-                const ref = u.target ? sim.liveEntityRefById(u.target) : null;
-                if (ref)
-                    sim.startAttackWindup(u, ref.entity, ref.isBuilding ? 'building' : 'unit', d);
-            }
-            return true;
-        }
-        u.contactAttack = null;
-        return false;
-    }
-    static cancelCharge(u) {
-        if (u.contactAttack?.phase === 'charge') u.contactAttack = null;
-    }
-    static charge(sim, u, t, found, d, dist, moveSpeed, cooldown, pending) {
-        if (!u.combat.windupPending() && !u.combat.cooldownActive(sim)) {
-            sim.startAttackWindup(u, t, found.isBuilding ? 'building' : 'unit', d);
-            UpgradeChainCharge.skipWindup(sim, u);
-        }
-        const contact = this.contactDistance(sim, u, t, found.isBuilding);
-        const readyToCharge = sim.tickAttackWindup(u);
-        if (readyToCharge) {
-            if (u.contactAttack?.phase !== 'charge' || u.contactAttack.targetId !== t.id)
-                u.contactAttack = {
-                    phase: 'charge',
-                    targetId: t.id,
-                    untilTick: sim.tick + sim.time.ceilTicks(ConstructionRules.chargeTimeoutMs),
-                };
-            if (sim.tick >= u.contactAttack.untilTick) {
-                u.combat.cancelWindup();
-                u.contactAttack = null;
-                u.clearCombatTarget();
-                return null;
-            }
-        }
-        const fromX = u.x,
-            fromY = u.y;
-        if (readyToCharge && dist > contact)
-            sim.moveToGoal(
-                u,
-                this.contactGoal(sim, u, t, found.isBuilding),
-                moveSpeed *
-                    (d.contactChargeSpeedMultiplier ?? ConstructionRules.chargeSpeedMultiplier),
-            );
-        if (readyToCharge)
-            pending?.push({
-                unit: u,
-                targetId: t.id,
-                isBuilding: found.isBuilding,
-                cooldown,
-                beforeDistance: dist,
-                fromX,
-                fromY,
-            });
-        return null;
-    }
-    static beginRecovery(sim, u, target, cooldownMs, rebound = null) {
-        const dx = u.x - target.x,
-            dy = u.y - target.y,
-            length = fixedMath.hypot(dx, dy) || 1;
-        if (rebound) {
-            const mass = sim.mass(u),
-                speed = LaunchImpactRules.speedForDistance(rebound.distance, rebound.lift, sim.tps);
-            u.contactAttack = null;
-            sim.navigation.motion.applyImpulse(
-                u,
-                {
-                    x: (dx / length) * speed * mass,
-                    y: (dy / length) * speed * mass,
-                    z: rebound.lift * mass,
-                },
-                { sourceId: target.id },
-            );
-            return;
-        }
-        u.contactAttack = {
-            phase: 'recover',
-            retreatX: u.x + (dx / length) * ConstructionRules.retreatDistance,
-            retreatY: u.y + (dy / length) * ConstructionRules.retreatDistance,
-            untilTick:
-                sim.tick +
-                // At least two ticks: the first one is the step back, so a short interval still separates the pair.
-                Math.max(
-                    2,
-                    Math.round(
-                        sim.time.ceilTicks(cooldownMs) * ConstructionRules.phaseRatios.recoverEnd,
-                    ),
-                ),
-        };
     }
     static resolve(sim, pending, vision) {
         let winner = null;
@@ -178,12 +78,7 @@ export class ContactMelee {
             u.combat.cancelWindup();
             if (
                 attack.isBuilding &&
-                StickyCling.tryBegin(
-                    sim,
-                    u,
-                    target,
-                    CampaignUpgrades.effect(sim, u.side, u.type, 'longCling'),
-                )
+                u.tryCling?.(sim, target, CampaignUpgrades.effect(sim, u.side, u.type, 'longCling'))
             )
                 continue;
             const definition = UnitDefinition.get(u.type);
@@ -192,9 +87,8 @@ export class ContactMelee {
                 length = fixedMath.hypot(dx, dy) || 1,
                 sourceApproach = ((u.x - attack.fromX) * dx + (u.y - attack.fromY) * dy) / length;
             if (attack.beforeDistance - afterDistance < 1 / FP || sourceApproach < 1 / FP) {
-                ContactMelee.beginRecovery(
+                u.beginContactRecovery(
                     sim,
-                    u,
                     target,
                     definition.attackIntervalMs ?? definition.cooldownMs,
                 );
@@ -206,9 +100,8 @@ export class ContactMelee {
             UpgradeChainCharge.land(u);
             const chain = UpgradeChainCharge.spec(sim, u, attack.isBuilding);
             if (!chain)
-                ContactMelee.beginRecovery(
+                u.beginContactRecovery(
                     sim,
-                    u,
                     target,
                     definition.attackIntervalMs ?? definition.cooldownMs,
                     definition.contactRebound,
@@ -226,9 +119,8 @@ export class ContactMelee {
             if (chain) {
                 if (target.alive === false) UpgradeChainCharge.begin(sim, u, target);
                 else
-                    ContactMelee.beginRecovery(
+                    u.beginContactRecovery(
                         sim,
-                        u,
                         target,
                         definition.attackIntervalMs ?? definition.cooldownMs,
                         definition.contactRebound,
@@ -238,3 +130,130 @@ export class ContactMelee {
         return winner;
     }
 }
+
+// CAN-BE a contact attacker. Live charge/recovery state belongs to the unit;
+// the world resolves post-motion hits in its original stable order.
+export const WithContactMelee = (Base) =>
+    class ContactAttacker extends Base {
+        prepareContactState(data) {
+            if (!Object.hasOwn(data, 'contactAttack')) data.contactAttack = null;
+        }
+        clearContactAttack() {
+            this.contactAttack = null;
+        }
+        // A soldier backing off after a hit keeps retreating until its recovery ends.
+        recoverContact(sim, d) {
+            if (this.contactAttack?.phase !== 'recover') return false;
+            if (sim.tick < this.contactAttack.untilTick) {
+                const speed = (d.speed * sim.timedModifierPct(this, 'movePct')) / 100;
+                sim.moveToward(
+                    this,
+                    this.contactAttack.retreatX,
+                    this.contactAttack.retreatY,
+                    speed,
+                    {
+                        allowContactRecovery: true,
+                    },
+                );
+                // The next wind-up runs while backing off, so a short interval (millet's 3.5 ticks) is not
+                // stretched by the retreat; the windup waits for the same cooldown as everywhere else.
+                if (!this.combat.windupPending() && !this.combat.cooldownActive(sim)) {
+                    const ref = this.target ? sim.liveEntityRefById(this.target) : null;
+                    if (ref)
+                        sim.startAttackWindup(
+                            this,
+                            ref.entity,
+                            ref.isBuilding ? 'building' : 'unit',
+                            d,
+                        );
+                }
+                return true;
+            }
+            this.contactAttack = null;
+            return false;
+        }
+        cancelContactCharge() {
+            if (this.contactAttack?.phase === 'charge') this.contactAttack = null;
+        }
+        chargeContact(sim, t, found, d, dist, moveSpeed, cooldown, pending) {
+            if (!this.combat.windupPending() && !this.combat.cooldownActive(sim)) {
+                sim.startAttackWindup(this, t, found.isBuilding ? 'building' : 'unit', d);
+                UpgradeChainCharge.skipWindup(sim, this);
+            }
+            const contact = ContactMelee.contactDistance(sim, this, t, found.isBuilding);
+            const readyToCharge = sim.tickAttackWindup(this);
+            if (readyToCharge) {
+                if (this.contactAttack?.phase !== 'charge' || this.contactAttack.targetId !== t.id)
+                    this.contactAttack = {
+                        phase: 'charge',
+                        targetId: t.id,
+                        untilTick: sim.tick + sim.time.ceilTicks(ConstructionRules.chargeTimeoutMs),
+                    };
+                if (sim.tick >= this.contactAttack.untilTick) {
+                    this.combat.cancelWindup();
+                    this.contactAttack = null;
+                    this.clearCombatTarget();
+                    return null;
+                }
+            }
+            const fromX = this.x,
+                fromY = this.y;
+            if (readyToCharge && dist > contact)
+                sim.moveToGoal(
+                    this,
+                    ContactMelee.contactGoal(sim, this, t, found.isBuilding),
+                    moveSpeed *
+                        (d.contactChargeSpeedMultiplier ?? ConstructionRules.chargeSpeedMultiplier),
+                );
+            if (readyToCharge)
+                pending?.push({
+                    unit: this,
+                    targetId: t.id,
+                    isBuilding: found.isBuilding,
+                    cooldown,
+                    beforeDistance: dist,
+                    fromX,
+                    fromY,
+                });
+            return null;
+        }
+        beginContactRecovery(sim, target, cooldownMs, rebound = null) {
+            const dx = this.x - target.x,
+                dy = this.y - target.y,
+                length = fixedMath.hypot(dx, dy) || 1;
+            if (rebound) {
+                const mass = sim.mass(this),
+                    speed = LaunchImpactRules.speedForDistance(
+                        rebound.distance,
+                        rebound.lift,
+                        sim.tps,
+                    );
+                this.contactAttack = null;
+                sim.navigation.motion.applyImpulse(
+                    this,
+                    {
+                        x: (dx / length) * speed * mass,
+                        y: (dy / length) * speed * mass,
+                        z: rebound.lift * mass,
+                    },
+                    { sourceId: target.id },
+                );
+                return;
+            }
+            this.contactAttack = {
+                phase: 'recover',
+                retreatX: this.x + (dx / length) * ConstructionRules.retreatDistance,
+                retreatY: this.y + (dy / length) * ConstructionRules.retreatDistance,
+                untilTick:
+                    sim.tick +
+                    // At least two ticks: the first one is the step back, so a short interval still separates the pair.
+                    Math.max(
+                        2,
+                        Math.round(
+                            sim.time.ceilTicks(cooldownMs) *
+                                ConstructionRules.phaseRatios.recoverEnd,
+                        ),
+                    ),
+            };
+        }
+    };

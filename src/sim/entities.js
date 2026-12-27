@@ -1,3 +1,4 @@
+import { WithLeapAttack } from './capabilities/unit-leap-attack.js';
 import { fixedMath } from '../core/simulation-math.js';
 // Units, buildings, projectiles, the vision policy and terrain queries.
 import { RangeUtil } from '../core/game-rules.js';
@@ -13,12 +14,13 @@ import { FruitHeroAttack } from './capabilities/fruit-hero-attack.js';
 import { HeroAllyAura } from './capabilities/hero-ally-aura.js';
 import { HeroPassive } from './capabilities/hero-passive.js';
 import { HeroUltimate } from './capabilities/hero-ultimate.js';
-import { ImpactPoise } from './capabilities/impact-poise.js';
+import { ImpactPoise, WithImpactPoise } from './capabilities/impact-poise.js';
 import { HeroBowling } from './capabilities/hero-bowling.js';
-import { StickyCling } from './capabilities/sticky-cling.js';
+import { WithStickyCling } from './capabilities/sticky-cling.js';
+import { WithContactMelee } from './capabilities/contact-melee.js';
 import { CannonRider } from './capabilities/cannon-rider.js';
 import { RollingBody } from './capabilities/rolling-body.js';
-import { UnitFlight } from './capabilities/unit-flight.js';
+import { UnitFlight, WithFlight } from './capabilities/unit-flight.js';
 import { UnitBreathAttack } from './capabilities/unit-breath-attack.js';
 import { SustainedAttack } from './capabilities/sustained-attack.js';
 import { UnitChainAttack } from './capabilities/unit-chain-attack.js';
@@ -46,6 +48,12 @@ class Unit {
         },
     );
     constructor(spec = {}) {
+        // Preserve direct construction for existing callers. Spawn/restore dispatch via create,
+        // which constructs the correct cached class directly without provisional instances.
+        if (new.target === Unit) {
+            const Profile = UnitCapabilityProfiles.forType(spec.type);
+            if (Profile !== Unit) return new Profile(spec);
+        }
         const data = Unit.stateContract.create(spec);
         if (UnitDefinition.get(data.type)?.poise && !Object.hasOwn(data, 'poise'))
             data.poise = ImpactPoise.initialState();
@@ -58,10 +66,8 @@ class Unit {
         if (spinAttack?.arcSweep && !Object.hasOwn(data, 'spinAttack')) data.spinAttack = null;
         if (spinAttack?.rhythm && !Object.hasOwn(data, 'spinAttackBasicHits'))
             data.spinAttackBasicHits = 0;
-        if (UnitDefinition.get(data.type)?.contactMelee && !Object.hasOwn(data, 'contactAttack'))
-            data.contactAttack = null;
-        if (UnitDefinition.get(data.type)?.stickyCling && !Object.hasOwn(data, 'stickyCling'))
-            data.stickyCling = StickyCling.initialState();
+        this.prepareContactState?.(data);
+        this.prepareClingState?.(data);
         if (UnitDefinition.get(data.type)?.cannonRider && !Object.hasOwn(data, 'cannonRide'))
             data.cannonRide = CannonRider.initialState();
         if (UnitDefinition.get(data.type)?.rolling && !Object.hasOwn(data, 'rolling'))
@@ -76,8 +82,8 @@ class Unit {
         if (chainAttack && !Object.hasOwn(data, 'chain'))
             data.chain = UnitChainAttack.initialState(chainAttack);
         // A sustained attack's timing (duration, damage ticks, cooldown) is its own state, shared by every such attack.
-        if (UnitDefinition.get(data.type)?.sustain && !Object.hasOwn(data, 'sustain'))
-            data.sustain = SustainedAttack.initialState();
+        if (UnitDefinition.get(data.type)?.sustain)
+            data.sustain = new SustainedAttack(data.sustain);
         // A returning hero keeps its own A* route (navigation-paths.js RoutePath).
         if (LaunchRules.isHeroType(data.type) && !Object.hasOwn(data, 'route')) data.route = null;
         // A hero's growth record (HeroGrowth), handed over when it lands from its shell.
@@ -95,6 +101,10 @@ class Unit {
         // The level-5 automatic strike's recharge, trigger checks and a berry rain (HeroUltimate).
         if (HeroUltimate.declared(data.type) && !Object.hasOwn(data, 'heroUltimate'))
             data.heroUltimate = HeroUltimate.initialState();
+        // StateContract copies wire DTOs. Rehydrate a fresh timer per old puddle,
+        // never call instance methods on structured-cloned playback snapshots.
+        for (const puddle of data.heroPassive?.puddles ?? [])
+            puddle.sustain = new SustainedAttack(puddle.sustain);
         this.status = new StatusComponent(data.status || {});
         delete data.status;
         this.movement = new MovementComponent(data.movement || {});
@@ -187,8 +197,48 @@ class Unit {
     toJSON() {
         return this.toState('save');
     }
+    static create(spec) {
+        const Profile = UnitCapabilityProfiles.forType(spec.type);
+        return new Profile(spec);
+    }
     static fromState(state) {
-        return new Unit(state || {});
+        return Unit.create(state || {});
+    }
+}
+
+// Class is selected by immutable definition, never by changing side, level or phase.
+// Reuse one class per shared capability profile, not one subclass per species or per spawn.
+class UnitCapabilityProfiles {
+    static #byType = new Map();
+    static #profiles = new Map([['', Unit]]);
+    static #traits;
+    static forType(type) {
+        const existing = this.#byType.get(type);
+        if (existing) return existing;
+        const definition = UnitDefinition.get(type);
+        if (!definition) return Unit;
+        // Delay reading mixin exports until ESM initialization is complete.
+        const declarations = (this.#traits ??= Object.freeze([
+            ['contactMelee', WithContactMelee],
+            ['stickyCling', WithStickyCling],
+            ['poise', WithImpactPoise],
+            ['leapAttack', WithLeapAttack],
+            ['flight', WithFlight],
+        ]));
+        let key = '',
+            Profile = Unit;
+        for (const [field, apply] of declarations) {
+            if (!definition[field]) continue;
+            key += '|' + field;
+            let next = this.#profiles.get(key);
+            if (!next) {
+                next = apply(Profile);
+                this.#profiles.set(key, next);
+            }
+            Profile = next;
+        }
+        this.#byType.set(type, Profile);
+        return Profile;
     }
 }
 

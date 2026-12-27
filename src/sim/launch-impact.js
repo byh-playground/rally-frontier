@@ -285,7 +285,7 @@ class LaunchImpact {
                     group.dirY,
                     group.emergencyDropHeightFP == null ? grain.rollingDeployPct : undefined,
                 );
-            UnitFlight.formation(u, group.x, group.y);
+            u.setFlightFormation?.(group.x, group.y);
             const fallDamage = this.applyEmergencyDropDamage(group, u);
             // `start` applies a reference-mass impulse. Scale the input by the
             // new unit's actual mass. Inner positions stay near the impact while
@@ -316,7 +316,7 @@ class LaunchImpact {
                 (dy / radialLength) * radialSpeed + (group.dirY ?? 0) * forward * releaseScale;
             this.rush(sim, u, grain);
             if (group.airRelease && fallDamage == null)
-                UnitFlight.releaseInAir(sim, u, group.x, group.y, absoluteHeight);
+                u.releaseInAir?.(sim, group.x, group.y, absoluteHeight);
             else
                 this.start(sim, u, {
                     kind: 'deploy',

@@ -24,150 +24,156 @@ export class UnitLeapAttack {
     static airborne(unit) {
         return unit.leapAttack?.phase === 'airborne';
     }
-    // `target` opens the leap (an enemy beyond reach but within it). A spec with `aimBurst` then picks where to
-    // come down by what the unit's self-destruct would catch (BurstLeapAim), possibly toward another enemy.
-    static start(sim, unit, target, spec, attackDistance, vision) {
-        const state = unit.leapAttack;
-        let dx = target.x - unit.x;
-        let dy = target.y - unit.y;
-        let distance = fixedMath.hypot(dx, dy);
-        if (
-            !state ||
-            state.phase !== 'ready' ||
-            sim.tick < state.cooldownUntil ||
-            unit.impactMotion ||
-            !target.alive ||
-            distance <= attackDistance ||
-            distance > attackDistance + spec.range
-        )
-            return false;
-        if (spec.aimBurst) {
-            const aim = BurstLeapAim.pick(sim, unit, spec, vision);
-            if (!aim) return false;
-            target = aim.target;
-            dx = target.x - unit.x;
-            dy = target.y - unit.y;
-            distance = fixedMath.hypot(dx, dy);
-            state.aimFx = aim.fx;
-            state.aimFy = aim.fy;
-        }
-        // Aim short of the target so physical contact remains authoritative.
-        const travel = Math.max(
-            0,
-            distance - sim.interactionDistance(unit, target, 'combat-contact'),
-        );
-        const flightSeconds = (2 * spec.lift) / LaunchImpactRules.gravity;
-        const speed = travel / flightSeconds;
-        state.phase = 'launchPending';
-        state.velocityX = (dx / distance) * speed;
-        state.velocityY = (dy / distance) * speed;
-        unit.combat.cancelWindup();
-        return true;
-    }
-
-    // Commit impulses after collision so XYZ integration starts together.
-    static flush(sim, unit, spec, damage) {
-        const state = unit.leapAttack;
-        if (!state || !unit.alive) return;
-        if (state.phase === 'landPending') {
-            this.land(sim, unit, spec, damage);
-            return;
-        }
-        if (state.phase !== 'launchPending') return;
-        const mass = sim.mass(unit);
-        sim.navigation.motion.applyImpulse(
-            unit,
-            {
-                x: state.velocityX * mass,
-                y: state.velocityY * mass,
-                z: spec.lift * mass,
-            },
-            { kind: 'leap', sourceId: unit.id },
-        );
-        state.phase = 'airborne';
-        state.startTick = sim.tick;
-        delete state.velocityX;
-        delete state.velocityY;
-    }
-
-    static update(sim, unit) {
-        const state = unit.leapAttack;
-        if (!state || state.phase !== 'airborne') return false;
-        if (sim.tick === state.startTick || !UnitMotion.isGrounded(unit)) return true;
-        state.phase = 'landPending';
-        return true;
-    }
-
-    static land(sim, unit, spec, damage) {
-        const state = unit.leapAttack;
-        state.phase = 'ready';
-        delete state.aimFx;
-        delete state.aimFy;
-        state.cooldownUntil = sim.tick + sim.time.ceilTicks(spec.cooldownMs);
-        const impact = spec.impact;
-        if (!impact) return;
-        // Campaign upgrade `leapImpact`: the landing reaches `radiusScale` times as far, the damage unchanged.
-        const radius =
-            impact.radius *
-            (CampaignUpgrades.effect(sim, unit.side, unit.type, 'leapImpact')?.radiusScale ?? 1);
-        const heightFP = Math.round(sim.world.terrain.surfaces.heightAt(unit.x, unit.y) * FP);
-        // The body comes down at the speed it leapt up with and throws the grounded enemies around it first.
-        if (sim.canAttackEntity(unit.type, null))
-            Knockback.area(sim, {
-                side: unit.side,
-                sourceId: unit.id,
-                x: unit.x,
-                y: unit.y,
-                radius,
-                impactHeightFP: heightFP,
-                mass: sim.mass(unit),
-                speed: spec.lift,
-                gain: KnockbackRules.gain.area,
-                falloff: impact.knockbackFalloff,
-            });
-        const found = sim.nearbyUnits(
-            unit.x,
-            unit.y,
-            radius + sim.maxUnitRadius,
-            1 - unit.side,
-            IMPACT_QUERY,
-        );
-        let struck = 0;
-        for (let k = 0; k < found; k++) {
-            const index = IMPACT_QUERY.items[k];
-            const target = sim.units[index];
-            if (
-                !target?.alive ||
-                target.side === unit.side ||
-                !sim.canAttackEntity(unit.type, target)
-            )
-                continue;
-            if (
-                LaunchImpact.distanceToBody(sim, target, unit.x, unit.y, heightFP).surfaceDistance >
-                radius
-            )
-                continue;
-            struck++;
-            sim.applyDamage(
-                unit.side,
-                unit.type,
-                target,
-                false,
-                Math.floor(damage * impact.damageScale),
-                unit.id,
-            );
-        }
-        sim.events.push({
-            type: 'leapLand',
-            side: unit.side,
-            sourceId: unit.id,
-            sourceType: unit.type,
-            x: unit.x,
-            y: unit.y,
-            radius,
-            struck,
-            // The landing reached past its Definition radius (campaign upgrade `leapImpact`): drawn with its ring.
-            widened: radius > impact.radius,
-        });
-    }
 }
+
+// Live capability transitions; the matching static rules still accept plain snapshot DTOs.
+export const WithLeapAttack = (Base) =>
+    class LeapingUnit extends Base {
+        // `target` opens the leap (an enemy beyond reach but within it). A spec with `aimBurst` then picks where to
+        // come down by what the unit's self-destruct would catch (BurstLeapAim), possibly toward another enemy.
+        startAttackLeap(sim, target, spec, attackDistance, vision) {
+            const state = this.leapAttack;
+            let dx = target.x - this.x;
+            let dy = target.y - this.y;
+            let distance = fixedMath.hypot(dx, dy);
+            if (
+                !state ||
+                state.phase !== 'ready' ||
+                sim.tick < state.cooldownUntil ||
+                this.impactMotion ||
+                !target.alive ||
+                distance <= attackDistance ||
+                distance > attackDistance + spec.range
+            )
+                return false;
+            if (spec.aimBurst) {
+                const aim = BurstLeapAim.pick(sim, this, spec, vision);
+                if (!aim) return false;
+                target = aim.target;
+                dx = target.x - this.x;
+                dy = target.y - this.y;
+                distance = fixedMath.hypot(dx, dy);
+                state.aimFx = aim.fx;
+                state.aimFy = aim.fy;
+            }
+            // Aim short of the target so physical contact remains authoritative.
+            const travel = Math.max(
+                0,
+                distance - sim.interactionDistance(this, target, 'combat-contact'),
+            );
+            const flightSeconds = (2 * spec.lift) / LaunchImpactRules.gravity;
+            const speed = travel / flightSeconds;
+            state.phase = 'launchPending';
+            state.velocityX = (dx / distance) * speed;
+            state.velocityY = (dy / distance) * speed;
+            this.combat.cancelWindup();
+            return true;
+        }
+
+        // Commit impulses after collision so XYZ integration starts together.
+        flushAttackLeap(sim, spec, damage) {
+            const state = this.leapAttack;
+            if (!state || !this.alive) return;
+            if (state.phase === 'landPending') {
+                this.landAttackLeap(sim, spec, damage);
+                return;
+            }
+            if (state.phase !== 'launchPending') return;
+            const mass = sim.mass(this);
+            sim.navigation.motion.applyImpulse(
+                this,
+                {
+                    x: state.velocityX * mass,
+                    y: state.velocityY * mass,
+                    z: spec.lift * mass,
+                },
+                { kind: 'leap', sourceId: this.id },
+            );
+            state.phase = 'airborne';
+            state.startTick = sim.tick;
+            delete state.velocityX;
+            delete state.velocityY;
+        }
+
+        updateAttackLeap(sim) {
+            const state = this.leapAttack;
+            if (!state || state.phase !== 'airborne') return false;
+            if (sim.tick === state.startTick || !UnitMotion.isGrounded(this)) return true;
+            state.phase = 'landPending';
+            return true;
+        }
+
+        landAttackLeap(sim, spec, damage) {
+            const state = this.leapAttack;
+            state.phase = 'ready';
+            delete state.aimFx;
+            delete state.aimFy;
+            state.cooldownUntil = sim.tick + sim.time.ceilTicks(spec.cooldownMs);
+            const impact = spec.impact;
+            if (!impact) return;
+            // Campaign upgrade `leapImpact`: the landing reaches `radiusScale` times as far, the damage unchanged.
+            const radius =
+                impact.radius *
+                (CampaignUpgrades.effect(sim, this.side, this.type, 'leapImpact')?.radiusScale ??
+                    1);
+            const heightFP = Math.round(sim.world.terrain.surfaces.heightAt(this.x, this.y) * FP);
+            // The body comes down at the speed it leapt up with and throws the grounded enemies around it first.
+            if (sim.canAttackEntity(this.type, null))
+                Knockback.area(sim, {
+                    side: this.side,
+                    sourceId: this.id,
+                    x: this.x,
+                    y: this.y,
+                    radius,
+                    impactHeightFP: heightFP,
+                    mass: sim.mass(this),
+                    speed: spec.lift,
+                    gain: KnockbackRules.gain.area,
+                    falloff: impact.knockbackFalloff,
+                });
+            const found = sim.nearbyUnits(
+                this.x,
+                this.y,
+                radius + sim.maxUnitRadius,
+                1 - this.side,
+                IMPACT_QUERY,
+            );
+            let struck = 0;
+            for (let k = 0; k < found; k++) {
+                const index = IMPACT_QUERY.items[k];
+                const target = sim.units[index];
+                if (
+                    !target?.alive ||
+                    target.side === this.side ||
+                    !sim.canAttackEntity(this.type, target)
+                )
+                    continue;
+                if (
+                    LaunchImpact.distanceToBody(sim, target, this.x, this.y, heightFP)
+                        .surfaceDistance > radius
+                )
+                    continue;
+                struck++;
+                sim.applyDamage(
+                    this.side,
+                    this.type,
+                    target,
+                    false,
+                    Math.floor(damage * impact.damageScale),
+                    this.id,
+                );
+            }
+            sim.events.push({
+                type: 'leapLand',
+                side: this.side,
+                sourceId: this.id,
+                sourceType: this.type,
+                x: this.x,
+                y: this.y,
+                radius,
+                struck,
+                // The landing reached past its Definition radius (campaign upgrade `leapImpact`): drawn with its ring.
+                widened: radius > impact.radius,
+            });
+        }
+    };

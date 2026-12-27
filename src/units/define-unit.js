@@ -68,7 +68,7 @@
 //              swiftFlight { speedScale }: it flies `speedScale` times as fast, the climb unchanged
 //                (UnitFlight.speed; needs flight)
 //              longCling { durationMs }: it holds a muzzle for `durationMs` instead of stickyCling.durationMs
-//                (StickyCling.tryBegin; needs stickyCling)
+//                (tryCling; needs stickyCling)
 //            `bowlingAttack { ball, every, windupMs, swingMs, followMs, holdMs }` (a hero): a melee basic whose `every`th
 //            attack throws a bowling ball (HeroBowling). Its levels unlock bowlGauge { killGauge }, recovery { reach,
 //            enemyWithin, chain, dashSpeed, dashMs, restMs, pickupMs, speedStep?, spinStep? } and the ultimate's spinBall; its

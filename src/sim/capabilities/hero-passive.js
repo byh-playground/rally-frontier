@@ -24,7 +24,7 @@ const SEED_QUERY = new IndexList();
 // The seed shot's flight, as the buckwheat's seed (thornAttack) flies: thin, low from the body to the target.
 const SEED_SHOT = Object.freeze({ radius: 2, launchHeight: 12, targetHeight: 8 });
 const MAX_PUDDLES = 16;
-const SUSTAIN_KEYS = Object.keys(SustainedAttack.initialState()).sort().join(',');
+const SUSTAIN_KEYS = Object.keys(new SustainedAttack()).sort().join(',');
 
 export class HeroPassive {
     // The passive a hero Definition declares at any level (its state shape), or null.
@@ -116,8 +116,8 @@ export class HeroPassive {
     static lobLanded(sim, unit, x, y, zFP) {
         const spec = HeroGrowth.unlocked(unit, 'passive')?.puddle;
         if (!spec || unit.heroPassive.puddles.length >= MAX_PUDDLES) return;
-        const sustain = SustainedAttack.initialState();
-        SustainedAttack.start(sim, sustain, spec);
+        const sustain = new SustainedAttack();
+        sustain.start(sim, spec);
         unit.heroPassive.puddles.push({ x, y, zFP, sustain });
     }
 
@@ -128,9 +128,9 @@ export class HeroPassive {
         const spec = this.declared(unit.type).puddle;
         const kept = [];
         for (const puddle of puddles) {
-            if (!SustainedAttack.advance(sim, puddle.sustain)) continue;
+            if (!puddle.sustain.advance(sim)) continue;
             kept.push(puddle);
-            if (!SustainedAttack.takeTick(sim, puddle.sustain, spec)) continue;
+            if (!puddle.sustain.takeTick(sim, spec)) continue;
             const { hits } = sim.applyAreaDamage({
                 sourceSide: unit.side,
                 sourceType: unit.type,
