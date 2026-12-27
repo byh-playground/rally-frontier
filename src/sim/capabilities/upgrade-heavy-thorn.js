@@ -12,8 +12,6 @@ export class UpgradeHeavyThorn {
         const spec = CampaignUpgrades.effect(sim, unit.side, unit.type, 'heavyThorn');
         if (!spec || ++state.attacks < spec.every) return;
         state.attacks = 0;
-        shot.radius *= spec.radiusScale;
-        shot.damage = Math.floor(shot.damage * spec.damageScale);
-        shot.heavy = spec.radiusScale;
+        shot.applyHeavyUpgrade(spec);
     }
 }

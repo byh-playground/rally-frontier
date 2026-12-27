@@ -6,27 +6,31 @@ const AHEAD = 0.25;
 const SCHEDULE_MS = 60;
 const SEMITONES = Object.freeze({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 });
 
-function hz(name) {
-    const [, letter, sharp, octave] = /^([A-G])(#?)(\d)$/.exec(name);
-    const midi = SEMITONES[letter] + (sharp ? 1 : 0) + (Number(octave) + 1) * 12;
-    return 440 * Math.pow(2, (midi - 69) / 12);
-}
+class ScoreNotation {
+    static hz(name) {
+        const [, letter, sharp, octave] = /^([A-G])(#?)(\d)$/.exec(name);
+        const midi = SEMITONES[letter] + (sharp ? 1 : 0) + (Number(octave) + 1) * 12;
+        return 440 * Math.pow(2, (midi - 69) / 12);
+    }
 
-// One row is a bar of eight eighth notes; '.' is a rest.
-const bars = (text) => text.split('|').map((bar) => bar.trim().split(/\s+/));
+    // One row is a bar of eight eighth notes; '.' is a rest.
+    static bars(text) {
+        return text.split('|').map((bar) => bar.trim().split(/\s+/));
+    }
+}
 
 const TRACKS = Object.freeze({
     // 논두렁 산책: a light mallet tune.
     menu: Object.freeze({
         bpm: 100,
-        melody: bars(
+        melody: ScoreNotation.bars(
             'G4 . B4 D5 . B4 A4 . | B4 . D5 E5 D5 . B4 . | A4 . C5 E5 . D5 C5 . | B4 A4 G4 . A4 . . . | G4 . B4 D5 . B4 A4 . | B4 . D5 G5 E5 . D5 . | C5 . E5 D5 C5 . A4 . | B4 . A4 . G4 . . .',
         ),
         roots: 'G2 E2 C3 D3 G2 E2 C3 D3'.split(' '),
         step(play, t, bar, i) {
             const note = this.melody[bar][i],
-                root = hz(this.roots[bar]);
-            if (note !== '.') play.mallet(t, hz(note), 0.17);
+                root = ScoreNotation.hz(this.roots[bar]);
+            if (note !== '.') play.mallet(t, ScoreNotation.hz(note), 0.17);
             if (i === 0) play.pluck(t, root, 0.22);
             if (i === 4) play.pluck(t, root * 1.5, 0.17);
             if (i % 2 === 1) play.shaker(t, 0.028);
@@ -36,16 +40,16 @@ const TRACKS = Object.freeze({
     // 논두렁 한판: the same tune driven faster, with drums and claps; the second eight bars answer the first.
     battle: Object.freeze({
         bpm: 128,
-        melody: bars(
+        melody: ScoreNotation.bars(
             'G4 B4 D5 . B4 D5 B4 A4 | B4 . D5 E5 D5 . B4 . | A4 C5 E5 . D5 E5 D5 C5 | B4 A4 G4 . A4 . D5 . | G4 B4 D5 . B4 D5 B4 A4 | B4 . D5 G5 E5 . D5 . | C5 E5 G5 . E5 D5 C5 A4 | B4 . A4 . G4 . . . | E5 . E5 D5 E5 . G5 . | D5 . B4 . D5 . . . | C5 . C5 B4 C5 . E5 . | D5 . A4 . D5 . F#5 . | E5 . E5 D5 E5 G5 A5 . | G5 . E5 . D5 . B4 . | C5 E5 D5 C5 B4 D5 C5 A4 | G4 . D5 . G4 . . .',
         ),
         roots: 'G2 E2 C3 D3 G2 E2 C3 G2 C3 G2 A2 D3 C3 E2 D3 G2'.split(' '),
         step(play, t, bar, i, length) {
             const note = this.melody[bar][i],
-                root = hz(this.roots[bar]);
+                root = ScoreNotation.hz(this.roots[bar]);
             if (note !== '.') {
-                play.mallet(t, hz(note), 0.16);
-                if (bar >= 8) play.whistle(t, hz(note), length * 1.4, 0.035);
+                play.mallet(t, ScoreNotation.hz(note), 0.16);
+                if (bar >= 8) play.whistle(t, ScoreNotation.hz(note), length * 1.4, 0.035);
             }
             if (i % 2 === 0) play.pluck(t, i % 4 === 0 ? root : root * 1.5, 0.2);
             else play.pluck(t, root * 2, 0.08);
@@ -58,10 +62,18 @@ const TRACKS = Object.freeze({
 });
 
 // The instruments, playing into `out`.
-function instruments(ctx, noiseBuffer, out) {
-    function tone(t, freq, duration, gain, options = {}) {
-        const osc = ctx.createOscillator(),
-            g = ctx.createGain(),
+class SynthVoiceBank {
+    #ctx;
+    #noiseBuffer;
+    #out;
+    constructor(ctx, noiseBuffer, out) {
+        this.#ctx = ctx;
+        this.#noiseBuffer = noiseBuffer;
+        this.#out = out;
+    }
+    #tone(t, freq, duration, gain, options = {}) {
+        const osc = this.#ctx.createOscillator(),
+            g = this.#ctx.createGain(),
             {
                 type = 'sine',
                 end = 0,
@@ -79,15 +91,15 @@ function instruments(ctx, noiseBuffer, out) {
         g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
         let node = osc;
         if (lowpass) {
-            const filter = ctx.createBiquadFilter();
+            const filter = this.#ctx.createBiquadFilter();
             filter.type = 'lowpass';
             filter.frequency.value = lowpass;
             node.connect(filter);
             node = filter;
         }
         if (vibrato) {
-            const lfo = ctx.createOscillator(),
-                depth = ctx.createGain();
+            const lfo = this.#ctx.createOscillator(),
+                depth = this.#ctx.createGain();
             lfo.frequency.value = 5.5;
             depth.gain.value = freq * vibrato;
             lfo.connect(depth);
@@ -96,21 +108,21 @@ function instruments(ctx, noiseBuffer, out) {
             lfo.stop(t + duration);
         }
         node.connect(g);
-        g.connect(out);
+        g.connect(this.#out);
         osc.start(t);
         osc.stop(t + duration + 0.02);
     }
-    function noise(t, duration, gain, highpass, lowpass = 0) {
-        const source = ctx.createBufferSource(),
-            g = ctx.createGain();
-        source.buffer = noiseBuffer;
+    #noise(t, duration, gain, highpass, lowpass = 0) {
+        const source = this.#ctx.createBufferSource(),
+            g = this.#ctx.createGain();
+        source.buffer = this.#noiseBuffer;
         let node = source;
         for (const [type, frequency] of [
             ['highpass', highpass],
             ['lowpass', lowpass],
         ]) {
             if (!frequency) continue;
-            const filter = ctx.createBiquadFilter();
+            const filter = this.#ctx.createBiquadFilter();
             filter.type = type;
             filter.frequency.value = frequency;
             node.connect(filter);
@@ -119,27 +131,35 @@ function instruments(ctx, noiseBuffer, out) {
         g.gain.setValueAtTime(gain, t);
         g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
         node.connect(g);
-        g.connect(out);
+        g.connect(this.#out);
         source.start(t);
         source.stop(t + duration + 0.02);
     }
-    return {
-        // A round note with a short bright knock on top.
-        mallet(t, f, gain) {
-            tone(t, f, 0.42, gain);
-            tone(t, f * 3.9, 0.07, gain * 0.22);
-        },
-        pluck: (t, f, gain) => tone(t, f, 0.3, gain, { type: 'triangle', lowpass: 1400 }),
-        whistle: (t, f, duration, gain) =>
-            tone(t, f, duration, gain, { attack: 0.04, hold: 0.6, vibrato: 0.008 }),
-        kick: (t, gain) => tone(t, 120, 0.16, gain, { end: 45 }),
-        snare(t, gain) {
-            noise(t, 0.11, gain, 1400, 6500);
-            tone(t, 190, 0.06, gain * 0.7, { type: 'triangle' });
-        },
-        shaker: (t, gain) => noise(t, 0.045, gain, 5000),
-        block: (t, gain) => tone(t, 820, 0.05, gain, { type: 'triangle', end: 640 }),
-    };
+
+    // A round note with a short bright knock on top.
+    mallet(t, f, gain) {
+        this.#tone(t, f, 0.42, gain);
+        this.#tone(t, f * 3.9, 0.07, gain * 0.22);
+    }
+    pluck(t, f, gain) {
+        return this.#tone(t, f, 0.3, gain, { type: 'triangle', lowpass: 1400 });
+    }
+    whistle(t, f, duration, gain) {
+        return this.#tone(t, f, duration, gain, { attack: 0.04, hold: 0.6, vibrato: 0.008 });
+    }
+    kick(t, gain) {
+        return this.#tone(t, 120, 0.16, gain, { end: 45 });
+    }
+    snare(t, gain) {
+        this.#noise(t, 0.11, gain, 1400, 6500);
+        this.#tone(t, 190, 0.06, gain * 0.7, { type: 'triangle' });
+    }
+    shaker(t, gain) {
+        return this.#noise(t, 0.045, gain, 5000);
+    }
+    block(t, gain) {
+        return this.#tone(t, 820, 0.05, gain, { type: 'triangle', end: 640 });
+    }
 }
 
 export class MusicPlayer {
@@ -180,37 +200,53 @@ export class MusicPlayer {
     }
 
     start(name) {
-        const { ctx, noiseBuffer } = this.audio,
-            track = TRACKS[name],
-            bus = ctx.createGain();
-        bus.gain.value = MUSIC_GAIN;
-        // Past the effects' compressor, which would duck the tune under every shell.
-        bus.connect(ctx.destination);
-        const play = instruments(ctx, noiseBuffer, bus),
-            length = 60 / track.bpm / 2,
-            perBar = track.melody[0].length;
-        let step = 0,
-            next = ctx.currentTime + 0.1;
-        const schedule = () => {
-            // After a stall (a slept device, a long freeze) carry on from now rather than replaying the gap.
-            if (next < ctx.currentTime) next = ctx.currentTime + 0.05;
-            while (next < ctx.currentTime + AHEAD) {
-                const bar = Math.floor(step / perBar) % track.melody.length;
-                track.step(play, next, bar, step % perBar, length);
-                step++;
-                next += length;
-            }
-        };
-        schedule();
-        this.playing = { name, bus, timer: setInterval(schedule, SCHEDULE_MS) };
+        this.playing = new MusicTransport(name, TRACKS[name], this.audio);
     }
-
     stop() {
         if (!this.playing) return;
-        const { bus, timer } = this.playing;
+        const previous = this.playing;
         this.playing = null;
-        clearInterval(timer);
-        bus.gain.setTargetAtTime(0.0001, this.audio.ctx.currentTime, 0.05);
-        setTimeout(() => bus.disconnect(), 400);
+        previous.stop(this.audio.ctx.currentTime);
+    }
+}
+
+// One running arrangement owns the actual clock, graph and scheduled lookahead.
+class MusicTransport {
+    #ctx;
+    #track;
+    #bus;
+    #voice;
+    #step = 0;
+    #next;
+    #length;
+    #perBar;
+    #timer;
+    constructor(name, track, { ctx, noiseBuffer }) {
+        this.name = name;
+        this.#ctx = ctx;
+        this.#track = track;
+        this.#bus = ctx.createGain();
+        this.#bus.gain.value = MUSIC_GAIN;
+        this.#bus.connect(ctx.destination);
+        this.#voice = new SynthVoiceBank(ctx, noiseBuffer, this.#bus);
+        this.#length = 60 / track.bpm / 2;
+        this.#perBar = track.melody[0].length;
+        this.#next = ctx.currentTime + 0.1;
+        this.schedule();
+        this.#timer = setInterval(() => this.schedule(), SCHEDULE_MS);
+    }
+    schedule() {
+        if (this.#next < this.#ctx.currentTime) this.#next = this.#ctx.currentTime + 0.05;
+        while (this.#next < this.#ctx.currentTime + AHEAD) {
+            const bar = Math.floor(this.#step / this.#perBar) % this.#track.melody.length;
+            this.#track.step(this.#voice, this.#next, bar, this.#step % this.#perBar, this.#length);
+            this.#step++;
+            this.#next += this.#length;
+        }
+    }
+    stop(now) {
+        clearInterval(this.#timer);
+        this.#bus.gain.setTargetAtTime(0.0001, now, 0.05);
+        setTimeout(() => this.#bus.disconnect(), 400);
     }
 }

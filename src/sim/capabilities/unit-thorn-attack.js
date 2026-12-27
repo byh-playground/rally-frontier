@@ -1,3 +1,4 @@
+import { ThornShot } from '../unit-projectiles.js';
 import { fixedMath } from '../../core/simulation-math.js';
 // Contract (moved from the index.html Development Contract):
 // - 밤톨 기본 가시는 발사 순간 목표 위치를 고정해 비행한다. 지정 목표와의 상대 sweep 및 높이 겹침이
@@ -48,7 +49,7 @@ export class UnitThornAttack {
                 (isBuilding
                     ? terrain.heightAt(target.x, target.y)
                     : UnitMotion.bottom(sim, target)) + spec.targetHeight;
-        const shot = {
+        const shot = new ThornShot({
             id: `thorn:${source.id}:${sim.tick}${index === null ? '' : `:${index}`}`,
             sourceId: source.id,
             sourceType: source.type,
@@ -68,7 +69,7 @@ export class UnitThornAttack {
             zFP: Math.round(fromZ * FP),
             radius: spec.radius,
             damage: spec.damage,
-        };
+        });
         if (aim) {
             source.combat.recordThornLaunch(target.x, startTick);
         }
@@ -206,9 +207,7 @@ export class UnitThornAttack {
                 });
                 continue;
             }
-            shot.x = to.x;
-            shot.y = to.y;
-            shot.zFP = to.zFP;
+            shot.advanceTo(to);
             survivors.push(shot);
         }
         sim.unitThornProjectiles = survivors;
