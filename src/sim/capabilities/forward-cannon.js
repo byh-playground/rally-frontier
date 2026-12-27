@@ -20,13 +20,6 @@ import { UnitMotion } from '../navigation.js';
 import { CampaignUpgrades } from '../campaign-upgrades.js';
 
 class ForwardCannon {
-    // Campaign upgrade `quickRoot { delayMs }` (감자 · 빠른 설치): that side's potatoes stand up after its `delayMs`.
-    // A potato fired to stand up as another cannon takes that cannon's `rootMs`.
-    static plant(sim, unit, spec) {
-        const quick = CampaignUpgrades.effect(sim, unit.side, unit.type, 'quickRoot'),
-            own = unit.rootsAs && BuildingDefinition.get(unit.rootsAs).rootMs;
-        unit.cannonTick = sim.tick + sim.time.ceilTicks(own || (quick ?? spec).delayMs);
-    }
     // Presentation: milliseconds the soldier has been rooting, from its cannonTick in any snapshot. Null for every other unit.
     // A cannon with its own `rootMs` plays the same digging and rooting in that time.
     static rootingMs(type, cannonTick, tick, tps, rootsAs) {
@@ -137,4 +130,15 @@ ForwardCannon.botLaunch = Object.freeze({
     },
 });
 
+export const WithForwardCannon = (Base) =>
+    class extends Base {
+        // Campaign upgrade `quickRoot { delayMs }` (감자 · 빠른 설치): that side's potatoes stand up after its `delayMs`.
+        // A potato fired to stand up as another cannon takes that cannon's `rootMs`.
+        plantForwardCannon(sim, spec) {
+            const unit = this;
+            const quick = CampaignUpgrades.effect(sim, unit.side, unit.type, 'quickRoot'),
+                own = unit.rootsAs && BuildingDefinition.get(unit.rootsAs).rootMs;
+            unit.cannonTick = sim.tick + sim.time.ceilTicks(own || (quick ?? spec).delayMs);
+        }
+    };
 export { ForwardCannon };

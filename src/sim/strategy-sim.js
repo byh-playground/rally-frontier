@@ -42,7 +42,6 @@ import { StateContract, StateValue } from './components.js';
 import { BlightBoss } from './blight-boss.js';
 import { UnitWhisper } from './capabilities/unit-whisper.js';
 import { BlightField } from './blight-field.js';
-import { FieldRetreat } from './capabilities/field-retreat.js';
 import { CampaignMission } from './campaign-mission.js';
 import { CampaignPractice } from './campaign-practice.js';
 import { Blight } from './blight.js';
@@ -1081,7 +1080,7 @@ class StrategySim {
             maxHp: d.hp,
             alive: true,
         });
-        if (d.growsCannon) ForwardCannon.plant(this, u, d.growsCannon);
+        if (d.growsCannon) u.plantForwardCannon(this, d.growsCannon);
         if (d.cannonRider) u.landCannonRide(this, d.cannonRider);
         this.giveCampaignUpgrade(u);
         // A blighted stage's enemy is created blighted (Blight): only in a stage that declares it.
@@ -1153,7 +1152,7 @@ class StrategySim {
         if (d.chainAttack) u.resetChain(d.chainAttack);
         this.giveCampaignUpgrade(u);
         // A soldier that grows a cannon (potato) roots again, for the side it joined.
-        if (d.growsCannon) ForwardCannon.plant(this, u, d.growsCannon);
+        if (d.growsCannon) u.plantForwardCannon(this, d.growsCannon);
         // The side's layer of the spatial index (StrategySim.spatialGroup); the per-id indexes do not hold the side.
         this.syncUnitSpatial(u);
     }
@@ -2515,7 +2514,7 @@ class StrategySim {
         )
             return null;
         // A soldier that retreats to a blight root (FieldRetreat) does not fight meanwhile.
-        if (d.retreat && FieldRetreat.move(this, u, d)) return null;
+        if (d.retreat && u.retreatFromBattle(this, d)) return null;
         if (HeroDeployment.moveReturningUnit(this, u, d)) {
             u.cancelSpin?.(this);
             return null;

@@ -1,3 +1,5 @@
+import { WithFieldRetreat } from './capabilities/field-retreat.js';
+import { WithForwardCannon } from './capabilities/forward-cannon.js';
 import { ConstructionJob } from './construction-job.js';
 import { HarvestJob } from './harvest-job.js';
 import { ConstructionRules } from './construction-rules.js';
@@ -135,6 +137,18 @@ class Unit {
     restoreImpact(state) {
         this.impactMotion = state ? new ImpactMotion(state) : state;
     }
+    acceptBlight() {
+        this.blighted = true;
+    }
+    releaseBlight() {
+        delete this.blighted;
+    }
+    hearWhisper(tick, delay) {
+        this.whispered = { since: tick, due: tick + delay };
+    }
+    silenceWhisper() {
+        delete this.whispered;
+    }
     assignConstructionSite(id, tick, next) {
         this.constructionWork = ConstructionJob.start(id, tick, next);
     }
@@ -266,6 +280,8 @@ class UnitCapabilityProfiles {
         // Delay reading mixin exports until ESM initialization is complete.
         const declarations = (this.#traits ??= Object.freeze([
             ['contactMelee', WithContactMelee],
+            ['retreat', WithFieldRetreat],
+            ['growsCannon', WithForwardCannon],
             ['stickyCling', WithStickyCling],
             ['bowlingAttack', WithBowlingAttack],
             ['fruitAttack', WithFruitAttack],

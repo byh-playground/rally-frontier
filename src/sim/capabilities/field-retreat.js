@@ -29,32 +29,37 @@ export class FieldRetreat {
             }
         return best;
     }
-
-    // One turn of the soldier (StrategySim.updateCombat): true while it retreats, which replaces its fighting.
-    static move(sim, unit, d) {
-        const { retreatHp, advanceHp } = d.retreat;
-        if (!unit.retreating && unit.hp > unit.maxHp * retreatHp) return false;
-        const root = unit.hp < unit.maxHp * advanceHp ? this.nearestRoot(sim, unit) : null;
-        if (!root) {
-            if (unit.retreating) {
-                delete unit.retreating;
-                unit.route = null;
-            }
-            return false;
-        }
-        unit.retreating = true;
-        unit.combat.cancelWindup();
-        unit.clearCombatTarget();
-        if (!UnitMotion.isGrounded(unit)) return true;
-        const building = sim.buildingById.get(root.id),
-            reach = sim.buildingClearanceDistance(unit, building) + ARRIVAL_GAP;
-        if (fixedMath.hypot(root.x - unit.x, root.y - unit.y) <= reach) return true;
-        sim.moveToGoal(
-            unit,
-            NavigationGoal.range(root.x, root.y, reach - ARRIVAL_GAP / 2, 0, true, true),
-            (d.speed * sim.timedModifierPct(unit, 'movePct')) / 100,
-            { path: 'route' },
-        );
-        return true;
-    }
 }
+// Available only on a retreat-capable definition; route/mode belong to this unit.
+export const WithFieldRetreat = (Base) =>
+    class extends Base {
+        // One turn of the soldier (StrategySim.updateCombat): true while it retreats, which replaces its fighting.
+        retreatFromBattle(sim, d) {
+            const unit = this;
+            const { retreatHp, advanceHp } = d.retreat;
+            if (!unit.retreating && unit.hp > unit.maxHp * retreatHp) return false;
+            const root =
+                unit.hp < unit.maxHp * advanceHp ? FieldRetreat.nearestRoot(sim, unit) : null;
+            if (!root) {
+                if (unit.retreating) {
+                    delete unit.retreating;
+                    unit.route = null;
+                }
+                return false;
+            }
+            unit.retreating = true;
+            unit.combat.cancelWindup();
+            unit.clearCombatTarget();
+            if (!UnitMotion.isGrounded(unit)) return true;
+            const building = sim.buildingById.get(root.id),
+                reach = sim.buildingClearanceDistance(unit, building) + ARRIVAL_GAP;
+            if (fixedMath.hypot(root.x - unit.x, root.y - unit.y) <= reach) return true;
+            sim.moveToGoal(
+                unit,
+                NavigationGoal.range(root.x, root.y, reach - ARRIVAL_GAP / 2, 0, true, true),
+                (d.speed * sim.timedModifierPct(unit, 'movePct')) / 100,
+                { path: 'route' },
+            );
+            return true;
+        }
+    };

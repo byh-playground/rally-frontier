@@ -10,7 +10,6 @@ import { UnitResultStats } from './unit-result-stats.js';
 import { HashUtil } from './map-generation.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { UnitDefinition } from '../definitions/units.js';
-import { ForwardCannon } from './capabilities/forward-cannon.js';
 import { TerrainSurfaceAtlas } from './terrain.js';
 import { WorldContext } from './world-context.js';
 import { RollingBody } from './capabilities/rolling-body.js';
@@ -429,7 +428,7 @@ class LaunchImpact {
                 // Fixed where it came down: no shock, blast or body moves it (UnitMotion.locked).
                 if (seated) u.anchored = true;
                 // It roots for the time of the cannon it will be, not the potato's own.
-                ForwardCannon.plant(sim, u, UnitDefinition.get(u.type).growsCannon);
+                u.plantForwardCannon(sim, UnitDefinition.get(u.type).growsCannon);
             }
             if (group.passengerHp == null)
                 UnitResultStats.add(sim.unitResultStats, group.side, group.type, 'deployed');

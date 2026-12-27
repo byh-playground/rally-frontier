@@ -85,15 +85,14 @@ export class UnitWhisper {
         for (let i = 0; i < count; i++) {
             const unit = units[i];
             if (!heard[i]) {
-                if (unit.whispered !== undefined) delete unit.whispered;
-            } else if (unit.whispered === undefined)
-                unit.whispered = { since: sim.tick, due: sim.tick + heard[i] };
+                if (unit.whispered !== undefined) unit.silenceWhisper();
+            } else if (unit.whispered === undefined) unit.hearWhisper(sim.tick, heard[i]);
             else if (sim.tick >= unit.whispered.due) this.turn(sim, unit);
         }
     }
 
     static turn(sim, unit) {
-        delete unit.whispered;
+        unit.silenceWhisper();
         sim.changeUnitSide(unit, 1 - unit.side);
         Blight.mark(sim, unit);
         sim.events.push({
