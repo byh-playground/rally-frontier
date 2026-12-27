@@ -19,7 +19,7 @@ class HeroLifecycleScenario {
                 melon = sim.spawnUnit(1, 'watermelon', 1430, 2800);
             const land = (u, side, sortieId) => {
                 sim.seedHeroLevel(side, u.type, 5);
-                sim.heroes[side][u.type] = { sortieId, mode: 'advance', unitId: null };
+                HeroDeployment.begin(sim, side, u.type, sortieId);
                 return HeroDeployment.land(sim, { side, type: u.type, projectileId: sortieId }, u);
             };
             const landed = land(grape, 0, 'p1') && land(melon, 1, 'p2');

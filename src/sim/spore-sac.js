@@ -196,7 +196,7 @@ export class SporeSac {
     static bind(sim, sac, unit) {
         if (!this.canBind(unit.type) || unit.side !== sac.side || !Blight.is(unit))
             throw new Error(`포자 주머니에 묶을 수 없는 병사입니다: ${unit.type}`);
-        unit.sporeSac = sac.id;
+        unit.bindSporeSac(sac.id);
     }
 
     // The sac was destroyed: every captive is unbound and the living ones are freed and join the side the sac
@@ -205,7 +205,7 @@ export class SporeSac {
         const side = 1 - sac.side;
         for (const unit of sim.units) {
             if (unit.sporeSac !== sac.id) continue;
-            delete unit.sporeSac;
+            unit.leaveSporeSac();
             if (unit.alive) Blight.convert(sim, unit, side);
         }
     }

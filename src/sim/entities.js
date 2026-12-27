@@ -137,6 +137,47 @@ class Unit {
     restoreImpact(state) {
         this.impactMotion = state ? new ImpactMotion(state) : state;
     }
+    endReturnDash() {
+        if (this.heroReturnDash) this.heroReturnDash = null;
+    }
+    restReturnDash(startTick, endTick) {
+        const dash = this.heroReturnDash;
+        dash.phase = 'dashRest';
+        dash.startTick = startTick;
+        dash.endTick = endTick;
+    }
+    advanceReturnDash(startTick, endTick, dx, dy) {
+        if (!this.heroReturnDash) {
+            this.heroReturnDash = { phase: 'dash', startTick, endTick, dx: 0, dy: 0 };
+            this.clearImpact();
+        }
+        this.heroReturnDash.dx = dx;
+        this.heroReturnDash.dy = dy;
+    }
+    clearReturnRoute() {
+        if (this.route) this.route = null;
+    }
+    assignFormationTraits(whisperRadius, whisperDelayMs, maxRoots, hold) {
+        if (whisperRadius) this.whisperRadius = whisperRadius;
+        if (whisperDelayMs) this.whisperDelayMs = whisperDelayMs;
+        if (maxRoots !== undefined) this.maxRoots = maxRoots;
+        if (hold) this.holdPost = { x: this.x, y: this.y };
+    }
+    bindSporeSac(id) {
+        this.sporeSac = id;
+    }
+    leaveSporeSac() {
+        delete this.sporeSac;
+    }
+    markSubdued() {
+        this.subdued = true;
+    }
+    scheduleRoot(tick) {
+        this.rootDue = tick;
+    }
+    becomePracticeTarget() {
+        this.practiceTarget = true;
+    }
     acceptBlight() {
         this.blighted = true;
     }

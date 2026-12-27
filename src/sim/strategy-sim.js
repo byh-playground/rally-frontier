@@ -1,3 +1,4 @@
+import { HeroSortie } from './hero-sortie.js';
 import { CaptureSite } from './outpost-field.js';
 import { LobShot, ThornShot } from './unit-projectiles.js';
 import { fixedMath } from '../core/simulation-math.js';
@@ -3324,6 +3325,7 @@ class StrategySim {
                 delete this[key];
         if (copy.heroGrowth) HeroGrowth.restoreSlots(copy.heroGrowth);
         Object.assign(this, copy);
+        HeroSortie.restore(this.heroes);
         this.capturePoints = this.capturePoints.map((point) => new CaptureSite(point));
         this.unitLobProjectiles = this.unitLobProjectiles.map((shot) => new LobShot(shot));
         this.unitThornProjectiles = this.unitThornProjectiles.map((shot) => new ThornShot(shot));
