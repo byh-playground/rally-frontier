@@ -271,9 +271,9 @@ export class HeroDeployment {
     // growth record stays with it (a subdued boss, BlightBoss).
     static stopAbilities(unit) {
         this.endReturnDash(unit);
-        if (unit.fruitAttack) FruitHeroAttack.endSortie(unit);
-        HeroRollAttack.cancel(unit);
-        HeroBowling.endSortie(unit);
+        if (unit.fruitAttack) unit.endFruitSortie?.();
+        unit.cancelHeroRoll?.();
+        unit.endBowlingSortie?.();
         HeroPassive.endSortie(unit);
         HeroUltimate.endSortie(unit);
         HeroAllyAura.endSortie(unit);
@@ -361,7 +361,7 @@ export class HeroDeployment {
                 if (!unit.heroReturnDash) {
                     unit.heroReturnDash = { phase: 'dash', startTick, endTick, dx: 0, dy: 0 };
                     // The committed dash takes ownership of settled ground motion.
-                    unit.impactMotion = null;
+                    unit.clearImpact();
                 }
                 unit.heroReturnDash.dx = result.dx;
                 unit.heroReturnDash.dy = result.dy;

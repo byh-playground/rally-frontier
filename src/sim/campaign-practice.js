@@ -121,7 +121,7 @@ export class CampaignPractice {
         for (const unit of sim.units) {
             if (!ids.has(unit.id)) continue;
             unit.practiceTarget = true;
-            unit.status.terrainRevealUntil0 = Number.MAX_SAFE_INTEGER;
+            unit.revealTerrainTo(0, Number.MAX_SAFE_INTEGER);
         }
     }
 

@@ -1,3 +1,6 @@
+import { WithHeroRoll } from './capabilities/hero-roll-attack.js';
+import { WithSpinAttack } from './capabilities/unit-spin-attack.js';
+import { ImpactMotion } from './impact-motion.js';
 import { WithLeapAttack } from './capabilities/unit-leap-attack.js';
 import { fixedMath } from '../core/simulation-math.js';
 // Units, buildings, projectiles, the vision policy and terrain queries.
@@ -10,20 +13,20 @@ import {
 } from './components.js';
 import { LaunchRules } from './launch-rules.js';
 import { LaunchImpact } from './launch-impact.js';
-import { FruitHeroAttack } from './capabilities/fruit-hero-attack.js';
+import { FruitHeroAttack, WithFruitAttack } from './capabilities/fruit-hero-attack.js';
 import { HeroAllyAura } from './capabilities/hero-ally-aura.js';
 import { HeroPassive } from './capabilities/hero-passive.js';
 import { HeroUltimate } from './capabilities/hero-ultimate.js';
 import { ImpactPoise, WithImpactPoise } from './capabilities/impact-poise.js';
-import { HeroBowling } from './capabilities/hero-bowling.js';
+import { HeroBowling, WithBowlingAttack } from './capabilities/hero-bowling.js';
 import { WithStickyCling } from './capabilities/sticky-cling.js';
 import { WithContactMelee } from './capabilities/contact-melee.js';
-import { CannonRider } from './capabilities/cannon-rider.js';
-import { RollingBody } from './capabilities/rolling-body.js';
+import { CannonRider, WithCannonRide } from './capabilities/cannon-rider.js';
+import { RollingBody, WithRollingBody } from './capabilities/rolling-body.js';
 import { UnitFlight, WithFlight } from './capabilities/unit-flight.js';
-import { UnitBreathAttack } from './capabilities/unit-breath-attack.js';
+import { UnitBreathAttack, WithBreathAttack } from './capabilities/unit-breath-attack.js';
 import { SustainedAttack } from './capabilities/sustained-attack.js';
-import { UnitChainAttack } from './capabilities/unit-chain-attack.js';
+import { UnitChainAttack, WithChainAttack } from './capabilities/unit-chain-attack.js';
 import { MapGeneration } from './map-generation.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { UnitDefinition } from '../definitions/units.js';
@@ -112,6 +115,25 @@ class Unit {
         this.combat = new CombatComponent(data.combat || {});
         delete data.combat;
         Object.assign(this, data);
+        if (this.impactMotion) this.restoreImpact(this.impactMotion);
+    }
+    revealTerrainTo(side, until) {
+        this.status.revealTerrainTo(side, until);
+    }
+    commitFixedPosition(fx, fy) {
+        this.fx = fx;
+        this.fy = fy;
+        this.x = fx / FP;
+        this.y = fy / FP;
+    }
+    ensureImpact(tick, initialHeightFP) {
+        return (this.impactMotion ??= ImpactMotion.atRest(this, tick, initialHeightFP));
+    }
+    restoreImpact(state) {
+        this.impactMotion = state ? new ImpactMotion(state) : state;
+    }
+    clearImpact() {
+        this.impactMotion = null;
     }
     // Resolved damage is not clamped here. The world decides whether a unit dies,
     // is subdued, or lands after an intercepted shell, and emits the matching events.
@@ -221,6 +243,14 @@ class UnitCapabilityProfiles {
         const declarations = (this.#traits ??= Object.freeze([
             ['contactMelee', WithContactMelee],
             ['stickyCling', WithStickyCling],
+            ['bowlingAttack', WithBowlingAttack],
+            ['fruitAttack', WithFruitAttack],
+            ['chainAttack', WithChainAttack],
+            ['breathAttack', WithBreathAttack],
+            ['rolling', WithRollingBody],
+            ['cannonRider', WithCannonRide],
+            ['rollAttack', WithHeroRoll],
+            ['spinAttack', WithSpinAttack],
             ['poise', WithImpactPoise],
             ['leapAttack', WithLeapAttack],
             ['flight', WithFlight],
@@ -270,6 +300,11 @@ class Building {
         this.cooldownUntil = Math.max(0, Math.round(Number(tick) || 0));
         return this.cooldownUntil;
     }
+    revealTerrainTo(side, until) {
+        const key = side === 0 ? 'terrainRevealUntil0' : 'terrainRevealUntil1';
+        this[key] = Math.max(Number(this[key]) || 0, until);
+    }
+
     toState(mode = 'snapshot') {
         return Building.stateContract.capture(this, mode);
     }

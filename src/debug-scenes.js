@@ -1882,8 +1882,8 @@ function placeLine(sim, side, type, count, center, dir, spacing) {
             center.x - dir.y * across,
             center.y + dir.x * across,
         );
-        RollingBody.aim(unit, dir.x, dir.y);
-        UnitBreathAttack.aim(unit, dir.x, dir.y);
+        unit.aimRollingBody?.(dir.x, dir.y);
+        unit.aimBreath?.(dir.x, dir.y);
     }
     return SimScene.blockSpacing(sim, [type]);
 }
@@ -3305,7 +3305,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                     center.x - facing.x * behind - facing.y * across,
                     center.y - facing.y * behind + facing.x * across,
                 );
-                RollingBody.aim(coconut, facing.x, facing.y);
+                coconut.aimRollingBody?.(facing.x, facing.y);
             }
         const breath = breathProbe(sim, types),
             chain = chainProbe(sim, types);
@@ -4771,8 +4771,7 @@ export function createDebugScenes({ createRenderer, createScenario, FramePresent
                 if (thrown >= count || sim.tick + 1 !== first + thrown * every) return;
                 thrown++;
                 if (roller) {
-                    RollingBody.aim(
-                        sim.spawnUnit(0, roller, at.x, at.y),
+                    sim.spawnUnit(0, roller, at.x, at.y).aimRollingBody?.(
                         (to.x - at.x) / Math.hypot(to.x - at.x, to.y - at.y),
                         (to.y - at.y) / Math.hypot(to.x - at.x, to.y - at.y),
                     );

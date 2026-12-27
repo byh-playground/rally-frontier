@@ -61,10 +61,6 @@ export class HeroBowling {
         return { gauge: 0, action: null, ballId: null };
     }
 
-    static endSortie(unit) {
-        if (unit.heroBowl) unit.heroBowl = this.initialState();
-    }
-
     static busy(unit) {
         return !!unit.heroBowl?.action;
     }
@@ -72,190 +68,6 @@ export class HeroBowling {
     // On its feet and settled: it can bowl or dash.
     static canAct(sim, unit) {
         return UnitMotion.canCommit(unit, sim.tick);
-    }
-
-    // The basic attack: a melee hit that fills the gauge, or, with the gauge full, the delivery. Returns what the
-    // hit's applyDamage did.
-    static basic(sim, unit, target, isBuilding, damage) {
-        const spec = this.declared(unit.type),
-            state = unit.heroBowl,
-            full = spec.every - 1;
-        if (state.gauge >= full) {
-            const dx = target.x - unit.x,
-                dy = target.y - unit.y,
-                length = fixedMath.sqrt(dx * dx + dy * dy) || 1,
-                delivery = {
-                    ball: spec.ball,
-                    chain: 0,
-                    dx: dx / length,
-                    dy: dy / length,
-                    spendsGauge: true,
-                };
-            // With nothing a ball would strike it keeps hitting by hand and holds the gauge.
-            if (this.offer(sim, unit, spec.windupMs, delivery)) return null;
-        }
-        // The soldiers this one attack finishes: the struck one and, with `basicSplash`, those around it.
-        const splash = UnitDefinition.get(unit.type).basicSplash,
-            before = unit.heroGrowth?.kills ?? 0;
-        let winner = null;
-        if (splash && !isBuilding) BasicSplash.hit(sim, unit, target, splash, damage);
-        else
-            winner = sim.applyDamage(unit.side, unit.type, target, isBuilding, damage, unit.id, {
-                damageClass: UnitDefinition.damageClass(unit.type),
-            });
-        if (!unit.alive) return winner;
-        const killed = (unit.heroGrowth?.kills ?? 0) - before,
-            perKill = HeroGrowth.unlocked(unit, 'bowlGauge')?.killGauge ?? 0;
-        state.gauge = Math.min(full, state.gauge + 1 + killed * perKill);
-        return winner;
-    }
-
-    // The hero just came out of its shell: the opening delivery, toward the enemy base.
-    static open(sim, unit) {
-        const home = HeroLandingStrike.homeDirection(sim, unit.side, unit.x, unit.y),
-            spec = this.declared(unit.type);
-        this.offer(sim, unit, spec.windupMs, {
-            ball: spec.ball,
-            chain: 0,
-            dx: -home.dx,
-            dy: -home.dy,
-            forward: true,
-        });
-    }
-
-    // The automatic strike's delivery (HeroUltimate spinBall).
-    static spinBall(sim, unit, spec, dx, dy) {
-        return this.offer(sim, unit, spec.windupMs, { ball: spec.ball, chain: -1, dx, dy });
-    }
-
-    // Starts the delivery's windup if some throw of it would hit something now; tells whether it did.
-    static offer(sim, unit, windupMs, delivery) {
-        const choice = BowlingAim.choose(sim, this.throwing(sim, unit, delivery));
-        if (!choice.score && !choice.building) return false;
-        this.start(sim, unit, 'windup', windupMs, delivery);
-        return true;
-    }
-
-    // The delivery as BowlingAim reads it: from this body, each direction's ball leaving the hand its own way.
-    static throwing(sim, unit, delivery) {
-        const { ball, chain, dx, dy, forward = false, minSpin = 0 } = delivery;
-        return {
-            kind: ball,
-            side: unit.side,
-            x: unit.x,
-            y: unit.y,
-            origin: (x, y) => this.releasePoint(sim, unit, ball, x, y),
-            fallbackX: dx,
-            fallbackY: dy,
-            forward,
-            spins: chain < 0 ? HARD_SPINS : undefined,
-            minSpin,
-            ...this.boost(unit, chain),
-        };
-    }
-
-    static start(sim, unit, phase, ms, delivery) {
-        if (phase === 'dash') UnitMotion.clearShove(unit);
-        const { ball, chain, dx, dy } = delivery,
-            { forward = false, spendsGauge = false, minSpin = 0 } = delivery;
-        unit.heroBowl.action = {
-            phase,
-            startTick: sim.tick,
-            endTick: sim.tick + HeroBowling.ticks(sim, ms),
-            ball,
-            chain,
-            dx,
-            dy,
-            spin: 0,
-            forward,
-            spendsGauge,
-            minSpin,
-            bursts: 0,
-        };
-        unit.combat.cancelWindup();
-        unit.constructionWork = null;
-        sim.events.push({
-            type: 'heroBowlStart',
-            side: unit.side,
-            sourceId: unit.id,
-            unit: unit.type,
-            phase,
-            chain,
-            kind: ball,
-            x: unit.x,
-            y: unit.y,
-        });
-    }
-
-    static next(sim, action, phase, ms) {
-        action.phase = phase;
-        action.startTick = sim.tick;
-        action.endTick = sim.tick + HeroBowling.ticks(sim, ms);
-    }
-
-    // Once per tick for the deployed hero, before the balls move.
-    static advance(sim, unit, hero) {
-        const state = unit.heroBowl;
-        if (!state || !unit.alive) return;
-        const action = state.action;
-        if (hero.mode !== 'advance') {
-            state.action = null;
-            return;
-        }
-        if (!this.canAct(sim, unit)) {
-            this.interrupt(sim, unit, state);
-            return;
-        }
-        if (action?.phase === 'held') {
-            // On its feet again: the delivery it owes, from the windup.
-            const ms =
-                action.chain < 0
-                    ? HeroGrowth.unlocked(unit, 'ultimate').spinBall.windupMs
-                    : this.declared(unit.type).windupMs;
-            this.next(sim, action, 'windup', ms);
-            return;
-        }
-        if (!action) {
-            this.recover(sim, unit, state);
-            return;
-        }
-        if (action.phase === 'dash' || action.phase === 'dashRest') {
-            this.dash(sim, unit, state, action);
-            return;
-        }
-        if (sim.tick < action.endTick) return;
-        const spec = this.declared(unit.type);
-        if (action.phase === 'windup' || action.phase === 'pickup') {
-            if (this.aim(sim, unit, action)) this.next(sim, action, 'swing', spec.swingMs);
-            else state.action = null;
-        } else if (action.phase === 'swing') {
-            if (this.release(sim, unit, state, action))
-                this.next(sim, action, 'follow', spec.followMs);
-            else state.action = null;
-        } else state.action = null;
-    }
-
-    // Knocked off its feet: a delivery whose ball has not left waits (`held`), a dash leaves its ball lying a while
-    // longer, and nothing else is lost.
-    static interrupt(sim, unit, state) {
-        const action = state.action;
-        if (!action) return;
-        const { phase } = action;
-        if (phase === 'held') {
-            if (sim.tick >= action.endTick) state.action = null;
-        } else if (phase === 'windup' || phase === 'swing' || phase === 'pickup') {
-            this.next(sim, action, 'held', this.declared(unit.type).holdMs);
-        } else {
-            if (phase !== 'follow') {
-                const ball = this.ball(sim, state.ballId);
-                if (ball)
-                    ball.endTick = Math.max(
-                        ball.endTick,
-                        sim.tick + HeroBowling.ticks(sim, BowlingBall.spec(ball.kind).restMs),
-                    );
-            }
-            state.action = null;
-        }
     }
 
     // The n-th recovered throw's speed and hook multipliers.
@@ -281,47 +93,6 @@ export class HeroBowling {
     }
 
     // The direction and hook, chosen as the swing starts (the pose faces them). False: nothing would be hit.
-    static aim(sim, unit, action) {
-        const choice = BowlingAim.choose(sim, this.throwing(sim, unit, action));
-        if (!choice.score && !choice.building) return false;
-        action.dx = choice.dx;
-        action.dy = choice.dy;
-        action.spin = choice.spin;
-        return true;
-    }
-
-    // The ball leaves the hand, along the posed throw while that still hits, else re-aimed. False: no ball left.
-    static release(sim, unit, state, action) {
-        const throwing = this.throwing(sim, unit, action);
-        if (
-            !BowlingAim.strikes(sim, throwing, action.dx, action.dy, action.spin) &&
-            !this.aim(sim, unit, action)
-        )
-            return false;
-        const from = this.releasePoint(sim, unit, action.ball, action.dx, action.dy),
-            boost = this.boost(unit, action.chain),
-            ball = BowlingBall.throw(sim, {
-                kind: action.ball,
-                side: unit.side,
-                sourceId: unit.id,
-                sourceType: unit.type,
-                x: from.x,
-                y: from.y,
-                dx: action.dx,
-                dy: action.dy,
-                spin: action.spin,
-                speedScale: boost.speedScale,
-                chain: action.chain,
-            });
-        if (action.spendsGauge) state.gauge = 0;
-        if (action.chain >= 0) state.ballId = ball.id;
-        else {
-            // The automatic strike's recharge starts as its ball leaves (HeroUltimate spinBall).
-            const { cooldownMs } = HeroGrowth.unlocked(unit, 'ultimate');
-            unit.heroUltimate.readyTick = sim.tick + sim.time.ceilTicks(cooldownMs);
-        }
-        return true;
-    }
 
     static ball(sim, id) {
         const balls = sim.bowling?.balls;
@@ -331,36 +102,6 @@ export class HeroBowling {
 
     static pickupDistance(sim, unit, ball) {
         return sim.unitRadius(unit) + BowlingBall.spec(ball.kind).radius + PICKUP_GAP;
-    }
-
-    // Idle: its last ball has stopped within reach and may still be thrown again: the dashes begin.
-    static recover(sim, unit, state) {
-        if (state.ballId === null) return;
-        const spec = HeroGrowth.unlocked(unit, 'recovery'),
-            ball = this.ball(sim, state.ballId);
-        if (!spec || !ball) {
-            state.ballId = null;
-            return;
-        }
-        if (ball.mode !== 'rest') return;
-        const dx = ball.x - unit.x,
-            dy = ball.y - unit.y,
-            distance = fixedMath.sqrt(dx * dx + dy * dy);
-        if (ball.chain >= spec.chain) {
-            state.ballId = null;
-            return;
-        }
-        // Out of reach or nobody to bowl at for now: it may still go while the ball lies there.
-        if (distance > spec.reach || !this.enemyNear(sim, unit, spec.enemyWithin)) return;
-        this.start(sim, unit, 'dash', spec.dashMs, {
-            ball: ball.kind,
-            chain: ball.chain + 1,
-            dx: distance ? dx / distance : 0,
-            dy: distance ? dy / distance : -1,
-            minSpin: Math.abs(ball.spin),
-        });
-        this.burst(sim, unit, state.action);
-        this.dash(sim, unit, state, state.action);
     }
 
     // Is a visible enemy soldier on the ground (one a ball can strike) within `radius` of the hero?
@@ -380,98 +121,6 @@ export class HeroBowling {
                 return true;
         }
         return false;
-    }
-
-    static burst(sim, unit, action) {
-        action.bursts++;
-        sim.events.push({
-            type: 'heroBowlDash',
-            side: unit.side,
-            sourceId: unit.id,
-            unit: unit.type,
-            x: unit.x,
-            y: unit.y,
-            bursts: action.bursts,
-            chain: action.chain,
-        });
-    }
-
-    static giveUp(state) {
-        state.action = null;
-        state.ballId = null;
-    }
-
-    static dash(sim, unit, state, action) {
-        const spec = HeroGrowth.unlocked(unit, 'recovery'),
-            ball = this.ball(sim, state.ballId);
-        if (!spec || !ball) {
-            this.giveUp(state);
-            return;
-        }
-        // The claimed ball waits for its thrower.
-        ball.endTick = Math.max(
-            ball.endTick,
-            sim.tick + HeroBowling.ticks(sim, spec.dashMs + spec.restMs) + 1,
-        );
-        if (action.phase === 'dashRest') {
-            if (sim.tick < action.endTick) return;
-            if (action.bursts >= MAX_BURSTS) {
-                this.giveUp(state);
-                return;
-            }
-            UnitMotion.clearShove(unit);
-            this.next(sim, action, 'dash', spec.dashMs);
-            this.burst(sim, unit, action);
-        } else if (sim.tick >= action.endTick) {
-            this.next(sim, action, 'dashRest', spec.restMs);
-            return;
-        }
-        const reach = this.pickupDistance(sim, unit, ball),
-            bx = ball.x - unit.x,
-            by = ball.y - unit.y,
-            distance = fixedMath.sqrt(bx * bx + by * by);
-        if (distance <= reach) {
-            this.pickup(sim, unit, state, action, ball, spec);
-            return;
-        }
-        const dash = sim.navigation.dashToward(
-            unit,
-            NavigationGoal.range(ball.x, ball.y, reach - PICKUP_GAP / 2, 0, true, true),
-            spec.dashSpeed,
-            distance - reach + PICKUP_GAP / 2,
-            { startTick: action.startTick, durationMs: spec.dashMs },
-        );
-        if (!dash) {
-            this.giveUp(state);
-            return;
-        }
-        const { dx, dy, step, travel } = dash;
-        action.dx = dx;
-        action.dy = dy;
-        const left = fixedMath.sqrt((ball.x - unit.x) ** 2 + (ball.y - unit.y) ** 2);
-        if (left <= reach) this.pickup(sim, unit, state, action, ball, spec);
-        else if (travel < Math.min(STUCK, step)) this.giveUp(state);
-    }
-
-    static pickup(sim, unit, state, action, ball, spec) {
-        const balls = sim.bowling.balls,
-            dx = ball.x - unit.x,
-            dy = ball.y - unit.y,
-            length = fixedMath.sqrt(dx * dx + dy * dy) || 1;
-        balls.splice(balls.indexOf(ball), 1);
-        state.ballId = null;
-        action.dx = dx / length;
-        action.dy = dy / length;
-        this.next(sim, action, 'pickup', spec.pickupMs);
-        sim.events.push({
-            type: 'bowlingPickup',
-            side: unit.side,
-            sourceId: unit.id,
-            unit: unit.type,
-            x: ball.x,
-            y: ball.y,
-            chain: action.chain,
-        });
     }
 
     static validateState(unit, state) {
@@ -508,3 +157,368 @@ export class HeroBowling {
         if (!valid) throw new Error('게임 snapshot의 영웅 투구 상태가 잘못되었습니다.');
     }
 }
+
+// Live capability transitions; the matching static rules still accept plain snapshot DTOs.
+export const WithBowlingAttack = (Base) =>
+    class BowlingUnit extends Base {
+        endBowlingSortie() {
+            if (this.heroBowl) this.heroBowl = HeroBowling.initialState();
+        }
+
+        // The basic attack: a melee hit that fills the gauge, or, with the gauge full, the delivery. Returns what the
+        // hit's applyDamage did.
+        bowlingBasic(sim, target, isBuilding, damage) {
+            const spec = HeroBowling.declared(this.type),
+                state = this.heroBowl,
+                full = spec.every - 1;
+            if (state.gauge >= full) {
+                const dx = target.x - this.x,
+                    dy = target.y - this.y,
+                    length = fixedMath.sqrt(dx * dx + dy * dy) || 1,
+                    delivery = {
+                        ball: spec.ball,
+                        chain: 0,
+                        dx: dx / length,
+                        dy: dy / length,
+                        spendsGauge: true,
+                    };
+                // With nothing a ball would strike it keeps hitting by hand and holds the gauge.
+                if (this.offerBowling(sim, spec.windupMs, delivery)) return null;
+            }
+            // The soldiers this one attack finishes: the struck one and, with `basicSplash`, those around it.
+            const splash = UnitDefinition.get(this.type).basicSplash,
+                before = this.heroGrowth?.kills ?? 0;
+            let winner = null;
+            if (splash && !isBuilding) BasicSplash.hit(sim, this, target, splash, damage);
+            else
+                winner = sim.applyDamage(
+                    this.side,
+                    this.type,
+                    target,
+                    isBuilding,
+                    damage,
+                    this.id,
+                    {
+                        damageClass: UnitDefinition.damageClass(this.type),
+                    },
+                );
+            if (!this.alive) return winner;
+            const killed = (this.heroGrowth?.kills ?? 0) - before,
+                perKill = HeroGrowth.unlocked(this, 'bowlGauge')?.killGauge ?? 0;
+            state.gauge = Math.min(full, state.gauge + 1 + killed * perKill);
+            return winner;
+        }
+
+        // The hero just came out of its shell: the opening delivery, toward the enemy base.
+        openBowling(sim) {
+            const home = HeroLandingStrike.homeDirection(sim, this.side, this.x, this.y),
+                spec = HeroBowling.declared(this.type);
+            this.offerBowling(sim, spec.windupMs, {
+                ball: spec.ball,
+                chain: 0,
+                dx: -home.dx,
+                dy: -home.dy,
+                forward: true,
+            });
+        }
+
+        // The automatic strike's delivery (HeroUltimate spinBall).
+        spinBowlingBall(sim, spec, dx, dy) {
+            return this.offerBowling(sim, spec.windupMs, { ball: spec.ball, chain: -1, dx, dy });
+        }
+
+        // Starts the delivery's windup if some throw of it would hit something now; tells whether it did.
+        offerBowling(sim, windupMs, delivery) {
+            const choice = BowlingAim.choose(sim, this.beginBowlingThrow(sim, delivery));
+            if (!choice.score && !choice.building) return false;
+            this.startBowling(sim, 'windup', windupMs, delivery);
+            return true;
+        }
+
+        // The delivery as BowlingAim reads it: from this body, each direction's ball leaving the hand its own way.
+        beginBowlingThrow(sim, delivery) {
+            const { ball, chain, dx, dy, forward = false, minSpin = 0 } = delivery;
+            return {
+                kind: ball,
+                side: this.side,
+                x: this.x,
+                y: this.y,
+                origin: (x, y) => HeroBowling.releasePoint(sim, this, ball, x, y),
+                fallbackX: dx,
+                fallbackY: dy,
+                forward,
+                spins: chain < 0 ? HARD_SPINS : undefined,
+                minSpin,
+                ...HeroBowling.boost(this, chain),
+            };
+        }
+
+        startBowling(sim, phase, ms, delivery) {
+            if (phase === 'dash') UnitMotion.clearShove(this);
+            const { ball, chain, dx, dy } = delivery,
+                { forward = false, spendsGauge = false, minSpin = 0 } = delivery;
+            this.heroBowl.action = {
+                phase,
+                startTick: sim.tick,
+                endTick: sim.tick + HeroBowling.ticks(sim, ms),
+                ball,
+                chain,
+                dx,
+                dy,
+                spin: 0,
+                forward,
+                spendsGauge,
+                minSpin,
+                bursts: 0,
+            };
+            this.combat.cancelWindup();
+            this.constructionWork = null;
+            sim.events.push({
+                type: 'heroBowlStart',
+                side: this.side,
+                sourceId: this.id,
+                unit: this.type,
+                phase,
+                chain,
+                kind: ball,
+                x: this.x,
+                y: this.y,
+            });
+        }
+
+        // Once per tick for the deployed hero, before the balls move.
+        advanceBowling(sim, hero) {
+            const state = this.heroBowl;
+            if (!state || !this.alive) return;
+            const action = state.action;
+            if (hero.mode !== 'advance') {
+                state.action = null;
+                return;
+            }
+            if (!HeroBowling.canAct(sim, this)) {
+                this.interruptBowling(sim, state);
+                return;
+            }
+            if (action?.phase === 'held') {
+                // On its feet again: the delivery it owes, from the windup.
+                const ms =
+                    action.chain < 0
+                        ? HeroGrowth.unlocked(this, 'ultimate').spinBall.windupMs
+                        : HeroBowling.declared(this.type).windupMs;
+                this.setBowlingPhase(sim, 'windup', ms);
+                return;
+            }
+            if (!action) {
+                this.recoverBowlingBall(sim, state);
+                return;
+            }
+            if (action.phase === 'dash' || action.phase === 'dashRest') {
+                this.dashBowling(sim, state, action);
+                return;
+            }
+            if (sim.tick < action.endTick) return;
+            const spec = HeroBowling.declared(this.type);
+            if (action.phase === 'windup' || action.phase === 'pickup') {
+                if (this.aimBowlingAction(sim, action))
+                    this.setBowlingPhase(sim, 'swing', spec.swingMs);
+                else state.action = null;
+            } else if (action.phase === 'swing') {
+                if (this.releaseBowlingBall(sim, state, action))
+                    this.setBowlingPhase(sim, 'follow', spec.followMs);
+                else state.action = null;
+            } else state.action = null;
+        }
+
+        // Knocked off its feet: a delivery whose ball has not left waits (`held`), a dash leaves its ball lying a while
+        // longer, and nothing else is lost.
+        interruptBowling(sim, state) {
+            const action = state.action;
+            if (!action) return;
+            const { phase } = action;
+            if (phase === 'held') {
+                if (sim.tick >= action.endTick) state.action = null;
+            } else if (phase === 'windup' || phase === 'swing' || phase === 'pickup') {
+                this.setBowlingPhase(sim, 'held', HeroBowling.declared(this.type).holdMs);
+            } else {
+                if (phase !== 'follow') {
+                    const ball = HeroBowling.ball(sim, state.ballId);
+                    if (ball)
+                        ball.endTick = Math.max(
+                            ball.endTick,
+                            sim.tick + HeroBowling.ticks(sim, BowlingBall.spec(ball.kind).restMs),
+                        );
+                }
+                state.action = null;
+            }
+        }
+
+        // The ball leaves the hand, along the posed throw while that still hits, else re-aimed. False: no ball left.
+        releaseBowlingBall(sim, state, action) {
+            const throwing = this.beginBowlingThrow(sim, action);
+            if (
+                !BowlingAim.strikes(sim, throwing, action.dx, action.dy, action.spin) &&
+                !this.aimBowlingAction(sim, action)
+            )
+                return false;
+            const from = HeroBowling.releasePoint(sim, this, action.ball, action.dx, action.dy),
+                boost = HeroBowling.boost(this, action.chain),
+                ball = BowlingBall.throw(sim, {
+                    kind: action.ball,
+                    side: this.side,
+                    sourceId: this.id,
+                    sourceType: this.type,
+                    x: from.x,
+                    y: from.y,
+                    dx: action.dx,
+                    dy: action.dy,
+                    spin: action.spin,
+                    speedScale: boost.speedScale,
+                    chain: action.chain,
+                });
+            if (action.spendsGauge) state.gauge = 0;
+            if (action.chain >= 0) state.ballId = ball.id;
+            else {
+                // The automatic strike's recharge starts as its ball leaves (HeroUltimate spinBall).
+                const { cooldownMs } = HeroGrowth.unlocked(this, 'ultimate');
+                this.heroUltimate.readyTick = sim.tick + sim.time.ceilTicks(cooldownMs);
+            }
+            return true;
+        }
+
+        // Idle: its last ball has stopped within reach and may still be thrown again: the dashes begin.
+        recoverBowlingBall(sim, state) {
+            if (state.ballId === null) return;
+            const spec = HeroGrowth.unlocked(this, 'recovery'),
+                ball = HeroBowling.ball(sim, state.ballId);
+            if (!spec || !ball) {
+                state.ballId = null;
+                return;
+            }
+            if (ball.mode !== 'rest') return;
+            const dx = ball.x - this.x,
+                dy = ball.y - this.y,
+                distance = fixedMath.sqrt(dx * dx + dy * dy);
+            if (ball.chain >= spec.chain) {
+                state.ballId = null;
+                return;
+            }
+            // Out of reach or nobody to bowl at for now: it may still go while the ball lies there.
+            if (distance > spec.reach || !HeroBowling.enemyNear(sim, this, spec.enemyWithin))
+                return;
+            this.startBowling(sim, 'dash', spec.dashMs, {
+                ball: ball.kind,
+                chain: ball.chain + 1,
+                dx: distance ? dx / distance : 0,
+                dy: distance ? dy / distance : -1,
+                minSpin: Math.abs(ball.spin),
+            });
+            this.burstBowling(sim, state.action);
+            this.dashBowling(sim, state, state.action);
+        }
+
+        burstBowling(sim, action) {
+            action.bursts++;
+            sim.events.push({
+                type: 'heroBowlDash',
+                side: this.side,
+                sourceId: this.id,
+                unit: this.type,
+                x: this.x,
+                y: this.y,
+                bursts: action.bursts,
+                chain: action.chain,
+            });
+        }
+
+        dashBowling(sim, state, action) {
+            const spec = HeroGrowth.unlocked(this, 'recovery'),
+                ball = HeroBowling.ball(sim, state.ballId);
+            if (!spec || !ball) {
+                this.abandonBowlingPickup();
+                return;
+            }
+            // The claimed ball waits for its thrower.
+            ball.endTick = Math.max(
+                ball.endTick,
+                sim.tick + HeroBowling.ticks(sim, spec.dashMs + spec.restMs) + 1,
+            );
+            if (action.phase === 'dashRest') {
+                if (sim.tick < action.endTick) return;
+                if (action.bursts >= MAX_BURSTS) {
+                    this.abandonBowlingPickup();
+                    return;
+                }
+                UnitMotion.clearShove(this);
+                this.setBowlingPhase(sim, 'dash', spec.dashMs);
+                this.burstBowling(sim, action);
+            } else if (sim.tick >= action.endTick) {
+                this.setBowlingPhase(sim, 'dashRest', spec.restMs);
+                return;
+            }
+            const reach = HeroBowling.pickupDistance(sim, this, ball),
+                bx = ball.x - this.x,
+                by = ball.y - this.y,
+                distance = fixedMath.sqrt(bx * bx + by * by);
+            if (distance <= reach) {
+                this.pickUpBowlingBall(sim, state, action, ball, spec);
+                return;
+            }
+            const dash = sim.navigation.dashToward(
+                this,
+                NavigationGoal.range(ball.x, ball.y, reach - PICKUP_GAP / 2, 0, true, true),
+                spec.dashSpeed,
+                distance - reach + PICKUP_GAP / 2,
+                { startTick: action.startTick, durationMs: spec.dashMs },
+            );
+            if (!dash) {
+                this.abandonBowlingPickup();
+                return;
+            }
+            const { dx, dy, step, travel } = dash;
+            action.dx = dx;
+            action.dy = dy;
+            const left = fixedMath.sqrt((ball.x - this.x) ** 2 + (ball.y - this.y) ** 2);
+            if (left <= reach) this.pickUpBowlingBall(sim, state, action, ball, spec);
+            else if (travel < Math.min(STUCK, step)) this.abandonBowlingPickup();
+        }
+
+        pickUpBowlingBall(sim, state, action, ball, spec) {
+            const balls = sim.bowling.balls,
+                dx = ball.x - this.x,
+                dy = ball.y - this.y,
+                length = fixedMath.sqrt(dx * dx + dy * dy) || 1;
+            balls.splice(balls.indexOf(ball), 1);
+            state.ballId = null;
+            action.dx = dx / length;
+            action.dy = dy / length;
+            this.setBowlingPhase(sim, 'pickup', spec.pickupMs);
+            sim.events.push({
+                type: 'bowlingPickup',
+                side: this.side,
+                sourceId: this.id,
+                unit: this.type,
+                x: ball.x,
+                y: ball.y,
+                chain: action.chain,
+            });
+        }
+        setBowlingPhase(sim, phase, ms) {
+            const action = this.heroBowl.action;
+            action.phase = phase;
+            action.startTick = sim.tick;
+            action.endTick = sim.tick + HeroBowling.ticks(sim, ms);
+        }
+        abandonBowlingPickup() {
+            const state = this.heroBowl;
+            state.action = null;
+            state.ballId = null;
+        }
+        aimBowlingAction(sim, action) {
+            const choice = BowlingAim.choose(sim, this.beginBowlingThrow(sim, action));
+            if (!choice.score && !choice.building) return false;
+            action.dx = choice.dx;
+            action.dy = choice.dy;
+            action.spin = choice.spin;
+            return true;
+        }
+    };

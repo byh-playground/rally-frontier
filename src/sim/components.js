@@ -141,11 +141,73 @@ class StatusComponent {
     constructor(state = {}) {
         Object.assign(this, StatusComponent.stateContract.create(state));
     }
+    revealTerrainTo(side, until) {
+        const key = side === 0 ? 'terrainRevealUntil0' : 'terrainRevealUntil1';
+        this[key] = Math.max(Number(this[key]) || 0, until);
+    }
+    resetOnMovement() {
+        if (this.timedModifiers)
+            for (const [key, mod] of Object.entries(this.timedModifiers))
+                if (mod?.resetOnMove) delete this.timedModifiers[key];
+    }
+    applyModifier(
+        tick,
+        key,
+        {
+            until = null,
+            durationTicks = 0,
+            movePct = 100,
+            attackSpeedPct = 100,
+            maxStacks = 1,
+            refresh = true,
+            persistent = false,
+            resetOnMove = false,
+        } = {},
+    ) {
+        if (!this.timedModifiers) this.timedModifiers = {};
+        const prev = this.timedModifiers[key];
+        const expire = persistent
+            ? 0
+            : (until ?? tick + Math.max(1, Math.round(durationTicks || 1)));
+        if (prev && (prev.persistent || prev.until > tick)) {
+            if (!prev.persistent) prev.until = refresh ? Math.max(prev.until, expire) : prev.until;
+            prev.persistent = !!(prev.persistent || persistent);
+            prev.resetOnMove = !!(prev.resetOnMove || resetOnMove);
+            prev.stacks = Math.min(maxStacks, Math.max(1, (prev.stacks || 1) + 1));
+            prev.movePct = Math.max(prev.movePct || 100, movePct);
+            prev.attackSpeedPct = Math.max(prev.attackSpeedPct || 100, attackSpeedPct);
+        } else {
+            this.timedModifiers[key] = {
+                until: expire,
+                stacks: 1,
+                movePct,
+                attackSpeedPct,
+                persistent: !!persistent,
+                resetOnMove: !!resetOnMove,
+            };
+        }
+    }
+    modifierPercent(tick, field) {
+        let pct = 100;
+        for (const [key, m] of Object.entries(this.timedModifiers || {})) {
+            if (!m || (!m.persistent && m.until <= tick)) {
+                delete this.timedModifiers[key];
+                continue;
+            }
+            const stacks = Math.max(1, m.stacks || 1);
+            const one = Math.max(100, Number(m[field]) || 100);
+            pct = Math.max(pct, 100 + (one - 100) * stacks);
+        }
+        return pct;
+    }
 }
 class MovementComponent {
     static stateContract = new StateContract({ lastMoveTick: -999999 }, { view: ['lastMoveTick'] });
     constructor(state = {}) {
         Object.assign(this, MovementComponent.stateContract.create(state));
+    }
+    recordMove(tick) {
+        this.lastMoveTick = tick;
     }
 }
 class CombatComponent {

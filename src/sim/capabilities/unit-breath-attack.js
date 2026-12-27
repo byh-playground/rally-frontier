@@ -49,67 +49,9 @@ class UnitBreathAttack {
     static range(unit, d) {
         return d.range + this.length(unit, d.breathAttack) - d.breathAttack.length;
     }
-    // A placed unit (debug and card scenes) starts aiming along its facing.
-    static aim(unit, x, y) {
-        if (unit.breath) this.setAim(unit.breath, x, y);
-    }
-    static setAim(breath, x, y) {
-        const length = fixedMath.sqrt(x * x + y * y);
-        if (!length) return;
-        breath.aimX = Math.round((x / length) * AIM_UNIT);
-        breath.aimY = Math.round((y / length) * AIM_UNIT);
-    }
+
     // Turns the aim toward (dx, dy) by at most one tick's turn; an unset aim takes it at once.
-    static turnToward(sim, breath, spec, dx, dy) {
-        const want2 = dx * dx + dy * dy;
-        if (!want2) return;
-        const ax = breath.aimX,
-            ay = breath.aimY;
-        if (!ax && !ay) {
-            this.setAim(breath, dx, dy);
-            return;
-        }
-        const step = (spec.turnDegreesPerSecond * DEGREE) / sim.tps,
-            c = fixedMath.cos(step),
-            dot = ax * dx + ay * dy;
-        if (dot > 0 && dot >= c * fixedMath.sqrt((ax * ax + ay * ay) * want2)) {
-            this.setAim(breath, dx, dy);
-            return;
-        }
-        // Exactly behind turns counter-clockwise.
-        const s = ax * dy - ay * dx < 0 ? -fixedMath.sin(step) : fixedMath.sin(step);
-        this.setAim(breath, ax * c - ay * s, ax * s + ay * c);
-    }
-    // Not breathing and no target in reach: the aim follows where the unit is heading (a target, or its rally point).
-    static idle(sim, unit, spec, x, y) {
-        this.turnToward(sim, unit.breath, spec, x - unit.x, y - unit.y);
-    }
-    // Is a breath still running this tick (SustainedAttack)? It then stands and keeps breathing (burn) wherever its
-    // target went.
-    static burning(sim, unit) {
-        return unit.sustain.advance(sim);
-    }
-    // A running breath without a target in reach: it keeps burning along its aim, turning toward (x, y) when given.
-    static burn(sim, unit, d, x = null, y = null) {
-        if (x !== null) this.turnToward(sim, unit.breath, d.breathAttack, x - unit.x, y - unit.y);
-        return unit.sustain.takeTick(sim, d.sustain) ? this.pulse(sim, unit, d) : null;
-    }
-    // Knocked off its feet: the breath ends there and its cooldown counts in full from this tick, no turning.
-    static stop(sim, unit, d) {
-        unit.sustain.cut(sim, d.sustain);
-    }
-    // The target is in attack reach: stand and turn toward it. A ready breath starts once the target is inside the
-    // flame and then runs its whole duration; while it waits for its cooldown the unit only turns.
-    static update(sim, unit, target, isBuilding, d) {
-        const sustain = unit.sustain;
-        this.turnToward(sim, unit.breath, d.breathAttack, target.x - unit.x, target.y - unit.y);
-        if (!sustain.advance(sim)) {
-            if (!SustainedAttack.ready(sim, sustain) || !this.touches(sim, unit, target, d))
-                return null;
-            sustain.start(sim, d.sustain, sim.auraAttackSpeedPct(unit));
-        }
-        return sustain.takeTick(sim, d.sustain) ? this.pulse(sim, unit, d) : null;
-    }
+
     // Does `entity`'s body (a circle) touch the flame? Its radius here is its attack reach past the flame's length,
     // so a unit is its body radius and a building its reach envelope; a blocked terrain line never touches.
     static touches(sim, unit, entity, d) {
@@ -166,80 +108,155 @@ class UnitBreathAttack {
             qy = py - ey * t;
         return qx * qx + qy * qy;
     }
-    // One burn: every enemy ground unit and building the flame touches.
-    static pulse(sim, unit, d) {
-        const spec = d.breathAttack,
-            length = this.length(unit, spec),
-            breath = unit.breath,
-            aim = fixedMath.sqrt(breath.aimX * breath.aimX + breath.aimY * breath.aimY),
-            pulse = breath.pulses++,
-            // Fractional building damage carries over the pulses: floor((k + 1)·a·s) - floor(k·a·s).
-            buildingDamage =
-                Math.floor((pulse + 1) * d.atk * spec.buildingDamageScale) -
-                Math.floor(pulse * d.atk * spec.buildingDamageScale);
-        unit.attackPerformed();
-        const event = {
-            type: 'breathPulse',
-            side: unit.side,
-            sourceId: unit.id,
-            x: unit.x + (breath.aimX / aim) * (length / 2),
-            y: unit.y + (breath.aimY / aim) * (length / 2),
-            hits: 0,
-        };
-        sim.events.push(event);
-        let winner = null,
-            hits = 0;
-        const units = sim.nearbyUnits(
-            unit.x,
-            unit.y,
-            length + sim.maxUnitRadius,
-            1 - unit.side,
-            UNIT_QUERY,
-        );
-        for (let k = 0; k < units; k++) {
-            const target = sim.units[UNIT_QUERY.items[k]];
-            if (
-                !target?.alive ||
-                !sim.canTargetUnit(unit.side, target) ||
-                !sim.canAttackEntity(unit.type, target) ||
-                !this.touches(sim, unit, target, d)
-            )
-                continue;
-            sim.applyDamage(unit.side, unit.type, target, false, d.atk, unit.id, HIT);
-            hits++;
-        }
-        if (buildingDamage > 0) {
-            // A building's attack reach scales its size like a body (InteractionGeometry.contact).
-            const buildings = sim.nearbyBuildingIndices(
-                unit.x,
-                unit.y,
-                length + sim.maxBuildingRadius * COLLISION_RADIUS_SCALE,
-                BUILDING_QUERY,
-            );
-            for (let k = 0; k < buildings; k++) {
-                const target = sim.buildings[BUILDING_QUERY.items[k]];
-                if (
-                    !sim.isHostileCombatBuilding(unit.side, target) ||
-                    !sim.canAttackEntity(unit.type, target, true) ||
-                    !this.touches(sim, unit, target, d)
-                )
-                    continue;
-                winner =
-                    sim.applyDamage(
-                        unit.side,
-                        unit.type,
-                        target,
-                        true,
-                        buildingDamage,
-                        unit.id,
-                        HIT,
-                    ) || winner;
-                hits++;
-            }
-        }
-        event.hits = hits;
-        return winner;
-    }
 }
 
 export { UnitBreathAttack };
+
+// Live capability transitions; the matching static rules still accept plain snapshot DTOs.
+export const WithBreathAttack = (Base) =>
+    class BreathingUnit extends Base {
+        // A placed unit (debug and card scenes) starts aiming along its facing.
+        aimBreath(x, y) {
+            if (this.breath) this.setBreathAim(x, y);
+        }
+
+        // Not breathing and no target in reach: the aim follows where the unit is heading (a target, or its rally point).
+        idleBreath(sim, spec, x, y) {
+            this.turnBreathToward(sim, spec, x - this.x, y - this.y);
+        }
+
+        // Is a breath still running this tick (SustainedAttack)? It then stands and keeps breathing (burn) wherever its
+        // target went.
+        advanceBurnClock(sim) {
+            return this.sustain.advance(sim);
+        }
+
+        // A running breath without a target in reach: it keeps burning along its aim, turning toward (x, y) when given.
+        burnAt(sim, d, x = null, y = null) {
+            if (x !== null) this.turnBreathToward(sim, d.breathAttack, x - this.x, y - this.y);
+            return this.sustain.takeTick(sim, d.sustain) ? this.pulseBreath(sim, d) : null;
+        }
+
+        // Knocked off its feet: the breath ends there and its cooldown counts in full from this tick, no turning.
+        stopBreath(sim, d) {
+            this.sustain.cut(sim, d.sustain);
+        }
+
+        // The target is in attack reach: stand and turn toward it. A ready breath starts once the target is inside the
+        // flame and then runs its whole duration; while it waits for its cooldown the unit only turns.
+        advanceBreath(sim, target, isBuilding, d) {
+            const sustain = this.sustain;
+            this.turnBreathToward(sim, d.breathAttack, target.x - this.x, target.y - this.y);
+            if (!sustain.advance(sim)) {
+                if (
+                    !SustainedAttack.ready(sim, sustain) ||
+                    !UnitBreathAttack.touches(sim, this, target, d)
+                )
+                    return null;
+                sustain.start(sim, d.sustain, sim.auraAttackSpeedPct(this));
+            }
+            return sustain.takeTick(sim, d.sustain) ? this.pulseBreath(sim, d) : null;
+        }
+
+        // One burn: every enemy ground unit and building the flame touches.
+        pulseBreath(sim, d) {
+            const spec = d.breathAttack,
+                length = UnitBreathAttack.length(this, spec),
+                breath = this.breath,
+                aim = fixedMath.sqrt(breath.aimX * breath.aimX + breath.aimY * breath.aimY),
+                pulse = breath.pulses++,
+                // Fractional building damage carries over the pulses: floor((k + 1)·a·s) - floor(k·a·s).
+                buildingDamage =
+                    Math.floor((pulse + 1) * d.atk * spec.buildingDamageScale) -
+                    Math.floor(pulse * d.atk * spec.buildingDamageScale);
+            this.attackPerformed();
+            const event = {
+                type: 'breathPulse',
+                side: this.side,
+                sourceId: this.id,
+                x: this.x + (breath.aimX / aim) * (length / 2),
+                y: this.y + (breath.aimY / aim) * (length / 2),
+                hits: 0,
+            };
+            sim.events.push(event);
+            let winner = null,
+                hits = 0;
+            const units = sim.nearbyUnits(
+                this.x,
+                this.y,
+                length + sim.maxUnitRadius,
+                1 - this.side,
+                UNIT_QUERY,
+            );
+            for (let k = 0; k < units; k++) {
+                const target = sim.units[UNIT_QUERY.items[k]];
+                if (
+                    !target?.alive ||
+                    !sim.canTargetUnit(this.side, target) ||
+                    !sim.canAttackEntity(this.type, target) ||
+                    !UnitBreathAttack.touches(sim, this, target, d)
+                )
+                    continue;
+                sim.applyDamage(this.side, this.type, target, false, d.atk, this.id, HIT);
+                hits++;
+            }
+            if (buildingDamage > 0) {
+                // A building's attack reach scales its size like a body (InteractionGeometry.contact).
+                const buildings = sim.nearbyBuildingIndices(
+                    this.x,
+                    this.y,
+                    length + sim.maxBuildingRadius * COLLISION_RADIUS_SCALE,
+                    BUILDING_QUERY,
+                );
+                for (let k = 0; k < buildings; k++) {
+                    const target = sim.buildings[BUILDING_QUERY.items[k]];
+                    if (
+                        !sim.isHostileCombatBuilding(this.side, target) ||
+                        !sim.canAttackEntity(this.type, target, true) ||
+                        !UnitBreathAttack.touches(sim, this, target, d)
+                    )
+                        continue;
+                    winner =
+                        sim.applyDamage(
+                            this.side,
+                            this.type,
+                            target,
+                            true,
+                            buildingDamage,
+                            this.id,
+                            HIT,
+                        ) || winner;
+                    hits++;
+                }
+            }
+            event.hits = hits;
+            return winner;
+        }
+        setBreathAim(x, y) {
+            const length = fixedMath.sqrt(x * x + y * y);
+            if (!length) return;
+            this.breath.aimX = Math.round((x / length) * AIM_UNIT);
+            this.breath.aimY = Math.round((y / length) * AIM_UNIT);
+        }
+        turnBreathToward(sim, spec, dx, dy) {
+            const want2 = dx * dx + dy * dy;
+            if (!want2) return;
+            const breath = this.breath;
+            const ax = breath.aimX,
+                ay = breath.aimY;
+            if (!ax && !ay) {
+                this.setBreathAim(dx, dy);
+                return;
+            }
+            const step = (spec.turnDegreesPerSecond * DEGREE) / sim.tps,
+                c = fixedMath.cos(step),
+                dot = ax * dx + ay * dy;
+            if (dot > 0 && dot >= c * fixedMath.sqrt((ax * ax + ay * ay) * want2)) {
+                this.setBreathAim(dx, dy);
+                return;
+            }
+            // Exactly behind turns counter-clockwise.
+            const s = ax * dy - ay * dx < 0 ? -fixedMath.sin(step) : fixedMath.sin(step);
+            this.setBreathAim(ax * c - ay * s, ax * s + ay * c);
+        }
+    };

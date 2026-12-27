@@ -341,7 +341,7 @@ class UnitMotion {
     }
     // Committed travel takes ownership of motion, as it did before poise.
     static clearShove(unit) {
-        if (unit.impactMotion?.kind === 'shove') unit.impactMotion = null;
+        if (unit.impactMotion?.kind === 'shove') unit.clearImpact();
     }
     // The single source of a body's height: its bottom above the ground under it (FP). The impact motion
     // (knockback, launch, leap) and a flight's altitude lift a body; every body-height reader goes through here.
@@ -417,10 +417,7 @@ class UnitMotion {
         return null;
     }
     commit(u, p) {
-        u.fx = Math.round(p.x * FP);
-        u.fy = Math.round(p.y * FP);
-        u.x = u.fx / FP;
-        u.y = u.fy / FP;
+        u.commitFixedPosition(Math.round(p.x * FP), Math.round(p.y * FP));
         this.navigation.sim.syncUnitSpatial(u);
         return p;
     }
@@ -470,12 +467,10 @@ class UnitMotion {
                 originX,
                 originY,
             );
-            m.vxFP += Math.round((dx * pushPct) / 100);
-            m.vyFP += Math.round((dy * pushPct) / 100);
+            m.pushHorizontal(Math.round((dx * pushPct) / 100), Math.round((dy * pushPct) / 100));
         } else {
-            m.vxFP += dx;
-            m.vyFP += dy;
-            m.vzFP += lift;
+            m.pushHorizontal(dx, dy);
+            m.lift(lift);
             this.markImpact(u, kind, sourceId, originX, originY);
         }
         return m;
@@ -492,11 +487,11 @@ class UnitMotion {
                 this.markShove(u, sourceId, originX, originY);
                 return spec.pushPct;
             }
-            m.vzFP += lift;
+            m.lift(lift);
             this.markImpact(u, 'knockback', sourceId, originX, originY);
-            if (u.spinAttack) UnitSpinAttack.cancel(sim, u);
+            if (u.spinAttack) u.cancelSpin?.(sim);
         } else {
-            m.vzFP += liftFP;
+            m.lift(liftFP);
             this.markImpact(u, 'knockback', sourceId, originX, originY);
         }
         return 100;
@@ -506,35 +501,11 @@ class UnitMotion {
         const sim = this.navigation.sim,
             m = this.impactRecord(u);
         if (!UnitMotion.isGrounded(u) || sim.tick < m.recoverUntilTick) return;
-        Object.assign(m, {
-            kind: 'shove',
-            sourceId,
-            originX,
-            originY,
-            startTick: sim.tick,
-            endTick: sim.tick,
-            recoverUntilTick: sim.tick,
-        });
+        m.shove(sim, sourceId, originX, originY);
     }
     // The unit's impact record, made at rest when it has none.
     impactRecord(u, initialHeightFP = 0) {
-        const tick = this.navigation.sim.tick;
-        return (u.impactMotion ??= {
-            kind: 'knockback',
-            startTick: tick,
-            endTick: tick,
-            recoverUntilTick: tick,
-            heightFP: Math.max(0, Math.round(initialHeightFP)),
-            vzFP: 0,
-            vxFP: 0,
-            vyFP: 0,
-            remainderX: 0,
-            remainderY: 0,
-            remainderZ: 0,
-            originX: u.x,
-            originY: u.y,
-            sourceId: null,
-        });
+        return u.ensureImpact(this.navigation.sim.tick, initialHeightFP);
     }
     // What a change of impact velocity records: who caused it and from where, the flight and recovery window from
     // the current height and vertical speed, and the actions it interrupts.
@@ -547,14 +518,8 @@ class UnitMotion {
                         (m.vzFP / FP) ** 2 + (2 * LaunchImpactRules.gravity * m.heightFP) / FP,
                     )) /
                 LaunchImpactRules.gravity;
-        m.kind = kind;
-        m.sourceId = sourceId;
-        m.originX = originX;
-        m.originY = originY;
-        m.startTick = sim.tick;
-        m.endTick = sim.tick + sim.time.ceilTicks(Math.max(250, Math.round(flightSeconds * 1000)));
-        m.recoverUntilTick = m.endTick + sim.time.ceilTicks(LaunchImpactRules.recoveryMs);
-        if (u.heroRoll) HeroRollAttack.cancel(u);
+        m.beginRecovery(sim, kind, sourceId, originX, originY, flightSeconds);
+        if (u.heroRoll) u.cancelHeroRoll?.();
         if (!UnitMotion.isGrounded(u)) {
             u.combat.cancelWindup();
             u.combat.clearAttackArc();
@@ -564,25 +529,8 @@ class UnitMotion {
         const sim = this.navigation.sim,
             m = u.impactMotion;
         if (!m) return;
-        const flying = m.heightFP > 0 || m.vzFP > 0;
-        if (flying) {
-            const numerator = m.vzFP + (m.remainderZ || 0),
-                step = Math.trunc(numerator / sim.tps);
-            m.remainderZ = numerator - step * sim.tps;
-            m.heightFP = Math.max(0, m.heightFP + step);
-            m.vzFP -= Math.round((LaunchImpactRules.gravity * FP) / sim.tps);
-            if (m.heightFP === 0 && m.vzFP < 0) {
-                m.vzFP = 0;
-                m.remainderZ = 0;
-                m.endTick = sim.tick;
-                m.recoverUntilTick = sim.tick + sim.time.ceilTicks(LaunchImpactRules.recoveryMs);
-                if (u.poise) u.recoverLandingPoise(sim, UnitDefinition.get(u.type).poise);
-            }
-        }
-        if (m.heightFP === 0 && m.vzFP < 0) {
-            m.vzFP = 0;
-            m.remainderZ = 0;
-        }
+        if (m.integrateVertical(sim) && u.poise)
+            u.recoverLandingPoise(sim, UnitDefinition.get(u.type).poise);
     }
     // One tick's contacts. Every body moves in a straight line from its tick start (startX/startY, FP) along this
     // tick's steering plus its impact velocity. In time order: walls, buildings and the map edge always; enemy
@@ -714,16 +662,10 @@ class UnitMotion {
             fy = bodies.y[i],
             m = u.impactMotion;
         if (m) {
-            m.vxFP = bodies.ivx[i];
-            m.vyFP = bodies.ivy[i];
-            m.remainderX = bodies.rx[i];
-            m.remainderY = bodies.ry[i];
+            m.acceptContact(bodies.ivx[i], bodies.ivy[i], bodies.rx[i], bodies.ry[i]);
         }
         if (fx === u.fx && fy === u.fy) return;
-        u.fx = fx;
-        u.fy = fy;
-        u.x = fx / FP;
-        u.y = fy / FP;
+        u.commitFixedPosition(fx, fy);
         this.navigation.sim.syncUnitSpatial(u);
     }
     finishImpulseStep(u) {
@@ -734,10 +676,8 @@ class UnitMotion {
         const drag =
             m.heightFP > 0 || m.vzFP > 0 ? LaunchImpactRules.airDrag : LaunchImpactRules.groundDrag;
         const factor = Math.max(0, 1 - drag / sim.tps);
-        m.vxFP = Math.trunc(m.vxFP * factor);
-        m.vyFP = Math.trunc(m.vyFP * factor);
-        const settled = m.vxFP === 0 && m.vyFP === 0 && m.vzFP === 0 && m.heightFP === 0;
-        if (settled && sim.tick >= m.recoverUntilTick) u.impactMotion = null;
+        const settled = m.applyDrag(factor);
+        if (settled && sim.tick >= m.recoverUntilTick) u.clearImpact();
     }
 }
 
@@ -836,7 +776,7 @@ class TerrainNavigation {
             ).distance;
         if (travel > 0)
             this.motion.commit(unit, { x: unit.x + dx * travel, y: unit.y + dy * travel });
-        unit.movement.lastMoveTick = sim.tick;
+        unit.movement.recordMove(sim.tick);
         return { dx, dy, step, travel };
     }
     traceStraightTravel(x, y, dx, dy, distance, radius, source = this.sim) {

@@ -95,12 +95,6 @@ class CannonRider {
         occupiedMuzzles.add(ride.cannonId);
     }
 
-    // Enemy drops fight before seeking another ride; hops and forward throws can seek immediately.
-    static land(sim, unit, spec, flight = 'enemy') {
-        const delay = flight === 'enemy' ? sim.time.ceilTicks(spec.reboardDelayMs) : 0;
-        unit.cannonRide = this.initialState(sim.tick + delay);
-    }
-
     // Derived from the unit phases. Preserve the index through this tick's claims, and rebuild it
     // if rollback/import replaces the unit list at the same tick.
     static muzzleOwners(sim) {
@@ -342,145 +336,159 @@ class CannonRider {
             y: Math.round(to.y + fixedMath.sin(angle) * gap),
         };
     }
-
-    // The claimed muzzle holds one rider and one locked aim until its preparation is complete.
-    static board(sim, unit, spec, cannon, target) {
-        unit.cannonRide = {
-            phase: 'board',
-            cannonId: cannon.id,
-            launchTick: sim.tick + sim.time.ceilTicks(spec.boardMs),
-            aimX: target.x,
-            aimY: target.y,
-            flight: target.flight,
-        };
-        unit.combat.cancelWindup();
-        unit.constructionWork = null;
-        unit.clearCombatTarget();
-    }
-
-    static launch(sim, unit, cannon, spec) {
-        const ride = unit.cannonRide,
-            level = sim.launchRangeLevel[unit.side],
-            holdMs = Math.round(
-                LaunchRules.holdFor(
-                    fixedMath.hypot(ride.aimX - cannon.x, ride.aimY - cannon.y),
-                    unit.type,
-                    level,
-                ),
-            ),
-            [shot] = LaunchRules.volleyStats(unit.type);
-        sim.fireLaunchShell({
-            side: unit.side,
-            cannonId: cannon.id,
-            type: unit.type,
-            mode: LaunchRules.grain(unit.type).fire.mode,
-            shot: 0,
-            shots: 1,
-            power: LaunchRules.power(holdMs),
-            holdMs,
-            arcDistance: null,
-            x: ride.aimX,
-            y: ride.aimY,
-            count: 1,
-            impact: spec.relaunchImpact ?? shot.impact,
-            buildingImpact: shot.buildingImpact,
-            splash: LaunchRules.grain(unit.type).splash,
-            passengerHp: unit.hp,
-            ride: ride.flight,
-        });
-        // A rider boarded behind this one on the same tick sees the shell that just left.
-        const memo = IN_FLIGHT.get(sim);
-        if (ride.flight === 'enemy' && memo?.tick === sim.tick) memo.ids.add(cannon.id);
-        // The soldier is now the shell's passenger; it lands as a new soldier with the same health.
-        unit.retireForTransport();
-        sim.syncUnitSpatial(unit);
-    }
-
-    // True when the ride took this tick's combat action.
-    static update(sim, unit, spec, sources) {
-        const ride = unit.cannonRide;
-        if (this.occupiesMuzzle(ride)) {
-            const cannon = this.cannonOf(sim, unit);
-            if (!cannon) {
-                unit.cannonRide = this.initialState();
-                return false;
-            }
-            unit.combat.cancelWindup();
-            unit.clearCombatTarget();
-            if (ride.phase === 'wait') {
-                // Aim again after the preceding enemy shot has struck or been intercepted.
-                if (!this.shellInFlight(sim, cannon))
-                    this.board(
-                        sim,
-                        unit,
-                        spec,
-                        cannon,
-                        this.flightTarget(sim, unit, cannon, sources),
-                    );
-            } else if (sim.tick >= ride.launchTick) {
-                if (ride.flight === 'enemy' && this.shellInFlight(sim, cannon))
-                    unit.cannonRide = {
-                        phase: 'wait',
-                        cannonId: ride.cannonId,
-                        aimX: ride.aimX,
-                        aimY: ride.aimY,
-                    };
-                else this.launch(sim, unit, cannon, spec);
-            }
-            return true;
-        }
-
-        if (ride.phase === 'march' && sim.tick < ride.readyTick) return false;
-        const key = this.cannonListKey(sim, unit.side);
-        let cannon = ride.phase === 'return' ? this.cannonOf(sim, unit) : null;
-        // Pick again only when there is no pick yet, the cannon list changed, or the picked cannon is gone.
-        if (ride.listKey !== key || (ride.phase === 'return' && !cannon)) {
-            cannon = this.findCannon(sim, unit, spec);
-            unit.cannonRide = cannon
-                ? { phase: 'return', listKey: key, cannonId: cannon.id }
-                : this.initialState(0, key);
-        }
-        return cannon ? this.walk(sim, unit, spec, cannon, sources) : false;
-    }
-
-    // The way to the cannon drops any fight; a cannon that cannot be reached is given up until the list changes.
-    static walk(sim, unit, spec, cannon, sources) {
-        unit.combat.cancelWindup();
-        unit.constructionWork = null;
-        unit.clearCombatTarget();
-        if (
-            !UnitMotion.isGrounded(unit) ||
-            (unit.impactMotion && sim.tick < unit.impactMotion.recoverUntilTick)
-        )
-            return true;
-        if (this.arrived(sim, unit, cannon)) {
-            const owners = this.muzzleOwners(sim),
-                owner = owners.get(cannon.id);
-            if (
-                owner?.alive &&
-                owner.side === cannon.side &&
-                this.occupiesMuzzle(owner.cannonRide) &&
-                owner.cannonRide.cannonId === cannon.id
-            )
-                return true;
-            this.board(sim, unit, spec, cannon, this.flightTarget(sim, unit, cannon, sources));
-            owners.set(cannon.id, unit);
-            return true;
-        }
-        const { goal } = this.goal(sim, unit, cannon);
-        if (!sim.navigation.nextPoint(unit, goal, 'field')) {
-            unit.cannonRide = this.initialState(0, unit.cannonRide.listKey);
-            return false;
-        }
-        const definition = UnitDefinition.get(unit.type),
-            speed =
-                (definition.speed *
-                    spec.returnSpeedMultiplier *
-                    sim.timedModifierPct(unit, 'movePct')) /
-                100;
-        sim.moveToGoal(unit, goal, speed, { path: 'field' });
-        return true;
-    }
 }
 
 export { CannonRider };
+
+// Live capability transitions; the matching static rules still accept plain snapshot DTOs.
+export const WithCannonRide = (Base) =>
+    class CannonRidingUnit extends Base {
+        // Enemy drops fight before seeking another ride; hops and forward throws can seek immediately.
+        landCannonRide(sim, spec, flight = 'enemy') {
+            const delay = flight === 'enemy' ? sim.time.ceilTicks(spec.reboardDelayMs) : 0;
+            this.cannonRide = CannonRider.initialState(sim.tick + delay);
+        }
+
+        // The claimed muzzle holds one rider and one locked aim until its preparation is complete.
+        boardCannon(sim, spec, cannon, target) {
+            this.cannonRide = {
+                phase: 'board',
+                cannonId: cannon.id,
+                launchTick: sim.tick + sim.time.ceilTicks(spec.boardMs),
+                aimX: target.x,
+                aimY: target.y,
+                flight: target.flight,
+            };
+            this.combat.cancelWindup();
+            this.constructionWork = null;
+            this.clearCombatTarget();
+        }
+
+        launchCannonRide(sim, cannon, spec) {
+            const ride = this.cannonRide,
+                level = sim.launchRangeLevel[this.side],
+                holdMs = Math.round(
+                    LaunchRules.holdFor(
+                        fixedMath.hypot(ride.aimX - cannon.x, ride.aimY - cannon.y),
+                        this.type,
+                        level,
+                    ),
+                ),
+                [shot] = LaunchRules.volleyStats(this.type);
+            sim.fireLaunchShell({
+                side: this.side,
+                cannonId: cannon.id,
+                type: this.type,
+                mode: LaunchRules.grain(this.type).fire.mode,
+                shot: 0,
+                shots: 1,
+                power: LaunchRules.power(holdMs),
+                holdMs,
+                arcDistance: null,
+                x: ride.aimX,
+                y: ride.aimY,
+                count: 1,
+                impact: spec.relaunchImpact ?? shot.impact,
+                buildingImpact: shot.buildingImpact,
+                splash: LaunchRules.grain(this.type).splash,
+                passengerHp: this.hp,
+                ride: ride.flight,
+            });
+            // A rider boarded behind this one on the same tick sees the shell that just left.
+            const memo = IN_FLIGHT.get(sim);
+            if (ride.flight === 'enemy' && memo?.tick === sim.tick) memo.ids.add(cannon.id);
+            // The soldier is now the shell's passenger; it lands as a new soldier with the same health.
+            this.retireForTransport();
+            sim.syncUnitSpatial(this);
+        }
+
+        // True when the ride took this tick's combat action.
+        advanceCannonRide(sim, spec, sources) {
+            const ride = this.cannonRide;
+            if (CannonRider.occupiesMuzzle(ride)) {
+                const cannon = CannonRider.cannonOf(sim, this);
+                if (!cannon) {
+                    this.cannonRide = CannonRider.initialState();
+                    return false;
+                }
+                this.combat.cancelWindup();
+                this.clearCombatTarget();
+                if (ride.phase === 'wait') {
+                    // Aim again after the preceding enemy shot has struck or been intercepted.
+                    if (!CannonRider.shellInFlight(sim, cannon))
+                        this.boardCannon(
+                            sim,
+                            spec,
+                            cannon,
+                            CannonRider.flightTarget(sim, this, cannon, sources),
+                        );
+                } else if (sim.tick >= ride.launchTick) {
+                    if (ride.flight === 'enemy' && CannonRider.shellInFlight(sim, cannon))
+                        this.cannonRide = {
+                            phase: 'wait',
+                            cannonId: ride.cannonId,
+                            aimX: ride.aimX,
+                            aimY: ride.aimY,
+                        };
+                    else this.launchCannonRide(sim, cannon, spec);
+                }
+                return true;
+            }
+
+            if (ride.phase === 'march' && sim.tick < ride.readyTick) return false;
+            const key = CannonRider.cannonListKey(sim, this.side);
+            let cannon = ride.phase === 'return' ? CannonRider.cannonOf(sim, this) : null;
+            // Pick again only when there is no pick yet, the cannon list changed, or the picked cannon is gone.
+            if (ride.listKey !== key || (ride.phase === 'return' && !cannon)) {
+                cannon = CannonRider.findCannon(sim, this, spec);
+                this.cannonRide = cannon
+                    ? { phase: 'return', listKey: key, cannonId: cannon.id }
+                    : CannonRider.initialState(0, key);
+            }
+            return cannon ? this.walkToCannon(sim, spec, cannon, sources) : false;
+        }
+
+        // The way to the cannon drops any fight; a cannon that cannot be reached is given up until the list changes.
+        walkToCannon(sim, spec, cannon, sources) {
+            this.combat.cancelWindup();
+            this.constructionWork = null;
+            this.clearCombatTarget();
+            if (
+                !UnitMotion.isGrounded(this) ||
+                (this.impactMotion && sim.tick < this.impactMotion.recoverUntilTick)
+            )
+                return true;
+            if (CannonRider.arrived(sim, this, cannon)) {
+                const owners = CannonRider.muzzleOwners(sim),
+                    owner = owners.get(cannon.id);
+                if (
+                    owner?.alive &&
+                    owner.side === cannon.side &&
+                    CannonRider.occupiesMuzzle(owner.cannonRide) &&
+                    owner.cannonRide.cannonId === cannon.id
+                )
+                    return true;
+                this.boardCannon(
+                    sim,
+                    spec,
+                    cannon,
+                    CannonRider.flightTarget(sim, this, cannon, sources),
+                );
+                owners.set(cannon.id, this);
+                return true;
+            }
+            const { goal } = CannonRider.goal(sim, this, cannon);
+            if (!sim.navigation.nextPoint(this, goal, 'field')) {
+                this.cannonRide = CannonRider.initialState(0, this.cannonRide.listKey);
+                return false;
+            }
+            const definition = UnitDefinition.get(this.type),
+                speed =
+                    (definition.speed *
+                        spec.returnSpeedMultiplier *
+                        sim.timedModifierPct(this, 'movePct')) /
+                    100;
+            sim.moveToGoal(this, goal, speed, { path: 'field' });
+            return true;
+        }
+    };

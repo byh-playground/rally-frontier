@@ -164,8 +164,7 @@ export class TitleSceneDirection {
                     y: flank.y + Math.sin(angle) * 900,
                 };
                 const heading = TitleSceneDirection.toward(start, flank);
-                RollingBody.aim(
-                    sim.spawnUnit(0, 'coconut', start.x, start.y),
+                sim.spawnUnit(0, 'coconut', start.x, start.y).aimRollingBody?.(
                     heading.x,
                     heading.y,
                 );

@@ -1620,7 +1620,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                 const b = defender(sim, a.x + radius + 5, y, 0),
                     c = defender(sim, a.x + radius + 55, y, 0);
                 for (const u of [b, c])
-                    u.impactMotion = {
+                    u.restoreImpact({
                         kind: 'knockback',
                         startTick: 0,
                         endTick: 100,
@@ -1632,7 +1632,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         originX: u.x,
                         originY: u.y,
                         sourceId: 'existing-rest-state',
-                    };
+                    });
                 const beforeC = [c.x, c.y];
                 sim.navigation.motion.applyImpulse(
                     a,
@@ -1682,7 +1682,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     startB = b.x,
                     speed = 600,
                     dt = 1 / sim.tps;
-                b.impactMotion = {
+                b.restoreImpact({
                     kind: 'knockback',
                     startTick: 0,
                     endTick: 100,
@@ -1694,7 +1694,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     originX: b.x,
                     originY: b.y,
                     sourceId: 'existing-rest-state',
-                };
+                });
                 sim.navigation.motion.applyImpulse(
                     a,
                     { x: speed * sim.mass(a), y: 0, z: 0 },
@@ -1751,7 +1751,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     ];
                 for (const u of units) {
                     u.hp = u.maxHp = 10000;
-                    u.impactMotion = {
+                    u.restoreImpact({
                         kind: 'knockback',
                         startTick: 0,
                         endTick: 100,
@@ -1763,7 +1763,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                         originX: u.x,
                         originY: u.y,
                         sourceId: 'stationary-contact-fixture',
-                    };
+                    });
                 }
                 sim.navigation.motion.applyImpulse(
                     units[0],
@@ -1822,7 +1822,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     pairs = [],
                     rest = (u) => {
                         u.hp = u.maxHp = 10000;
-                        u.impactMotion = {
+                        u.restoreImpact({
                             kind: 'knockback',
                             startTick: 0,
                             endTick: 100,
@@ -1834,7 +1834,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                             originX: u.x,
                             originY: u.y,
                             sourceId: 'fixed-contact-rest',
-                        };
+                        });
                     };
                 for (let i = 0; i < 33; i++) {
                     const px = x - 450 + (i % 6) * 150,
@@ -2106,7 +2106,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     const { sim, x, y } = arena(),
                         victim = defender(sim, x - 5, y);
                     if (bottom)
-                        victim.impactMotion = {
+                        victim.restoreImpact({
                             kind: 'knockback',
                             startTick: 0,
                             endTick: 40,
@@ -2118,7 +2118,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                             originX: victim.x,
                             originY: victim.y,
                             sourceId: 'qa-existing-flight',
-                        };
+                        });
                     shell(sim, x, y, { startX: x - 14, count: 1 });
                     const shot = sim.projectiles.at(-1),
                         projectileHeight = LaunchImpact.projectileHeight(sim, shot, shot.x, shot.y);
@@ -2282,7 +2282,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
             {
                 const { sim, x, y } = arena(),
                     victim = defender(sim, x - 100, y);
-                victim.impactMotion = {
+                victim.restoreImpact({
                     kind: 'knockback',
                     startTick: 0,
                     endTick: 40,
@@ -2294,7 +2294,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     originX: victim.x,
                     originY: victim.y,
                     sourceId: 'qa-existing-flight',
-                };
+                });
                 shell(sim, x, y, { startX: x - 130, type: 'black-bean' });
                 sim.stepSimulation();
                 const impact = sim.events.find((e) => e.type === 'launchImpact'),
@@ -2385,7 +2385,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                     const { sim, x, y } = arena(),
                         victim = defender(sim, x + 30, y);
                     if (bottom)
-                        victim.impactMotion = {
+                        victim.restoreImpact({
                             kind: 'knockback',
                             startTick: 0,
                             endTick: 40,
@@ -2397,7 +2397,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
                             originX: victim.x,
                             originY: victim.y,
                             sourceId: 'qa-existing-flight',
-                        };
+                        });
                     const hp = victim.hp;
                     shell(sim, x, y, { count: 1 });
                     sim.stepSimulation();

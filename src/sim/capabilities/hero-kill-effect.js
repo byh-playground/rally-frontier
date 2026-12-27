@@ -16,10 +16,8 @@ export class HeroKillEffect {
         const spec = HeroGrowth.unlocked(hero, 'killEffect');
         if (!spec) return;
         const heal = spec.heal ? hero.recoverHealth(spec.heal) : null;
-        const charged = !!spec.fillCombo && FruitHeroAttack.fillCombo(hero);
-        const bounceTargetId = spec.bounce
-            ? FruitHeroAttack.bounce(sim, hero, target, spec.bounce)
-            : null;
+        const charged = !!spec.fillCombo && hero.fillFruitCombo?.();
+        const bounceTargetId = spec.bounce ? hero.bounceFruit(sim, target, spec.bounce) : null;
         sim.events.push({
             type: 'heroKillEffect',
             side: hero.side,

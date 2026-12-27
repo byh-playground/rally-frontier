@@ -609,21 +609,7 @@ class StrategySim {
         const side = target.side;
         if (side !== 0 && side !== 1) return false;
         const until = this.tick + this.time.ceilTicks(TERRAIN_ATTACK_REVEAL_MS);
-        if (ctx.source instanceof Unit)
-            ctx.source.status[side === 0 ? 'terrainRevealUntil0' : 'terrainRevealUntil1'] =
-                Math.max(
-                    Number(
-                        ctx.source.status[
-                            side === 0 ? 'terrainRevealUntil0' : 'terrainRevealUntil1'
-                        ],
-                    ) || 0,
-                    until,
-                );
-        else
-            ctx.source[side === 0 ? 'terrainRevealUntil0' : 'terrainRevealUntil1'] = Math.max(
-                Number(ctx.source[side === 0 ? 'terrainRevealUntil0' : 'terrainRevealUntil1']) || 0,
-                until,
-            );
+        ctx.source.revealTerrainTo(side, until);
         this.events.push({
             type: 'terrainAttackReveal',
             side,
@@ -1143,7 +1129,7 @@ class StrategySim {
             alive: true,
         });
         if (d.growsCannon) ForwardCannon.plant(this, u, d.growsCannon);
-        if (d.cannonRider) CannonRider.land(this, u, d.cannonRider);
+        if (d.cannonRider) u.landCannonRide(this, d.cannonRider);
         this.giveCampaignUpgrade(u);
         // A blighted stage's enemy is created blighted (Blight): only in a stage that declares it.
         Blight.mark(this, u);
@@ -1167,7 +1153,7 @@ class StrategySim {
         // Campaign upgrade `chainLinks`: its chain is created with more links (UnitChainAttack.links).
         const chainLinks =
             d.chainAttack && CampaignUpgrades.effect(this, u.side, u.type, 'chainLinks');
-        if (chainLinks) u.chain = UnitChainAttack.initialState(chainLinks);
+        if (chainLinks) u.resetChain(chainLinks);
     }
     // A living soldier joins `side` where it stands (Blight.convert): its id, health, place and motion stay.
     // Everything that named its old enemies or served its old side ends here, so from the next thing it does it is
@@ -1189,17 +1175,17 @@ class StrategySim {
         u.clearCombatTarget();
         u.combat.cancelWindup();
         u.combat.clearBurst();
-        if (d.spinAttack) UnitSpinAttack.cancel(this, u);
+        if (d.spinAttack) u.cancelSpin?.(this);
         if (d.burstAttack) UnitBurstAttack.cancel(this, u, d);
-        if (d.breathAttack) UnitBreathAttack.stop(this, u, d);
-        if (d.chainAttack) UnitChainAttack.stop(this, u, d);
+        if (d.breathAttack) u.stopBreath(this, d);
+        if (d.chainAttack) u.stopChain(this, d);
         if (d.contactMelee) u.clearContactAttack();
         if (d.leapAttack) u.leapAttack = { phase: 'ready', cooldownUntil: 0 };
         // What it was doing for its old side: a construction job, a muzzle it held, a cannon it rode, its post.
         u.constructionWork = null;
         delete u.harvestJob;
         if (d.stickyCling) u.releaseCling();
-        if (d.cannonRider) CannonRider.land(this, u, d.cannonRider);
+        if (d.cannonRider) u.landCannonRide(this, d.cannonRider);
         delete u.holdPost;
         if (u.launchHoldPointId) u.launchHoldPointId = null;
         delete u.campaignUpgrade;
@@ -1209,7 +1195,7 @@ class StrategySim {
         for (const shot of this.unitLobProjectiles) if (shot.sourceId === u.id) shot.side = side;
         u.side = side;
         // Its chain is made again with the links of the side it joins (the Definition's, or that side's upgrade).
-        if (d.chainAttack) u.chain = UnitChainAttack.initialState(d.chainAttack);
+        if (d.chainAttack) u.resetChain(d.chainAttack);
         this.giveCampaignUpgrade(u);
         // A soldier that grows a cannon (potato) roots again, for the side it joined.
         if (d.growsCannon) ForwardCannon.plant(this, u, d.growsCannon);
@@ -1778,10 +1764,8 @@ class StrategySim {
         this.navigation.motion.move(u, u.x + vx, u.y + vy, 'steer');
         const moved = u.fx !== oldX || u.fy !== oldY;
         if (moved) {
-            u.movement.lastMoveTick = this.tick;
-            if (u.status.timedModifiers)
-                for (const [key, mod] of Object.entries(u.status.timedModifiers))
-                    if (mod?.resetOnMove) delete u.status.timedModifiers[key];
+            u.movement.recordMove(this.tick);
+            u.status.resetOnMovement();
         }
         return moved;
     }
@@ -2087,7 +2071,7 @@ class StrategySim {
     ) {
         if (!target || target.alive === false) return null;
 
-        if (UnitDefinition.get(target.type)?.spinAttack) UnitSpinAttack.cancel(this, target);
+        if (UnitDefinition.get(target.type)?.spinAttack) target.cancelSpin?.(this);
         target.markDefeated();
         target.dropFlightOnDeath?.(this);
         HeroDeployment.unitDied(this, target);
@@ -2384,55 +2368,11 @@ class StrategySim {
         }
         return result;
     }
-    setTimedModifier(
-        u,
-        key,
-        {
-            until = null,
-            durationTicks = 0,
-            movePct = 100,
-            attackSpeedPct = 100,
-            maxStacks = 1,
-            refresh = true,
-            persistent = false,
-            resetOnMove = false,
-        } = {},
-    ) {
-        if (!u) return;
-        if (!u.status.timedModifiers) u.status.timedModifiers = {};
-        const prev = u.status.timedModifiers[key];
-        const expire = persistent
-            ? 0
-            : (until ?? this.tick + Math.max(1, Math.round(durationTicks || 1)));
-        if (prev && (prev.persistent || prev.until > this.tick)) {
-            if (!prev.persistent) prev.until = refresh ? Math.max(prev.until, expire) : prev.until;
-            prev.persistent = !!(prev.persistent || persistent);
-            prev.resetOnMove = !!(prev.resetOnMove || resetOnMove);
-            prev.stacks = Math.min(maxStacks, Math.max(1, (prev.stacks || 1) + 1));
-            prev.movePct = Math.max(prev.movePct || 100, movePct);
-            prev.attackSpeedPct = Math.max(prev.attackSpeedPct || 100, attackSpeedPct);
-        } else {
-            u.status.timedModifiers[key] = {
-                until: expire,
-                stacks: 1,
-                movePct,
-                attackSpeedPct,
-                persistent: !!persistent,
-                resetOnMove: !!resetOnMove,
-            };
-        }
+    setTimedModifier(u, key, settings) {
+        if (u) u.status.applyModifier(this.tick, key, settings);
     }
     timedModifierPct(u, field) {
-        let pct = 100;
-        for (const [key, m] of Object.entries(u?.status.timedModifiers || {})) {
-            if (!m || (!m.persistent && m.until <= this.tick)) {
-                delete u.status.timedModifiers[key];
-                continue;
-            }
-            const stacks = Math.max(1, m.stacks || 1);
-            const one = Math.max(100, Number(m[field]) || 100);
-            pct = Math.max(pct, 100 + (one - 100) * stacks);
-        }
+        let pct = u ? u.status.modifierPercent(this.tick, field) : 100;
         // A hero's ally aura (HeroAllyAura movePct) and the blight's own field (BlightField) each count as one more
         // move speed modifier.
         if (field === 'movePct')
@@ -2603,7 +2543,7 @@ class StrategySim {
             return null;
         }
         if (d.rolling) {
-            RollingBody.step(this, u, vision[u.side]);
+            u.driveRollingBody(this, vision[u.side]);
             return null;
         }
         this.tickAttackTimers(u);
@@ -2620,18 +2560,18 @@ class StrategySim {
         if (
             d.cannonRider &&
             !u.harvestJob &&
-            CannonRider.update(this, u, d.cannonRider, vision[u.side])
+            u.advanceCannonRide(this, d.cannonRider, vision[u.side])
         )
             return null;
         // A soldier that retreats to a blight root (FieldRetreat) does not fight meanwhile.
         if (d.retreat && FieldRetreat.move(this, u, d)) return null;
         if (HeroDeployment.moveReturningUnit(this, u, d)) {
-            UnitSpinAttack.cancel(this, u);
+            u.cancelSpin?.(this);
             return null;
         }
         // A boss inside a cannon's range with nobody in front of it walks out (BlightBoss `advance`).
         if (this.blightBoss && BlightBoss.leaves(this, u)) {
-            UnitSpinAttack.cancel(this, u);
+            u.cancelSpin?.(this);
             u.combat.cancelWindup();
             u.clearCombatTarget();
             const place = this.rules.campaign.boss;
@@ -2652,7 +2592,7 @@ class StrategySim {
         const site = d.construction ? this.constructionSite(u) : null;
         const activeSite = site?.construction ? site : null;
         if (d.spinAttack) {
-            const spin = UnitSpinAttack.update(this, u, d);
+            const spin = u.advanceSpin(this, d);
             if (spin.active) {
                 if (!activeSite) u.constructionWork = null;
                 return spin.winner;
@@ -2660,8 +2600,8 @@ class StrategySim {
         }
         if (!UnitMotion.isGrounded(u)) {
             if (d.burstAttack) UnitBurstAttack.cancel(this, u, d);
-            if (d.breathAttack) UnitBreathAttack.stop(this, u, d);
-            if (d.chainAttack) UnitChainAttack.stop(this, u, d);
+            if (d.breathAttack) u.stopBreath(this, d);
+            if (d.chainAttack) u.stopChain(this, d);
             if (!activeSite) u.constructionWork = null;
             else if (u.constructionWork.cycleStartedAtTick !== null) {
                 const work = u.constructionWork;
@@ -2676,9 +2616,9 @@ class StrategySim {
             if (burst.active) return burst.winner;
         }
         // A running chain channel stands and keeps (and re-makes) its links until its time is up.
-        if (d.chainAttack && UnitChainAttack.channeling(this, u)) {
+        if (d.chainAttack && u.advanceChainClock(this)) {
             if (!activeSite) u.constructionWork = null;
-            return UnitChainAttack.channel(this, u, d, vision[u.side]);
+            return u.channelChain(this, d, vision[u.side]);
         }
 
         const attackRange = this.basicAttackRange(u);
@@ -2777,7 +2717,7 @@ class StrategySim {
             if (air) {
                 u.constructionWork = null;
                 u.selectCombatTarget(air.id);
-                return UnitChainAttack.update(this, u, air, false, d, vision[u.side]);
+                return u.advanceChain(this, air, false, d, vision[u.side]);
             }
         }
 
@@ -2794,12 +2734,11 @@ class StrategySim {
             if (d.contactMelee) u.cancelContactCharge();
             u.clearCombatTarget();
             // A running breath (a sustained attack) burns out its time where it stands, aim held.
-            if (d.breathAttack && UnitBreathAttack.burning(this, u))
-                return UnitBreathAttack.burn(this, u, d);
+            if (d.breathAttack && u.advanceBurnClock(this)) return u.burnAt(this, d);
             if (this.updateConstructionWork(u, d, moveSpeed)) return null;
             if (OutpostHarvest.work(this, u, moveSpeed, pendingHarvestDeliveries)) return null;
             const f = this.unitRallyPoint(u);
-            if (d.breathAttack) UnitBreathAttack.idle(this, u, d.breathAttack, f.x, f.y);
+            if (d.breathAttack) u.idleBreath(this, d.breathAttack, f.x, f.y);
             this.moveToward(u, f.x, f.y, moveSpeed * UpgradeChainCharge.approachScale(this, u));
             return null;
         }
@@ -2817,12 +2756,11 @@ class StrategySim {
             u.combat.cancelWindup();
             if (d.contactMelee) u.cancelContactCharge();
             u.clearCombatTarget();
-            if (d.breathAttack && UnitBreathAttack.burning(this, u))
-                return UnitBreathAttack.burn(this, u, d);
+            if (d.breathAttack && u.advanceBurnClock(this)) return u.burnAt(this, d);
             if (!activeSite && OutpostHarvest.work(this, u, moveSpeed, pendingHarvestDeliveries))
                 return null;
             const f = this.unitRallyPoint(u);
-            if (d.breathAttack) UnitBreathAttack.idle(this, u, d.breathAttack, f.x, f.y);
+            if (d.breathAttack) u.idleBreath(this, d.breathAttack, f.x, f.y);
             this.moveToward(u, f.x, f.y, moveSpeed);
             return null;
         }
@@ -2830,10 +2768,10 @@ class StrategySim {
         if (
             d.spinAttack &&
             (!d.spinAttack.rhythm || !found.isBuilding) &&
-            UnitSpinAttack.start(this, u, d, vision[u.side])
+            u.startSpin(this, d, vision[u.side])
         ) {
             u.combat.cancelWindup();
-            return UnitSpinAttack.update(this, u, d).winner;
+            return u.advanceSpin(this, d).winner;
         }
         const dist = fixedMath.hypot(t.x - u.x, t.y - u.y) || 1;
         const max = this.interactionDistance(u, t, 'attack', attackRange);
@@ -2843,9 +2781,8 @@ class StrategySim {
             if (u.combat.windupPending()) u.combat.cancelWindup();
             if (d.contactMelee) u.cancelContactCharge();
             // A running breath stays where it is and turns toward the target it lost.
-            if (d.breathAttack && UnitBreathAttack.burning(this, u))
-                return UnitBreathAttack.burn(this, u, d, t.x, t.y);
-            if (d.breathAttack) UnitBreathAttack.idle(this, u, d.breathAttack, t.x, t.y);
+            if (d.breathAttack && u.advanceBurnClock(this)) return u.burnAt(this, d, t.x, t.y);
+            if (d.breathAttack) u.idleBreath(this, d.breathAttack, t.x, t.y);
             if (
                 !found.isBuilding &&
                 d.leapAttack &&
@@ -2860,10 +2797,9 @@ class StrategySim {
             return null;
         }
         // In reach: it stands and turns; its breath runs on its own sustain timing (SustainedAttack).
-        if (d.breathAttack) return UnitBreathAttack.update(this, u, t, found.isBuilding, d);
+        if (d.breathAttack) return u.advanceBreath(this, t, found.isBuilding, d);
         // In reach: it stands; a ready chain starts on this target (UnitChainAttack).
-        if (d.chainAttack)
-            return UnitChainAttack.update(this, u, t, found.isBuilding, d, vision[u.side]);
+        if (d.chainAttack) return u.advanceChain(this, t, found.isBuilding, d, vision[u.side]);
 
         // A self-destructing body has no attack: in reach it walks on into the body (UnitSelfDestructAttack).
         if (d.selfDestruct) {
@@ -2908,7 +2844,7 @@ class StrategySim {
             );
         this.commitAttackTiming(u, d, cooldown);
         if (u.fruitAttack) {
-            FruitHeroAttack.basic(this, u, t, found.isBuilding);
+            u.throwFruitBasic(this, t, found.isBuilding);
             return null;
         }
         // A deployed hero hits with its level's attack (HeroGrowth.atk), every other unit with its Definition's.
@@ -2929,11 +2865,10 @@ class StrategySim {
             UpgradeDoubleShot.arm(this, u, t, found.isBuilding);
             return null;
         }
-        if (d.bowlingAttack)
-            return HeroBowling.basic(this, u, t, found.isBuilding, Math.floor(atk));
+        if (d.bowlingAttack) return u.bowlingBasic(this, t, found.isBuilding, Math.floor(atk));
         if (d.basicSplash && !found.isBuilding) {
             if (BasicSplash.hit(this, u, t, d.basicSplash, Math.floor(atk)) && d.spinAttack?.rhythm)
-                UnitSpinAttack.countBasic(u, HeroGrowth.spec(u, 'spinAttack').rhythm);
+                u.countSpinBasic(HeroGrowth.spec(u, 'spinAttack').rhythm);
             return null;
         }
         return this.applyDamage(u.side, u.type, t, found.isBuilding, Math.floor(atk), u.id, {
@@ -3333,9 +3268,9 @@ class StrategySim {
                 if (unit && BlightBoss.subdued(unit)) continue;
                 // The level-5 automatic strike checks its trigger and starts before the roll and shots advance.
                 if (unit?.heroUltimate) HeroUltimate.update(this, unit, hero);
-                if (unit?.heroRoll) HeroRollAttack.advance(this, unit);
-                if (unit?.fruitAttack) FruitHeroAttack.update(this, unit);
-                if (unit?.heroBowl) HeroBowling.advance(this, unit, hero);
+                if (unit?.heroRoll) unit.advanceHeroRoll(this);
+                if (unit?.fruitAttack) unit.advanceFruitShots(this);
+                if (unit?.heroBowl) unit.advanceBowling(this, hero);
                 if (unit?.alive && unit.heroPassive) HeroPassive.update(this, unit);
             }
         winner = this.updateProjectiles() || winner;

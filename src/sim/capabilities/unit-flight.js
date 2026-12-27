@@ -178,7 +178,7 @@ export const WithFlight = (Base) =>
             const oldX = this.fx,
                 oldY = this.fy;
             sim.navigation.motion.commit(this, SPOT);
-            if (this.fx !== oldX || this.fy !== oldY) this.movement.lastMoveTick = sim.tick;
+            if (this.fx !== oldX || this.fy !== oldY) this.movement.recordMove(sim.tick);
             return distance <= step;
         }
 

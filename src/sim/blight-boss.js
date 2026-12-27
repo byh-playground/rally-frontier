@@ -429,7 +429,7 @@ export class BlightBoss {
         state.subduedTick = sim.tick;
         unit.clearCombatTarget();
         unit.combat.cancelWindup();
-        if (UnitDefinition.get(unit.type).spinAttack) UnitSpinAttack.cancel(sim, unit);
+        if (UnitDefinition.get(unit.type).spinAttack) unit.cancelSpin?.(sim);
         HeroDeployment.stopAbilities(unit);
         Blight.free(sim, unit);
         unit.subdued = true;

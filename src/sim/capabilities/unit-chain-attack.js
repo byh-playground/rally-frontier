@@ -56,41 +56,7 @@ class UnitChainAttack {
     static capacity(type, spec) {
         return Math.max(spec.links, CampaignUpgrades.declared(type, 'chainLinks')?.links ?? 0);
     }
-    // Is a channel still running this tick? An ended one drops its links.
-    static channeling(sim, unit) {
-        if (unit.sustain.advance(sim)) return true;
-        if (unit.chain.count) this.clear(unit.chain);
-        return false;
-    }
-    static clear(chain) {
-        for (let k = 0; k < chain.count; k++) chain.ids[k] = null;
-        chain.count = 0;
-        chain.building = false;
-    }
-    // Knocked off its feet: the channel ends here, its cooldown counts in full from this tick.
-    static stop(sim, unit, d) {
-        unit.sustain.cut(sim, d.sustain);
-        if (unit.chain.count) this.clear(unit.chain);
-    }
-    // A running channel: it stands, re-checks its links, and damages them on a damage tick.
-    static channel(sim, unit, d, vision) {
-        this.relink(sim, unit, d, vision, true);
-        return unit.sustain.takeTick(sim, d.sustain) ? this.pulse(sim, unit, d) : null;
-    }
-    // `target` (a unit or building in attack reach) is the first link of a ready channel; on cooldown it only stands.
-    static update(sim, unit, target, isBuilding, d, vision) {
-        if (!unit.sustain.advance(sim)) {
-            if (!SustainedAttack.ready(sim, unit.sustain)) return null;
-            unit.sustain.start(sim, d.sustain, sim.auraAttackSpeedPct(unit));
-            const chain = unit.chain;
-            this.clear(chain);
-            chain.ids[0] = target.id;
-            chain.building = !!isBuilding;
-            chain.count = 1;
-            this.fill(sim, unit, d, vision, false);
-        }
-        return this.channel(sim, unit, d, vision);
-    }
+
     static entity(sim, chain, k) {
         const id = chain.ids[k];
         return k === 0 && chain.building ? sim.buildingById.get(id) : sim.unitById.get(id);
@@ -125,33 +91,6 @@ class UnitChainAttack {
             dy = e.y - from.y,
             r = d.chainAttack.bounceRange;
         return dx * dx + dy * dy <= r * r;
-    }
-    // Drops the first link that no longer holds and every one after it, then links again from there.
-    static relink(sim, unit, d, vision, counting) {
-        const chain = unit.chain;
-        for (let k = 0; k < chain.count; k++) {
-            if (this.holds(sim, unit, chain, k, d, vision)) continue;
-            for (let j = k; j < chain.count; j++) chain.ids[j] = null;
-            chain.count = k;
-            if (k === 0) chain.building = false;
-            break;
-        }
-        this.fill(sim, unit, d, vision, counting);
-    }
-    // Adds links until `links` or no enemy is left to reach: a first one in attack reach, then bounces.
-    static fill(sim, unit, d, vision, counting) {
-        const chain = unit.chain,
-            links = this.links(chain);
-        while (chain.count < links) {
-            const next =
-                chain.count === 0
-                    ? this.first(sim, unit, d, vision)
-                    : this.bounce(sim, unit, d, vision);
-            if (!next) return;
-            if (chain.count === 0) chain.building = sim.buildingById.get(next.id) === next;
-            chain.ids[chain.count++] = next.id;
-            if (counting) chain.relinks++;
-        }
     }
     static linked(chain, id) {
         for (let k = 0; k < chain.count; k++) if (chain.ids[k] === id) return true;
@@ -249,44 +188,128 @@ class UnitChainAttack {
         }
         return best;
     }
-    // One damage tick on every link.
-    static pulse(sim, unit, d) {
-        const chain = unit.chain,
-            spec = d.chainAttack,
-            pulse = chain.pulses++,
-            // Fractional building damage carries over the pulses: floor((k + 1)·a·s) - floor(k·a·s).
-            buildingDamage =
-                Math.floor((pulse + 1) * d.atk * spec.buildingDamageScale) -
-                Math.floor(pulse * d.atk * spec.buildingDamageScale);
-        unit.attackPerformed();
-        const first = chain.count ? this.entity(sim, chain, 0) : null;
-        const event = {
-            type: 'chainPulse',
-            side: unit.side,
-            sourceId: unit.id,
-            x: first ? first.x : unit.x,
-            y: first ? first.y : unit.y,
-            hits: 0,
-            air: 0,
-        };
-        sim.events.push(event);
-        let winner = null;
-        for (let k = 0; k < chain.count; k++) {
-            const e = this.entity(sim, chain, k);
-            if (!e || e.alive === false) continue;
-            if (k === 0 && chain.building) {
-                if (buildingDamage <= 0) continue;
-                winner =
-                    sim.applyDamage(unit.side, unit.type, e, true, buildingDamage, unit.id, HIT) ||
-                    winner;
-            } else if (UnitFlight.airborne(e)) {
-                sim.applyDamage(unit.side, unit.type, e, false, d.atk, unit.id, AIR_HIT);
-                event.air++;
-            } else sim.applyDamage(unit.side, unit.type, e, false, d.atk, unit.id, HIT);
-            event.hits++;
-        }
-        return winner;
-    }
 }
 
 export { UnitChainAttack };
+
+// Live capability transitions; the matching static rules still accept plain snapshot DTOs.
+export const WithChainAttack = (Base) =>
+    class ChainAttackingUnit extends Base {
+        // Is a channel still running this tick? An ended one drops its links.
+        advanceChainClock(sim) {
+            if (this.sustain.advance(sim)) return true;
+            if (this.chain.count) this.clearChain();
+            return false;
+        }
+
+        // Knocked off its feet: the channel ends here, its cooldown counts in full from this tick.
+        stopChain(sim, d) {
+            this.sustain.cut(sim, d.sustain);
+            if (this.chain.count) this.clearChain();
+        }
+
+        // A running channel: it stands, re-checks its links, and damages them on a damage tick.
+        channelChain(sim, d, vision) {
+            this.relinkChain(sim, d, vision, true);
+            return this.sustain.takeTick(sim, d.sustain) ? this.pulseChain(sim, d) : null;
+        }
+
+        // `target` (a unit or building in attack reach) is the first link of a ready channel; on cooldown it only stands.
+        advanceChain(sim, target, isBuilding, d, vision) {
+            if (!this.sustain.advance(sim)) {
+                if (!SustainedAttack.ready(sim, this.sustain)) return null;
+                this.sustain.start(sim, d.sustain, sim.auraAttackSpeedPct(this));
+                const chain = this.chain;
+                this.clearChain();
+                chain.ids[0] = target.id;
+                chain.building = !!isBuilding;
+                chain.count = 1;
+                this.fillChain(sim, d, vision, false);
+            }
+            return this.channelChain(sim, d, vision);
+        }
+
+        // Drops the first link that no longer holds and every one after it, then links again from there.
+        relinkChain(sim, d, vision, counting) {
+            const chain = this.chain;
+            for (let k = 0; k < chain.count; k++) {
+                if (UnitChainAttack.holds(sim, this, chain, k, d, vision)) continue;
+                for (let j = k; j < chain.count; j++) chain.ids[j] = null;
+                chain.count = k;
+                if (k === 0) chain.building = false;
+                break;
+            }
+            this.fillChain(sim, d, vision, counting);
+        }
+
+        // Adds links until `links` or no enemy is left to reach: a first one in attack reach, then bounces.
+        fillChain(sim, d, vision, counting) {
+            const chain = this.chain,
+                links = UnitChainAttack.links(chain);
+            while (chain.count < links) {
+                const next =
+                    chain.count === 0
+                        ? UnitChainAttack.first(sim, this, d, vision)
+                        : UnitChainAttack.bounce(sim, this, d, vision);
+                if (!next) return;
+                if (chain.count === 0) chain.building = sim.buildingById.get(next.id) === next;
+                chain.ids[chain.count++] = next.id;
+                if (counting) chain.relinks++;
+            }
+        }
+
+        // One damage tick on every link.
+        pulseChain(sim, d) {
+            const chain = this.chain,
+                spec = d.chainAttack,
+                pulse = chain.pulses++,
+                // Fractional building damage carries over the pulses: floor((k + 1)·a·s) - floor(k·a·s).
+                buildingDamage =
+                    Math.floor((pulse + 1) * d.atk * spec.buildingDamageScale) -
+                    Math.floor(pulse * d.atk * spec.buildingDamageScale);
+            this.attackPerformed();
+            const first = chain.count ? UnitChainAttack.entity(sim, chain, 0) : null;
+            const event = {
+                type: 'chainPulse',
+                side: this.side,
+                sourceId: this.id,
+                x: first ? first.x : this.x,
+                y: first ? first.y : this.y,
+                hits: 0,
+                air: 0,
+            };
+            sim.events.push(event);
+            let winner = null;
+            for (let k = 0; k < chain.count; k++) {
+                const e = UnitChainAttack.entity(sim, chain, k);
+                if (!e || e.alive === false) continue;
+                if (k === 0 && chain.building) {
+                    if (buildingDamage <= 0) continue;
+                    winner =
+                        sim.applyDamage(
+                            this.side,
+                            this.type,
+                            e,
+                            true,
+                            buildingDamage,
+                            this.id,
+                            HIT,
+                        ) || winner;
+                } else if (UnitFlight.airborne(e)) {
+                    sim.applyDamage(this.side, this.type, e, false, d.atk, this.id, AIR_HIT);
+                    event.air++;
+                } else sim.applyDamage(this.side, this.type, e, false, d.atk, this.id, HIT);
+                event.hits++;
+            }
+            return winner;
+        }
+        clearChain() {
+            const chain = this.chain;
+            for (let k = 0; k < chain.count; k++) chain.ids[k] = null;
+            chain.count = 0;
+            chain.building = false;
+        }
+        resetChain(spec) {
+            this.chain = UnitChainAttack.initialState(spec);
+        }
+    };
