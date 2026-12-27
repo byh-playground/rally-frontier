@@ -276,7 +276,7 @@ class LaunchImpact {
             const spot = spots[i],
                 u = sim.spawnUnit(group.side, group.type, spot.x, spot.y);
             UnitResultStats.add(sim.unitResultStats, group.side, group.type, 'deployed');
-            if (group.holdPointId) u.launchHoldPointId = group.holdPointId;
+            if (group.holdPointId) u.holdLandingSite(group.holdPointId);
             if (group.dirX != null)
                 u.aimRollingBody?.(
                     group.dirX,
@@ -423,10 +423,7 @@ class LaunchImpact {
             }
             const u = sim.spawnUnit(group.side, group.type, spot.x, spot.y);
             if (group.rootsAs) {
-                u.rootsAs = group.rootsAs;
-                u.rootSite = group.rootSite;
-                // Fixed where it came down: no shock, blast or body moves it (UnitMotion.locked).
-                if (seated) u.anchored = true;
+                u.seatRootSite(group.rootsAs, group.rootSite, seated);
                 // It roots for the time of the cannon it will be, not the potato's own.
                 u.plantForwardCannon(sim, UnitDefinition.get(u.type).growsCannon);
             }
@@ -438,7 +435,7 @@ class LaunchImpact {
                 u.landCannonRide(sim, UnitDefinition.get(u.type).cannonRider, group.ride);
             }
             if (!HeroDeployment.land(sim, group, u) && group.holdPointId)
-                u.launchHoldPointId = group.holdPointId;
+                u.holdLandingSite(group.holdPointId);
             const fallDamage = this.applyEmergencyDropDamage(group, u);
             this.rush(sim, u, grain);
             const initialHeightFP = Math.max(

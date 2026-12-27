@@ -12,7 +12,7 @@ export class UpgradeFirstStrike {
         if (!state || state.charges <= 0) return 1;
         const spec = CampaignUpgrades.effect(sim, unit.side, unit.type, 'firstStrike');
         if (!spec) return 1;
-        state.charges--;
+        state.spendCharge();
         sim.events.push({
             type: 'upgradeFirstStrike',
             side: unit.side,

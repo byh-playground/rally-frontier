@@ -452,7 +452,7 @@ class StrategySim {
             this.unitSpatial.remove(index);
     }
     addRuntimeUnit(u) {
-        if (!u.behaviorState) u.behaviorState = {};
+        u.initializeBehavior();
         if (this.runtimeIndexTick !== this.tick || !u) return;
         const index = this.units.length - 1;
         this.unitById.set(u.id, u);
@@ -1099,7 +1099,7 @@ class StrategySim {
         const d = UnitDefinition.get(u.type);
         // A campaign upgrade counted per soldier (CampaignUpgrades): only in a match that has it on.
         const upgrade = CampaignUpgrades.soldierState(this, u.side, u.type);
-        if (upgrade) u.campaignUpgrade = upgrade;
+        if (upgrade) u.equipSoldierUpgrade(upgrade);
         // Campaign upgrade `chainLinks`: its chain is created with more links (UnitChainAttack.links).
         const chainLinks =
             d.chainAttack && CampaignUpgrades.effect(this, u.side, u.type, 'chainLinks');
@@ -1130,22 +1130,20 @@ class StrategySim {
         if (d.breathAttack) u.stopBreath(this, d);
         if (d.chainAttack) u.stopChain(this, d);
         if (d.contactMelee) u.clearContactAttack();
-        if (d.leapAttack) u.leapAttack = { phase: 'ready', cooldownUntil: 0 };
+        if (d.leapAttack) u.resetLeapForSide();
         // What it was doing for its old side: a construction job, a muzzle it held, a cannon it rode, its post.
         u.releaseConstructionSite();
         u.releaseHarvestJob();
         if (d.stickyCling) u.releaseCling();
         if (d.cannonRider) u.landCannonRide(this, d.cannonRider);
-        delete u.holdPost;
-        if (u.launchHoldPointId) u.launchHoldPointId = null;
-        delete u.campaignUpgrade;
+        u.releaseSideAssignments();
         HeroAllyAura.forget(this, from, u.id);
         // Its shots still in the air go with it, so they pass through the side it joins.
         for (const shot of this.unitThornProjectiles)
             if (shot.sourceId === u.id) shot.transferSourceSide(side);
         for (const shot of this.unitLobProjectiles)
             if (shot.sourceId === u.id) shot.transferSourceSide(side);
-        u.side = side;
+        u.joinSide(side);
         // Its chain is made again with the links of the side it joins (the Definition's, or that side's upgrade).
         if (d.chainAttack) u.resetChain(d.chainAttack);
         this.giveCampaignUpgrade(u);
@@ -2366,7 +2364,7 @@ class StrategySim {
         if (u.launchHoldPointId) {
             const cp = this.capturePoints.find((p) => p.id === u.launchHoldPointId);
             if (cp && cp.owner == null && cp.enabled) return { x: cp.x, y: cp.y, forced: false };
-            u.launchHoldPointId = null;
+            u.releaseLandingSite();
         }
         return this.flags[u.side];
     }

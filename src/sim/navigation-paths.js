@@ -93,7 +93,7 @@ class RoutePath {
                 this.shortcutClear(radius),
             );
         }
-        route.index = index;
+        route.advance(index);
         const cell = route.cells[index];
         return { x: fields.grid.centerX(cell), y: fields.grid.centerY(cell) };
     }
@@ -106,13 +106,13 @@ class RoutePath {
         const fields = nav.fieldsFor(radius);
         if (nav.straightGoal(u, goal, radius)) {
             if (!this.follows(u, goal, fields))
-                u.route = {
+                u.replaceRoute({
                     goalA: fields.keyA(goal),
                     goalB: goal.keyB,
                     layout: nav.topology.signature,
                     cells: null,
                     index: 0,
-                };
+                });
             return true;
         }
         return !!this.plan(u, goal, fields, radius);
@@ -139,7 +139,7 @@ class RoutePath {
         else if (route.layout !== layout) {
             if (!route.cells.length || this.blocked(fields, route, u, radius))
                 route = this.search(u, goal, fields, radius);
-            else route.layout = layout;
+            else route.acceptLayout(layout);
         }
         return route.cells.length ? route : null;
     }
@@ -153,7 +153,7 @@ class RoutePath {
                 start < 0 || !fields.reachable(start, goalCells)
                     ? null
                     : finder.find(start, goalCells, ROUTE_OPTIONS, ROUTE_CELLS);
-        return (u.route = {
+        return u.replaceRoute({
             goalA: fields.keyA(goal),
             goalB: goal.keyB,
             layout: this.nav.topology.signature,

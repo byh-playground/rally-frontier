@@ -10,8 +10,7 @@ export class UpgradeHeavyThorn {
         const state = unit.campaignUpgrade;
         if (!state) return;
         const spec = CampaignUpgrades.effect(sim, unit.side, unit.type, 'heavyThorn');
-        if (!spec || ++state.attacks < spec.every) return;
-        state.attacks = 0;
+        if (!spec || !state.countHeavy(spec.every)) return;
         shot.applyHeavyUpgrade(spec);
     }
 }

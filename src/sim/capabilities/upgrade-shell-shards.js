@@ -15,9 +15,8 @@ export class UpgradeShellShards {
         const spec = CampaignUpgrades.effect(sim, unit.side, unit.type, 'shellShards');
         if (!spec) return;
         const step = UnitDefinition.get(unit.type).hp * spec.takenRatio;
-        state.taken += dealt;
-        while (state.taken >= step) {
-            state.taken -= step;
+        state.recordImpact(dealt);
+        while (state.dischargeShard(step)) {
             const radius = sim.unitRadius(unit) + spec.radius,
                 blast = sim.applyAreaDamage({
                     sourceSide: unit.side,

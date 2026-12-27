@@ -134,6 +134,11 @@ export const WithForwardCannon = (Base) =>
     class extends Base {
         // Campaign upgrade `quickRoot { delayMs }` (감자 · 빠른 설치): that side's potatoes stand up after its `delayMs`.
         // A potato fired to stand up as another cannon takes that cannon's `rootMs`.
+        seatRootSite(type, placement, anchored) {
+            this.rootsAs = type;
+            this.rootSite = placement;
+            if (anchored) this.anchored = true;
+        }
         plantForwardCannon(sim, spec) {
             const unit = this;
             const quick = CampaignUpgrades.effect(sim, unit.side, unit.type, 'quickRoot'),

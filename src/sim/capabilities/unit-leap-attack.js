@@ -29,6 +29,9 @@ export class UnitLeapAttack {
 // Live capability transitions; the matching static rules still accept plain snapshot DTOs.
 export const WithLeapAttack = (Base) =>
     class LeapingUnit extends Base {
+        resetLeapForSide() {
+            this.leapAttack = { phase: 'ready', cooldownUntil: 0 };
+        }
         // `target` opens the leap (an enemy beyond reach but within it). A spec with `aimBurst` then picks where to
         // come down by what the unit's self-destruct would catch (BurstLeapAim), possibly toward another enemy.
         startAttackLeap(sim, target, spec, attackDistance, vision) {

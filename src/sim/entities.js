@@ -1,3 +1,5 @@
+import { UnitRoute } from './unit-route.js';
+import { SoldierUpgrade } from './soldier-upgrade.js';
 import { WithFieldRetreat } from './capabilities/field-retreat.js';
 import { WithForwardCannon } from './capabilities/forward-cannon.js';
 import { ConstructionJob } from './construction-job.js';
@@ -116,6 +118,8 @@ class Unit {
         this.combat = new CombatComponent(data.combat || {});
         delete data.combat;
         Object.assign(this, data);
+        if (this.route) this.route = new UnitRoute(this.route);
+        if (this.campaignUpgrade) this.campaignUpgrade = new SoldierUpgrade(this.campaignUpgrade);
         if (this.constructionWork)
             this.constructionWork = new ConstructionJob(this.constructionWork);
         if (this.harvestJob) this.harvestJob = new HarvestJob(this.harvestJob);
@@ -153,6 +157,29 @@ class Unit {
         }
         this.heroReturnDash.dx = dx;
         this.heroReturnDash.dy = dy;
+    }
+    replaceRoute(state) {
+        return (this.route = new UnitRoute(state));
+    }
+    equipSoldierUpgrade(state) {
+        this.campaignUpgrade = new SoldierUpgrade(state);
+    }
+    initializeBehavior() {
+        this.behaviorState ??= {};
+    }
+    releaseSideAssignments() {
+        delete this.holdPost;
+        if (this.launchHoldPointId) this.launchHoldPointId = null;
+        delete this.campaignUpgrade;
+    }
+    joinSide(side) {
+        this.side = side;
+    }
+    holdLandingSite(id) {
+        this.launchHoldPointId = id;
+    }
+    releaseLandingSite() {
+        this.launchHoldPointId = null;
     }
     clearReturnRoute() {
         if (this.route) this.route = null;
