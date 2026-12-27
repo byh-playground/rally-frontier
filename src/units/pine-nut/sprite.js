@@ -343,7 +343,8 @@ class PineNutSpriteRenderer {
 
     drawFace(actor, matrix, depth, face) {
         // The hitscan sprite's fire clip is driven by the actual shot age in prepareWorldSpriteFrame.
-        const emitting = actor.currentClip === 'fire' && MuzzleEmission.muzzleEmissionAlpha(actor.elapsed) > 0;
+        const emitting =
+            actor.currentClip === 'fire' && MuzzleEmission.muzzleEmissionAlpha(actor.elapsed) > 0;
         const front = emitting && !this.paint ? this.emittingFront : this.faces;
         this.draw(front[face] || front.neutral, matrix, depth, actor);
     }

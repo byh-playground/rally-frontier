@@ -1,8 +1,4 @@
-import {
-    beanSpritePortrait,
-    BeanSpriteRenderer,
-    loadBeanSpriteCanvases,
-} from '../../render/bean-sprite.js';
+import { BeanSpriteRenderer, BeanSpriteArt } from '../../render/bean-sprite.js';
 
 // Red bean's place on the shared bean sheet.
 const RED_BEAN = Object.freeze({
@@ -14,10 +10,10 @@ const RED_BEAN = Object.freeze({
 
 // This unit's sprite contract (src/units/define-unit.js), loaded only by the page, never the Worker.
 export const SPRITE = Object.freeze({
-    load: loadBeanSpriteCanvases,
+    load: BeanSpriteArt.loadBeanSpriteCanvases,
     renderer: BeanSpriteRenderer,
     art: RED_BEAN,
-    portrait: (canvas, width) => beanSpritePortrait(canvas, RED_BEAN, width),
+    portrait: (canvas, width) => BeanSpriteArt.beanSpritePortrait(canvas, RED_BEAN, width),
     groundY: 145,
     // The leap landing (main.js, `leapLand`): a small ring in the bean's own red, `reach` of the impact radius,
     // so that a crowd's landings leave its colour and the blow stars readable.

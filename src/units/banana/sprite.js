@@ -1,8 +1,4 @@
-import {
-    fruitSpritePortrait,
-    FruitSpriteRenderer,
-    loadFruitSpriteCanvas,
-} from '../../render/fruit-sprite.js';
+import { FruitSpriteRenderer, FruitSpriteArt } from '../../render/fruit-sprite.js';
 
 class BananaPose {
     // Banana's rig for the shared fruit hero renderer (src/render/fruit-sprite.js).
@@ -42,9 +38,9 @@ export const BANANA_RIG = Object.freeze({
 
 // This unit's sprite contract (src/units/define-unit.js), loaded only by the page, never the Worker.
 export const SPRITE = Object.freeze({
-    load: () => loadFruitSpriteCanvas('banana', BANANA_RIG),
+    load: () => FruitSpriteArt.resources.loadFruitSpriteCanvas('banana', BANANA_RIG),
     renderer: FruitSpriteRenderer,
-    portrait: fruitSpritePortrait,
+    portrait: (source, width) => FruitSpriteArt.resources.fruitSpritePortrait(source, width),
     heroBasic: true,
     fruitAttack: true,
     groundY: 0,

@@ -1,8 +1,4 @@
-import {
-    beanSpritePortrait,
-    BeanSpriteRenderer,
-    loadBeanSpriteCanvases,
-} from '../../render/bean-sprite.js';
+import { BeanSpriteRenderer, BeanSpriteArt } from '../../render/bean-sprite.js';
 
 // Pea's place on the shared bean sheet.
 const PEA_BEAN = Object.freeze({
@@ -14,10 +10,10 @@ const PEA_BEAN = Object.freeze({
 
 // This unit's sprite contract (src/units/define-unit.js), loaded only by the page, never the Worker.
 export const SPRITE = Object.freeze({
-    load: loadBeanSpriteCanvases,
+    load: BeanSpriteArt.loadBeanSpriteCanvases,
     renderer: BeanSpriteRenderer,
     art: PEA_BEAN,
-    portrait: (canvas, width) => beanSpritePortrait(canvas, PEA_BEAN, width),
+    portrait: (canvas, width) => BeanSpriteArt.beanSpritePortrait(canvas, PEA_BEAN, width),
     groundY: 145,
     motion: Object.freeze({
         juice: [0.66, 0.83, 0.25],

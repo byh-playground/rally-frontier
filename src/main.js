@@ -6915,8 +6915,8 @@ class GLRenderer {
                 clip = moving ? 'walk' : 'idle';
             if (heroBasic != null) clip = 'fire';
             if (sprite?.fruitAttack)
-                actor.weaponAway = fruitShotsAt(fruit, renderTick).some(
-                    (shot) => shot.kind === 'boomerang',
+                actor.setWeaponAway(
+                    fruitShotsAt(fruit, renderTick).some((shot) => shot.kind === 'boomerang'),
                 );
             if (spin) clip = 'spin';
             if (roll?.phase) clip = 'roll';
@@ -7065,7 +7065,7 @@ class GLRenderer {
             )
                 actor.play(clip, 0);
             if (roll?.phase) {
-                actor.rollTuck = rollArt.tuck(roll.phase, rollProgress);
+                actor.setRollTuck(rollArt.tuck(roll.phase, rollProgress));
                 actor.seekElapsed(0);
             } else if (spin) {
                 const windupTicks = Math.max(1, spin.activeStartTick - spin.startTick);
@@ -7091,9 +7091,10 @@ class GLRenderer {
                 !motionStyle.rigid &&
                 (motionElapsed !== null || (clip === 'walk' && !work?.active))
             ) {
-                actor.startedAt =
-                    now - (motionElapsed ?? UnitMotionLook.walkMs(grain.sway, motionStyle.walkMs));
-                actor.seek(now);
+                actor.seekFrom(
+                    now - (motionElapsed ?? UnitMotionLook.walkMs(grain.sway, motionStyle.walkMs)),
+                    now,
+                );
             } else
                 actor.seek(
                     work?.active && work.clip === 'idle'
@@ -7203,7 +7204,7 @@ class GLRenderer {
             }
             if (sprite?.heroBasic || sprite?.action) {
                 // All hero dashes use the same ground-projected ghost spacing.
-                actor.ghost = null;
+                actor.clearGhost();
                 if (action?.ghost > 0) {
                     const behind = Object.assign((this._ghostWorld ??= {}), world);
                     behind.x = world.x - action.dx * HERO_DASH_GHOSTS.spacing * action.ghost;
@@ -7212,10 +7213,7 @@ class GLRenderer {
                         behind,
                         (this._ghostScreen ??= {}),
                     );
-                    const step = (actor.ghostStep ??= [0, 0]);
-                    step[0] = back.x - p.x;
-                    step[1] = back.y - p.y;
-                    actor.ghost = step;
+                    actor.setGhostOffset(back.x - p.x, back.y - p.y);
                 }
             }
             grain.black = !!u.rootsAs;
