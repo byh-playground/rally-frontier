@@ -1,3 +1,4 @@
+import { AuthoredPvpMaps } from '../definitions/authored-pvp-maps.js';
 import { fixedMath } from '../core/simulation-math.js';
 // Seeded frontier map generation.
 import { GameRuleDefinition, GameRuleRuntime, RangeUtil } from '../core/game-rules.js';
@@ -11,12 +12,6 @@ import {
 } from './map-geometry.js';
 import { LANE_CONTROL_POINTS } from '../definitions/combat-rules.js';
 import { CampaignCatalog } from '../definitions/campaign.js';
-import { artilleryBasinMapLayout } from '../definitions/artillery-basin-map.js';
-import { causewayFlatsMapLayout } from '../definitions/causeway-flats-map.js';
-import { kingsHillMapLayout } from '../definitions/kings-hill-map.js';
-import { smallFieldMapLayout } from '../definitions/small-field-map.js';
-import { twinGatesMapLayout } from '../definitions/twin-gates-map.js';
-import { windRavinesMapLayout } from '../definitions/wind-ravines-map.js';
 import { UNIT_RUNTIME_GEOMETRY } from '../definitions/units.js';
 import { WorldContext } from './world-context.js';
 import { TerrainNavigation } from './navigation.js';
@@ -1102,17 +1097,17 @@ const MAP_GENERATORS = {
     'fixed-standard': MapGeneration.fixedStandardMapDescriptor,
     'procedural-frontier': MapGeneration.proceduralFrontierMapDescriptor,
     'fixed-twin-gates': (rules, seed, round) =>
-        MapGeneration.fixedPvpMapDescriptor(twinGatesMapLayout, rules, seed, round),
+        MapGeneration.fixedPvpMapDescriptor(AuthoredPvpMaps.twinGates, rules, seed, round),
     'fixed-artillery-basin': (rules, seed, round) =>
-        MapGeneration.fixedPvpMapDescriptor(artilleryBasinMapLayout, rules, seed, round),
+        MapGeneration.fixedPvpMapDescriptor(AuthoredPvpMaps.artilleryBasin, rules, seed, round),
     'fixed-kings-hill': (rules, seed, round) =>
-        MapGeneration.fixedPvpMapDescriptor(kingsHillMapLayout, rules, seed, round),
+        MapGeneration.fixedPvpMapDescriptor(AuthoredPvpMaps.kingsHill, rules, seed, round),
     'fixed-small-field': (rules, seed, round) =>
-        MapGeneration.fixedPvpMapDescriptor(smallFieldMapLayout, rules, seed, round),
+        MapGeneration.fixedPvpMapDescriptor(AuthoredPvpMaps.smallField, rules, seed, round),
     'fixed-wind-ravines': (rules, seed, round) =>
-        MapGeneration.fixedPvpMapDescriptor(windRavinesMapLayout, rules, seed, round),
+        MapGeneration.fixedPvpMapDescriptor(AuthoredPvpMaps.windRavines, rules, seed, round),
     'fixed-causeway-flats': (rules, seed, round) =>
-        MapGeneration.fixedPvpMapDescriptor(causewayFlatsMapLayout, rules, seed, round),
+        MapGeneration.fixedPvpMapDescriptor(AuthoredPvpMaps.causewayFlats, rules, seed, round),
 };
 
 export { CloneUtil, HashUtil, MapGeneration };
