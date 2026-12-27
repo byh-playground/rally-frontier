@@ -38,6 +38,9 @@ jobs:
             - name: Verify staged browser release
               if: github.event_name == 'pull_request'
               run: npm run build
+            - name: Verify native ESM cold start in Chrome
+              if: github.event_name == 'pull_request'
+              run: node --test scripts/browser-cold-start.cjs
     prepare:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         needs: verify
