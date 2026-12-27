@@ -2087,35 +2087,64 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkMod
         await guest.goto(server.url + '?tps=20&netcode=' + mode);
         await guest.waitForFunction(() => window.__economyE2E?.ready && window.RallyGamekit);
         const peers = [page, guest];
+        // Route only SDP/ICE signaling across isolated test seats. Buffer initial announcements until
+        // both real Room participants subscribed so runner scheduling cannot discard discovery.
+        const addresses = new Map(),
+            pending = [],
+            signals = [];
+        let routing = false;
+        const drain = async () => {
+            if (routing || addresses.size !== 2) return;
+            routing = true;
+            try {
+                while (pending.length) {
+                    const packet = pending.shift();
+                    for (const [id, recipient] of addresses)
+                        if (id !== packet.from && (packet.to === '*' || packet.to === id))
+                            await recipient.evaluate((p) => window.__economyE2E.deliver(p), packet);
+                }
+            } finally {
+                routing = false;
+            }
+        };
+        await context.exposeBinding('economySignalReady', async ({ page: source }, id) => {
+            addresses.set(id, source);
+            await drain();
+        });
+        await context.exposeBinding('economySendSignal', async (_source, packet) => {
+            signals.push([
+                packet.message?.type ?? packet.message?.kind ?? 'packet',
+                packet.to === '*' ? 'all' : 'one',
+            ]);
+            pending.push(packet);
+            await drain();
+        });
         for (const [i, peer] of peers.entries()) {
             await peer.evaluate(
                 async (role) => {
                     const { MatchLifecycle, NetworkModuleLoader } = window.__economyE2E;
-                    await NetworkModuleLoader.ensureReady();
-                    const signalerFactory = async ({ identity, signal }) => {
-                        const channel = new BroadcastChannel('rally-economy-signaling');
-                        const id = identity.id,
-                            listeners = new Set();
-                        channel.onmessage = ({ data }) => {
-                            if (data.from !== id && (data.to === '*' || data.to === id))
-                                for (const listener of listeners) listener(data);
+                    if (!(await NetworkModuleLoader.ensureReady()))
+                        throw Error('Fixture netcode failed to initialize');
+                    const signalerFactory = async ({ identity }) => {
+                        const listeners = new Set(),
+                            id = identity.id;
+                        window.__economyE2E.deliver = (p) => {
+                            for (const cb of listeners) cb(p);
                         };
-                        const close = () => {
-                            channel.close();
-                            listeners.clear();
-                            identity.close?.();
-                        };
-                        signal.addEventListener('abort', close, { once: true });
                         return {
                             id,
-                            subscribe(listener) {
-                                listeners.add(listener);
-                                return () => listeners.delete(listener);
-                            },
                             async send(to, message) {
-                                channel.postMessage({ from: id, to, message });
+                                await window.economySendSignal({ from: id, to, message });
                             },
-                            close,
+                            subscribe(cb) {
+                                listeners.add(cb);
+                                void window.economySignalReady(id);
+                                return () => listeners.delete(cb);
+                            },
+                            close() {
+                                listeners.clear();
+                                identity.close?.();
+                            },
                         };
                     };
                     MatchLifecycle.connect(role, '2856', 'random', {
@@ -2137,6 +2166,7 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkMod
                 ),
             );
         } catch (error) {
+            console.error('signaling trace', addresses.size, signals, pending.length, routing);
             for (const peer of peers)
                 console.error(
                     'RTC/startup',
