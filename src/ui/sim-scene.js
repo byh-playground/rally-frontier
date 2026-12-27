@@ -54,7 +54,7 @@ export class SimScene {
             );
             RollingBody.aim(unit, dir.x, dir.y);
             UnitBreathAttack.aim(unit, dir.x, dir.y);
-            UnitFlight.formation(unit, center.x, center.y);
+            unit.setFlightFormation?.(center.x, center.y);
         }
         return rows * spacing;
     }

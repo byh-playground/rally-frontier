@@ -88,7 +88,7 @@ export class LaunchInterception {
         }
     }
 
-    // A flying unit takes the hit as ordinary damage; killed, it falls from where it was (UnitFlight.onDeath).
+    // A flying unit takes the hit as ordinary damage; killed, it falls from where it was (dropFlightOnDeath).
     static hitFlyer(sim, attacker, unit, attack) {
         const x = unit.x,
             y = unit.y,

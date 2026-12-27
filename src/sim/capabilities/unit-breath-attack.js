@@ -87,30 +87,30 @@ class UnitBreathAttack {
     // Is a breath still running this tick (SustainedAttack)? It then stands and keeps breathing (burn) wherever its
     // target went.
     static burning(sim, unit) {
-        return SustainedAttack.advance(sim, unit.sustain);
+        return unit.sustain.advance(sim);
     }
     // A running breath without a target in reach: it keeps burning along its aim, turning toward (x, y) when given.
     static burn(sim, unit, d, x = null, y = null) {
         if (x !== null) this.turnToward(sim, unit.breath, d.breathAttack, x - unit.x, y - unit.y);
-        return SustainedAttack.takeTick(sim, unit.sustain, d.sustain)
+        return unit.sustain.takeTick(sim, d.sustain)
             ? this.pulse(sim, unit, d)
             : null;
     }
     // Knocked off its feet: the breath ends there and its cooldown counts in full from this tick, no turning.
     static stop(sim, unit, d) {
-        SustainedAttack.cut(sim, unit.sustain, d.sustain);
+        unit.sustain.cut(sim, d.sustain);
     }
     // The target is in attack reach: stand and turn toward it. A ready breath starts once the target is inside the
     // flame and then runs its whole duration; while it waits for its cooldown the unit only turns.
     static update(sim, unit, target, isBuilding, d) {
         const sustain = unit.sustain;
         this.turnToward(sim, unit.breath, d.breathAttack, target.x - unit.x, target.y - unit.y);
-        if (!SustainedAttack.advance(sim, sustain)) {
+        if (!sustain.advance(sim)) {
             if (!SustainedAttack.ready(sim, sustain) || !this.touches(sim, unit, target, d))
                 return null;
-            SustainedAttack.start(sim, sustain, d.sustain, sim.auraAttackSpeedPct(unit));
+            sustain.start(sim, d.sustain, sim.auraAttackSpeedPct(unit));
         }
-        return SustainedAttack.takeTick(sim, sustain, d.sustain) ? this.pulse(sim, unit, d) : null;
+        return sustain.takeTick(sim, d.sustain) ? this.pulse(sim, unit, d) : null;
     }
     // Does `entity`'s body (a circle) touch the flame? Its radius here is its attack reach past the flame's length,
     // so a unit is its body radius and a building its reach envelope; a blocked terrain line never touches.

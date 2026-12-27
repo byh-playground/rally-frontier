@@ -51,22 +51,6 @@ class StickyCling {
     // A confirmed building contact becomes a cling when the soldier is ready and the muzzle is free. `longCling` is
     // the campaign upgrade's spec when it is on for the soldier's side (찹쌀 · 오래 붙기: its durationMs replaces the
     // Definition's; the cooldown still counts from the cling's end), else null.
-    static tryBegin(sim, unit, building, longCling = null) {
-        const spec = UnitDefinition.get(unit.type)?.stickyCling;
-        if (!spec || !this.canHold(unit, building) || this.clingerOf(sim, building)) return false;
-        const cling = unit.stickyCling;
-        if (
-            cling.buildingId != null &&
-            sim.tick < cling.endTick + sim.time.ceilTicks(spec.cooldownMs)
-        )
-            return false;
-        unit.stickyCling = {
-            buildingId: building.id,
-            endTick: sim.tick + sim.time.ceilTicks(longCling?.durationMs ?? spec.durationMs),
-        };
-        unit.contactAttack = null;
-        return true;
-    }
 }
 
 // Bot launch rule (src/sim/capabilities/bot-launch-rules.js): right after threat defense, fire sticky
@@ -93,3 +77,35 @@ StickyCling.botLaunch = Object.freeze({
 });
 
 export { StickyCling };
+
+// CAN-BE an outpost clinger. Snapshot queries above remain valid on plain render/bot data.
+export const WithStickyCling = (Base) =>
+    class OutpostClinger extends Base {
+        prepareClingState(data) {
+            if (!Object.hasOwn(data, 'stickyCling')) data.stickyCling = StickyCling.initialState();
+        }
+        releaseCling() {
+            this.stickyCling = StickyCling.initialState();
+        }
+        tryCling(sim, building, longCling = null) {
+            const spec = UnitDefinition.get(this.type)?.stickyCling;
+            if (
+                !spec ||
+                !StickyCling.canHold(this, building) ||
+                StickyCling.clingerOf(sim, building)
+            )
+                return false;
+            const cling = this.stickyCling;
+            if (
+                cling.buildingId != null &&
+                sim.tick < cling.endTick + sim.time.ceilTicks(spec.cooldownMs)
+            )
+                return false;
+            this.stickyCling = {
+                buildingId: building.id,
+                endTick: sim.tick + sim.time.ceilTicks(longCling?.durationMs ?? spec.durationMs),
+            };
+            this.clearContactAttack();
+            return true;
+        }
+    };

@@ -33,14 +33,14 @@ export class UnitBurstAttack {
             target.y,
             this.aimHeightFP(sim, target, targetKind),
         );
-        SustainedAttack.start(sim, unit.sustain, definition.sustain, sim.auraAttackSpeedPct(unit));
+        unit.sustain.start(sim, definition.sustain, sim.auraAttackSpeedPct(unit));
         return this.shoot(sim, unit, target, definition, vision);
     }
 
     // True (`active`) while shots remain: the unit stands and keeps its target.
     static update(sim, unit, definition, vision) {
         const sustain = unit.sustain;
-        SustainedAttack.advance(sim, sustain);
+        sustain.advance(sim);
         if (!SustainedAttack.ticking(sim, sustain, definition.sustain)) {
             if (SustainedAttack.ready(sim, sustain)) unit.combat.clearBurst();
             return INACTIVE;
@@ -60,7 +60,7 @@ export class UnitBurstAttack {
     }
 
     static cancel(sim, unit, definition) {
-        SustainedAttack.cut(sim, unit.sustain, definition.sustain);
+        unit.sustain.cut(sim, definition.sustain);
     }
 
     static lockedTarget(sim, unit, burst, definition, vision) {
@@ -104,7 +104,7 @@ export class UnitBurstAttack {
     // One shot on this tick's damage tick, if it is one. A shot at an air target fans out with the campaign upgrade
     // interceptFan (UpgradeInterceptFan).
     static shoot(sim, unit, target, definition, vision) {
-        if (!SustainedAttack.takeTick(sim, unit.sustain, definition.sustain)) return null;
+        if (!unit.sustain.takeTick(sim, definition.sustain)) return null;
         const spec = definition.burstAttack,
             burst = unit.combat.burstAttack;
         unit.attackPerformed();

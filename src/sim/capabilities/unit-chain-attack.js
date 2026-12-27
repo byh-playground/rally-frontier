@@ -58,7 +58,7 @@ class UnitChainAttack {
     }
     // Is a channel still running this tick? An ended one drops its links.
     static channeling(sim, unit) {
-        if (SustainedAttack.advance(sim, unit.sustain)) return true;
+        if (unit.sustain.advance(sim)) return true;
         if (unit.chain.count) this.clear(unit.chain);
         return false;
     }
@@ -69,21 +69,21 @@ class UnitChainAttack {
     }
     // Knocked off its feet: the channel ends here, its cooldown counts in full from this tick.
     static stop(sim, unit, d) {
-        SustainedAttack.cut(sim, unit.sustain, d.sustain);
+        unit.sustain.cut(sim, d.sustain);
         if (unit.chain.count) this.clear(unit.chain);
     }
     // A running channel: it stands, re-checks its links, and damages them on a damage tick.
     static channel(sim, unit, d, vision) {
         this.relink(sim, unit, d, vision, true);
-        return SustainedAttack.takeTick(sim, unit.sustain, d.sustain)
+        return unit.sustain.takeTick(sim, d.sustain)
             ? this.pulse(sim, unit, d)
             : null;
     }
     // `target` (a unit or building in attack reach) is the first link of a ready channel; on cooldown it only stands.
     static update(sim, unit, target, isBuilding, d, vision) {
-        if (!SustainedAttack.advance(sim, unit.sustain)) {
+        if (!unit.sustain.advance(sim)) {
             if (!SustainedAttack.ready(sim, unit.sustain)) return null;
-            SustainedAttack.start(sim, unit.sustain, d.sustain, sim.auraAttackSpeedPct(unit));
+            unit.sustain.start(sim, d.sustain, sim.auraAttackSpeedPct(unit));
             const chain = unit.chain;
             this.clear(chain);
             chain.ids[0] = target.id;

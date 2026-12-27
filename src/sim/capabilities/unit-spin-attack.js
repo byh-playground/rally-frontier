@@ -147,7 +147,7 @@ export class UnitSpinAttack {
                 hitIds: {},
                 lastUpdatedTick: sim.tick - 1,
             };
-        } else SustainedAttack.start(sim, unit.sustain, d.sustain, sim.auraAttackSpeedPct(unit));
+        } else unit.sustain.start(sim, d.sustain, sim.auraAttackSpeedPct(unit));
         sim.events.push({
             type: 'spinStart',
             side: unit.side,
@@ -177,11 +177,11 @@ export class UnitSpinAttack {
             this.cancel(sim, unit);
             return INACTIVE;
         }
-        if (!SustainedAttack.advance(sim, unit.sustain)) {
+        if (!unit.sustain.advance(sim)) {
             this.ended(sim, unit);
             return INACTIVE;
         }
-        if (!SustainedAttack.takeTick(sim, unit.sustain, d.sustain))
+        if (!unit.sustain.takeTick(sim, d.sustain))
             return { active: true, winner: null };
         // takeTick advances nextTick using the shared cadence. No future damage tick means finisher.
         const finisher = !SustainedAttack.ticking(sim, unit.sustain, d.sustain);
@@ -364,7 +364,7 @@ export class UnitSpinAttack {
     static cancel(sim, unit) {
         if (unit?.spinAttack) unit.spinAttack = null;
         else if (unit?.sustain?.active && UnitDefinition.get(unit.type).spinAttack)
-            SustainedAttack.cut(sim, unit.sustain, UnitDefinition.get(unit.type).sustain);
+            unit.sustain.cut(sim, UnitDefinition.get(unit.type).sustain);
         else return false;
         this.ended(sim, unit);
         return true;

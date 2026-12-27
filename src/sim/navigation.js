@@ -487,7 +487,7 @@ class UnitMotion {
             m = this.impactRecord(u),
             spec = UnitDefinition.get(u.type).poise;
         if (spec && u.alive) {
-            const lift = ImpactPoise.lift(sim, u, spec, speedFP, liftFP);
+            const lift = u.absorbImpactLift(sim, spec, speedFP, liftFP);
             if (!lift) {
                 this.markShove(u, sourceId, originX, originY);
                 return spec.pushPct;
@@ -576,7 +576,7 @@ class UnitMotion {
                 m.remainderZ = 0;
                 m.endTick = sim.tick;
                 m.recoverUntilTick = sim.tick + sim.time.ceilTicks(LaunchImpactRules.recoveryMs);
-                if (u.poise) ImpactPoise.landed(sim, u, UnitDefinition.get(u.type).poise);
+                if (u.poise) u.recoverLandingPoise(sim, UnitDefinition.get(u.type).poise);
             }
         }
         if (m.heightFP === 0 && m.vzFP < 0) {
