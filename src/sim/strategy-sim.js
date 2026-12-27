@@ -1,3 +1,4 @@
+import { CaptureSite } from './outpost-field.js';
 import { LobShot, ThornShot } from './unit-projectiles.js';
 import { fixedMath } from '../core/simulation-math.js';
 import { UnitLobAttack } from './capabilities/unit-lob-attack.js';
@@ -117,23 +118,6 @@ import { SimulationTiming } from '../core/simulation-timing.js';
 import { IndexList } from './index-list.js';
 
 class StrategySim {
-    static createCapturePoint({ miningPerSecond, ...point }, building = null) {
-        const resourceType = point.resourceType ?? 'basic';
-        return {
-            ...point,
-            owner: building?.side ?? (point.owner === 0 || point.owner === 1 ? point.owner : null),
-            enabled: point.enabled !== false,
-            outpostId: building?.id ?? null,
-            resourceType,
-            extractedResources: 0,
-            harvest: building ? OutpostHarvest.create() : null,
-            production: LaunchRules.productionChannels(
-                miningPerSecond ?? LaunchRules.outpostIncomeFor(resourceType),
-                resourceType,
-            ),
-        };
-    }
-
     #resetCollision() {
         // Where each unit stood when this tick's contact motion began (index = this.units order, FP), and the
         // farthest any unit has moved from it so far. Reach checks of attacks that run after the contact solve
@@ -302,7 +286,7 @@ class StrategySim {
         this.launchStats = { launches: [0, 0], sent: [0, 0], kills: [0, 0] };
         this.unitResultStats = UnitResultStats.create();
         this.capturePoints = this.mapDescriptor.capturePoints.map((point) =>
-            StrategySim.createCapturePoint(point),
+            CaptureSite.create(point),
         );
 
         this.#resetRuntime({ newMatch: true });
@@ -319,7 +303,7 @@ class StrategySim {
                     const point = this.capturePoints.find((p) => p.id === id);
                     if (!point) throw new Error(`캠페인 거점이 없습니다: ${id}`);
                     const outpost = this.spawnOutpost(point, side);
-                    outpost.hp = outpost.maxHp;
+                    outpost.initializeScenarioHealth(outpost.maxHp);
                     this.completeConstruction(outpost);
                 }
             }
@@ -649,12 +633,10 @@ class StrategySim {
         const cp = this.capturePoints.find((p) => p.outpostId === buildingId);
         if (!cp) return;
         OutpostHarvest.release(this, cp);
-        cp.owner = null;
-        cp.outpostId = null;
-        cp.enabled = false;
+        cp.loseOutpost();
         if (cp.fixed) return;
         const definition = BuildingDefinition.get(BuildingDefinition.forRole('outpost'));
-        cp.rebuildUntilTick = this.tick + this.time.ceilTicks(definition.rebuildCooldownMs);
+        cp.blockUntil(this.tick + this.time.ceilTicks(definition.rebuildCooldownMs));
         this.events.push({ type: 'captureLost', captureId: cp.id, x: cp.x, y: cp.y });
     }
 
@@ -684,9 +666,7 @@ class StrategySim {
         });
         this.addBuilding(outpost);
         this.releaseUnitsInside(outpost);
-        cp.owner = null;
-        cp.outpostId = id;
-        cp.enabled = false;
+        cp.startOutpost(id);
         this.events.push({
             type: 'captureStarted',
             side,
@@ -719,8 +699,7 @@ class StrategySim {
         building.completeConstruction();
         const cp = this.capturePoints.find((p) => p.outpostId === building.id);
         if (!cp) return;
-        cp.owner = building.side;
-        cp.harvest = OutpostHarvest.create();
+        cp.openField(building.side);
         this.events.push({
             type: 'captureComplete',
             side: building.side,
@@ -1059,8 +1038,7 @@ class StrategySim {
             if (cp.fixed) continue;
             if (cp.rebuildUntilTick !== undefined) {
                 if (this.tick < cp.rebuildUntilTick) continue;
-                delete cp.rebuildUntilTick;
-                cp.enabled = true;
+                cp.reopen();
             }
             if (cp.owner != null || !cp.enabled) continue;
             const side = this.capturePresence(cp.x, cp.y);
@@ -1080,7 +1058,7 @@ class StrategySim {
             new Building({ id: 'base' + side, type, side, x: bp.x, y: bp.y, hp, maxHp: hp }),
         );
         const rateScale = side === 1 ? (this.rules.campaign?.pace?.incomeScale ?? 1) : 1;
-        const site = StrategySim.createCapturePoint(
+        const site = CaptureSite.create(
             {
                 id: 'base-' + side,
                 x: bp.x,
@@ -1175,7 +1153,7 @@ class StrategySim {
         if (d.leapAttack) u.leapAttack = { phase: 'ready', cooldownUntil: 0 };
         // What it was doing for its old side: a construction job, a muzzle it held, a cannon it rode, its post.
         u.constructionWork = null;
-        delete u.harvestJob;
+        u.releaseHarvestJob();
         if (d.stickyCling) u.releaseCling();
         if (d.cannonRider) u.landCannonRide(this, d.cannonRider);
         delete u.holdPost;
@@ -3443,6 +3421,7 @@ class StrategySim {
                 delete this[key];
         if (copy.heroGrowth) HeroGrowth.restoreSlots(copy.heroGrowth);
         Object.assign(this, copy);
+        this.capturePoints = this.capturePoints.map((point) => new CaptureSite(point));
         this.unitLobProjectiles = this.unitLobProjectiles.map((shot) => new LobShot(shot));
         this.unitThornProjectiles = this.unitThornProjectiles.map((shot) => new ThornShot(shot));
         if (!copy.campaignMission) delete this.campaignMission;

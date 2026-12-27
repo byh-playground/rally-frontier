@@ -62,20 +62,10 @@ export class OutpostHarvest {
         );
     }
 
-    static create() {
-        return {
-            growthCredit: 0,
-            generatedAmount: 0,
-            deliveredAmount: 0,
-            nextPickupId: 1,
-            pickups: [],
-        };
-    }
-
     static release(sim, point) {
-        point.harvest = null;
+        point.releaseField();
         for (const unit of sim.units)
-            if (unit.harvestJob?.pointId === point.id) delete unit.harvestJob;
+            if (unit.harvestJob?.pointId === point.id) unit.releaseHarvestJob();
     }
 
     // Starting soldiers occupy the same field as later recruits. Search its crop rows first, then
@@ -143,9 +133,7 @@ export class OutpostHarvest {
         if (harvest.pickups.length >= LaunchRules.outpostCarrierLimit) return;
         // Hundredths of a resource per second, accumulated against the integer tick rate.
         // The rate sets how often a crop spawns. The crop itself is always worth one load.
-        harvest.growthCredit += Math.round(
-            LaunchRules.productionRate(point, resource) * GROWTH_PRECISION,
-        );
+        harvest.accrueGrowth(LaunchRules.productionRate(point, resource) * GROWTH_PRECISION);
         const cost = OutpostHarvest.growthCost(sim.tps);
         while (harvest.growthCredit >= cost) {
             if (
@@ -153,10 +141,10 @@ export class OutpostHarvest {
                 !this.sprout(sim, point)
             ) {
                 // Full or blocked fields don't build a backlog of crops.
-                harvest.growthCredit %= cost;
+                harvest.dropBacklog(cost);
                 break;
             }
-            harvest.growthCredit -= cost;
+            harvest.spendGrowth(cost);
         }
     }
 
@@ -177,8 +165,7 @@ export class OutpostHarvest {
                 !field.polygonSegmentClear(point.x, point.y, x, y, 0)
             )
                 continue;
-            harvest.pickups.push({ id: harvest.nextPickupId++, x, y, resource });
-            harvest.generatedAmount += cropValue;
+            harvest.sprout(x, y, resource, cropValue);
             return true;
         }
         return false;
@@ -244,18 +231,11 @@ export class OutpostHarvest {
             this.assign(point, [...held, ...workers], assigned);
         }
         for (const unit of sim.units)
-            if (unit.harvestJob && !assigned.has(unit)) delete unit.harvestJob;
-    }
-
-    static setJob(unit, next) {
-        const before = unit.harvestJob;
-        if (before?.pointId === next.pointId && before.retaliateId != null)
-            next.retaliateId = before.retaliateId;
-        unit.harvestJob = next;
+            if (unit.harvestJob && !assigned.has(unit)) unit.releaseHarvestJob();
     }
 
     static waitForPickup(unit, point) {
-        this.setJob(unit, { pointId: point.id, phase: 'waiting', missedTurns: 0 });
+        unit.assignHarvestJob({ pointId: point.id, phase: 'waiting', missedTurns: 0 });
     }
 
     static assign(point, workers, assigned) {
@@ -299,11 +279,11 @@ export class OutpostHarvest {
                 next = unit;
             }
             ready.delete(next);
-            this.setJob(next, { pointId: point.id, phase: 'toPickup', pickupId: crop.id });
+            next.assignHarvestJob({ pointId: point.id, phase: 'toPickup', pickupId: crop.id });
             turns++;
         }
         // Every worker still waiting saw the same turns pass, even when several crops appeared.
-        for (const unit of ready) unit.harvestJob.missedTurns += turns;
+        for (const unit of ready) unit.harvestJob.waitTurns(turns);
     }
 
     // Cargo phase describes the load or reservation. A retaliation pauses that job but
@@ -330,7 +310,7 @@ export class OutpostHarvest {
         if (!this.deliveryBuilding(sim, unit, point)) return;
         if (job.retaliateId != null && this.localAggressor(sim, unit, point, job.retaliateId))
             return;
-        if (this.localAggressor(sim, unit, point, sourceId)) job.retaliateId = sourceId;
+        if (this.localAggressor(sim, unit, point, sourceId)) job.defendAgainst(sourceId);
     }
 
     static defenseTarget(sim, unit, vision) {
@@ -343,7 +323,7 @@ export class OutpostHarvest {
             this.localAggressor(sim, unit, point, job.retaliateId) &&
             sim.retainedCombatTarget(unit, vision, job.retaliateId);
         if (found) return found;
-        delete job.retaliateId;
+        job.clearAggressor();
         return null;
     }
 
@@ -366,7 +346,7 @@ export class OutpostHarvest {
         const harvest = point?.harvest;
         const outpost = this.deliveryBuilding(sim, unit, point);
         if (!outpost) {
-            delete unit.harvestJob;
+            unit.releaseHarvestJob();
             return false;
         }
         if (job.phase === 'waiting' || !UnitMotion.canCommit(unit, sim.tick)) return true;
@@ -382,8 +362,8 @@ export class OutpostHarvest {
                 OutpostHarvest.distanceSquared(unit, pickup) <= PICKUP_REACH ** 2 &&
                 field.polygonSegmentClear(unit.x, unit.y, pickup.x, pickup.y, 0)
             ) {
-                harvest.pickups.splice(index, 1);
-                this.setJob(unit, {
+                harvest.claimPickup(index);
+                unit.assignHarvestJob({
                     pointId: point.id,
                     phase: 'returning',
                     resource: pickup.resource,
@@ -419,9 +399,7 @@ export class OutpostHarvest {
             if (!contact) continue;
             const { harvest } = point;
             sim.creditResources(unit.side, cropValue, resource);
-            point.extractedResources += cropValue;
-            harvest.deliveredAmount += cropValue;
-            harvest.lastDeliveredBy = unit.id;
+            point.receiveDelivery(cropValue, unit.id);
             sim.harvestIncome[resource][unit.side] += cropValue;
             this.waitForPickup(unit, point);
             sim.events.push({

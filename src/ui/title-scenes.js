@@ -100,7 +100,7 @@ export class TitleSceneDirection {
             TitleSceneDirection.capturePoint(sim, 'mid-center'),
             1,
         );
-        outpost.hp = Math.round(outpost.maxHp * 0.9);
+        outpost.initializeScenarioHealth(Math.round(outpost.maxHp * 0.9));
         let seq = 0;
         const launch = (tick, side, from, unitType, target) =>
             SimScene.queueLaunch(sim, {

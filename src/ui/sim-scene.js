@@ -62,7 +62,7 @@ export class SimScene {
     static buildOutpost(sim, point, side) {
         const outpost = sim.spawnOutpost(point, side);
         sim.completeConstruction(outpost);
-        outpost.hp = outpost.maxHp;
+        outpost.initializeScenarioHealth(outpost.maxHp);
         return outpost;
     }
     // Queues the launch a player makes by holding `cannon` just long enough to land `unitType` on (x, y) at the

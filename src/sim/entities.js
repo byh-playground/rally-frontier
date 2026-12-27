@@ -1,3 +1,4 @@
+import { HarvestJob } from './harvest-job.js';
 import { ConstructionRules } from './construction-rules.js';
 import { WithHeroRoll } from './capabilities/hero-roll-attack.js';
 import { WithSpinAttack } from './capabilities/unit-spin-attack.js';
@@ -112,6 +113,7 @@ class Unit {
         this.combat = new CombatComponent(data.combat || {});
         delete data.combat;
         Object.assign(this, data);
+        if (this.harvestJob) this.harvestJob = new HarvestJob(this.harvestJob);
         if (this.heroGrowth) this.heroGrowth = new HeroGrowth(this.heroGrowth);
         if (this.impactMotion) this.restoreImpact(this.impactMotion);
     }
@@ -129,6 +131,12 @@ class Unit {
     }
     restoreImpact(state) {
         this.impactMotion = state ? new ImpactMotion(state) : state;
+    }
+    assignHarvestJob(next) {
+        this.harvestJob = new HarvestJob(next, this.harvestJob);
+    }
+    releaseHarvestJob() {
+        delete this.harvestJob;
     }
     clearImpact() {
         this.impactMotion = null;
@@ -309,6 +317,9 @@ class Building {
         this.construction.workDone = workDone;
         this.construction.invested = invested;
         this.hp += ConstructionRules.healthAt(this.construction, this.maxHp) - before;
+    }
+    initializeScenarioHealth(hp) {
+        this.hp = hp;
     }
     completeConstruction() {
         this.construction = null;
