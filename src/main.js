@@ -236,6 +236,57 @@ class DiagnosticPresentation {
 // IS-A UnitVisual. Shared pipeline is HAS-A. Runtime state remains CAN-BE.
 // ============================================================
 class GeometryTemplateCache {
+    static grainTeamRing(relation) {
+        // A diamond needs only its four corners. Each colour band is linear along an edge.
+        const segments = relation === 'enemy' ? 4 : 16;
+        const palette = UnitFactionPalette.get(relation);
+        // The outline is part of the footprint geometry, so both project at the same scale.
+        const bandRadii = [0.88, 0.94, 1.06, 1.12];
+        const vertices = [];
+        const indices = [];
+        const stride = 11;
+        const vertex = (x, y, color, alpha) =>
+            vertices.push(x, y, color[0], color[1], color[2], alpha, 0, 0, 0, 0, 0);
+        const outlineCount = segments * bandRadii.length;
+        vertex(0, 0, palette.body, 0.38);
+        for (let i = 0; i < segments; i++) {
+            const angle = (i / segments) * Math.PI * 2;
+            const x = Math.cos(angle),
+                y = Math.sin(angle);
+            const next = (i + 1) % segments;
+            vertex(x, y, palette.body, 0.38);
+            indices.push(0, i + 1, next + 1);
+        }
+        const strokeStart = segments + 1;
+        for (let i = 0; i < segments; i++) {
+            const point = (i + 1) * stride;
+            const x = vertices[point],
+                y = vertices[point + 1];
+            bandRadii.forEach((radius, band) => {
+                const edge = band === 0 || band === bandRadii.length - 1;
+                vertex(x * radius, y * radius, edge ? palette.dark : palette.body, 1);
+            });
+            const a = i * bandRadii.length + strokeStart;
+            const b = (((i + 1) * bandRadii.length) % outlineCount) + strokeStart;
+            for (let band = 0; band < bandRadii.length - 1; band++)
+                indices.push(
+                    a + band,
+                    b + band,
+                    b + band + 1,
+                    a + band,
+                    b + band + 1,
+                    a + band + 1,
+                );
+        }
+        return {
+            vertices: new Float32Array(vertices),
+            indices: new Uint16Array(indices),
+            strideFloats: stride,
+            partCount: 1,
+            morphCount: 0,
+        };
+    }
+
     constructor() {
         this.regular = new Map();
         this.outline = new Map();
@@ -286,49 +337,7 @@ class GeometryTemplateCache {
 const SHARED_GEOMETRY_TEMPLATES = new GeometryTemplateCache();
 // Baked ownership colors keep one batchable footprint per soldier. Angular enemy plates
 // remain recognizable at the same zoom as rounded friendly plates, with a dark edge on bright ground.
-function buildGrainTeamRing(relation) {
-    // A diamond needs only its four corners. Each colour band is linear along an edge.
-    const segments = relation === 'enemy' ? 4 : 16;
-    const palette = UnitFactionPalette.get(relation);
-    // The outline is part of the footprint geometry, so both project at the same scale.
-    const bandRadii = [0.88, 0.94, 1.06, 1.12];
-    const vertices = [];
-    const indices = [];
-    const stride = 11;
-    const vertex = (x, y, color, alpha) =>
-        vertices.push(x, y, color[0], color[1], color[2], alpha, 0, 0, 0, 0, 0);
-    const outlineCount = segments * bandRadii.length;
-    vertex(0, 0, palette.body, 0.38);
-    for (let i = 0; i < segments; i++) {
-        const angle = (i / segments) * Math.PI * 2;
-        const x = Math.cos(angle),
-            y = Math.sin(angle);
-        const next = (i + 1) % segments;
-        vertex(x, y, palette.body, 0.38);
-        indices.push(0, i + 1, next + 1);
-    }
-    const strokeStart = segments + 1;
-    for (let i = 0; i < segments; i++) {
-        const point = (i + 1) * stride;
-        const x = vertices[point],
-            y = vertices[point + 1];
-        bandRadii.forEach((radius, band) => {
-            const edge = band === 0 || band === bandRadii.length - 1;
-            vertex(x * radius, y * radius, edge ? palette.dark : palette.body, 1);
-        });
-        const a = i * bandRadii.length + strokeStart;
-        const b = (((i + 1) * bandRadii.length) % outlineCount) + strokeStart;
-        for (let band = 0; band < bandRadii.length - 1; band++)
-            indices.push(a + band, b + band, b + band + 1, a + band, b + band + 1, a + band + 1);
-    }
-    return {
-        vertices: new Float32Array(vertices),
-        indices: new Uint16Array(indices),
-        strideFloats: stride,
-        partCount: 1,
-        morphCount: 0,
-    };
-}
+
 // Depth gap between consecutive grains in painter order: a few 24-bit depth steps, so 500 grains shift terrain occlusion by ~2e-4.
 const GRAIN_DEPTH_RANK_STEP = 4e-7;
 // Bound presentation-only retention while avoiding churn when the camera crosses a unit.
@@ -439,14 +448,7 @@ const PROJECTILE_VISUAL_RENDER_FNS = Object.freeze({
         );
     },
 });
-function attackCounterDots(count, required) {
-    return '●'.repeat(count) + '○'.repeat(required - count);
-}
 
-function fruitShotsAt(attack, tick) {
-    if (!attack) return [];
-    return attack.projectiles.filter((shot) => tick >= shot.startTick && tick < shot.endTick);
-}
 const THORN_TRAIL_COLOR = Object.freeze([151 / 255, 93 / 255, 43 / 255, 1]);
 const THORN_IMPACT_COLOR = Object.freeze([225 / 255, 157 / 255, 65 / 255, 1]);
 const BUILDING_VISUAL_RENDER_FNS = Object.freeze({
@@ -936,6 +938,12 @@ const SIEGE_SMOKE = Object.freeze([0.52, 0.5, 0.46, 1]),
 const MORTAR_COUNTER_HEIGHT = 12;
 
 class GLRenderer {
+    static showcase(canvas, fxCanvas) {
+        const renderer = new GLRenderer(canvas, { deferLoop: true, showcase: true, fxCanvas });
+        if (new URLSearchParams(location.search).has('debug')) renderer.prepareWorldMaterials();
+        return renderer;
+    }
+
     // How much depth the rows of one bridge deck are spread over (bridgeRowDepth).
     static BRIDGE_ROW_DEPTH = 0.002;
     static DEPTH_PROJECTION = Object.freeze({
@@ -1029,7 +1037,7 @@ class GLRenderer {
         this.grainTeamRings = Object.fromEntries(
             ['friendly', 'enemy', 'neutral'].map((relation) => [
                 relation,
-                this.vectorContext.createMesh(buildGrainTeamRing(relation)),
+                this.vectorContext.createMesh(GeometryTemplateCache.grainTeamRing(relation)),
             ]),
         );
         this.shadowScreen = {};
@@ -6922,7 +6930,9 @@ class GLRenderer {
             if (heroBasic != null) clip = 'fire';
             if (sprite?.fruitAttack)
                 actor.setWeaponAway(
-                    fruitShotsAt(fruit, renderTick).some((shot) => shot.kind === 'boomerang'),
+                    BattlePresentation.fruitShotsAt(fruit, renderTick).some(
+                        (shot) => shot.kind === 'boomerang',
+                    ),
                 );
             if (spin) clip = 'spin';
             if (roll?.phase) clip = 'roll';
@@ -9297,7 +9307,10 @@ class GLRenderer {
             if (!GRAIN_SPRITES[unit.type]?.fruitAttack) continue;
             const model = this.renderState.model('unit', unit.id, fruitNow);
             const renderTick = model?.tick ?? this.snapshot.tick;
-            for (const shot of fruitShotsAt(model?.entity.fruitAttack, renderTick)) {
+            for (const shot of BattlePresentation.fruitShotsAt(
+                model?.entity.fruitAttack,
+                renderTick,
+            )) {
                 const { x, y, z } = FruitHeroTrajectory.fruitProjectilePosition(shot, renderTick);
                 if (unit.side !== this.mySide() && !this.visibleRaw(x, y)) continue;
                 const groundY = this.world.terrain.surfaces.heightAt(x, y);
@@ -12400,9 +12413,9 @@ class MatchLifecycle {
             simulationTps: UiRuntimeState.value.settings.simulationTps,
             campaignStage: stage?.id ?? null,
             // The player is the host side; the match copies the list now, later saves do not reach it.
-            campaignUpgrades: stage ? [roster.openUpgrades, []] : null,
+            campaignUpgrades: stage ? [titleApp.roster.openUpgrades, []] : null,
             // How hard the stage's enemy plays (difficulty and region order), copied now like the upgrades.
-            campaignPace: stage ? roster.paceFor(stage) : null,
+            campaignPace: stage ? titleApp.roster.paceFor(stage) : null,
         };
     }
     static createSession(role, transport, roomCode, config, deck, deckOptions, options) {
@@ -12515,7 +12528,7 @@ class MatchLifecycle {
             simulationStarted?.(started);
             if (!isCurrent()) return;
             const stageId = started.matchConfig?.campaignStage ?? null;
-            usageMetrics?.matchStarted(started, {
+            titleApp.usageMetrics?.matchStarted(started, {
                 mode: stageId
                     ? 'campaign'
                     : SinglePlayerModeUtil.isSinglePlayer()
@@ -12779,7 +12792,7 @@ class MatchLifecycle {
     static startSinglePlayer(humanRole = 'guest', stageId = this.selectedCampaign) {
         if (this.singleMatch) return;
         const stage = CampaignCatalog.campaignStage(stageId);
-        if (stageId && (!stage || !campaignProgress.canStart(stage))) return;
+        if (stageId && (!stage || !titleApp.campaignProgress.canStart(stage))) return;
         this.disposeMatches('single-start');
 
         humanRole = humanRole === 'host' ? 'host' : 'guest';
@@ -12795,7 +12808,7 @@ class MatchLifecycle {
         this.singleStart = { phase: 'preparing', attempt };
         this.armSingleStart(attempt, this.singleWorkerTimeoutMs);
         this.selectedCampaign = stageId;
-        if (stage) this.campaignDifficulty = roster.difficulty;
+        if (stage) this.campaignDifficulty = titleApp.roster.difficulty;
         ConnectionPresentation.hideP2PHealth();
         NetworkModuleLoader.pendingPeerAction = null;
         UiController.closeUiModal('create');
@@ -12916,7 +12929,7 @@ class MatchLifecycle {
         return true;
     }
     static startCampaignStage(stage) {
-        if (!stage || !campaignProgress.canStart(stage)) return;
+        if (!stage || !titleApp.campaignProgress.canStart(stage)) return;
         if (UiRuntimeState.value.screen === 'result') this.leaveMatch();
         this.startSinglePlayer('host', stage.id);
     }
@@ -12935,13 +12948,13 @@ class MatchLifecycle {
         if (!draw) audioSystem.matchResult(mine);
         const stage = CampaignCatalog.campaignStage(MatchLifecycle.selectedCampaign);
         const cleared = stage && mine && reason === 'base-destroyed';
-        const next = cleared ? campaignProgress.nextAfter(stage) : null;
+        const next = cleared ? titleApp.campaignProgress.nextAfter(stage) : null;
         // A new-campaign stage (`act`) records its result in the roster and shows the sunshine it paid. The side goal
         // comes from the confirmed end state (SideGoal, the snapshot's `sideGoal`). The debug unlock records nothing.
         const sunshineToken = (MatchLifecycle.sunshineToken = {});
         LaunchScreens.renderCampaignSunshine(null);
-        if (cleared && stage.act && campaignProgress.records)
-            sunshineToken.saved = roster
+        if (cleared && stage.act && titleApp.campaignProgress.records)
+            sunshineToken.saved = titleApp.roster
                 .recordClear(
                     Roster.clearRecord(stage, {
                         cleared: true,
@@ -12954,7 +12967,7 @@ class MatchLifecycle {
                     LaunchScreens.renderCampaignSunshine(result);
                     LaunchScreens.renderCampaignReward(result.granted[0] ?? null);
                 });
-        usageMetrics?.matchEnded(ActiveViewState.session, {
+        titleApp.usageMetrics?.matchEnded(ActiveViewState.session, {
             result: disconnect ? 'abandoned' : draw ? 'draw' : mine ? 'win' : 'loss',
             reason,
             cleared: !!cleared,
@@ -13057,6 +13070,73 @@ class MatchLifecycle {
 }
 
 class AppLifecycle {
+    static async playBattlePreview() {
+        if (!window.__RALLY_STARTUP__.begin()) return;
+        const root = document.documentElement;
+        root.dataset.battlePreview = 'loading';
+        const stage = document.getElementById('titleBattle');
+        document.body.append(stage);
+        const surface = ShowcaseSurface.createHost(GLRenderer.showcase);
+        const lifetime = new AbortController();
+        let unbindShowcasePause = null;
+        function close() {
+            if (lifetime.signal.aborted) return;
+            lifetime.abort();
+            unbindShowcasePause?.();
+            surface.dispose();
+            root.dataset.battlePreview = 'closed';
+            delete root.dataset.showcaseReady;
+        }
+        function fail(error) {
+            if (lifetime.signal.aborted) return;
+            close();
+            window.__RALLY_STARTUP__.fail(error);
+        }
+        window.addEventListener('pagehide', close, { once: true, signal: lifetime.signal });
+        try {
+            const mount = surface.mount({
+                container: stage,
+                scene: { kind: 'title', onError: fail },
+                active: true,
+            });
+            // The hall keeps this demo document alive while the panel is closed,
+            // so closing pauses instead of disposing and reopening resumes the
+            // same scene: setActive(false) stops the battle simulation and the
+            // render loop together, and the scenario clock resets on resume.
+            // Until the first frame is presented the demo keeps running even
+            // when paused, because readiness needs that frame; syncPlayback
+            // applies a pending pause as soon as it lands.
+            let showcasePaused = false;
+            let presented = false;
+            const syncPlayback = () => {
+                mount.setActive(!document.hidden && (!showcasePaused || !presented));
+                if (presented) root.dataset.battlePreview = showcasePaused ? 'paused' : 'playing';
+            };
+            document.addEventListener('visibilitychange', syncPlayback, {
+                signal: lifetime.signal,
+            });
+            unbindShowcasePause = bindShowcasePause({
+                pause() {
+                    showcasePaused = true;
+                    syncPlayback();
+                },
+                resume() {
+                    showcasePaused = false;
+                    syncPlayback();
+                },
+            });
+            if (!(await mount.ready)) return;
+            await mount.presented;
+            if (lifetime.signal.aborted) return;
+            presented = true;
+            AppLifecycle.finishBootGate();
+            root.dataset.showcaseReady = '1';
+            syncPlayback();
+        } catch (error) {
+            fail(error);
+        }
+    }
+
     static async requestScreenWakeLock() {
         if (document.visibilityState !== 'visible') return;
         if (!('wakeLock' in navigator)) return;
@@ -13154,7 +13234,7 @@ class AppLifecycle {
         if (!window.__RALLY_STARTUP__.finish()) return;
         UiRegistry.refs.bootGate?.setAttribute('aria-busy', 'false');
         RallyBoot.complete();
-        usageMetrics?.bootReady(RallyBootMarks);
+        titleApp.usageMetrics?.bootReady(RallyBootMarks);
         AppLifecycle.setBootLabel(RallyLocale.t('게임 준비 완료'));
         requestAnimationFrame(() => {
             UiRegistry.refs.bootGate?.classList.add('ready');
@@ -13810,7 +13890,7 @@ class LaunchPresentation {
         }
         const count = RangeUtil.clamp(current, 0, required);
         counter.hidden = false;
-        counter.textContent = attackCounterDots(count, required);
+        counter.textContent = BattlePresentation.attackCounterDots(count, required);
         counter.toggleAttribute('data-ready', count === required);
         return RallyLocale.msg(' · 공격 연계 {0}/{1}', count, required);
     }
@@ -14248,6 +14328,15 @@ class LaunchPresentation {
     }
 }
 class BattlePresentation {
+    static attackCounterDots(count, required) {
+        return '●'.repeat(count) + '○'.repeat(required - count);
+    }
+
+    static fruitShotsAt(attack, tick) {
+        if (!attack) return [];
+        return attack.projectiles.filter((shot) => tick >= shot.startTick && tick < shot.endTick);
+    }
+
     // The battlefield takes one gesture: a still press charges a launch, a drag pans the camera. Replay only pans.
     static setupCanvas() {
         const armLaunchHold = () => {
@@ -15148,15 +15237,373 @@ if (!battlePreview) {
     void BUILD_META.load().then(() => BuildMetadataPresentation.renderBuildMetadata());
 }
 
-const createShowcaseRenderer = (canvas, fxCanvas) => {
-    const renderer = new GLRenderer(canvas, { deferLoop: true, showcase: true, fxCanvas });
-    if (new URLSearchParams(location.search).has('debug')) renderer.prepareWorldMaterials();
-    return renderer;
-};
-let campaignProgress;
-let roster;
-// Game metrics (src/session/usage-metrics.js). Only the title app creates it, so a debug address sends nothing.
-let usageMetrics = null;
+class TitleGameApp {
+    #roster;
+    #campaignProgress;
+    #usageMetrics = null;
+    get roster() {
+        return this.#roster;
+    }
+    get campaignProgress() {
+        return this.#campaignProgress;
+    }
+    get usageMetrics() {
+        return this.#usageMetrics;
+    }
+    async start() {
+        const app = this;
+        if (window.__RALLY_STARTUP__.phase === 'failed') return;
+        app.#roster = new Roster(playerSaves.roster);
+        app.#campaignProgress = new CampaignProgress(app.#roster, playerSaves.hints);
+        // The title screens and the deck read the unlocks, so the records load before the boot and the screens start.
+        await Promise.all([
+            app.#roster.load(),
+            playerSaves.decks.load('덱 편성'),
+            playerSaves.hints.load('안내 표시'),
+            playerSaves.sound.load('소리 설정'),
+        ]);
+        // Only an off switch is applied here: turning on would open the audio before the first touch.
+        if (playerSaves.sound.data?.effects === false) audioSystem.setEnabled(false);
+        musicPlayer.setEnabled(playerSaves.sound.data?.music ?? true);
+        // Keeps a sound switch for the next visit; an unreadable record stays as it is.
+        const keepSound = (key, on) => {
+            const sound = playerSaves.sound;
+            if (sound.data && !sound.locked)
+                void sound
+                    .update((draft) => {
+                        draft[key] = on;
+                    })
+                    .catch((error) => console.warn('소리 설정 저장 실패', error));
+        };
+        playerSaves.roster.onExternalChange(() => void app.#roster.load());
+        // Automated tests (navigator.webdriver) keep the batches in memory instead of the collection server.
+        app.#usageMetrics = new RallyUsageMetrics({
+            locale,
+            gamekit: RallyGamekit,
+            version: PRODUCT_VERSION,
+            isolated: navigator.webdriver === true,
+        });
+        const dev = DevQuery.readDevQuery(location.search);
+        // `?unlock=all` (testing): every stage opens, every card is usable, and nothing is recorded.
+        CampaignActs.unlockAll = dev.unlockAll;
+        if (dev.unlockAll) app.#campaignProgress.enableDebugUnlock();
+        if (dev.tps) UiController.setStartSimulationTps(dev.tps);
+        if (dev.netcode) sessionNetcode.mode = dev.netcode;
+        const leaveSetup = () => {
+            audioSystem.unlock();
+        };
+        DeckEditor.install({
+            store: playerSaves.decks,
+            types: () => LaunchRules.deck,
+            heroes: () => LaunchRules.heroTypes,
+            starter: () => LaunchRules.starterDeck,
+            limit: LaunchRules.deckLimit,
+            heroLimit: LaunchRules.deckHeroLimit,
+            nameOf: (type) => RallyLocale.t(UnitDefinition.get(type)?.name || type),
+            statsOf: (type) => ({ ...LaunchRules.payload(type), ...UnitDefinition.get(type) }),
+            infoOf: (type) => LaunchScreens.grainInfo(type),
+            // A match-only card needs no campaign reward.
+            isUnlocked: (type) =>
+                LaunchRules.isVersusOnly(type) ||
+                app.#campaignProgress.debugUnlocked ||
+                app.#roster.owns(type),
+            isTemporary: () => app.#campaignProgress.debugUnlocked,
+            unlockHint: (type) => {
+                const stage = app.#campaignProgress.unlockStage(type);
+                return stage
+                    ? RallyLocale.msg('{0} 클리어 시 해금', RallyLocale.t(stage.title))
+                    : '';
+            },
+            renderDetails: (type, host) => LaunchScreens.renderCardDetail(type, host),
+            portraitOf: (type) =>
+                grainPortraits.grainPortrait(type, window.RallyVectorAssets[type]),
+        });
+        CampaignDeck.install({
+            roster: app.#roster,
+            owns: (type) => app.#campaignProgress.debugUnlocked || app.#roster.owns(type),
+            temporary: () => app.#campaignProgress.debugUnlocked,
+            heroTypes: LaunchRules.heroTypes,
+            nameOf: (type) => RallyLocale.t(UnitDefinition.get(type)?.name || type),
+            statsOf: (type) => ({ ...LaunchRules.payload(type), ...UnitDefinition.get(type) }),
+            portraitOf: (type) =>
+                grainPortraits.grainPortrait(type, window.RallyVectorAssets[type]),
+        });
+        CampaignUpgradeSheet.install({
+            roster: app.#roster,
+            owns: (type) => app.#campaignProgress.debugUnlocked || app.#roster.owns(type),
+            temporary: () => app.#campaignProgress.debugUnlocked,
+            heroTypes: LaunchRules.heroTypes,
+            nameOf: (type) => RallyLocale.t(UnitDefinition.get(type)?.name || type),
+            portraitOf: (type) =>
+                grainPortraits.grainPortrait(type, window.RallyVectorAssets[type]),
+            upgradeOf: (type) => UnitDefinition.get(type)?.campaignUpgrade ?? null,
+            cards: () => LaunchRules.deck,
+        });
+        const showcaseSurface = ShowcaseSurface.createHost(GLRenderer.showcase);
+        addEventListener('pagehide', (event) => {
+            if (!event.persisted) showcaseSurface.dispose();
+        });
+        const presence = new OnlineQueuePresence((status) => {
+            const label = DomUtil.byId('onlineQueueStatus');
+            const text = {
+                checking: '매칭 상태 확인 중…',
+                waiting: '대전 상대가 기다리는 중',
+                empty: '아직 대기 중인 상대가 없어요',
+                unknown: '매칭 상태를 확인할 수 없어요',
+            };
+            label.textContent = RallyLocale.t(text[status]);
+        });
+        const syncPresence = () =>
+            presence.setActive(
+                document.visibilityState === 'visible' &&
+                    LaunchScreens.navigation?.snapshot().screen === 'versus',
+            );
+        const guestName = DomUtil.byId('rallyGuestName');
+        const guestNick = DomUtil.byId('rallyGuestNickname');
+        const guestId = DomUtil.byId('rallyGuestId');
+        const guestMessage = DomUtil.byId('rallyGuestFeedback');
+        const renderGuestProfile = () => {
+            const profile = guestProfiles.current().get();
+            guestName.textContent = GuestProfileDirectory.label(profile, '나');
+            guestNick.value = profile.nickname;
+            guestId.textContent = RallyNetcode.formatGuestDisplayTag(profile.displayId) ?? '';
+        };
+        DomUtil.byId('rallyGuestForm').addEventListener('submit', (event) => {
+            event.preventDefault();
+            try {
+                guestProfiles.current().setNickname(guestNick.value);
+                renderGuestProfile();
+                guestNick.removeAttribute('aria-invalid');
+                guestMessage.textContent = RallyLocale.t('닉네임을 저장했어요.');
+            } catch {
+                guestNick.setAttribute('aria-invalid', 'true');
+                guestMessage.textContent = RallyLocale.t(
+                    '글자·숫자·공백·하이픈·밑줄로 16자까지 입력해 주세요.',
+                );
+            }
+        });
+        guestNick.addEventListener('input', () => {
+            guestNick.removeAttribute('aria-invalid');
+            guestMessage.textContent = '';
+        });
+        const online = new OnlineMatchSearch({
+            findRoom: (options) => RallyNetcode.findOneToOneRoom(options),
+            join: (invite, controls) => {
+                MatchLifecycle.connect(
+                    invite.role === 'join' ? 'guest' : 'host',
+                    invite.room,
+                    'own',
+                    invite,
+                    controls,
+                );
+            },
+            dispose: (session, { notifyPeer }) => {
+                if (ActiveViewState.session !== session) return;
+                if (notifyPeer && !session.sim?.tick) session.transport.announceOnlineExit();
+                MatchLifecycle.disposeMatches('online-search-ended');
+                ActiveViewState.roomCode = '';
+                ConnectionPresentation.hideP2PHealth();
+            },
+            render: ({
+                text,
+                showVersus,
+                countdown,
+                canSearch,
+                failed,
+                showWait,
+                showAi,
+                opponentProfile,
+            }) => {
+                const $ = DomUtil.byId;
+                $('onlineMatchStatus').textContent = text;
+                $('onlineMatchVersus').hidden = !showVersus;
+                const myName = showVersus
+                    ? GuestProfileDirectory.label(guestProfiles.current().get(), '나')
+                    : '';
+                const opponentName = showVersus
+                    ? GuestProfileDirectory.label(opponentProfile, '상대')
+                    : '';
+                const sameLabel = showVersus && opponentProfile && myName === opponentName;
+                $('onlineMatchMyName').textContent = sameLabel
+                    ? `${RallyLocale.t('나')}: ${myName}`
+                    : myName;
+                $('onlineMatchOpponentName').textContent = sameLabel
+                    ? `${RallyLocale.t('상대')}: ${opponentName}`
+                    : opponentName;
+                $('onlineMatchCountdown').hidden = !countdown;
+                $('onlineMatchCountdown').textContent = countdown || '';
+                const retry = $('onlineMatchRetry');
+                retry.textContent = RallyLocale.t(failed ? '다시 찾기' : '상대 찾기');
+                retry.hidden = !canSearch;
+                $('onlineMatchKeepWaiting').hidden = !showWait;
+                $('onlineMatchAi').hidden = !showAi;
+                $('onlineMatchCancel').textContent = RallyLocale.t(canSearch ? '돌아가기' : '취소');
+                if (failed && LaunchScreens.navigation.snapshot().screen === 'online')
+                    retry.focus();
+            },
+        });
+        document.addEventListener('visibilitychange', syncPresence);
+        window.addEventListener('pageshow', syncPresence);
+        window.addEventListener('pagehide', () => {
+            presence.setActive(false);
+            online.cancel();
+        });
+        let communityActive = false;
+        LaunchScreens.install({
+            createNavigation: RallyGamekit.createNavigation,
+            showcaseSurface,
+            actions: {
+                campaignProgress: app.#campaignProgress,
+                roster: app.#roster,
+                // The next stage opens on its chapter's briefing, on the same page.
+                openCampaignStage: (chapterId, stageId) => {
+                    MatchLifecycle.leaveMatch();
+                    LaunchScreens.navigation.replace({
+                        screen: 'campaign',
+                        item: chapterId,
+                        query: `stage=${encodeURIComponent(stageId)}`,
+                    });
+                },
+                sunshine: () => app.#roster.sunshine,
+                difficulty: () => app.#roster.difficulty,
+                setDifficulty: (id) => app.#roster.setDifficulty(id),
+                isHardCleared: (stageId) => app.#roster.isHardCleared(stageId),
+                startCampaignStage: (stage) => {
+                    leaveSetup();
+                    MatchLifecycle.startCampaignStage(stage);
+                },
+                openRewardDeck: (type) => DeckEditor.open(type),
+                openCampaignDeck: (stage, done) => CampaignDeck.open(stage, done),
+                openCampaignUpgrades: (done) => CampaignUpgradeSheet.open(done),
+                campaignDeckOf: (stage) => CampaignDeck.deckOf(stage),
+                selectCampaign: (id) => {
+                    MatchLifecycle.selectedCampaign = id;
+                },
+                onScreen: (screen) => {
+                    if (communityActive && (!screen || screen === 'main' || screen === 'versus')) {
+                        void communityLaunch.connection.requestReturn();
+                        return;
+                    }
+                    syncPresence();
+                    if (screen === 'versus') {
+                        renderGuestProfile();
+                        guestMessage.textContent = '';
+                        guestNick.removeAttribute('aria-invalid');
+                    }
+                    app.#usageMetrics?.screen(screen);
+                },
+                inMatch: () => UiRuntimeState.value.screen === 'game',
+                hasResult: () => UiRuntimeState.value.screen === 'result',
+                startAiMatch: () => {
+                    leaveSetup();
+                    MatchLifecycle.startSinglePlayer(
+                        MatchLifecycle.selectedCampaign ? 'host' : dev.role || 'host',
+                    );
+                },
+                openMenu: () => {
+                    if (UiRuntimeState.value.modal !== 'match-menu') MatchLifecycle.openMatchMenu();
+                },
+                closeMenu: () => {
+                    if (UiRuntimeState.value.modal === 'match-menu')
+                        MatchLifecycle.closeMatchMenu();
+                },
+                grains: () => [...LaunchRules.heroTypes, ...LaunchRules.deck],
+                grainName: (t) => RallyLocale.t(UnitDefinition.get(t)?.name || t),
+                grainStats: (t) => ({ ...LaunchRules.payload(t), ammo: LaunchRules.ammo(t) }),
+                grainRangeLevel: () =>
+                    ActiveViewState.snap?.launchRangeLevel?.[
+                        ConnectionSideUtil.roleSide(ActiveViewState.role)
+                    ] ?? 0,
+                // The level of this side's hero of `type` in the match on screen (HeroGrowth): on the field or waiting, else 1.
+                heroLevel: (type) => {
+                    const snap = ActiveViewState.snap,
+                        side = ConnectionSideUtil.roleSide(ActiveViewState.role),
+                        unitId = snap?.heroes?.[side]?.[type]?.unitId;
+                    const growth = unitId
+                        ? snap.units?.find((unit) => unit.id === unitId)?.heroGrowth
+                        : snap?.heroGrowth?.[side]?.[type];
+                    return growth?.level ?? 1;
+                },
+                portraitSource: (t) => grainPortraits.grainPortrait(t, window.RallyVectorAssets[t]),
+                toggleMusic: () => {
+                    musicPlayer.setEnabled(!musicPlayer.enabled);
+                    keepSound('music', musicPlayer.enabled);
+                },
+                musicOn: () => musicPlayer.enabled,
+                toggleEffects: () => {
+                    audioSystem.setEnabled(!audioSystem.enabled);
+                    keepSound('effects', audioSystem.enabled);
+                },
+                effectsOn: () => audioSystem.enabled,
+                ownDeckSize: () => DeckEditor.getDeck().length,
+                onlineDeckSize: () => DeckEditor.savedOnlineDeck()?.length ?? 0,
+                startOnlineMatch: () => {
+                    leaveSetup();
+                    MatchLifecycle.selectedCampaign = null;
+                    void online.start(DeckEditor.savedOnlineDeck() ?? LaunchRules.starterDeck);
+                },
+                cancelOnlineSearch: () => online.cancel(),
+                keepOnlineWaiting: () => online.keepWaiting(),
+                renderOnlineSearch: () => online.present(),
+                createRoom: (deckMode) => {
+                    leaveSetup();
+                    UiController.openUiModal('create');
+                    MatchLifecycle.beginCreateRoom(deckMode);
+                },
+                joinRoom: (code, deckMode) => {
+                    leaveSetup();
+                    UiController.openJoinDialog();
+                    UiRegistry.refs.room.value = code;
+                    MatchLifecycle.submitJoinRoom(deckMode);
+                },
+                leaveToTitle: () => {
+                    if (communityLaunch.connection)
+                        return void communityLaunch.connection.requestReturn();
+                    MatchLifecycle.leaveMatch();
+                    LaunchScreens.replace('');
+                },
+            },
+        });
+        if (communityLaunch.connection) {
+            communityLaunch.connection.onDeactivate(async () => {
+                communityActive = false;
+                presence.setActive(false);
+                online.cancel();
+                MatchLifecycle.disposeMatches('community-return');
+                LaunchScreens.closeTitleBattle();
+                await MatchLifecycle.sunshineToken?.saved;
+                for (const record of Object.values(playerSaves)) record.dispose();
+            });
+            DomUtil.byId('resultTitleBtn').textContent =
+                locale === 'en' ? 'Return to hall' : '대기방으로';
+        }
+        await AppLifecycle.runBootAndStartApp();
+        if (
+            !communityLaunch.connection ||
+            communityLaunch.connection.signal.aborted ||
+            window.__RALLY_STARTUP__.phase === 'failed'
+        )
+            return;
+        communityActive = true;
+        if (communityLaunch.connection.party) {
+            const deck = DeckEditor.savedOnlineDeck() ?? LaunchRules.starterDeck;
+            CommunityDuel.start({
+                connection: communityLaunch.connection,
+                deck,
+                connect: MatchLifecycle.connect.bind(MatchLifecycle),
+            });
+            return;
+        }
+        if (communityLaunch.connection.action === 'campaign') LaunchScreens.openTitleCampaign();
+        else if (communityLaunch.connection.action === 'ai') LaunchScreens.replace('play');
+        else {
+            LaunchScreens.replace('online');
+            LaunchScreens.actions.startOnlineMatch();
+        }
+        communityLaunch.connection.ready();
+    }
+}
+const titleApp = new TitleGameApp();
 // A debug address (`?debug=1&scene=…`) opens one scene of src/debug-scenes.js instead of the title and match flow.
 // It and automated tests (navigator.webdriver) keep the player saves in memory, so they never touch the real ones.
 const debugAddress = new URLSearchParams(location.search).has('debug');
@@ -15183,428 +15630,19 @@ const guestProfiles = new GuestProfileDirectory();
 
 if (battlePreview) {
     musicPlayer.setEnabled(false);
-    void playBattlePreview();
+    void AppLifecycle.playBattlePreview();
 } else if (debugAddress) {
     // Check screens have no switch for the music, so they stay without it.
     musicPlayer.setEnabled(false);
-    void AppLifecycle.openDebugScene(createShowcaseRenderer);
+    void AppLifecycle.openDebugScene(GLRenderer.showcase);
 } else if (communityLaunch.connection)
-    void startTitleApp().catch((error) => {
+    void titleApp.start().catch((error) => {
         console.error(error);
         communityLaunch.connection.fail('쌀콩팡을 시작하지 못했어요.');
     });
-else void startTitleApp();
+else void titleApp.start();
 
 // The showcase document owns one looping title scenario and no player session.
-async function playBattlePreview() {
-    if (!window.__RALLY_STARTUP__.begin()) return;
-    const root = document.documentElement;
-    root.dataset.battlePreview = 'loading';
-    const stage = document.getElementById('titleBattle');
-    document.body.append(stage);
-    const surface = ShowcaseSurface.createHost(createShowcaseRenderer);
-    const lifetime = new AbortController();
-    let unbindShowcasePause = null;
-    function close() {
-        if (lifetime.signal.aborted) return;
-        lifetime.abort();
-        unbindShowcasePause?.();
-        surface.dispose();
-        root.dataset.battlePreview = 'closed';
-        delete root.dataset.showcaseReady;
-    }
-    function fail(error) {
-        if (lifetime.signal.aborted) return;
-        close();
-        window.__RALLY_STARTUP__.fail(error);
-    }
-    window.addEventListener('pagehide', close, { once: true, signal: lifetime.signal });
-    try {
-        const mount = surface.mount({
-            container: stage,
-            scene: { kind: 'title', onError: fail },
-            active: true,
-        });
-        // The hall keeps this demo document alive while the panel is closed,
-        // so closing pauses instead of disposing and reopening resumes the
-        // same scene: setActive(false) stops the battle simulation and the
-        // render loop together, and the scenario clock resets on resume.
-        // Until the first frame is presented the demo keeps running even
-        // when paused, because readiness needs that frame; syncPlayback
-        // applies a pending pause as soon as it lands.
-        let showcasePaused = false;
-        let presented = false;
-        const syncPlayback = () => {
-            mount.setActive(!document.hidden && (!showcasePaused || !presented));
-            if (presented) root.dataset.battlePreview = showcasePaused ? 'paused' : 'playing';
-        };
-        document.addEventListener('visibilitychange', syncPlayback, {
-            signal: lifetime.signal,
-        });
-        unbindShowcasePause = bindShowcasePause({
-            pause() {
-                showcasePaused = true;
-                syncPlayback();
-            },
-            resume() {
-                showcasePaused = false;
-                syncPlayback();
-            },
-        });
-        if (!(await mount.ready)) return;
-        await mount.presented;
-        if (lifetime.signal.aborted) return;
-        presented = true;
-        AppLifecycle.finishBootGate();
-        root.dataset.showcaseReady = '1';
-        syncPlayback();
-    } catch (error) {
-        fail(error);
-    }
-}
-
-async function startTitleApp() {
-    if (window.__RALLY_STARTUP__.phase === 'failed') return;
-    roster = new Roster(playerSaves.roster);
-    campaignProgress = new CampaignProgress(roster, playerSaves.hints);
-    // The title screens and the deck read the unlocks, so the records load before the boot and the screens start.
-    await Promise.all([
-        roster.load(),
-        playerSaves.decks.load('덱 편성'),
-        playerSaves.hints.load('안내 표시'),
-        playerSaves.sound.load('소리 설정'),
-    ]);
-    // Only an off switch is applied here: turning on would open the audio before the first touch.
-    if (playerSaves.sound.data?.effects === false) audioSystem.setEnabled(false);
-    musicPlayer.setEnabled(playerSaves.sound.data?.music ?? true);
-    // Keeps a sound switch for the next visit; an unreadable record stays as it is.
-    const keepSound = (key, on) => {
-        const sound = playerSaves.sound;
-        if (sound.data && !sound.locked)
-            void sound
-                .update((draft) => {
-                    draft[key] = on;
-                })
-                .catch((error) => console.warn('소리 설정 저장 실패', error));
-    };
-    playerSaves.roster.onExternalChange(() => void roster.load());
-    // Automated tests (navigator.webdriver) keep the batches in memory instead of the collection server.
-    usageMetrics = new RallyUsageMetrics({
-        locale,
-        gamekit: RallyGamekit,
-        version: PRODUCT_VERSION,
-        isolated: navigator.webdriver === true,
-    });
-    const dev = DevQuery.readDevQuery(location.search);
-    // `?unlock=all` (testing): every stage opens, every card is usable, and nothing is recorded.
-    CampaignActs.unlockAll = dev.unlockAll;
-    if (dev.unlockAll) campaignProgress.enableDebugUnlock();
-    if (dev.tps) UiController.setStartSimulationTps(dev.tps);
-    if (dev.netcode) sessionNetcode.mode = dev.netcode;
-    const leaveSetup = () => {
-        audioSystem.unlock();
-    };
-    DeckEditor.install({
-        store: playerSaves.decks,
-        types: () => LaunchRules.deck,
-        heroes: () => LaunchRules.heroTypes,
-        starter: () => LaunchRules.starterDeck,
-        limit: LaunchRules.deckLimit,
-        heroLimit: LaunchRules.deckHeroLimit,
-        nameOf: (type) => RallyLocale.t(UnitDefinition.get(type)?.name || type),
-        statsOf: (type) => ({ ...LaunchRules.payload(type), ...UnitDefinition.get(type) }),
-        infoOf: (type) => LaunchScreens.grainInfo(type),
-        // A match-only card needs no campaign reward.
-        isUnlocked: (type) =>
-            LaunchRules.isVersusOnly(type) || campaignProgress.debugUnlocked || roster.owns(type),
-        isTemporary: () => campaignProgress.debugUnlocked,
-        unlockHint: (type) => {
-            const stage = campaignProgress.unlockStage(type);
-            return stage ? RallyLocale.msg('{0} 클리어 시 해금', RallyLocale.t(stage.title)) : '';
-        },
-        renderDetails: (type, host) => LaunchScreens.renderCardDetail(type, host),
-        portraitOf: (type) => grainPortraits.grainPortrait(type, window.RallyVectorAssets[type]),
-    });
-    CampaignDeck.install({
-        roster,
-        owns: (type) => campaignProgress.debugUnlocked || roster.owns(type),
-        temporary: () => campaignProgress.debugUnlocked,
-        heroTypes: LaunchRules.heroTypes,
-        nameOf: (type) => RallyLocale.t(UnitDefinition.get(type)?.name || type),
-        statsOf: (type) => ({ ...LaunchRules.payload(type), ...UnitDefinition.get(type) }),
-        portraitOf: (type) => grainPortraits.grainPortrait(type, window.RallyVectorAssets[type]),
-    });
-    CampaignUpgradeSheet.install({
-        roster,
-        owns: (type) => campaignProgress.debugUnlocked || roster.owns(type),
-        temporary: () => campaignProgress.debugUnlocked,
-        heroTypes: LaunchRules.heroTypes,
-        nameOf: (type) => RallyLocale.t(UnitDefinition.get(type)?.name || type),
-        portraitOf: (type) => grainPortraits.grainPortrait(type, window.RallyVectorAssets[type]),
-        upgradeOf: (type) => UnitDefinition.get(type)?.campaignUpgrade ?? null,
-        cards: () => LaunchRules.deck,
-    });
-    const showcaseSurface = ShowcaseSurface.createHost(createShowcaseRenderer);
-    addEventListener('pagehide', (event) => {
-        if (!event.persisted) showcaseSurface.dispose();
-    });
-    const presence = new OnlineQueuePresence((status) => {
-        const label = DomUtil.byId('onlineQueueStatus');
-        const text = {
-            checking: '매칭 상태 확인 중…',
-            waiting: '대전 상대가 기다리는 중',
-            empty: '아직 대기 중인 상대가 없어요',
-            unknown: '매칭 상태를 확인할 수 없어요',
-        };
-        label.textContent = RallyLocale.t(text[status]);
-    });
-    const syncPresence = () =>
-        presence.setActive(
-            document.visibilityState === 'visible' &&
-                LaunchScreens.navigation?.snapshot().screen === 'versus',
-        );
-    const guestName = DomUtil.byId('rallyGuestName');
-    const guestNick = DomUtil.byId('rallyGuestNickname');
-    const guestId = DomUtil.byId('rallyGuestId');
-    const guestMessage = DomUtil.byId('rallyGuestFeedback');
-    const renderGuestProfile = () => {
-        const profile = guestProfiles.current().get();
-        guestName.textContent = GuestProfileDirectory.label(profile, '나');
-        guestNick.value = profile.nickname;
-        guestId.textContent = RallyNetcode.formatGuestDisplayTag(profile.displayId) ?? '';
-    };
-    DomUtil.byId('rallyGuestForm').addEventListener('submit', (event) => {
-        event.preventDefault();
-        try {
-            guestProfiles.current().setNickname(guestNick.value);
-            renderGuestProfile();
-            guestNick.removeAttribute('aria-invalid');
-            guestMessage.textContent = RallyLocale.t('닉네임을 저장했어요.');
-        } catch {
-            guestNick.setAttribute('aria-invalid', 'true');
-            guestMessage.textContent = RallyLocale.t(
-                '글자·숫자·공백·하이픈·밑줄로 16자까지 입력해 주세요.',
-            );
-        }
-    });
-    guestNick.addEventListener('input', () => {
-        guestNick.removeAttribute('aria-invalid');
-        guestMessage.textContent = '';
-    });
-    const online = new OnlineMatchSearch({
-        findRoom: (options) => RallyNetcode.findOneToOneRoom(options),
-        join: (invite, controls) => {
-            MatchLifecycle.connect(
-                invite.role === 'join' ? 'guest' : 'host',
-                invite.room,
-                'own',
-                invite,
-                controls,
-            );
-        },
-        dispose: (session, { notifyPeer }) => {
-            if (ActiveViewState.session !== session) return;
-            if (notifyPeer && !session.sim?.tick) session.transport.announceOnlineExit();
-            MatchLifecycle.disposeMatches('online-search-ended');
-            ActiveViewState.roomCode = '';
-            ConnectionPresentation.hideP2PHealth();
-        },
-        render: ({
-            text,
-            showVersus,
-            countdown,
-            canSearch,
-            failed,
-            showWait,
-            showAi,
-            opponentProfile,
-        }) => {
-            const $ = DomUtil.byId;
-            $('onlineMatchStatus').textContent = text;
-            $('onlineMatchVersus').hidden = !showVersus;
-            const myName = showVersus
-                ? GuestProfileDirectory.label(guestProfiles.current().get(), '나')
-                : '';
-            const opponentName = showVersus
-                ? GuestProfileDirectory.label(opponentProfile, '상대')
-                : '';
-            const sameLabel = showVersus && opponentProfile && myName === opponentName;
-            $('onlineMatchMyName').textContent = sameLabel
-                ? `${RallyLocale.t('나')}: ${myName}`
-                : myName;
-            $('onlineMatchOpponentName').textContent = sameLabel
-                ? `${RallyLocale.t('상대')}: ${opponentName}`
-                : opponentName;
-            $('onlineMatchCountdown').hidden = !countdown;
-            $('onlineMatchCountdown').textContent = countdown || '';
-            const retry = $('onlineMatchRetry');
-            retry.textContent = RallyLocale.t(failed ? '다시 찾기' : '상대 찾기');
-            retry.hidden = !canSearch;
-            $('onlineMatchKeepWaiting').hidden = !showWait;
-            $('onlineMatchAi').hidden = !showAi;
-            $('onlineMatchCancel').textContent = RallyLocale.t(canSearch ? '돌아가기' : '취소');
-            if (failed && LaunchScreens.navigation.snapshot().screen === 'online') retry.focus();
-        },
-    });
-    document.addEventListener('visibilitychange', syncPresence);
-    window.addEventListener('pageshow', syncPresence);
-    window.addEventListener('pagehide', () => {
-        presence.setActive(false);
-        online.cancel();
-    });
-    let communityActive = false;
-    LaunchScreens.install({
-        createNavigation: RallyGamekit.createNavigation,
-        showcaseSurface,
-        actions: {
-            campaignProgress,
-            roster,
-            // The next stage opens on its chapter's briefing, on the same page.
-            openCampaignStage: (chapterId, stageId) => {
-                MatchLifecycle.leaveMatch();
-                LaunchScreens.navigation.replace({
-                    screen: 'campaign',
-                    item: chapterId,
-                    query: `stage=${encodeURIComponent(stageId)}`,
-                });
-            },
-            sunshine: () => roster.sunshine,
-            difficulty: () => roster.difficulty,
-            setDifficulty: (id) => roster.setDifficulty(id),
-            isHardCleared: (stageId) => roster.isHardCleared(stageId),
-            startCampaignStage: (stage) => {
-                leaveSetup();
-                MatchLifecycle.startCampaignStage(stage);
-            },
-            openRewardDeck: (type) => DeckEditor.open(type),
-            openCampaignDeck: (stage, done) => CampaignDeck.open(stage, done),
-            openCampaignUpgrades: (done) => CampaignUpgradeSheet.open(done),
-            campaignDeckOf: (stage) => CampaignDeck.deckOf(stage),
-            selectCampaign: (id) => {
-                MatchLifecycle.selectedCampaign = id;
-            },
-            onScreen: (screen) => {
-                if (communityActive && (!screen || screen === 'main' || screen === 'versus')) {
-                    void communityLaunch.connection.requestReturn();
-                    return;
-                }
-                syncPresence();
-                if (screen === 'versus') {
-                    renderGuestProfile();
-                    guestMessage.textContent = '';
-                    guestNick.removeAttribute('aria-invalid');
-                }
-                usageMetrics?.screen(screen);
-            },
-            inMatch: () => UiRuntimeState.value.screen === 'game',
-            hasResult: () => UiRuntimeState.value.screen === 'result',
-            startAiMatch: () => {
-                leaveSetup();
-                MatchLifecycle.startSinglePlayer(
-                    MatchLifecycle.selectedCampaign ? 'host' : dev.role || 'host',
-                );
-            },
-            openMenu: () => {
-                if (UiRuntimeState.value.modal !== 'match-menu') MatchLifecycle.openMatchMenu();
-            },
-            closeMenu: () => {
-                if (UiRuntimeState.value.modal === 'match-menu') MatchLifecycle.closeMatchMenu();
-            },
-            grains: () => [...LaunchRules.heroTypes, ...LaunchRules.deck],
-            grainName: (t) => RallyLocale.t(UnitDefinition.get(t)?.name || t),
-            grainStats: (t) => ({ ...LaunchRules.payload(t), ammo: LaunchRules.ammo(t) }),
-            grainRangeLevel: () =>
-                ActiveViewState.snap?.launchRangeLevel?.[
-                    ConnectionSideUtil.roleSide(ActiveViewState.role)
-                ] ?? 0,
-            // The level of this side's hero of `type` in the match on screen (HeroGrowth): on the field or waiting, else 1.
-            heroLevel: (type) => {
-                const snap = ActiveViewState.snap,
-                    side = ConnectionSideUtil.roleSide(ActiveViewState.role),
-                    unitId = snap?.heroes?.[side]?.[type]?.unitId;
-                const growth = unitId
-                    ? snap.units?.find((unit) => unit.id === unitId)?.heroGrowth
-                    : snap?.heroGrowth?.[side]?.[type];
-                return growth?.level ?? 1;
-            },
-            portraitSource: (t) => grainPortraits.grainPortrait(t, window.RallyVectorAssets[t]),
-            toggleMusic: () => {
-                musicPlayer.setEnabled(!musicPlayer.enabled);
-                keepSound('music', musicPlayer.enabled);
-            },
-            musicOn: () => musicPlayer.enabled,
-            toggleEffects: () => {
-                audioSystem.setEnabled(!audioSystem.enabled);
-                keepSound('effects', audioSystem.enabled);
-            },
-            effectsOn: () => audioSystem.enabled,
-            ownDeckSize: () => DeckEditor.getDeck().length,
-            onlineDeckSize: () => DeckEditor.savedOnlineDeck()?.length ?? 0,
-            startOnlineMatch: () => {
-                leaveSetup();
-                MatchLifecycle.selectedCampaign = null;
-                void online.start(DeckEditor.savedOnlineDeck() ?? LaunchRules.starterDeck);
-            },
-            cancelOnlineSearch: () => online.cancel(),
-            keepOnlineWaiting: () => online.keepWaiting(),
-            renderOnlineSearch: () => online.present(),
-            createRoom: (deckMode) => {
-                leaveSetup();
-                UiController.openUiModal('create');
-                MatchLifecycle.beginCreateRoom(deckMode);
-            },
-            joinRoom: (code, deckMode) => {
-                leaveSetup();
-                UiController.openJoinDialog();
-                UiRegistry.refs.room.value = code;
-                MatchLifecycle.submitJoinRoom(deckMode);
-            },
-            leaveToTitle: () => {
-                if (communityLaunch.connection)
-                    return void communityLaunch.connection.requestReturn();
-                MatchLifecycle.leaveMatch();
-                LaunchScreens.replace('');
-            },
-        },
-    });
-    if (communityLaunch.connection) {
-        communityLaunch.connection.onDeactivate(async () => {
-            communityActive = false;
-            presence.setActive(false);
-            online.cancel();
-            MatchLifecycle.disposeMatches('community-return');
-            LaunchScreens.closeTitleBattle();
-            await MatchLifecycle.sunshineToken?.saved;
-            for (const record of Object.values(playerSaves)) record.dispose();
-        });
-        DomUtil.byId('resultTitleBtn').textContent =
-            locale === 'en' ? 'Return to hall' : '대기방으로';
-    }
-    await AppLifecycle.runBootAndStartApp();
-    if (
-        !communityLaunch.connection ||
-        communityLaunch.connection.signal.aborted ||
-        window.__RALLY_STARTUP__.phase === 'failed'
-    )
-        return;
-    communityActive = true;
-    if (communityLaunch.connection.party) {
-        const deck = DeckEditor.savedOnlineDeck() ?? LaunchRules.starterDeck;
-        CommunityDuel.start({
-            connection: communityLaunch.connection,
-            deck,
-            connect: MatchLifecycle.connect.bind(MatchLifecycle),
-        });
-        return;
-    }
-    if (communityLaunch.connection.action === 'campaign') LaunchScreens.openTitleCampaign();
-    else if (communityLaunch.connection.action === 'ai') LaunchScreens.replace('play');
-    else {
-        LaunchScreens.replace('online');
-        LaunchScreens.actions.startOnlineMatch();
-    }
-    communityLaunch.connection.ready();
-}
 
 export {
     AppLifecycle,
