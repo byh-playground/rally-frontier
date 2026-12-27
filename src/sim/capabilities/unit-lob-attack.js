@@ -1,3 +1,4 @@
+import { LobShot } from '../unit-projectiles.js';
 import { fixedMath } from '../../core/simulation-math.js';
 // Contract (moved from the index.html Development Contract):
 // - 옥수수 병사의 알은 대포 투입탄과 별도의 권위 상태다. 기존 2D 접촉 기하와 지형·몸체의 높이를
@@ -85,33 +86,32 @@ export class UnitLobAttack {
                 (targetGround + spec.radius - z + 0.5 * spec.gravity * duration * duration) /
                 duration;
         for (let slot = 0; slot < count; slot++)
-            sim.unitLobProjectiles.push({
-                id: `${source.id}|${sim.tick}|${slot}`,
-                side: source.side,
-                sourceId: source.id,
-                sourceType: source.type,
-                x: launchX,
-                y: launchY,
-                zFP: Math.round(z * FP),
-                vxFP: Math.round((dx / duration) * FP),
-                vyFP: Math.round((dy / duration) * FP),
-                vzFP: Math.round(vz * FP),
-                // Each egg's own offset from the first, so the gaps average shotGapMs.
-                startTick: sim.tick + 1 + sim.time.ceilTicks(slot * spec.shotGapMs),
-                landedAtTick: null,
-                landedAtSubtick: null,
-                explodeTick: null,
-                grounded: false,
-                clearedSource: false,
-                damage: Math.max(1, Math.round(attack * spec.explosionDamageScale)),
-                spec: { ...spec },
-            });
+            sim.unitLobProjectiles.push(
+                new LobShot({
+                    id: `${source.id}|${sim.tick}|${slot}`,
+                    side: source.side,
+                    sourceId: source.id,
+                    sourceType: source.type,
+                    x: launchX,
+                    y: launchY,
+                    zFP: Math.round(z * FP),
+                    vxFP: Math.round((dx / duration) * FP),
+                    vyFP: Math.round((dy / duration) * FP),
+                    vzFP: Math.round(vz * FP),
+                    // Each egg's own offset from the first, so the gaps average shotGapMs.
+                    startTick: sim.tick + 1 + sim.time.ceilTicks(slot * spec.shotGapMs),
+                    landedAtTick: null,
+                    landedAtSubtick: null,
+                    explodeTick: null,
+                    grounded: false,
+                    clearedSource: false,
+                    damage: Math.max(1, Math.round(attack * spec.explosionDamageScale)),
+                    spec: { ...spec },
+                }),
+            );
     }
     static registerGround(sim, shot, spec, elapsed) {
-        if (shot.landedAtTick !== null) return;
-        shot.landedAtTick = sim.tick;
-        shot.landedAtSubtick = Math.max(0, Math.min(1000000, Math.round(elapsed * 1000000)));
-        shot.explodeTick = sim.tick + sim.time.ceilTicks(spec.fuseMs);
+        if (!shot.armFuse(sim, spec, elapsed)) return;
         sim.events.push({
             type: 'unitLobLand',
             side: shot.side,
@@ -141,7 +141,7 @@ export class UnitLobAttack {
             // it to rest exactly at the contact boundary before this callback.
             if (hit.kind === 'ground' && shot.vzFP === 0 && relative <= 1 / FP) {
                 this.registerGround(sim, shot, spec, elapsed);
-                shot.grounded = true;
+                shot.acceptSupport();
                 if (emit)
                     sim.events.push({
                         type: 'unitLobContact',
@@ -161,9 +161,11 @@ export class UnitLobAttack {
         }
         const impulse =
             (-(1 + spec.restitution) * relative) / (1 / spec.mass + (unit ? 1 / targetMass : 0));
-        shot.vxFP = Math.round((vx + (impulse / spec.mass) * hit.nx) * FP);
-        shot.vyFP = Math.round((vy + (impulse / spec.mass) * hit.ny) * FP);
-        shot.vzFP = Math.round((vz + (impulse / spec.mass) * hit.nz) * FP);
+        shot.resolveVelocity(
+            vx + (impulse / spec.mass) * hit.nx,
+            vy + (impulse / spec.mass) * hit.ny,
+            vz + (impulse / spec.mass) * hit.nz,
+        );
         if (unit) {
             // The struck body takes the exchange along the ground and leaves it at the shared knockback angle.
             const previous = unit.impactMotion;
@@ -203,10 +205,9 @@ export class UnitLobAttack {
         if (hit.kind === 'ground') {
             this.registerGround(sim, shot, spec, elapsed);
             if (shot.vzFP / FP < spec.settleSpeed) {
-                shot.vzFP = 0;
-                shot.grounded = true;
-            } else shot.grounded = false;
-        } else if (shot.vzFP > 0) shot.grounded = false;
+                shot.settleVertically();
+            } else shot.leaveSupport();
+        } else if (shot.vzFP > 0) shot.leaveSupport();
         if (emit)
             sim.events.push({
                 type: 'unitLobContact',
@@ -244,10 +245,12 @@ export class UnitLobAttack {
             [a, 1, av],
             [b, -1, bv],
         ]) {
-            shot.vxFP = Math.round((v[0] + ((sign * impulse) / shot.spec.mass) * normal[0]) * FP);
-            shot.vyFP = Math.round((v[1] + ((sign * impulse) / shot.spec.mass) * normal[1]) * FP);
-            shot.vzFP = Math.round((v[2] + ((sign * impulse) / shot.spec.mass) * normal[2]) * FP);
-            if (shot.vzFP !== 0) shot.grounded = false;
+            shot.resolveVelocity(
+                v[0] + ((sign * impulse) / shot.spec.mass) * normal[0],
+                v[1] + ((sign * impulse) / shot.spec.mass) * normal[1],
+                v[2] + ((sign * impulse) / shot.spec.mass) * normal[2],
+            );
+            if (shot.vzFP !== 0) shot.leaveSupport();
         }
         if (emit)
             sim.events.push({
@@ -371,7 +374,7 @@ export class UnitLobAttack {
                 fixedMath.hypot(shot.x - source.x, shot.y - source.y) >
                     sim.unitRadius(source) + shot.spec.radius + 1 / FP
             )
-                shot.clearedSource = true;
+                shot.clearLauncher();
             active.push(shot);
         }
         return active;
@@ -504,7 +507,7 @@ export class UnitLobAttack {
                     metrics.maxStoppedSpeed,
                     fixedMath.hypot(state.shot.vxFP, state.shot.vyFP) / FP,
                 );
-                state.shot.vxFP = state.shot.vyFP = 0;
+                state.shot.freezeHorizontal();
             };
             const enqueueWorld = (i) => {
                 const st = states[i],
@@ -534,7 +537,7 @@ export class UnitLobAttack {
                     fixedMath.hypot(shot.x - source.x, shot.y - source.y) >
                         sim.unitRadius(source) + shot.spec.radius + 1 / FP
                 )
-                    shot.clearedSource = true;
+                    shot.clearLauncher();
                 const spec = this.physicsSpec(shot);
                 metrics.sweeps++;
                 let hit = UnitLobPhysics.sweep(
@@ -738,16 +741,16 @@ export class UnitLobAttack {
                 if (shot.expired || e.rev !== a.rev || e.at < a.time - 1e-9) continue;
                 let b = e.kind === 'pair' ? states[e.j] : null;
                 if (b && (b.shot.expired || e.revB !== b.rev || e.at < b.time - 1e-9)) continue;
-                this.advanceProjectile(shot, Math.max(0, e.at - a.time));
+                shot.advance(Math.max(0, e.at - a.time));
                 a.time = e.at;
                 if (b) {
-                    this.advanceProjectile(b.shot, Math.max(0, e.at - b.time));
+                    b.shot.advance(Math.max(0, e.at - b.time));
                     b.time = e.at;
                 }
                 metrics.events++;
                 if (e.kind === 'fuse') {
                     this.explode(sim, shot);
-                    shot.expired = true;
+                    shot.expire();
                     a.rev++;
                     continue;
                 }
@@ -763,7 +766,7 @@ export class UnitLobAttack {
                             Math.min(1000000, Math.round(elapsed * 1000000)),
                         );
                         this.explode(sim, shot, subtick, !instantLand);
-                        shot.expired = true;
+                        shot.expire();
                         a.rev++;
                         continue;
                     }
@@ -808,15 +811,11 @@ export class UnitLobAttack {
                                     vz -= n * c.nz;
                                 }
                             }
-                        shot.vxFP = Math.round(vx * FP);
-                        shot.vyFP = Math.round(vy * FP);
-                        shot.vzFP = Math.round(vz * FP);
-                        shot.x = Math.round((shot.x + hit.nx / FP) * FP) / FP;
-                        shot.y = Math.round((shot.y + hit.ny / FP) * FP) / FP;
-                        shot.zFP += Math.round(hit.nz);
+                        shot.resolveVelocity(vx, vy, vz);
+                        shot.separateAlong(hit.nx, hit.ny);
+                        shot.separateHeight(hit.nz);
                         if (shot.grounded)
-                            shot.zFP = Math.max(
-                                shot.zFP,
+                            shot.retainFloorHeight(
                                 Math.round(
                                     (sim.world.terrain.surfaces.heightAt(shot.x, shot.y) +
                                         shot.spec.radius) *
@@ -825,7 +824,7 @@ export class UnitLobAttack {
                             );
                     }
                     if (a.contacts >= 8) freeze(a);
-                    if (a.frozen) shot.vxFP = shot.vyFP = 0;
+                    if (a.frozen) shot.freezeHorizontal();
                     a.rev++;
                     enqueueWorld(e.i);
                     rebuildGrid();
@@ -844,8 +843,8 @@ export class UnitLobAttack {
                         pairCounts.set(key, count);
                         const specA = shot.spec,
                             specB = other.spec;
-                        if (a.frozen) shot.spec = { ...specA, mass: Infinity };
-                        if (b.frozen) other.spec = { ...specB, mass: Infinity };
+                        if (a.frozen) shot.freezeContactMass();
+                        if (b.frozen) other.freezeContactMass();
                         let applied;
                         try {
                             applied = this.resolvePair(
@@ -858,16 +857,14 @@ export class UnitLobAttack {
                                 !pairFeedback.has(key),
                             );
                         } finally {
-                            shot.spec = specA;
-                            other.spec = specB;
+                            shot.restoreContactSpec(specA);
+                            other.restoreContactSpec(specB);
                         }
                         if (applied) {
                             pairApplied = true;
                             pairFeedback.add(key);
-                            shot.x = Math.round((shot.x + hit.nx / FP) * FP) / FP;
-                            shot.y = Math.round((shot.y + hit.ny / FP) * FP) / FP;
-                            other.x = Math.round((other.x - hit.nx / FP) * FP) / FP;
-                            other.y = Math.round((other.y - hit.ny / FP) * FP) / FP;
+                            shot.separateAlong(hit.nx, hit.ny);
+                            other.separateAlong(-hit.nx, -hit.ny);
                             if (count > 4) {
                                 metrics.pairFallbacks++;
                                 freeze(a);
@@ -875,8 +872,8 @@ export class UnitLobAttack {
                             }
                         }
                     }
-                    if (a.frozen) shot.vxFP = shot.vyFP = 0;
-                    if (b.frozen) other.vxFP = other.vyFP = 0;
+                    if (a.frozen) shot.freezeHorizontal();
+                    if (b.frozen) other.freezeHorizontal();
                     a.rev++;
                     b.rev++;
                     if (!pairApplied) blockedPairs.set(key, UnitLobAttack.revisionPair(a, b));
@@ -888,7 +885,7 @@ export class UnitLobAttack {
                 }
             }
             for (const st of states)
-                if (!st.shot.expired) this.advanceProjectile(st.shot, Math.max(0, slice - st.time));
+                if (!st.shot.expired) st.shot.advance(Math.max(0, slice - st.time));
             // Local 2D separation handles touching piles after individual sweeps.
             for (let pass = 0; pass < 4; pass++) {
                 grid.clear();
@@ -941,8 +938,7 @@ export class UnitLobAttack {
                                 index,
                                 MOTION,
                             );
-                            shot.x = Math.round(resolved.x * FP) / FP;
-                            shot.y = Math.round(resolved.y * FP) / FP;
+                            shot.placeResolved(resolved);
                         }
                         const key = i * n + j;
                         if (
@@ -979,8 +975,7 @@ export class UnitLobAttack {
                         MOTION,
                     );
                     if (resolved.valid === false) continue;
-                    shot.x = Math.round(resolved.x * FP) / FP;
-                    shot.y = Math.round(resolved.y * FP) / FP;
+                    shot.placeResolved(resolved);
                     const surfaces = terrainMotion.contacts(
                         shot.x,
                         shot.y,
@@ -992,8 +987,7 @@ export class UnitLobAttack {
                         const surface = surfaces.items[k];
                         const n = (shot.vxFP / FP) * surface.nx + (shot.vyFP / FP) * surface.ny;
                         if (n < 0) {
-                            shot.vxFP = Math.round((shot.vxFP / FP - n * surface.nx) * FP);
-                            shot.vyFP = Math.round((shot.vyFP / FP - n * surface.ny) * FP);
+                            shot.slideAlong(surface, n);
                         }
                     }
                     overlaps++;
@@ -1003,37 +997,11 @@ export class UnitLobAttack {
         }
         this.finishProjectiles(sim, shots);
     }
-    static advanceProjectile(shot, dt) {
-        const gravity = shot.grounded ? 0 : shot.spec.gravity;
-        const quantum = 10000;
-        const advance = (value, remainder) => {
-            const whole = Math.trunc(value + (remainder || 0) / quantum);
-            return [whole, Math.round((value + (remainder || 0) / quantum - whole) * quantum)];
-        };
-        let dx, dy, dz, dv;
-        [dx, shot.remainderX] = advance(shot.vxFP * dt, shot.remainderX);
-        [dy, shot.remainderY] = advance(shot.vyFP * dt, shot.remainderY);
-        [dz, shot.remainderZ] = advance(
-            shot.vzFP * dt - (gravity * FP * dt * dt) / 2,
-            shot.remainderZ,
-        );
-        [dv, shot.remainderVz] = advance(-gravity * FP * dt, shot.remainderVz);
-        shot.x = Math.round(shot.x * FP + dx) / FP;
-        shot.y = Math.round(shot.y * FP + dy) / FP;
-        shot.zFP += dz;
-        shot.vzFP += dv;
-    }
     static finishProjectiles(sim, active) {
         for (const shot of active) {
             if (shot.expired || !shot.grounded) continue;
             const floor = sim.world.terrain.surfaces.heightAt(shot.x, shot.y) + shot.spec.radius;
-            if (shot.zFP / FP > floor + 1 / FP) shot.grounded = false;
-            else {
-                shot.zFP = Math.round(floor * FP);
-                const drag = Math.max(0, 1 - shot.spec.groundFriction / sim.tps);
-                shot.vxFP = Math.round(shot.vxFP * drag);
-                shot.vyFP = Math.round(shot.vyFP * drag);
-            }
+            shot.finishOnFloor(floor, sim);
         }
         sim.unitLobProjectiles = sim.unitLobProjectiles.filter((shot) => !shot.expired);
     }

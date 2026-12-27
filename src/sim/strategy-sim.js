@@ -1,3 +1,4 @@
+import { LobShot, ThornShot } from './unit-projectiles.js';
 import { fixedMath } from '../core/simulation-math.js';
 import { UnitLobAttack } from './capabilities/unit-lob-attack.js';
 import { GinkgoCloud } from './capabilities/ginkgo-cloud.js';
@@ -1182,8 +1183,10 @@ class StrategySim {
         delete u.campaignUpgrade;
         HeroAllyAura.forget(this, from, u.id);
         // Its shots still in the air go with it, so they pass through the side it joins.
-        for (const shot of this.unitThornProjectiles) if (shot.sourceId === u.id) shot.side = side;
-        for (const shot of this.unitLobProjectiles) if (shot.sourceId === u.id) shot.side = side;
+        for (const shot of this.unitThornProjectiles)
+            if (shot.sourceId === u.id) shot.transferSourceSide(side);
+        for (const shot of this.unitLobProjectiles)
+            if (shot.sourceId === u.id) shot.transferSourceSide(side);
         u.side = side;
         // Its chain is made again with the links of the side it joins (the Definition's, or that side's upgrade).
         if (d.chainAttack) u.resetChain(d.chainAttack);
@@ -3440,6 +3443,8 @@ class StrategySim {
                 delete this[key];
         if (copy.heroGrowth) HeroGrowth.restoreSlots(copy.heroGrowth);
         Object.assign(this, copy);
+        this.unitLobProjectiles = this.unitLobProjectiles.map((shot) => new LobShot(shot));
+        this.unitThornProjectiles = this.unitThornProjectiles.map((shot) => new ThornShot(shot));
         if (!copy.campaignMission) delete this.campaignMission;
         StateValue.freeze(this.decks);
         StateValue.freeze(this.campaignUpgrades);
