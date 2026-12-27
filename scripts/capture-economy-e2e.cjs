@@ -11,7 +11,7 @@ const htmlPath = path.resolve(process.argv[2] || path.join(root, 'index.html'));
 const mode = process.env.QA_NETCODE_MODE || 'lockstep';
 assert(['lockstep', 'rollback'].includes(mode), 'supported UI netcode mode');
 const output = path.join(root, '.qa', 'capture-economy-' + mode);
-const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true};`;
+const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,NetworkModuleLoader,ready:true};`;
 (async () => {
     const server = await serveSource(htmlPath, { observer });
     const browser = await chromium.launch({
@@ -2070,26 +2070,55 @@ const observer = `window.__economyE2E={ActiveViewState,MatchLifecycle,ready:true
             }
             return { seed, viewport: { width: 1280, height: 800 }, rows };
         });
-        // Solo now intentionally has only one simulation owner. Use the real private friend route
-        // for the two-peer receipt assertion, not a removed duplicate solo session.
-        const guest = await browser.newPage({
-            locale: 'ko-KR',
-            viewport: { width: 1280, height: 800 },
-        });
+        console.log('Authoritative capture/economy cases passed:', result.rows.length);
+        // Test purchase/receipt over real peer connections and Workers, not the separate public
+        // discovery service. Only the production invite signaler interface is supplied locally.
+        const guest = await page.context().newPage();
         guest.on('pageerror', (error) => pageErrors.push(error.message));
         await routePinnedSDK(guest);
         await guest.goto(server.url + '?tps=20&netcode=' + mode);
         await guest.waitForFunction(() => window.__economyE2E?.ready && window.RallyGamekit);
-        await page.locator('#titleVersusBtn').click();
-        await page.locator('#friendMatchBtn').click();
-        await page.locator('#friendCreateBtn').click();
-        await page.locator('#hostCodeArea').waitFor({ state: 'visible' });
-        const room = (await page.locator('#hostCode').textContent()).trim();
-        await guest.locator('#titleVersusBtn').click();
-        await guest.locator('#friendMatchBtn').click();
-        await guest.locator('#friendCodeInput').fill(room);
-        await guest.locator('#friendJoinBtn').click();
         const peers = [page, guest];
+        for (const [i, peer] of peers.entries()) {
+            await peer.evaluate(
+                async (role) => {
+                    const { MatchLifecycle, NetworkModuleLoader } = window.__economyE2E;
+                    await NetworkModuleLoader.ensureReady();
+                    const signalerFactory = async ({ identity, signal }) => {
+                        const channel = new BroadcastChannel('rally-economy-signaling');
+                        const id = identity.id,
+                            listeners = new Set();
+                        channel.onmessage = ({ data }) => {
+                            if (data.from !== id && (data.to === '*' || data.to === id))
+                                for (const listener of listeners) listener(data);
+                        };
+                        const close = () => {
+                            channel.close();
+                            listeners.clear();
+                            identity.close?.();
+                        };
+                        signal.addEventListener('abort', close, { once: true });
+                        return {
+                            id,
+                            subscribe(listener) {
+                                listeners.add(listener);
+                                return () => listeners.delete(listener);
+                            },
+                            async send(to, message) {
+                                channel.postMessage({ from: id, to, message });
+                            },
+                            close,
+                        };
+                    };
+                    MatchLifecycle.connect(role, '2856', 'random', {
+                        namespace: 'economy-fixture',
+                        signalerFactory,
+                        collisionCheckMs: 0,
+                    });
+                },
+                i === 0 ? 'host' : 'guest',
+            );
+        }
         for (const peer of peers)
             await peer.waitForFunction(() => {
                 const s = window.__economyE2E.ActiveViewState.session;
