@@ -1,5 +1,100 @@
 import { fetchArt } from '../../core/required-asset.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
+
+class StickyRicePose {
+    static key(timeMs, parts = {}) {
+        return { timeMs, parts, easing: 'inOutSine' };
+    }
+
+    static clip(durationMs, loop, keyframes) {
+        return { durationMs, loop, keyframes };
+    }
+
+    // Affine [a, b, c, d, e, f] products in screen space.
+    static multiply(m, n) {
+        return [
+            m[0] * n[0] + m[2] * n[1],
+            m[1] * n[0] + m[3] * n[1],
+            m[0] * n[2] + m[2] * n[3],
+            m[1] * n[2] + m[3] * n[3],
+            m[0] * n[4] + m[2] * n[5] + m[4],
+            m[1] * n[4] + m[3] * n[5] + m[5],
+        ];
+    }
+
+    static placed(x, y, degrees, scale) {
+        const c = Math.cos(degrees * DEGREE) * scale,
+            s = Math.sin(degrees * DEGREE) * scale;
+        return [c, s, -s, c, x, y];
+    }
+}
+
+class StickyRiceSpriteAssets {
+    static async readAsset(name) {
+        const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
+        if (!response.ok) throw new Error('찹쌀 스프라이트를 불러오지 못했습니다: ' + name);
+        return response;
+    }
+
+    static async load() {
+        const [manifest, bytes] = await Promise.all([
+            StickyRiceSpriteAssets.readAsset('manifest.json').then((response) => response.json()),
+            StickyRiceSpriteAssets.readAsset('parts.svg').then((response) =>
+                response.arrayBuffer(),
+            ),
+        ]);
+        const spec = manifest?.assets?.['parts.svg'];
+        const hash = Array.from(
+            new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+            (value) => value.toString(16).padStart(2, '0'),
+        ).join('');
+        if (
+            manifest?.schemaVersion !== 1 ||
+            spec?.bytes !== bytes.byteLength ||
+            spec.sha256 !== hash
+        )
+            throw new Error('찹쌀 SVG 무결성 오류');
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
+        try {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            const [width, height] = SHEET_SIZE;
+            if (image.naturalWidth !== width || image.naturalHeight !== height)
+                throw new Error('찹쌀 스프라이트 시트 크기가 다릅니다.');
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d').drawImage(image, 0, 0);
+            return canvas;
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    static portrait(source, width) {
+        const canvas = document.createElement('canvas');
+        const scale = width / 230;
+        canvas.width = width;
+        canvas.height = width;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(scale, 0, 0, scale, width / 2, width - 24 * scale);
+        for (const { cell = 'neutral', position, rotation = 0, scaleX = 1, scaleY = 1 } of parts) {
+            const {
+                slot,
+                pivot: [px, py],
+            } = cells[cell];
+            ctx.save();
+            ctx.translate(...position);
+            ctx.rotate(rotation);
+            ctx.scale(scaleX, scaleY);
+            ctx.drawImage(source, ...slot, -px, -py, slot[2], slot[3]);
+            ctx.restore();
+        }
+        return canvas.toDataURL('image/png');
+    }
+}
+
 const ROOT = new URL('../../../assets/sprites/sticky-rice/', import.meta.url);
 const SHEET_SIZE = [640, 470];
 // Body top to the feet's ground contact in sheet units. A standing sticky rice is 80% of rice's 343.5.
@@ -50,8 +145,7 @@ const frontParts = [
     },
 ];
 const parts = [...bodyParts, ...frontParts];
-const key = (timeMs, parts = {}) => ({ timeMs, parts, easing: 'inOutSine' });
-const clip = (durationMs, loop, keyframes) => ({ durationMs, loop, keyframes });
+
 const rig = {
     parts: parts.map(({ id, position }) => ({
         id,
@@ -59,102 +153,108 @@ const rig = {
         pivot: position,
     })),
     clips: {
-        idle: clip(1200, 'repeat', [
-            key(0),
-            key(600, { body: { y: -2, scaleY: 1.02 } }),
-            key(1200),
+        idle: StickyRicePose.clip(1200, 'repeat', [
+            StickyRicePose.key(0),
+            StickyRicePose.key(600, { body: { y: -2, scaleY: 1.02 } }),
+            StickyRicePose.key(1200),
         ]),
-        walk: clip(600, 'repeat', [
-            key(0, { body: { rotation: -0.045 }, leftFoot: { y: -11, rotation: 0.16 } }),
-            key(150, { body: { y: -5 } }),
-            key(300, { body: { rotation: 0.045 }, rightFoot: { y: -11, rotation: -0.16 } }),
-            key(450, { body: { y: -5 } }),
-            key(600, { body: { rotation: -0.045 }, leftFoot: { y: -11, rotation: 0.16 } }),
+        walk: StickyRicePose.clip(600, 'repeat', [
+            StickyRicePose.key(0, {
+                body: { rotation: -0.045 },
+                leftFoot: { y: -11, rotation: 0.16 },
+            }),
+            StickyRicePose.key(150, { body: { y: -5 } }),
+            StickyRicePose.key(300, {
+                body: { rotation: 0.045 },
+                rightFoot: { y: -11, rotation: -0.16 },
+            }),
+            StickyRicePose.key(450, { body: { y: -5 } }),
+            StickyRicePose.key(600, {
+                body: { rotation: -0.045 },
+                leftFoot: { y: -11, rotation: 0.16 },
+            }),
         ]),
-        fire: clip(280, 'once', [
-            key(0, { body: { y: 5, scaleX: 1.07, scaleY: 0.92 } }),
-            key(85, { body: { y: -13, scaleX: 0.96, scaleY: 1.1 } }),
-            key(180, { body: { y: 5, scaleX: 1.05, scaleY: 0.93 } }),
-            key(280),
+        fire: StickyRicePose.clip(280, 'once', [
+            StickyRicePose.key(0, { body: { y: 5, scaleX: 1.07, scaleY: 0.92 } }),
+            StickyRicePose.key(85, { body: { y: -13, scaleX: 0.96, scaleY: 1.1 } }),
+            StickyRicePose.key(180, { body: { y: 5, scaleX: 1.05, scaleY: 0.93 } }),
+            StickyRicePose.key(280),
         ]),
-        hit: clip(240, 'once', [
-            key(0, { body: { rotation: -0.12, y: 4, scaleX: 1.06, scaleY: 0.92 } }),
-            key(240),
+        hit: StickyRicePose.clip(240, 'once', [
+            StickyRicePose.key(0, { body: { rotation: -0.12, y: 4, scaleX: 1.06, scaleY: 0.92 } }),
+            StickyRicePose.key(240),
         ]),
     },
 };
 
-async function readAsset(name) {
-    const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
-    if (!response.ok) throw new Error('찹쌀 스프라이트를 불러오지 못했습니다: ' + name);
-    return response;
-}
+class StickyRiceSpriteActor {
+    #owner;
+    #instance;
+    #basePoses;
+    #visible;
 
-export async function loadStickyRiceSpriteCanvas() {
-    const [manifest, bytes] = await Promise.all([
-        readAsset('manifest.json').then((response) => response.json()),
-        readAsset('parts.svg').then((response) => response.arrayBuffer()),
-    ]);
-    const spec = manifest?.assets?.['parts.svg'];
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (value) =>
-        value.toString(16).padStart(2, '0'),
-    ).join('');
-    if (manifest?.schemaVersion !== 1 || spec?.bytes !== bytes.byteLength || spec.sha256 !== hash)
-        throw new Error('찹쌀 SVG 무결성 오류');
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
-    try {
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        const [width, height] = SHEET_SIZE;
-        if (image.naturalWidth !== width || image.naturalHeight !== height)
-            throw new Error('찹쌀 스프라이트 시트 크기가 다릅니다.');
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        canvas.getContext('2d').drawImage(image, 0, 0);
-        return canvas;
-    } finally {
-        URL.revokeObjectURL(url);
+    constructor(owner) {
+        const instance = owner.mesh.createPoseInstance(owner.source);
+        const basePoses = parts.map(({ rotation = 0, scaleX = 1, scaleY = 1 }) => ({
+            x: 0,
+            y: 0,
+            rotation,
+            scaleX,
+            scaleY,
+            opacity: 1,
+        }));
+        const visible = parts.map(() => true);
+        this.#owner = owner;
+        this.#instance = instance;
+        this.#basePoses = basePoses;
+        this.#visible = visible;
+        this.currentClip = 'idle';
+        this.startedAt = 0;
+        this.elapsed = 0;
+        this.pose = null;
+        this.disposed = false;
+    }
+
+    play(name) {
+        this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
+        this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
+        return this;
+    }
+
+    seekFrom(startedAt, time) {
+        this.startedAt = startedAt;
+        return this.seek(time);
+    }
+
+    seek(time) {
+        if (this.startedAt === null) this.startedAt = time;
+        return this.seekElapsed(time - this.startedAt);
+    }
+
+    seekElapsed(elapsed) {
+        this.elapsed = Math.max(0, elapsed);
+        return this;
+    }
+
+    preparePose() {
+        this.pose = this.#owner.mesh.preparePose(this.#instance, {
+            clipName: this.currentClip,
+            elapsedMs: this.elapsed,
+            basePoses: this.#basePoses,
+            visible: this.#visible,
+            morph: [0, 0],
+        });
+        if (!this.pose) throw new Error('찹쌀 GPU 포즈를 준비하지 못했습니다.');
+        return this.pose;
+    }
+
+    dispose() {
+        if (this.disposed) return false;
+        this.disposed = true;
+        this.#owner.removeActor(this);
+        return this.#owner.mesh.deletePoseInstance(this.#instance);
     }
 }
-
-export function stickyRiceSpritePortrait(source, width) {
-    const canvas = document.createElement('canvas');
-    const scale = width / 230;
-    canvas.width = width;
-    canvas.height = width;
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(scale, 0, 0, scale, width / 2, width - 24 * scale);
-    for (const { cell = 'neutral', position, rotation = 0, scaleX = 1, scaleY = 1 } of parts) {
-        const {
-            slot,
-            pivot: [px, py],
-        } = cells[cell];
-        ctx.save();
-        ctx.translate(...position);
-        ctx.rotate(rotation);
-        ctx.scale(scaleX, scaleY);
-        ctx.drawImage(source, ...slot, -px, -py, slot[2], slot[3]);
-        ctx.restore();
-    }
-    return canvas.toDataURL('image/png');
-}
-
-// Affine [a, b, c, d, e, f] products in screen space.
-const multiply = (m, n) => [
-    m[0] * n[0] + m[2] * n[1],
-    m[1] * n[0] + m[3] * n[1],
-    m[0] * n[2] + m[2] * n[3],
-    m[1] * n[2] + m[3] * n[3],
-    m[0] * n[4] + m[2] * n[5] + m[4],
-    m[1] * n[4] + m[3] * n[5] + m[5],
-];
-const placed = (x, y, degrees, scale) => {
-    const c = Math.cos(degrees * DEGREE) * scale,
-        s = Math.sin(degrees * DEGREE) * scale;
-    return [c, s, -s, c, x, y];
-};
 
 export class StickyRiceSpriteRenderer {
     constructor(context, canvas, gamekit) {
@@ -215,56 +315,13 @@ export class StickyRiceSpriteRenderer {
     }
 
     createActor() {
-        const owner = this;
-        const instance = owner.mesh.createPoseInstance(owner.source);
-        const basePoses = parts.map(({ rotation = 0, scaleX = 1, scaleY = 1 }) => ({
-            x: 0,
-            y: 0,
-            rotation,
-            scaleX,
-            scaleY,
-            opacity: 1,
-        }));
-        const visible = parts.map(() => true);
-        const actor = {
-            currentClip: 'idle',
-            startedAt: 0,
-            elapsed: 0,
-            pose: null,
-            disposed: false,
-            play(name) {
-                this.currentClip = Object.hasOwn(rig.clips, name) ? name : 'idle';
-                this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
-                return this;
-            },
-            seek(time) {
-                if (this.startedAt === null) this.startedAt = time;
-                return this.seekElapsed(time - this.startedAt);
-            },
-            seekElapsed(elapsed) {
-                this.elapsed = Math.max(0, elapsed);
-                return this;
-            },
-            preparePose() {
-                this.pose = owner.mesh.preparePose(instance, {
-                    clipName: this.currentClip,
-                    elapsedMs: this.elapsed,
-                    basePoses,
-                    visible,
-                    morph: [0, 0],
-                });
-                if (!this.pose) throw new Error('찹쌀 GPU 포즈를 준비하지 못했습니다.');
-                return this.pose;
-            },
-            dispose() {
-                if (this.disposed) return false;
-                this.disposed = true;
-                owner.actors.delete(this);
-                return owner.mesh.deletePoseInstance(instance);
-            },
-        };
-        owner.actors.add(actor);
+        const actor = new StickyRiceSpriteActor(this);
+        this.actors.add(actor);
         return actor;
+    }
+
+    removeActor(actor) {
+        this.actors.delete(actor);
     }
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
@@ -316,9 +373,9 @@ export class StickyRiceSpriteRenderer {
         ctx.imageSmoothingQuality = 'high';
         for (const [cell, matrix] of [
             ['wrapSleeve', sleeve],
-            ['ribbon', multiply(body, placed(72, -44, 18, 0.85))],
+            ['ribbon', StickyRicePose.multiply(body, StickyRicePose.placed(72, -44, 18, 0.85))],
             ['wrapBody', body],
-            ['hug', multiply(body, placed(0, 4, 0, 0.9))],
+            ['hug', StickyRicePose.multiply(body, StickyRicePose.placed(0, 4, 0, 0.9))],
         ]) {
             const {
                 slot: [sx, sy, w, h],
@@ -341,9 +398,9 @@ export class StickyRiceSpriteRenderer {
 
 // This unit's sprite contract (src/units/define-unit.js), loaded only by the page, never the Worker.
 export const SPRITE = Object.freeze({
-    load: loadStickyRiceSpriteCanvas,
+    load: StickyRiceSpriteAssets.load,
     renderer: StickyRiceSpriteRenderer,
-    portrait: stickyRiceSpritePortrait,
+    portrait: StickyRiceSpriteAssets.portrait,
     groundY: 0,
     artScale: STICKY_RICE_ART_SCALE,
     motion: Object.freeze({

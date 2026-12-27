@@ -8,8 +8,261 @@ import { HeroBasicMotion } from '../../render/hero-basic-motion.js';
 import { HeroDashMotion } from '../../render/hero-dash-look.js';
 import { GRAIN_SPRITE_BASE_SCALE, UNIT_RENDER_RADIUS_SCALE } from '../baseline.js';
 
+class MelonPose {
+    // A held ball is as large as the one that will roll.
+    static heldDiameter(kind) {
+        return (BOWLING_BALLS[kind].radius * 2) / WORLD_PER_UNIT;
+    }
+
+    // A pose as channel offsets from rest. `body` { x, y, r, sx, sy }, `stem` angle, feet and hands { x, y, r, s } at
+    // their absolute places, `ball` { x, y, a }.
+    static pose({ body = {}, stem = 0, footL, footR, handL, handR, ball } = {}) {
+        const out = {
+            body: {
+                x: body.x ?? 0,
+                y: body.y ?? 0,
+                rotation: body.r ?? 0,
+                scaleX: body.sx ?? 1,
+                scaleY: body.sy ?? 1,
+            },
+            stem: { x: 0, y: 0, rotation: stem * 0.6, scaleX: 1, scaleY: 1 },
+        };
+        for (const [id, at] of Object.entries({ footL, footR, handL, handR }))
+            out[id] = {
+                x: at ? at.x - REST[id].pivot[0] : 0,
+                y: at ? at.y - REST[id].pivot[1] : 0,
+                rotation: at ? at.r - REST[id].r : 0,
+                scaleX: at?.s ?? 1,
+                scaleY: at?.s ?? 1,
+            };
+        out.ball = {
+            x: ball?.x ?? 0,
+            y: ball?.y ?? 0,
+            rotation: ball?.a ?? 0,
+            scaleX: 1,
+            scaleY: 1,
+        };
+        out.shine = { ...out.ball, rotation: 0 };
+        return out;
+    }
+
+    static key(timeMs, parts, easing = 'inOutSine') {
+        return { timeMs, parts, easing };
+    }
+
+    static clip(durationMs, loop, keyframes) {
+        return { durationMs, loop, keyframes };
+    }
+
+    static walkPose(swing) {
+        const lifted = (side, x) =>
+            swing === side ? { x: x + side * 8, y: 66, r: side * 0.28 } : { x, y: 90, r: 0 };
+        return MelonPose.pose({
+            body: { x: swing * 10, y: swing ? -13 : 5, r: swing * 0.11 },
+            stem: -swing * 0.2,
+            footL: lifted(-1, -45),
+            footR: lifted(1, 45),
+            handL: { x: -108 + swing * 6, y: 36 - swing * 9, r: 0.2 },
+            handR: { x: 108 + swing * 6, y: 36 + swing * 9, r: -0.2 },
+        });
+    }
+
+    // The basic attack's channels as offsets (createHeroBasicAttackClip returns every named channel to rest).
+    static strikeParts(spec) {
+        const full = MelonPose.pose(spec);
+        return { body: full.body, stem: full.stem, handL: full.handL, handR: full.handR };
+    }
+
+    // The delivery poses with a ball `d` across.
+    static deliveryPoses(d) {
+        const half = d / 2;
+        const windup = MelonPose.pose({
+            body: { x: -6, y: 4, r: -0.17, sx: 0.98, sy: 1.02 },
+            stem: 0.2,
+            handL: { x: -128, y: -36, r: 0.9, s: 1.05 },
+            handR: { x: 108, y: 14, r: -0.7 },
+            footL: { x: -58, y: 80, r: -0.35 },
+            footR: { x: 56, y: 91, r: 0.05 },
+            ball: { x: -(92 + half * 0.8), y: -(20 + half), a: -0.9 },
+        });
+        const low = MelonPose.pose({
+            body: { x: 4, y: 20, r: 0.1, sx: 1.08, sy: 0.9 },
+            stem: -0.1,
+            handL: { x: -4, y: 92, r: -0.2, s: 1.1 },
+            handR: { x: -112, y: 6, r: 0.5, s: 0.95 },
+            footL: { x: -66, y: 72, r: -0.5 },
+            footR: { x: 54, y: 91, r: 0 },
+            ball: { x: -4, y: GROUND - half - 8, a: 1.2 },
+        });
+        const release = MelonPose.pose({
+            body: { x: 18, y: 16, r: 0.25, sx: 1.05, sy: 0.94 },
+            stem: -0.35,
+            handL: { x: 118, y: 78, r: -0.9, s: 1.12 },
+            handR: { x: -100, y: 0, r: 0.9, s: 0.95 },
+            footL: { x: -72, y: 66, r: -0.7 },
+            footR: { x: 52, y: 91, r: 0 },
+            ball: { x: 80 + half, y: GROUND - half, a: 3 },
+        });
+        const pickup = MelonPose.pose({
+            body: { x: 4, y: 24, r: 0.24, sx: 1.1, sy: 0.84 },
+            stem: -0.2,
+            handL: { x: 90, y: 90, r: -0.6, s: 1.05 },
+            handR: { x: 164, y: 74, r: 0.5, s: 1.05 },
+            footL: { x: -56, y: 92, r: -0.1 },
+            footR: { x: 36, y: 93, r: 0.1 },
+            ball: { x: 66 + half, y: GROUND - half, a: -0.35 },
+        });
+        return { windup, low, release, pickup };
+    }
+
+    // The action clips are 1000 ms long and driven by the share of their phase gone by.
+    static deliveryClips(suffix, d) {
+        const p = MelonPose.deliveryPoses(d);
+        return {
+            ['windup' + suffix]: MelonPose.clip(1000, 'once', [
+                MelonPose.key(0, IDLE),
+                MelonPose.key(650, p.windup, 'outQuad'),
+                MelonPose.key(1000, p.windup),
+            ]),
+            ['swing' + suffix]: MelonPose.clip(1000, 'once', [
+                MelonPose.key(0, p.windup),
+                MelonPose.key(560, p.low, 'linear'),
+                MelonPose.key(1000, p.release, 'linear'),
+            ]),
+            ['follow' + suffix]: MelonPose.clip(1000, 'once', [
+                MelonPose.key(0, p.release),
+                MelonPose.key(420, p.release),
+                MelonPose.key(1000, IDLE),
+            ]),
+            ['pickup' + suffix]: MelonPose.clip(1000, 'once', [
+                MelonPose.key(0, p.pickup),
+                MelonPose.key(450, p.pickup),
+                MelonPose.key(1000, p.windup),
+            ]),
+        };
+    }
+
+    // A sheet part placed with its pivot at (x, y): its slot and its model rect.
+    static placed(layout, name, x, y, part) {
+        const {
+            slot,
+            pivot: [px, py],
+        } = layout.parts[name];
+        return { slot, rect: [x - px, y - py, slot[2], slot[3]], part };
+    }
+}
+
+class MelonSpriteAssets {
+    #layouts = new WeakMap();
+
+    async readAsset(name) {
+        const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
+        if (!response.ok) throw new Error(msg('멜론 스프라이트를 불러오지 못했습니다: {0}', name));
+        return response;
+    }
+
+    async load() {
+        const [manifest, layout, bytes] = await Promise.all([
+            this.readAsset('manifest.json').then((r) => r.json()),
+            this.readAsset('layout.json').then((r) => r.json()),
+            this.readAsset('parts.svg').then((r) => r.arrayBuffer()),
+        ]);
+        const spec = manifest?.assets?.['parts.svg'];
+        const hash = Array.from(
+            new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+            (value) => value.toString(16).padStart(2, '0'),
+        ).join('');
+        if (
+            manifest?.schemaVersion !== 1 ||
+            !spec ||
+            spec.bytes !== bytes.byteLength ||
+            spec.sha256 !== hash
+        )
+            throw new Error(t('멜론 SVG 무결성 오류'));
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
+        try {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = layout.sheet[0];
+            canvas.height = layout.sheet[1];
+            canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+            this.#layouts.set(canvas, layout);
+            return canvas;
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    portrait(source, width) {
+        const layout = this.#layouts.get(source),
+            canvas = document.createElement('canvas'),
+            scale = width / 320;
+        canvas.width = width;
+        canvas.height = Math.round(285 * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(scale, 0, 0, scale, width / 2, 157 * scale);
+        const draw = (name, x, y, rotation = 0, mirror = false) => {
+            const {
+                slot,
+                pivot: [px, py],
+            } = layout.parts[name];
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(rotation);
+            if (mirror) ctx.scale(-1, 1);
+            ctx.drawImage(source, ...slot, -px, -py, slot[2], slot[3]);
+            ctx.restore();
+        };
+        draw('foot', ...REST.footL.pivot, 0, true);
+        draw('foot', ...REST.footR.pivot);
+        draw('hand', ...REST.handL.pivot, REST.handL.r);
+        draw('hand', ...REST.handR.pivot, REST.handR.r);
+        draw('stem', ...REST.stem.pivot);
+        draw('body', 0, 0);
+        draw('neutral', 0, -7);
+        return canvas.toDataURL('image/png');
+    }
+
+    layoutFor(canvas) {
+        return this.#layouts.get(canvas);
+    }
+}
+
+class MelonAction {
+    #ACTION = { clip: '', elapsed: 0, dx: 0, dy: 0, ghost: 0 };
+
+    // The pose of a delivery or dash (HeroBowling) at the display tick: the clip, how far into it (ms of its 1000), the
+    // direction it faces and the dash ghosts' strength (0..1). Null when the melon is doing neither.
+    resolve(entity, renderTick) {
+        const action = entity.heroBowl?.action;
+        // A held delivery (knocked down) has no pose of its own.
+        if (!action || action.phase === 'held') return null;
+        const dash = HeroDashMotion.heroDashAction(action, renderTick);
+        if (dash) return dash;
+        const share = Math.min(
+                1,
+                Math.max(
+                    0,
+                    (renderTick - action.startTick) /
+                        Math.max(1, action.endTick - action.startTick),
+                ),
+            ),
+            giant = BOWLING_BALLS[action.ball].radius > BOWLING_BALLS.melon.radius;
+        this.#ACTION.clip = giant ? GIANT_CLIPS[action.phase] : action.phase;
+        this.#ACTION.elapsed = share * 1000;
+        this.#ACTION.dx = action.dx;
+        this.#ACTION.dy = action.dy;
+        this.#ACTION.ghost = 0;
+        return this.#ACTION;
+    }
+}
+
+const melonSpriteAssets = new MelonSpriteAssets();
+
 const ROOT = new URL('../../../assets/sprites/melon/', import.meta.url);
-const layouts = new WeakMap();
+
 // Body centre to the ground, in sheet units.
 const GROUND = 120;
 const MELON_SIZE = 30;
@@ -17,9 +270,11 @@ const MELON_SIZE = 30;
 const WORLD_PER_UNIT = MELON_SIZE * UNIT_RENDER_RADIUS_SCALE * GRAIN_SPRITE_BASE_SCALE;
 // The ball picture's own diameter in its slot, outline included.
 const BALL_ART_DIAMETER = 227;
-// A held ball is as large as the one that will roll.
-const heldDiameter = (kind) => (BOWLING_BALLS[kind].radius * 2) / WORLD_PER_UNIT;
-const HELD = Object.freeze({ '': heldDiameter('melon'), Giant: heldDiameter('melonGiant') });
+
+const HELD = Object.freeze({
+    '': MelonPose.heldDiameter('melon'),
+    Giant: MelonPose.heldDiameter('melonGiant'),
+});
 
 // Rest positions (sheet units around the body centre).
 const REST = Object.freeze({
@@ -40,53 +295,7 @@ const PARTS = IDS.map((id) => ({
 }));
 const INDEX = Object.fromEntries(IDS.map((id, i) => [id, i]));
 
-// A pose as channel offsets from rest. `body` { x, y, r, sx, sy }, `stem` angle, feet and hands { x, y, r, s } at
-// their absolute places, `ball` { x, y, a }.
-function pose({ body = {}, stem = 0, footL, footR, handL, handR, ball } = {}) {
-    const out = {
-        body: {
-            x: body.x ?? 0,
-            y: body.y ?? 0,
-            rotation: body.r ?? 0,
-            scaleX: body.sx ?? 1,
-            scaleY: body.sy ?? 1,
-        },
-        stem: { x: 0, y: 0, rotation: stem * 0.6, scaleX: 1, scaleY: 1 },
-    };
-    for (const [id, at] of Object.entries({ footL, footR, handL, handR }))
-        out[id] = {
-            x: at ? at.x - REST[id].pivot[0] : 0,
-            y: at ? at.y - REST[id].pivot[1] : 0,
-            rotation: at ? at.r - REST[id].r : 0,
-            scaleX: at?.s ?? 1,
-            scaleY: at?.s ?? 1,
-        };
-    out.ball = {
-        x: ball?.x ?? 0,
-        y: ball?.y ?? 0,
-        rotation: ball?.a ?? 0,
-        scaleX: 1,
-        scaleY: 1,
-    };
-    out.shine = { ...out.ball, rotation: 0 };
-    return out;
-}
-const key = (timeMs, parts, easing = 'inOutSine') => ({ timeMs, parts, easing });
-const clip = (durationMs, loop, keyframes) => ({ durationMs, loop, keyframes });
-
-const IDLE = pose();
-const walkPose = (swing) => {
-    const lifted = (side, x) =>
-        swing === side ? { x: x + side * 8, y: 66, r: side * 0.28 } : { x, y: 90, r: 0 };
-    return pose({
-        body: { x: swing * 10, y: swing ? -13 : 5, r: swing * 0.11 },
-        stem: -swing * 0.2,
-        footL: lifted(-1, -45),
-        footR: lifted(1, 45),
-        handL: { x: -108 + swing * 6, y: 36 - swing * 9, r: 0.2 },
-        handR: { x: 108 + swing * 6, y: 36 + swing * 9, r: -0.2 },
-    });
-};
+const IDLE = MelonPose.pose();
 
 const SWING_BACK = {
     body: { x: -8, y: -3, r: -0.1, sx: 0.96, sy: 1.05 },
@@ -102,186 +311,148 @@ const PUNCH = {
     footL: { x: -52, y: 88, r: -0.2 },
     footR: { x: 54, y: 91, r: 0 },
 };
-// The basic attack's channels as offsets (createHeroBasicAttackClip returns every named channel to rest).
-const strikeParts = (spec) => {
-    const full = pose(spec);
-    return { body: full.body, stem: full.stem, handL: full.handL, handR: full.handR };
-};
-
-// The delivery poses with a ball `d` across.
-function deliveryPoses(d) {
-    const half = d / 2;
-    const windup = pose({
-        body: { x: -6, y: 4, r: -0.17, sx: 0.98, sy: 1.02 },
-        stem: 0.2,
-        handL: { x: -128, y: -36, r: 0.9, s: 1.05 },
-        handR: { x: 108, y: 14, r: -0.7 },
-        footL: { x: -58, y: 80, r: -0.35 },
-        footR: { x: 56, y: 91, r: 0.05 },
-        ball: { x: -(92 + half * 0.8), y: -(20 + half), a: -0.9 },
-    });
-    const low = pose({
-        body: { x: 4, y: 20, r: 0.1, sx: 1.08, sy: 0.9 },
-        stem: -0.1,
-        handL: { x: -4, y: 92, r: -0.2, s: 1.1 },
-        handR: { x: -112, y: 6, r: 0.5, s: 0.95 },
-        footL: { x: -66, y: 72, r: -0.5 },
-        footR: { x: 54, y: 91, r: 0 },
-        ball: { x: -4, y: GROUND - half - 8, a: 1.2 },
-    });
-    const release = pose({
-        body: { x: 18, y: 16, r: 0.25, sx: 1.05, sy: 0.94 },
-        stem: -0.35,
-        handL: { x: 118, y: 78, r: -0.9, s: 1.12 },
-        handR: { x: -100, y: 0, r: 0.9, s: 0.95 },
-        footL: { x: -72, y: 66, r: -0.7 },
-        footR: { x: 52, y: 91, r: 0 },
-        ball: { x: 80 + half, y: GROUND - half, a: 3 },
-    });
-    const pickup = pose({
-        body: { x: 4, y: 24, r: 0.24, sx: 1.1, sy: 0.84 },
-        stem: -0.2,
-        handL: { x: 90, y: 90, r: -0.6, s: 1.05 },
-        handR: { x: 164, y: 74, r: 0.5, s: 1.05 },
-        footL: { x: -56, y: 92, r: -0.1 },
-        footR: { x: 36, y: 93, r: 0.1 },
-        ball: { x: 66 + half, y: GROUND - half, a: -0.35 },
-    });
-    return { windup, low, release, pickup };
-}
-// The action clips are 1000 ms long and driven by the share of their phase gone by.
-function deliveryClips(suffix, d) {
-    const p = deliveryPoses(d);
-    return {
-        ['windup' + suffix]: clip(1000, 'once', [
-            key(0, IDLE),
-            key(650, p.windup, 'outQuad'),
-            key(1000, p.windup),
-        ]),
-        ['swing' + suffix]: clip(1000, 'once', [
-            key(0, p.windup),
-            key(560, p.low, 'linear'),
-            key(1000, p.release, 'linear'),
-        ]),
-        ['follow' + suffix]: clip(1000, 'once', [
-            key(0, p.release),
-            key(420, p.release),
-            key(1000, IDLE),
-        ]),
-        ['pickup' + suffix]: clip(1000, 'once', [
-            key(0, p.pickup),
-            key(450, p.pickup),
-            key(1000, p.windup),
-        ]),
-    };
-}
 
 const RIG = {
     parts: PARTS,
     clips: {
-        idle: clip(1200, 'repeat', [
-            key(0, IDLE),
-            key(600, pose({ body: { y: -3, sx: 0.99, sy: 1.025 }, stem: 0.08 })),
-            key(1200, IDLE),
+        idle: MelonPose.clip(1200, 'repeat', [
+            MelonPose.key(0, IDLE),
+            MelonPose.key(
+                600,
+                MelonPose.pose({ body: { y: -3, sx: 0.99, sy: 1.025 }, stem: 0.08 }),
+            ),
+            MelonPose.key(1200, IDLE),
         ]),
-        walk: clip(640, 'repeat', [
-            key(0, walkPose(0)),
-            key(160, walkPose(-1)),
-            key(320, walkPose(0)),
-            key(480, walkPose(1)),
-            key(640, walkPose(0)),
+        walk: MelonPose.clip(640, 'repeat', [
+            MelonPose.key(0, MelonPose.walkPose(0)),
+            MelonPose.key(160, MelonPose.walkPose(-1)),
+            MelonPose.key(320, MelonPose.walkPose(0)),
+            MelonPose.key(480, MelonPose.walkPose(1)),
+            MelonPose.key(640, MelonPose.walkPose(0)),
         ]),
         fire: HeroBasicMotion.createHeroBasicAttackClip({
-            windup: strikeParts(SWING_BACK),
-            strike: strikeParts(PUNCH),
-            followThrough: strikeParts({ body: { x: 7, y: 3, r: 0.05 } }),
+            windup: MelonPose.strikeParts(SWING_BACK),
+            strike: MelonPose.strikeParts(PUNCH),
+            followThrough: MelonPose.strikeParts({ body: { x: 7, y: 3, r: 0.05 } }),
         }),
-        hit: clip(260, 'once', [
-            key(0, pose({ body: { r: -0.1, sx: 1.08, sy: 0.9 }, stem: 0.35 })),
-            key(260, IDLE),
+        hit: MelonPose.clip(260, 'once', [
+            MelonPose.key(0, MelonPose.pose({ body: { r: -0.1, sx: 1.08, sy: 0.9 }, stem: 0.35 })),
+            MelonPose.key(260, IDLE),
         ]),
-        ...HeroDashMotion.heroDashClips(pose),
-        ...deliveryClips('', HELD['']),
-        ...deliveryClips('Giant', HELD.Giant),
+        ...HeroDashMotion.heroDashClips(MelonPose.pose),
+        ...MelonPose.deliveryClips('', HELD['']),
+        ...MelonPose.deliveryClips('Giant', HELD.Giant),
     },
 };
 
-async function readAsset(name) {
-    const response = await fetchArt(new URL(name, ROOT), { cache: 'no-cache' });
-    if (!response.ok) throw new Error(msg('멜론 스프라이트를 불러오지 못했습니다: {0}', name));
-    return response;
-}
+class MelonSpriteActor {
+    #owner;
+    #instance;
+    #basePoses;
+    #visible;
 
-export async function loadMelonSpriteCanvas() {
-    const [manifest, layout, bytes] = await Promise.all([
-        readAsset('manifest.json').then((r) => r.json()),
-        readAsset('layout.json').then((r) => r.json()),
-        readAsset('parts.svg').then((r) => r.arrayBuffer()),
-    ]);
-    const spec = manifest?.assets?.['parts.svg'];
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (value) =>
-        value.toString(16).padStart(2, '0'),
-    ).join('');
-    if (
-        manifest?.schemaVersion !== 1 ||
-        !spec ||
-        spec.bytes !== bytes.byteLength ||
-        spec.sha256 !== hash
-    )
-        throw new Error(t('멜론 SVG 무결성 오류'));
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
-    try {
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = layout.sheet[0];
-        canvas.height = layout.sheet[1];
-        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-        layouts.set(canvas, layout);
-        return canvas;
-    } finally {
-        URL.revokeObjectURL(url);
+    constructor(owner) {
+        const instance = owner.mesh.createPoseInstance(owner.source);
+        const basePoses = IDS.map((id) => ({
+            x: 0,
+            y: 0,
+            rotation: REST[id].r,
+            scaleX: id === 'footL' ? -1 : 1,
+            scaleY: 1,
+            opacity: 1,
+        }));
+        const visible = IDS.map(() => true);
+        this.#owner = owner;
+        this.#instance = instance;
+        this.#basePoses = basePoses;
+        this.#visible = visible;
+        this.currentClip = 'idle';
+        this.startedAt = 0;
+        this.elapsed = 0;
+        this.pose = null;
+        this.look = null;
+        this.expression = null;
+        this.ghost = null;
+        this.disposed = false;
     }
-}
 
-// A sheet part placed with its pivot at (x, y): its slot and its model rect.
-function placed(layout, name, x, y, part) {
-    const {
-        slot,
-        pivot: [px, py],
-    } = layout.parts[name];
-    return { slot, rect: [x - px, y - py, slot[2], slot[3]], part };
-}
+    clearGhost() {
+        this.ghost = null;
+    }
 
-export function melonSpritePortrait(source, width) {
-    const layout = layouts.get(source),
-        canvas = document.createElement('canvas'),
-        scale = width / 320;
-    canvas.width = width;
-    canvas.height = Math.round(285 * scale);
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(scale, 0, 0, scale, width / 2, 157 * scale);
-    const draw = (name, x, y, rotation = 0, mirror = false) => {
-        const {
-            slot,
-            pivot: [px, py],
-        } = layout.parts[name];
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(rotation);
-        if (mirror) ctx.scale(-1, 1);
-        ctx.drawImage(source, ...slot, -px, -py, slot[2], slot[3]);
-        ctx.restore();
-    };
-    draw('foot', ...REST.footL.pivot, 0, true);
-    draw('foot', ...REST.footR.pivot);
-    draw('hand', ...REST.handL.pivot, REST.handL.r);
-    draw('hand', ...REST.handR.pivot, REST.handR.r);
-    draw('stem', ...REST.stem.pivot);
-    draw('body', 0, 0);
-    draw('neutral', 0, -7);
-    return canvas.toDataURL('image/png');
+    setGhostOffset(x, y) {
+        const step = (this.ghostStep ??= [0, 0]);
+        step[0] = x;
+        step[1] = y;
+        this.ghost = step;
+    }
+
+    play(name) {
+        this.currentClip = name in RIG.clips ? name : 'idle';
+        this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
+        return this;
+    }
+
+    seekFrom(startedAt, time) {
+        this.startedAt = startedAt;
+        return this.seek(time);
+    }
+
+    seek(time) {
+        if (this.startedAt === null) this.startedAt = time;
+        return this.seekElapsed(time - this.startedAt);
+    }
+
+    seekElapsed(elapsed) {
+        this.elapsed = Math.max(0, elapsed);
+        return this;
+    }
+
+    preparePose() {
+        const name = this.currentClip,
+            size = name.endsWith('Giant') ? 'Giant' : '',
+            phase = size ? name.slice(0, -5) : name,
+            share = Math.min(1, this.elapsed / 1000);
+        let bits = 0,
+            ball = null,
+            front = false;
+        if (phase === 'fire') bits = this.elapsed > 190 && this.elapsed < 400 ? 2 : 0;
+        else if (phase === 'windup') ball = share > 0.15 ? size : null;
+        else if (phase === 'swing') {
+            ball = size;
+            front = share > 0.35;
+            bits = front ? 1 : 0;
+        } else if (phase === 'follow') bits = share < 0.7 ? 1 : 0;
+        else if (phase === 'pickup') {
+            ball = size;
+            front = share < 0.75;
+            bits = front ? 3 : 0;
+        } else if (phase === 'dash') bits = 2;
+        this.look = this.#owner.variant(bits, ball, front);
+        this.expression =
+            phase === 'windup' || phase === 'dash' || phase === 'dashRest'
+                ? 'aim'
+                : phase === 'swing' || phase === 'follow'
+                  ? 'attack'
+                  : null;
+        this.#visible[INDEX.ball] = this.#visible[INDEX.shine] = ball !== null;
+        this.pose = this.#owner.mesh.preparePose(this.#instance, {
+            clipName: name,
+            elapsedMs: this.elapsed,
+            basePoses: this.#basePoses,
+            visible: this.#visible,
+            morph: this.#owner.morph,
+        });
+        if (!this.pose) throw new Error(t('멜론에 GPU 포즈를 사용할 수 없습니다.'));
+        return this.pose;
+    }
+
+    dispose() {
+        if (this.disposed) return false;
+        this.disposed = true;
+        this.#owner.removeActor(this);
+        return this.#owner.mesh.deletePoseInstance(this.#instance);
+    }
 }
 
 export class MelonSpriteRenderer {
@@ -290,7 +461,7 @@ export class MelonSpriteRenderer {
         this.mesh = context.acquireMeshRenderer();
         this.actors = new Set();
         this.disposed = false;
-        const layout = layouts.get(canvas),
+        const layout = melonSpriteAssets.layoutFor(canvas),
             region = context.device.textureAtlas.allocate(canvas.width, canvas.height, {
                 filter: 'linear',
             });
@@ -326,8 +497,8 @@ export class MelonSpriteRenderer {
                 parts: Float32Array.from(parts),
             };
         };
-        const at = (name, id) => placed(layout, name, ...REST[id].pivot, INDEX[id]);
-        const body = placed(layout, 'body', 0, 0, INDEX.body),
+        const at = (name, id) => MelonPose.placed(layout, name, ...REST[id].pivot, INDEX[id]);
+        const body = MelonPose.placed(layout, 'body', 0, 0, INDEX.body),
             stem = at('stem', 'stem'),
             feet = [at('foot', 'footL'), at('foot', 'footR')],
             hands = [at('hand', 'handL'), at('hand', 'handR')];
@@ -365,7 +536,7 @@ export class MelonSpriteRenderer {
                     ['neutral', 'aim', 'attack', 'hurt'].map((name) => [
                         name,
                         build([
-                            placed(layout, name, 0, -7, INDEX.body),
+                            MelonPose.placed(layout, name, 0, -7, INDEX.body),
                             ...held(variant, true),
                             ...(left ? [hands[0]] : []),
                             ...(right ? [hands[1]] : []),
@@ -385,87 +556,13 @@ export class MelonSpriteRenderer {
     }
 
     createActor() {
-        const owner = this,
-            instance = this.mesh.createPoseInstance(this.source),
-            basePoses = IDS.map((id) => ({
-                x: 0,
-                y: 0,
-                rotation: REST[id].r,
-                scaleX: id === 'footL' ? -1 : 1,
-                scaleY: 1,
-                opacity: 1,
-            })),
-            visible = IDS.map(() => true);
-        const actor = {
-            currentClip: 'idle',
-            startedAt: 0,
-            elapsed: 0,
-            pose: null,
-            look: null,
-            expression: null,
-            // Screen offset (x, y) of one dash ghost step, or null.
-            ghost: null,
-            disposed: false,
-            play(name) {
-                this.currentClip = name in RIG.clips ? name : 'idle';
-                this.startedAt = name === 'idle' || name === 'walk' ? 0 : null;
-                return this;
-            },
-            seek(time) {
-                if (this.startedAt === null) this.startedAt = time;
-                return this.seekElapsed(time - this.startedAt);
-            },
-            seekElapsed(elapsed) {
-                this.elapsed = Math.max(0, elapsed);
-                return this;
-            },
-            preparePose() {
-                const name = this.currentClip,
-                    size = name.endsWith('Giant') ? 'Giant' : '',
-                    phase = size ? name.slice(0, -5) : name,
-                    share = Math.min(1, this.elapsed / 1000);
-                let bits = 0,
-                    ball = null,
-                    front = false;
-                if (phase === 'fire') bits = this.elapsed > 190 && this.elapsed < 400 ? 2 : 0;
-                else if (phase === 'windup') ball = share > 0.15 ? size : null;
-                else if (phase === 'swing') {
-                    ball = size;
-                    front = share > 0.35;
-                    bits = front ? 1 : 0;
-                } else if (phase === 'follow') bits = share < 0.7 ? 1 : 0;
-                else if (phase === 'pickup') {
-                    ball = size;
-                    front = share < 0.75;
-                    bits = front ? 3 : 0;
-                } else if (phase === 'dash') bits = 2;
-                this.look = owner.variant(bits, ball, front);
-                this.expression =
-                    phase === 'windup' || phase === 'dash' || phase === 'dashRest'
-                        ? 'aim'
-                        : phase === 'swing' || phase === 'follow'
-                          ? 'attack'
-                          : null;
-                visible[INDEX.ball] = visible[INDEX.shine] = ball !== null;
-                this.pose = owner.mesh.preparePose(instance, {
-                    clipName: name,
-                    elapsedMs: this.elapsed,
-                    basePoses,
-                    visible,
-                    morph: owner.morph,
-                });
-                if (!this.pose) throw new Error(t('멜론에 GPU 포즈를 사용할 수 없습니다.'));
-                return this.pose;
-            },
-            dispose() {
-                if (this.disposed) return false;
-                this.disposed = true;
-                owner.actors.delete(this);
-                return owner.mesh.deletePoseInstance(instance);
-            },
-        };
+        const actor = new MelonSpriteActor(this);
         this.actors.add(actor);
         return actor;
+    }
+
+    removeActor(actor) {
+        this.actors.delete(actor);
     }
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0, alpha = 1) {
@@ -549,41 +646,18 @@ const GIANT_CLIPS = Object.freeze({
     pickup: 'pickupGiant',
 });
 // Reused by melonAction: read before the next call.
-const ACTION = { clip: '', elapsed: 0, dx: 0, dy: 0, ghost: 0 };
-
-// The pose of a delivery or dash (HeroBowling) at the display tick: the clip, how far into it (ms of its 1000), the
-// direction it faces and the dash ghosts' strength (0..1). Null when the melon is doing neither.
-export function melonAction(entity, renderTick) {
-    const action = entity.heroBowl?.action;
-    // A held delivery (knocked down) has no pose of its own.
-    if (!action || action.phase === 'held') return null;
-    const dash = HeroDashMotion.heroDashAction(action, renderTick);
-    if (dash) return dash;
-    const share = Math.min(
-            1,
-            Math.max(
-                0,
-                (renderTick - action.startTick) / Math.max(1, action.endTick - action.startTick),
-            ),
-        ),
-        giant = BOWLING_BALLS[action.ball].radius > BOWLING_BALLS.melon.radius;
-    ACTION.clip = giant ? GIANT_CLIPS[action.phase] : action.phase;
-    ACTION.elapsed = share * 1000;
-    ACTION.dx = action.dx;
-    ACTION.dy = action.dy;
-    ACTION.ghost = 0;
-    return ACTION;
-}
 
 // This unit's sprite contract (src/units/define-unit.js), loaded only by the page, never the Worker.
+const melonAction = new MelonAction();
+
 export const SPRITE = Object.freeze({
-    load: loadMelonSpriteCanvas,
+    load: melonSpriteAssets.load.bind(melonSpriteAssets),
     renderer: MelonSpriteRenderer,
-    portrait: melonSpritePortrait,
+    portrait: melonSpriteAssets.portrait.bind(melonSpriteAssets),
     heroBasic: true,
     groundY: GROUND,
     shell: { draw: 'drawAmmo', depthTest: true },
-    action: melonAction,
+    action: melonAction.resolve.bind(melonAction),
     motion: Object.freeze({
         juice: [0.82, 0.93, 0.45],
         stain: [0.55, 0.68, 0.2],

@@ -1,5 +1,105 @@
 import { fetchArt } from '../../core/required-asset.js';
 import { DeadUnitLook } from '../../render/dead-unit-look.js';
+
+class ChestnutPose {
+    static key(timeMs, body, armL = 0, armR = 0, legL = 0, legR = 0, easing = 'inOutSine') {
+        return {
+            timeMs,
+            easing,
+            parts: {
+                body,
+                armL: { rotation: armL - 0.15 },
+                armR: { rotation: armR + 0.15 },
+                legL: { rotation: legL },
+                legR: { rotation: legR },
+            },
+        };
+    }
+
+    static body(x = 0, y = 0, rotation = 0, scaleX = 1, scaleY = 1) {
+        return {
+            x,
+            y,
+            rotation,
+            scaleX,
+            scaleY,
+        };
+    }
+}
+
+class ChestnutSpriteAssets {
+    static async load() {
+        const response = await fetchArt(new URL('manifest.json', ROOT), { cache: 'no-store' });
+        if (!response.ok) throw new Error('밤톨 스프라이트 목록을 불러오지 못했습니다.');
+        const manifest = await response.json();
+        if (
+            manifest?.schemaVersion !== 1 ||
+            !manifest.assets ||
+            JSON.stringify(Object.keys(manifest.assets).sort()) !==
+                JSON.stringify([...FILES].sort())
+        )
+            throw new Error('밤톨 스프라이트 목록이 올바르지 않습니다.');
+        const images = Object.fromEntries(
+            await Promise.all(
+                FILES.map(async (file) => {
+                    const entry = manifest.assets[file];
+                    if (
+                        !entry ||
+                        !Number.isSafeInteger(entry.bytes) ||
+                        entry.bytes < 1 ||
+                        entry.bytes > 3 * 1024 * 1024 ||
+                        !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
+                    )
+                        throw new Error('밤톨 스프라이트 정보가 잘못되었습니다: ' + file);
+                    const res = await fetchArt(new URL(file, ROOT), { cache: 'no-cache' });
+                    if (!res.ok) throw new Error('밤톨 스프라이트를 불러오지 못했습니다: ' + file);
+                    const bytes = await res.arrayBuffer();
+                    const hash = Array.from(
+                        new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+                        (b) => b.toString(16).padStart(2, '0'),
+                    ).join('');
+                    if (bytes.byteLength !== entry.bytes || hash !== entry.sha256)
+                        throw new Error('밤톨 스프라이트 무결성 오류: ' + file);
+                    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+                    try {
+                        const image = new Image();
+                        image.src = url;
+                        await image.decode();
+                        return [file, image];
+                    } finally {
+                        URL.revokeObjectURL(url);
+                    }
+                }),
+            ),
+        );
+        const canvas = document.createElement('canvas');
+        canvas.width = 1024;
+        canvas.height = 384;
+        const ctx = canvas.getContext('2d');
+        for (const piece of Object.values(PIECES))
+            ctx.drawImage(images[piece.file], ...piece.crop, ...piece.slot);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(853, 9, 7, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        return canvas;
+    }
+
+    static portrait(canvas, width) {
+        const output = document.createElement('canvas'),
+            scale = width / 360;
+        output.width = width;
+        output.height = Math.round(360 * scale);
+        const ctx = output.getContext('2d');
+        ctx.setTransform(scale, 0, 0, scale, width / 2, 190 * scale);
+        for (const name of ['legL', 'legR', 'armL', 'armR', 'body', 'neutral']) {
+            const part = PIECES[name];
+            ctx.drawImage(canvas, ...part.slot, ...part.rect);
+        }
+        return output.toDataURL('image/png');
+    }
+}
+
 // Approved chestnut body, limbs, face and thorn occupy one GPU atlas.
 const ROOT = new URL('../../../assets/sprites/chestnut/', import.meta.url);
 const FILES = Object.freeze(['parts.png', 'thorn.png', 'burr.png']);
@@ -76,24 +176,7 @@ const PARTS = [
     { id: 'armR', parent: 'body', pivot: [140, 38] },
     { id: 'face', parent: 'body', pivot: [0, 0] },
 ];
-const key = (timeMs, body, armL = 0, armR = 0, legL = 0, legR = 0, easing = 'inOutSine') => ({
-    timeMs,
-    easing,
-    parts: {
-        body,
-        armL: { rotation: armL - 0.15 },
-        armR: { rotation: armR + 0.15 },
-        legL: { rotation: legL },
-        legR: { rotation: legR },
-    },
-});
-const body = (x = 0, y = 0, rotation = 0, scaleX = 1, scaleY = 1) => ({
-    x,
-    y,
-    rotation,
-    scaleX,
-    scaleY,
-});
+
 export const CHESTNUT_RIG = Object.freeze({
     parts: PARTS,
     clips: {
@@ -101,116 +184,143 @@ export const CHESTNUT_RIG = Object.freeze({
             durationMs: 1200,
             loop: 'repeat',
             keyframes: [
-                key(0, body(0, 2, 0, 1.01, 0.98), -0.04, 0.04),
-                key(600, body(1, -3, 0.012, 0.99, 1.03), 0.04, -0.04),
-                key(1200, body(0, 2, 0, 1.01, 0.98), -0.04, 0.04),
+                ChestnutPose.key(0, ChestnutPose.body(0, 2, 0, 1.01, 0.98), -0.04, 0.04),
+                ChestnutPose.key(600, ChestnutPose.body(1, -3, 0.012, 0.99, 1.03), 0.04, -0.04),
+                ChestnutPose.key(1200, ChestnutPose.body(0, 2, 0, 1.01, 0.98), -0.04, 0.04),
             ],
         },
         walk: {
             durationMs: 480,
             loop: 'repeat',
             keyframes: [
-                key(0, body(-4, 4, -0.04, 1.04, 0.95), -0.15, 0.15),
-                key(120, body(-1, -12, -0.02, 0.96, 1.06), 0.05, -0.05, 0.22, -0.22),
-                key(240, body(4, 4, 0.04, 1.04, 0.95), 0.15, -0.15),
-                key(360, body(1, -12, 0.02, 0.96, 1.06), -0.05, 0.05, -0.22, 0.22),
-                key(480, body(-4, 4, -0.04, 1.04, 0.95), -0.15, 0.15),
+                ChestnutPose.key(0, ChestnutPose.body(-4, 4, -0.04, 1.04, 0.95), -0.15, 0.15),
+                ChestnutPose.key(
+                    120,
+                    ChestnutPose.body(-1, -12, -0.02, 0.96, 1.06),
+                    0.05,
+                    -0.05,
+                    0.22,
+                    -0.22,
+                ),
+                ChestnutPose.key(240, ChestnutPose.body(4, 4, 0.04, 1.04, 0.95), 0.15, -0.15),
+                ChestnutPose.key(
+                    360,
+                    ChestnutPose.body(1, -12, 0.02, 0.96, 1.06),
+                    -0.05,
+                    0.05,
+                    -0.22,
+                    0.22,
+                ),
+                ChestnutPose.key(480, ChestnutPose.body(-4, 4, -0.04, 1.04, 0.95), -0.15, 0.15),
             ],
         },
         fire: {
             durationMs: 1400,
             loop: 'once',
             keyframes: [
-                key(0, body()),
-                key(300, body(0, 2, -0.02, 0.98, 1.02), -0.12, -0.35),
-                key(550, body(0, -3, 0.02, 1.02, 0.98), 0.1, 0.55),
-                key(720, body(0, -2, 0.01, 1.01, 0.99), 0.05, 0.28),
-                key(1000, body()),
-                key(1400, body()),
+                ChestnutPose.key(0, ChestnutPose.body()),
+                ChestnutPose.key(300, ChestnutPose.body(0, 2, -0.02, 0.98, 1.02), -0.12, -0.35),
+                ChestnutPose.key(550, ChestnutPose.body(0, -3, 0.02, 1.02, 0.98), 0.1, 0.55),
+                ChestnutPose.key(720, ChestnutPose.body(0, -2, 0.01, 1.01, 0.99), 0.05, 0.28),
+                ChestnutPose.key(1000, ChestnutPose.body()),
+                ChestnutPose.key(1400, ChestnutPose.body()),
             ],
         },
         hit: {
             durationMs: 295,
             loop: 'once',
             keyframes: [
-                key(0, body(), 0, 0, 0, 0, 'outQuad'),
-                key(35, body(12, -14, 0.13, 0.9, 1.1), -0.2, 0.2, 0, 0, 'outQuad'),
-                key(113, body(-7, 8, -0.08, 1.08, 0.92), 0.14, -0.14, 0, 0, 'outQuad'),
-                key(204, body(2, -2, 0.025, 0.99, 1.01), -0.03, 0.03, 0, 0, 'outQuad'),
-                key(295, body(), 0, 0, 0, 0, 'outQuad'),
+                ChestnutPose.key(0, ChestnutPose.body(), 0, 0, 0, 0, 'outQuad'),
+                ChestnutPose.key(
+                    35,
+                    ChestnutPose.body(12, -14, 0.13, 0.9, 1.1),
+                    -0.2,
+                    0.2,
+                    0,
+                    0,
+                    'outQuad',
+                ),
+                ChestnutPose.key(
+                    113,
+                    ChestnutPose.body(-7, 8, -0.08, 1.08, 0.92),
+                    0.14,
+                    -0.14,
+                    0,
+                    0,
+                    'outQuad',
+                ),
+                ChestnutPose.key(
+                    204,
+                    ChestnutPose.body(2, -2, 0.025, 0.99, 1.01),
+                    -0.03,
+                    0.03,
+                    0,
+                    0,
+                    'outQuad',
+                ),
+                ChestnutPose.key(295, ChestnutPose.body(), 0, 0, 0, 0, 'outQuad'),
             ],
         },
     },
 });
 
-export async function loadChestnutSpriteCanvas() {
-    const response = await fetchArt(new URL('manifest.json', ROOT), { cache: 'no-store' });
-    if (!response.ok) throw new Error('밤톨 스프라이트 목록을 불러오지 못했습니다.');
-    const manifest = await response.json();
-    if (
-        manifest?.schemaVersion !== 1 ||
-        !manifest.assets ||
-        JSON.stringify(Object.keys(manifest.assets).sort()) !== JSON.stringify([...FILES].sort())
-    )
-        throw new Error('밤톨 스프라이트 목록이 올바르지 않습니다.');
-    const images = Object.fromEntries(
-        await Promise.all(
-            FILES.map(async (file) => {
-                const entry = manifest.assets[file];
-                if (
-                    !entry ||
-                    !Number.isSafeInteger(entry.bytes) ||
-                    entry.bytes < 1 ||
-                    entry.bytes > 3 * 1024 * 1024 ||
-                    !/^[a-f0-9]{64}$/.test(entry.sha256 || '')
-                )
-                    throw new Error('밤톨 스프라이트 정보가 잘못되었습니다: ' + file);
-                const res = await fetchArt(new URL(file, ROOT), { cache: 'no-cache' });
-                if (!res.ok) throw new Error('밤톨 스프라이트를 불러오지 못했습니다: ' + file);
-                const bytes = await res.arrayBuffer();
-                const hash = Array.from(
-                    new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-                    (b) => b.toString(16).padStart(2, '0'),
-                ).join('');
-                if (bytes.byteLength !== entry.bytes || hash !== entry.sha256)
-                    throw new Error('밤톨 스프라이트 무결성 오류: ' + file);
-                const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
-                try {
-                    const image = new Image();
-                    image.src = url;
-                    await image.decode();
-                    return [file, image];
-                } finally {
-                    URL.revokeObjectURL(url);
-                }
-            }),
-        ),
-    );
-    const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 384;
-    const ctx = canvas.getContext('2d');
-    for (const piece of Object.values(PIECES))
-        ctx.drawImage(images[piece.file], ...piece.crop, ...piece.slot);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.ellipse(853, 9, 7, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    return canvas;
-}
-export function chestnutSpritePortrait(canvas, width) {
-    const output = document.createElement('canvas'),
-        scale = width / 360;
-    output.width = width;
-    output.height = Math.round(360 * scale);
-    const ctx = output.getContext('2d');
-    ctx.setTransform(scale, 0, 0, scale, width / 2, 190 * scale);
-    for (const name of ['legL', 'legR', 'armL', 'armR', 'body', 'neutral']) {
-        const part = PIECES[name];
-        ctx.drawImage(canvas, ...part.slot, ...part.rect);
+class ChestnutSpriteActor {
+    #owner;
+    #instance;
+
+    constructor(owner) {
+        const instance = owner.mesh.createPoseInstance(owner.source);
+        this.#owner = owner;
+        this.#instance = instance;
+        this.currentClip = 'idle';
+        this.startedAt = 0;
+        this.elapsed = 0;
+        this.pose = null;
+        this.disposed = false;
     }
-    return output.toDataURL('image/png');
+
+    play(clip) {
+        this.currentClip = clip;
+        this.startedAt = clip === 'idle' || clip === 'walk' ? 0 : null;
+        return this;
+    }
+
+    seekFrom(startedAt, time) {
+        this.startedAt = startedAt;
+        return this.seek(time);
+    }
+
+    seek(time) {
+        if (this.startedAt === null) this.startedAt = time;
+        this.elapsed = Math.max(0, time - this.startedAt);
+        return this;
+    }
+
+    seekElapsed(ms) {
+        this.elapsed = Math.max(0, Number(ms) || 0);
+        return this;
+    }
+
+    preparePose() {
+        this.pose = this.#owner.mesh.preparePose(this.#instance, {
+            clipName: this.currentClip,
+            elapsedMs: this.elapsed,
+            basePoses: this.#owner.base,
+            visible: this.#owner.visible,
+            morph: this.#owner.morph,
+        });
+        if (!this.pose) throw new Error('밤톨 스프라이트에 GPU 포즈를 사용할 수 없습니다.');
+        return this.pose;
+    }
+
+    dispose() {
+        if (this.disposed) return false;
+        this.disposed = true;
+        this.#owner.removeActor(this);
+        return this.#owner.mesh.deletePoseInstance(this.#instance);
+    }
 }
+
 export class ChestnutSpriteRenderer {
     constructor(context, canvas, gamekit) {
         this.context = context;
@@ -295,48 +405,13 @@ export class ChestnutSpriteRenderer {
         context.onDispose(() => this.dispose());
     }
     createActor() {
-        const owner = this,
-            instance = this.mesh.createPoseInstance(this.source);
-        const actor = {
-            currentClip: 'idle',
-            startedAt: 0,
-            elapsed: 0,
-            pose: null,
-            disposed: false,
-            play(clip) {
-                this.currentClip = clip;
-                this.startedAt = clip === 'idle' || clip === 'walk' ? 0 : null;
-                return this;
-            },
-            seek(time) {
-                if (this.startedAt === null) this.startedAt = time;
-                this.elapsed = Math.max(0, time - this.startedAt);
-                return this;
-            },
-            seekElapsed(ms) {
-                this.elapsed = Math.max(0, Number(ms) || 0);
-                return this;
-            },
-            preparePose() {
-                this.pose = owner.mesh.preparePose(instance, {
-                    clipName: this.currentClip,
-                    elapsedMs: this.elapsed,
-                    basePoses: owner.base,
-                    visible: owner.visible,
-                    morph: owner.morph,
-                });
-                if (!this.pose) throw new Error('밤톨 스프라이트에 GPU 포즈를 사용할 수 없습니다.');
-                return this.pose;
-            },
-            dispose() {
-                if (this.disposed) return false;
-                this.disposed = true;
-                owner.actors.delete(this);
-                return owner.mesh.deletePoseInstance(instance);
-            },
-        };
+        const actor = new ChestnutSpriteActor(this);
         this.actors.add(actor);
         return actor;
+    }
+
+    removeActor(actor) {
+        this.actors.delete(actor);
     }
     draw(data, actor, matrix, depth, alpha = 1, threshold = 0, color = [1, 1, 1, 1]) {
         const c = this.context;
@@ -396,9 +471,9 @@ export class ChestnutSpriteRenderer {
 
 // This unit's sprite contract (src/units/define-unit.js), loaded only by the page, never the Worker.
 export const SPRITE = Object.freeze({
-    load: loadChestnutSpriteCanvas,
+    load: ChestnutSpriteAssets.load,
     renderer: ChestnutSpriteRenderer,
-    portrait: chestnutSpritePortrait,
+    portrait: ChestnutSpriteAssets.portrait,
     groundY: 145,
     shell: { draw: 'drawBurr', sheet: true },
     pose: 'thorn-thrower',
