@@ -8,8 +8,8 @@ import { UNITS, unitCard } from '../units/index.js';
 import { GRAIN_SPRITES } from '../render/grain-sprite-registry.js';
 import { StrategySim } from '../sim/strategy-sim.js';
 import { UnitDefinition } from '../definitions/units.js';
-import { buildOutpost, centerCamera, placeBlock, prepareSimScene } from './sim-scene.js';
-import { createShowcaseSurface } from './showcase-host.js';
+import { SimScene } from './sim-scene.js';
+import { ShowcaseSurface } from './showcase-host.js';
 import { useDebugStyle } from './debug-style.js';
 
 const SEED = 12345,
@@ -64,7 +64,7 @@ function createLanes(units) {
     units.forEach((id, i) => {
         const cx = x + ((i % columns) - (columns - 1) / 2) * LANE_X,
             cy = y + (Math.floor(i / columns) - (rows - 1) / 2) * LANE_Y;
-        placeBlock(
+        SimScene.placeBlock(
             sim,
             0,
             [id],
@@ -74,9 +74,10 @@ function createLanes(units) {
         );
         // A unit that only attacks buildings gets a silent enemy outpost to batter instead of soldiers.
         if (UnitDefinition.onlyAttacksBuildings(id)) {
-            const outpost = buildOutpost(sim, { id: `board-${i}`, x: cx + GAP, y: cy }, 1);
+            const outpost = SimScene.buildOutpost(sim, { id: `board-${i}`, x: cx + GAP, y: cy }, 1);
             outpost.cooldownUntil = Number.MAX_SAFE_INTEGER;
-        } else placeBlock(sim, 1, [foes[i]], FOES, { x: cx + GAP, y: cy }, { x: -1, y: 0 });
+        } else
+            SimScene.placeBlock(sim, 1, [foes[i]], FOES, { x: cx + GAP, y: cy }, { x: -1, y: 0 });
     });
     return {
         sim,
@@ -142,7 +143,7 @@ export function openMotionBoard({ createRenderer, createScenario, FramePresentat
         figure.innerHTML = '<figcaption></figcaption><div class="mb-stage"></div>';
         figure.firstChild.textContent = label;
         panels.append(figure);
-        const surface = createShowcaseSurface(createRenderer);
+        const surface = new ShowcaseSurface(createRenderer);
         figure.lastChild.append(surface.element);
         const { renderer } = surface;
         renderer.motionDisabled = index === 0;
@@ -171,8 +172,8 @@ export function openMotionBoard({ createRenderer, createScenario, FramePresentat
                     renderer.canvas.width / lanes.width,
                     renderer.canvas.height / lanes.height,
                 ) / renderer.baseSc();
-            const camera = () => centerCamera(renderer, lanes.center.x, lanes.center.y);
-            const scene = prepareSimScene({
+            const camera = () => SimScene.centerCamera(renderer, lanes.center.x, lanes.center.y);
+            const scene = new SimScene({
                 renderer,
                 createScenario,
                 FramePresentationView,

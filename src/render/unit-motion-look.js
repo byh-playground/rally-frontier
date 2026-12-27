@@ -10,16 +10,7 @@ const WALK_CYCLE_MS = 480,
     STRIDE = 40,
     // A jump this long in one frame is a re-entry or a teleport, not a step.
     STRIDE_LIMIT = 80;
-function spring(hz, damp) {
-    const w = 2 * Math.PI * hz;
-    return Object.freeze({ stiffness: w * w, damping: 2 * damp * w });
-}
-const SPRINGS = Object.freeze({
-    lean: spring(3.2, 0.35),
-    squash: spring(5, 0.28),
-    // In rig-art pixels at the mockup's display scale (see `unit` in compose).
-    push: spring(4.5, 0.4),
-});
+
 const WALK_LEAN = 0.16,
     SQUASH_LIMIT = 0.28,
     STEP_S = 1 / 120,
@@ -27,6 +18,11 @@ const WALK_LEAN = 0.16,
     REST_AFTER_MS = 250;
 
 export class UnitMotionLook {
+    static spring(hz, damp) {
+        const w = 2 * Math.PI * hz;
+        return Object.freeze({ stiffness: w * w, damping: 2 * damp * w });
+    }
+
     // The fire clip time of a declared unit: the windup plays the backswing and swing so the blade lands on the
     // tick the simulation commits the hit, then the clip runs on from there. null: not attacking.
     static attackClipMs(combat, renderTick, contactAgeMs) {
@@ -155,3 +151,10 @@ export class UnitMotionLook {
         m[5] = b * tx + d * ty + gy - lift * unit;
     }
 }
+
+const SPRINGS = Object.freeze({
+    lean: UnitMotionLook.spring(3.2, 0.35),
+    squash: UnitMotionLook.spring(5, 0.28),
+    // In rig-art pixels at the mockup's display scale (see `unit` in compose).
+    push: UnitMotionLook.spring(4.5, 0.4),
+});

@@ -1,21 +1,13 @@
-import {
-    cannonAssetId,
-    cannonMaterialPlanes,
-    CANNON_MATERIAL_PARTS,
-} from '../render/cannon-materials.js';
+import { CANNON_MATERIAL_PARTS, CannonMaterials } from '../render/cannon-materials.js';
 import { DEFAULT_LIVE_ZOOM } from '../render/view-zoom.js';
-import { paddyReliefTile } from '../render/paddy-atlas.js';
-import { muzzleEmissionMap } from '../render/muzzle-emission.js';
+import { PaddyArt } from '../render/paddy-atlas.js';
+import { MuzzleEmission } from '../render/muzzle-emission.js';
 import {
     MAP_PROP_MATERIALS,
     SurfaceMaterial,
-    mapMaterialPlanes,
+    MapMaterialAtlas,
 } from '../render/map-material-atlas.js';
-import {
-    BUILDING_MATERIALS,
-    collectUnitMaterial,
-    fogMaterialPlanes,
-} from '../render/world-materials.js';
+import { BUILDING_MATERIALS, WorldMaterials } from '../render/world-materials.js';
 
 const NAMES = {
     grass: '잔디',
@@ -135,7 +127,11 @@ function collectBodies(gamekit, specs, sheets, unitName) {
                 const spec = specs[id],
                     sheet = sheets[id];
                 const sprite = new spec.renderer(context, sheet, gamekit, spec.art);
-                const { frames, planes } = collectUnitMaterial(id, sprite, sheet);
+                const { frames, planes } = WorldMaterials.resources.collectUnitMaterial(
+                    id,
+                    sprite,
+                    sheet,
+                );
                 return {
                     id,
                     name: unitName(id),
@@ -267,7 +263,7 @@ export function openPbrResourceBoard({
                     ),
                 );
 
-                const { normal, height, size } = paddyReliefTile(type);
+                const { normal, height, size } = PaddyArt.resources.paddyReliefTile(type);
                 for (const [data, label] of [
                     [height, '높이 원본'],
                     [normal, '같은 자리의 노멀'],
@@ -348,7 +344,7 @@ export function openPbrResourceBoard({
         id,
         name: NAMES[id],
         category: 'surface',
-        planes: mapMaterialPlanes(index),
+        planes: MapMaterialAtlas.resources.mapMaterialPlanes(index),
         source: id === 'shadow' ? '중립 타일 · 표면 조명 미적용' : '절차 생성 · 공용 아틀라스',
     }));
     const props = Object.entries(MAP_PROP_MATERIALS).map(([id, index]) => ({
@@ -364,20 +360,20 @@ export function openPbrResourceBoard({
                   ? surfaces[SurfaceMaterial.timber]
                   : null,
     }));
-    const sharedMuzzle = { emissive: muzzleEmissionMap() };
+    const sharedMuzzle = { emissive: MuzzleEmission.resources.muzzleEmissionMap() };
     const structureEntries = Object.entries(buildings).map(([id, form]) => {
         const [primary, secondary] = BUILDING_MATERIALS[id];
         const root = id === 'blight-root';
-        const cannon = form.launch ? cannonAssetId(id) : null;
+        const cannon = form.launch ? CannonMaterials.cannonAssetId(id) : null;
         return {
             id,
             name: form.name,
             category: 'building',
             cannon,
             planes: root
-                ? fogMaterialPlanes(fogSheet, 'root')
+                ? WorldMaterials.resources.fogMaterialPlanes(fogSheet, 'root')
                 : cannon
-                  ? cannonMaterialPlanes(cannon, 'barrel')
+                  ? CannonMaterials.resources.cannonMaterialPlanes(cannon, 'barrel')
                   : surfaces[primary].planes,
             frames: root ? [[0, 0, 200, 170]] : null,
             emissionPlanes: form.launch ? sharedMuzzle : null,
@@ -418,7 +414,7 @@ export function openPbrResourceBoard({
         id,
         name: id === 'normal' ? '검은 안개' : '검은 안개 · 약화',
         category: 'creature',
-        planes: fogMaterialPlanes(fogSheet, id),
+        planes: WorldMaterials.resources.fogMaterialPlanes(fogSheet, id),
         frames: [[0, 0, 360, 290]],
         source: '기존 검은 안개 원본에서 생성',
     }));
@@ -541,7 +537,10 @@ export function openPbrResourceBoard({
                 select.value = entry.part ?? 'barrel';
                 select.onchange = () => {
                     entry.part = select.value;
-                    entry.planes = cannonMaterialPlanes(entry.cannon, entry.part);
+                    entry.planes = CannonMaterials.resources.cannonMaterialPlanes(
+                        entry.cannon,
+                        entry.part,
+                    );
                     paintMaps();
                 };
                 partLabel.append(select);

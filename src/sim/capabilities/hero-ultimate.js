@@ -40,11 +40,11 @@ const MAX_CANDIDATES = 16;
 // The rain's berries fall on a sunflower spiral: even over the disc, the same every time.
 const GOLDEN_ANGLE = Math.PI * (3 - fixedMath.sqrt(5));
 
-function nearer(a, b) {
-    return a.d2 - b.d2 || (a.unit.id < b.unit.id ? -1 : 1);
-}
-
 export class HeroUltimate {
+    static nearer(a, b) {
+        return a.d2 - b.d2 || (a.unit.id < b.unit.id ? -1 : 1);
+    }
+
     static declared(type) {
         return HeroGrowth.declared(type, 'ultimate');
     }
@@ -110,7 +110,7 @@ export class HeroUltimate {
                 continue;
             out.push({ unit: candidate, d2 });
         }
-        return out.sort(nearer);
+        return out.sort(HeroUltimate.nearer);
     }
 
     // The enemies a boomerang or a rain is aimed at: the nearest within the hero's attack range.

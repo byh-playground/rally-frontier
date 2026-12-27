@@ -3,7 +3,7 @@ import { fetchArt } from '../../core/required-asset.js';
 // melon ball. Poses face +x; main.js mirrors the whole body toward the other side.
 import { BOWLING_BALLS } from '../../definitions/bowling-balls.js';
 import { msg, t } from '../../i18n/locale.js';
-import { drawUnitQuads } from '../../render/dead-unit-look.js';
+import { DeadUnitLook } from '../../render/dead-unit-look.js';
 import { HeroBasicMotion } from '../../render/hero-basic-motion.js';
 import { HeroDashMotion } from '../../render/hero-dash-look.js';
 import { GRAIN_SPRITE_BASE_SCALE, UNIT_RENDER_RADIUS_SCALE } from '../baseline.js';
@@ -470,7 +470,7 @@ export class MelonSpriteRenderer {
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0, alpha = 1) {
         this.context.depth = depth;
-        drawUnitQuads(this.context, this.paint, {
+        DeadUnitLook.drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
             filter: this.region.filter,
             ...data,

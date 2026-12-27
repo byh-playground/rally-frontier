@@ -1,5 +1,5 @@
 import { fetchAsset, requireAsset } from '../../core/required-asset.js';
-import { drawUnitQuads } from '../../render/dead-unit-look.js';
+import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
 const ROOT = new URL('../../../assets/sprites/plum/', import.meta.url);
 const SHEET = [512, 280];
@@ -272,7 +272,7 @@ class PlumSpriteRenderer {
 
     draw(data, matrix, depth, actor = null, alpha = 1, depthWriteAlphaThreshold = 0) {
         this.context.depth = depth;
-        drawUnitQuads(this.context, this.paint, {
+        DeadUnitLook.drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
             filter: this.region.filter,
             ...data,

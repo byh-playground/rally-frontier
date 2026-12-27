@@ -7,7 +7,7 @@ import { fetchArt } from '../../core/required-asset.js';
 // Its lightning (drawBolt, the approved L1 "푸른 흰 굵은 줄기") is painted on main.js's 2D effect canvas like the
 // chili's flame: nothing is kept between frames for the shape, every bend, branch and spark is hashed from the clock
 // bucket and a per-link seed, so the same clock paints the same bolt, and nothing is allocated per frame.
-import { drawUnitQuads } from '../../render/dead-unit-look.js';
+import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
 const ROOT = new URL('../../../assets/sprites/cotton/', import.meta.url);
 const SHEET_SIZE = [514, 236];
@@ -343,7 +343,7 @@ export class CottonSpriteRenderer {
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
         this.context.depth = depth;
-        drawUnitQuads(this.context, this.paint, {
+        DeadUnitLook.drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
             filter: this.region.filter,
             ...data,

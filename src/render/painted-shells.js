@@ -3,7 +3,7 @@
 // drawn nose first along its flight (and broken apart where it lands, like any launch shell).
 import { t } from '../i18n/locale.js';
 import { fetchAsset, requireAsset } from '../core/required-asset.js';
-import { drawUnitQuads } from './dead-unit-look.js';
+import { DeadUnitLook } from './dead-unit-look.js';
 
 const ROOT = new URL('../../assets/shells/', import.meta.url);
 const FILE = 'atlas.png';
@@ -120,7 +120,7 @@ export class PaintedShells {
 
     draw(quad, matrix, depth) {
         this.context.depth = depth;
-        drawUnitQuads(this.context, this.paint, {
+        DeadUnitLook.drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
             filter: this.region.filter,
             ...quad,

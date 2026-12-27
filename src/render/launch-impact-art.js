@@ -1,43 +1,49 @@
 import { UnitVisualDefinition } from '../definitions/units.js';
 
-// Presentation of authoritative launch motion. Positions, height and control recovery belong to the simulation.
-const clamp01 = (value) => Math.max(0, Math.min(1, value));
-const smooth = (value) => {
-    const t = clamp01(value);
-    return t * t * (3 - 2 * t);
-};
-const hash = (seed, index) => {
-    let h = (Number(seed) >>> 0) ^ Math.imul(index + 1, 0x9e3779b1);
-    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
-    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-    return (h ^ (h >>> 16)) >>> 0;
-};
-const identity = () => ({
-    rotation: 0,
-    scaleX: 1,
-    scaleY: 1,
-    active: false,
-    expression: null,
-});
 // Grain husk colors; a unit's visual definition may carry its own `husk` pair.
 const DEFAULT_HUSK = Object.freeze(['#e8c078', '#bd8744']);
 
 class LaunchImpactArt {
+    // Presentation of authoritative launch motion. Positions, height and control recovery belong to the simulation.
+    static clamp01(value) {
+        return Math.max(0, Math.min(1, value));
+    }
+    static smooth(value) {
+        const t = LaunchImpactArt.clamp01(value);
+        return t * t * (3 - 2 * t);
+    }
+    static hash(seed, index) {
+        let h = (Number(seed) >>> 0) ^ Math.imul(index + 1, 0x9e3779b1);
+        h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+        h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+        return (h ^ (h >>> 16)) >>> 0;
+    }
+    static identity() {
+        return {
+            rotation: 0,
+            scaleX: 1,
+            scaleY: 1,
+            active: false,
+            expression: null,
+        };
+    }
+
     static style(profile) {
         if (!profile) return null;
         // Ground damage can favor a building or a unit. The flash shows the stronger base damage,
         // while the contact effects read the pop's independent shove speed.
         return {
-            damage: clamp01(
+            damage: LaunchImpactArt.clamp01(
                 Math.max(Number(profile.unitDamage) || 0, Number(profile.buildingDamage) || 0) / 50,
             ),
-            shove: clamp01((Number(profile.shove) || 0) / 600),
+            shove: LaunchImpactArt.clamp01((Number(profile.shove) || 0) / 600),
         };
     }
 
     static unitPose(unit, renderTick, tps = 20) {
         const motion = unit?.impactMotion;
-        if (!motion || !['deploy', 'knockback', 'leap'].includes(motion.kind)) return identity();
+        if (!motion || !['deploy', 'knockback', 'leap'].includes(motion.kind))
+            return LaunchImpactArt.identity();
         const tick = Number(renderTick),
             start = Number(motion.startTick),
             end = Number(motion.endTick),
@@ -50,15 +56,15 @@ class LaunchImpactArt {
             tick < start ||
             tick >= recover
         )
-            return identity();
+            return LaunchImpactArt.identity();
         const duration = Math.max(1, end - start),
-            flight = clamp01((tick - start) / duration);
+            flight = LaunchImpactArt.clamp01((tick - start) / duration);
         const airborne = heightFP > 1;
-        const recovery = clamp01((tick - end) / Math.max(1, recover - end));
-        const settle = 1 - smooth(recovery);
+        const recovery = LaunchImpactArt.clamp01((tick - end) / Math.max(1, recover - end));
+        const settle = 1 - LaunchImpactArt.smooth(recovery);
         if (motion.kind === 'leap') {
             // A deliberate dive stays upright and compresses at the actual ground contact.
-            const dive = smooth(Math.max(0, flight * 2 - 1));
+            const dive = LaunchImpactArt.smooth(Math.max(0, flight * 2 - 1));
             const landing = tick >= end ? settle : 0;
             return {
                 rotation: 0,
@@ -76,7 +82,7 @@ class LaunchImpactArt {
         // A fixed quarter/half turn reads as tumbling without spinning every body through several revolutions.
         const rate = Number.isFinite(Number(tps)) ? Math.max(1, Number(tps)) : 20;
         const ageMs = (Math.max(0, tick - start) * 1000) / rate;
-        const open = deployed ? smooth(ageMs / 95) : 1;
+        const open = deployed ? LaunchImpactArt.smooth(ageMs / 95) : 1;
         return {
             rotation:
                 direction *
@@ -96,8 +102,8 @@ class LaunchImpactArt {
         const age = Math.max(0, Number(ageMs) || 0),
             life = 180;
         if (age >= life) return { visible: false, scaleX: 1, scaleY: 1, rotation: 0 };
-        const hit = smooth(age / 45),
-            open = smooth((age - 45) / (life - 45));
+        const hit = LaunchImpactArt.smooth(age / 45),
+            open = LaunchImpactArt.smooth((age - 45) / (life - 45));
         return {
             visible: true,
             scaleX: 1 + 0.24 * hit + 0.38 * open,
@@ -127,8 +133,8 @@ class LaunchImpactArt {
             ctx.lineWidth = 2;
             const marks = Math.round(2 + 5 * shove);
             for (let i = 0; i < marks; i++) {
-                const a = (hash(seed, i) % 6283) / 1000,
-                    r = 8 + ((hash(seed, i + 9) >>> 8) % 16);
+                const a = (LaunchImpactArt.hash(seed, i) % 6283) / 1000,
+                    r = 8 + ((LaunchImpactArt.hash(seed, i + 9) >>> 8) % 16);
                 ctx.beginPath();
                 ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r * 0.45);
                 ctx.lineTo(Math.cos(a) * (r + 9), Math.sin(a) * (r + 9) * 0.45);
@@ -142,7 +148,7 @@ class LaunchImpactArt {
             straps = Math.ceil(fragments * 0.4);
         if (age >= 25)
             for (let i = 0; i < fragments; i++) {
-                const h = hash(seed, i + 23),
+                const h = LaunchImpactArt.hash(seed, i + 23),
                     a = (h % 6283) / 1000,
                     speed = (45 + ((h >>> 9) % 85)) * strength;
                 const distance = speed * ft,
@@ -150,7 +156,7 @@ class LaunchImpactArt {
                     ground = Math.sin(a) * distance * 0.5;
                 const lift = Math.max(0, (90 + ((h >>> 17) % 65)) * ft - 300 * ft * ft),
                     py = ground - lift;
-                const fade = 1 - smooth((fragmentAge - 260) / 360);
+                const fade = 1 - LaunchImpactArt.smooth((fragmentAge - 260) / 360);
                 if (!fade) continue;
                 ctx.save();
                 ctx.translate(px, py);
@@ -182,11 +188,11 @@ class LaunchImpactArt {
         // Sparse low-opacity dust leaves gaps so the physical shove and rolling bodies stay readable.
         const puffs = Math.round(7 * shove);
         for (let i = 0; i < puffs; i++) {
-            const h = hash(seed, i + 61),
+            const h = LaunchImpactArt.hash(seed, i + 61),
                 a = (h % 6283) / 1000,
                 d = (12 + ((h >>> 10) % 27)) * (1 - Math.exp(-time * 6)) * strength;
             const radius = (3 + time * 9) * (1 + ((h >>> 20) % 5) / 5),
-                fade = 1 - smooth(age / 580);
+                fade = 1 - LaunchImpactArt.smooth(age / 580);
             ctx.globalAlpha = 0.19 * fade * strength;
             ctx.fillStyle = i % 2 ? '#d5bd91' : '#aa8e63';
             ctx.beginPath();

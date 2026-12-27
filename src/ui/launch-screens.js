@@ -5,7 +5,7 @@ import { CAMPAIGN_DIFFICULTIES } from '../definitions/campaign-pace.js';
 import { SUNSHINE } from '../definitions/roster.js';
 import { CampaignActs } from './campaign-acts.js';
 import { CampaignPresentation } from './campaign-presentation.js';
-import { CampaignScreen, storyMarkup } from './campaign-screen.js';
+import { CampaignScreen } from './campaign-screen.js';
 import { UnitCardStats } from './unit-card-stats.js';
 import './grain-portrait.js';
 import { UNITS, unitCard } from '../units/index.js';
@@ -26,16 +26,7 @@ const SUNSHINE_LABELS = Object.freeze({
 // demo needs them, so they load on first campaign/match entry instead of
 // competing with the entry graph in index.html.
 let campaignStylesLoaded = false;
-function useCampaignStyles() {
-    if (campaignStylesLoaded) return;
-    campaignStylesLoaded = true;
-    for (const file of ['campaign-presentation.css', 'campaign-screen.css']) {
-        const style = document.createElement('link');
-        style.rel = 'stylesheet';
-        style.href = new URL('../styles/' + file, import.meta.url).href;
-        document.head.append(style);
-    }
-}
+
 const SCREENS = new Set([
     'main',
     'versus',
@@ -57,30 +48,47 @@ const TITLE_SHEETS = Object.freeze({
 const DEBUG_HOLD_MS = 800;
 const TITLE_FIRST_FRAME_TIMEOUT_MS = 3000;
 
-// Give the browser a paint opportunity before starting or releasing an expensive
-// scene. The timer also retires resources if animation frames stop in a hidden tab.
-function afterPaint(task) {
-    let first, second, fallback;
-    let pending = true;
-    const cancel = () => {
-        pending = false;
-        cancelAnimationFrame(first);
-        cancelAnimationFrame(second);
-        clearTimeout(fallback);
-    };
-    const run = () => {
-        if (!pending) return;
-        cancel();
-        task();
-    };
-    first = requestAnimationFrame(() => {
-        second = requestAnimationFrame(run);
-    });
-    fallback = setTimeout(run, 100);
-    return cancel;
-}
-
 export class LaunchScreens {
+    static useCampaignStyles() {
+        if (campaignStylesLoaded) return;
+        campaignStylesLoaded = true;
+        for (const file of ['campaign-presentation.css', 'campaign-screen.css']) {
+            const style = document.createElement('link');
+            style.rel = 'stylesheet';
+            style.href = new URL('../styles/' + file, import.meta.url).href;
+            document.head.append(style);
+        }
+    }
+    // Give the browser a paint opportunity before starting or releasing an expensive
+    // scene. The timer also retires resources if animation frames stop in a hidden tab.
+    static afterPaint(task) {
+        let first, second, fallback;
+        let pending = true;
+        const cancel = () => {
+            pending = false;
+            cancelAnimationFrame(first);
+            cancelAnimationFrame(second);
+            clearTimeout(fallback);
+        };
+        const run = () => {
+            if (!pending) return;
+            cancel();
+            task();
+        };
+        first = requestAnimationFrame(() => {
+            second = requestAnimationFrame(run);
+        });
+        fallback = setTimeout(run, 100);
+        return cancel;
+    }
+    static formatNumber(value) {
+        return value.toLocaleString(locale === 'en' ? 'en-US' : 'ko-KR');
+    }
+    static formatClock(ms) {
+        const SECONDS = Math.max(0, Math.floor(ms / 1000));
+        return `${Math.floor(SECONDS / 60)}:${String(SECONDS % 60).padStart(2, '0')}`;
+    }
+
     static grainInfo(type) {
         return unitCard(type)?.card || { role: '병사', feature: '', land: '', fire: '', notes: [] };
     }
@@ -215,7 +223,7 @@ export class LaunchScreens {
         }
         this.renderSoundButtons();
         const CAMPAIGN = SCREEN === 'campaign';
-        if (CAMPAIGN || SCREEN === 'play') useCampaignStyles();
+        if (CAMPAIGN || SCREEN === 'play') LaunchScreens.useCampaignStyles();
         if (CAMPAIGN && !CampaignScreen.render(ITEM, route.query)) {
             this.replace('campaign');
             return;
@@ -279,7 +287,7 @@ export class LaunchScreens {
     }
 
     static openTitleCampaign() {
-        useCampaignStyles();
+        LaunchScreens.useCampaignStyles();
         const { roster, campaignProgress } = this.actions;
         if (campaignProgress.needsIntroduction) {
             this.go('campaign', CampaignScreen.introRoute);
@@ -529,7 +537,7 @@ export class LaunchScreens {
         const $ = this.$;
         const story = $('resultCampaignStory');
         story.hidden = !stage?.story;
-        story.innerHTML = stage?.story ? storyMarkup(stage, { result: true }) : '';
+        story.innerHTML = stage?.story ? CampaignScreen.storyMarkup(stage, { result: true }) : '';
         this.resultNextStage = nextStage;
         const nextButton = $('resultNextCampaignBtn');
         nextButton.hidden = !nextStage;
@@ -674,7 +682,7 @@ export class LaunchScreens {
                 !HOST.hasAttribute('data-unavailable') &&
                 !this.cancelTitlePrepare
             ) {
-                this.cancelTitlePrepare = afterPaint(() => {
+                this.cancelTitlePrepare = LaunchScreens.afterPaint(() => {
                     this.cancelTitlePrepare = null;
                     void this.prepareTitleBattle();
                 });
@@ -856,7 +864,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
                 detail.cancelPrepare?.();
                 detail.cancelPrepare = null;
             } else if (!detail.cancelPrepare) {
-                detail.cancelPrepare = afterPaint(() => void prepare());
+                detail.cancelPrepare = LaunchScreens.afterPaint(() => void prepare());
             }
         };
         // Stop the background title immediately, then let the sheet paint first.
@@ -877,7 +885,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
             // A pending import must abort immediately. A live scene stops now,
             // while the heavier GPU/scene release runs after the sheet closes.
             mount.setActive(false);
-            if (detail.prepared) afterPaint(() => mount.dispose());
+            if (detail.prepared) LaunchScreens.afterPaint(() => mount.dispose());
             else mount.dispose();
         }
         if (resumeTitle) this.syncTitleBattle?.();
@@ -902,14 +910,14 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
             }
             team.setAttribute('aria-label', msg(label, hp));
         }
-        $('launchHudTime').textContent = formatClock(elapsedMs);
+        $('launchHudTime').textContent = LaunchScreens.formatClock(elapsedMs);
         const ARROW = $('enemyBaseArrow');
         ARROW.classList.toggle('hidden', !enemyDirection);
         if (enemyDirection) {
             ARROW.querySelector('i').style.transform = `rotate(${enemyDirection.angle}rad)`;
             ARROW.querySelector('b').textContent = msg(
                 '적 본진 {0}',
-                formatNumber(Math.round(enemyDirection.distance)),
+                LaunchScreens.formatNumber(Math.round(enemyDirection.distance)),
             );
         }
     }
@@ -986,7 +994,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
         LABEL.title =
             t(unitCard(type)?.card.fire || this.landingLabel(type)) +
             ' · ' +
-            msg('최대 사거리 {0}', formatNumber(maxReach));
+            msg('최대 사거리 {0}', LaunchScreens.formatNumber(maxReach));
         // A single compact badge, clamped within the existing battlefield, not a HUD row.
         LABEL.style.setProperty('--aim-x', Math.round(at.x) + 'px');
         LABEL.style.setProperty('--aim-y', Math.round(at.y) + 'px');
@@ -994,7 +1002,7 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
     static renderResult({ durationMs, launches, sent, kills, unitStats, deck, partial = false }) {
         const $ = this.$;
         $('resultStats').innerHTML =
-            `<div>${t('경기 시간')}<b>${formatClock(durationMs)}</b></div><div>${t('발사', 'stats')}<b>${msg('{0}회', launches)}</b></div><div>${t('내보낸 병사')}<b>${sent}</b></div><div>${t('처치')}<b>${kills}</b></div>`;
+            `<div>${t('경기 시간')}<b>${LaunchScreens.formatClock(durationMs)}</b></div><div>${t('발사', 'stats')}<b>${msg('{0}회', launches)}</b></div><div>${t('내보낸 병사')}<b>${sent}</b></div><div>${t('처치')}<b>${kills}</b></div>`;
         const section = $('resultByUnit'),
             rows = $('resultByUnitRows');
         rows.replaceChildren();
@@ -1017,14 +1025,14 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
                 stat.unitDamage + stat.buildingDamage,
             ]) {
                 const cell = document.createElement('td');
-                cell.textContent = formatNumber(value);
+                cell.textContent = LaunchScreens.formatNumber(value);
                 row.append(cell);
             }
             const damage = row.lastElementChild;
             damage.title = msg(
                 '병사 {0} · 건물 {1}',
-                formatNumber(stat.unitDamage),
-                formatNumber(stat.buildingDamage),
+                LaunchScreens.formatNumber(stat.unitDamage),
+                LaunchScreens.formatNumber(stat.buildingDamage),
             );
             damage.setAttribute(
                 'aria-label',
@@ -1038,13 +1046,4 @@ ${panels.map((body, index) => `<section class="unit-info-panel" role="tabpanel" 
             rows.append(row);
         }
     }
-}
-
-function formatNumber(value) {
-    return value.toLocaleString(locale === 'en' ? 'en-US' : 'ko-KR');
-}
-
-function formatClock(ms) {
-    const SECONDS = Math.max(0, Math.floor(ms / 1000));
-    return `${Math.floor(SECONDS / 60)}:${String(SECONDS % 60).padStart(2, '0')}`;
 }

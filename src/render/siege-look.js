@@ -23,14 +23,14 @@ const THROWS = Object.freeze({
     barrel: Object.freeze([-80, -250, 44, 0]),
 });
 
-// The flight of one thrown part after `s` seconds: its offset and turn; it stays where it lands.
-function thrown([vx, vy, drop, rest], s) {
-    const land = (-vy + Math.sqrt(vy * vy + 2 * GRAVITY * drop)) / GRAVITY,
-        q = Math.min(s, land);
-    return { x: vx * q, y: vy * q + 0.5 * GRAVITY * q * q, turn: (q / land) * rest };
-}
-
 export class SiegeLook {
+    // The flight of one thrown part after `s` seconds: its offset and turn; it stays where it lands.
+    static thrown([vx, vy, drop, rest], s) {
+        const land = (-vy + Math.sqrt(vy * vy + 2 * GRAVITY * drop)) / GRAVITY,
+            q = Math.min(s, land);
+        return { x: vx * q, y: vy * q + 0.5 * GRAVITY * q * q, turn: (q / land) * rest };
+    }
+
     static swellMs = SWELL_MS;
     static wreckMs = WRECK_MS;
 
@@ -165,9 +165,9 @@ export class SiegeLook {
             body: null,
             flash: 0,
             fling: {
-                base: thrown(THROWS.base, s),
-                cradle: thrown(THROWS.cradle, s),
-                barrel: thrown(barrel, s),
+                base: SiegeLook.thrown(THROWS.base, s),
+                cradle: SiegeLook.thrown(THROWS.cradle, s),
+                barrel: SiegeLook.thrown(barrel, s),
             },
             alpha: age < FADE_FROM_MS ? 1 : 1 - (age - FADE_FROM_MS) / (WRECK_MS - FADE_FROM_MS),
         };

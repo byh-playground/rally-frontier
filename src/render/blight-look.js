@@ -14,13 +14,6 @@
 // 2D layer, drawn after the health bars so the bars never hide them.
 import { HashUtil } from '../sim/map-generation.js';
 
-const rgb = (hex, alpha = 1) => [
-    parseInt(hex.slice(1, 3), 16) / 255,
-    parseInt(hex.slice(3, 5), 16) / 255,
-    parseInt(hex.slice(5, 7), 16) / 255,
-    alpha,
-];
-
 const BLIGHT_LOOK = Object.freeze({
     // The black cannon and the potato it is raised from (sim/black-cannon.js): the forward cannon's and the potato's
     // own art under a flat dark violet wash (a unit paint, dead-unit-look.js drawUnitQuads).
@@ -204,70 +197,79 @@ const BLIGHT_LOOK = Object.freeze({
     }),
 });
 
-function mesh(vertices, indices) {
-    return {
-        vertices: new Float32Array(vertices),
-        indices: new Uint16Array(indices),
-        strideFloats: 11,
-        partCount: 1,
-        morphCount: 0,
-        nonScalingStroke: true,
-    };
-}
-// The broken ring on a unit circle; the stroke width is in CSS pixels (as the team ring's).
-function buildRing() {
-    const vertices = [],
-        indices = [];
-    for (const [start, length] of BLIGHT_LOOK.arcs) {
-        const steps = Math.max(2, Math.round(length / 14));
-        for (let i = 0; i <= steps; i++) {
-            const angle = ((start + (length * i) / steps) * Math.PI) / 180,
-                x = Math.cos(angle),
-                y = Math.sin(angle),
-                at = vertices.length / 11;
-            for (const offset of [BLIGHT_LOOK.ringHalfPx, -BLIGHT_LOOK.ringHalfPx])
-                vertices.push(x, y, 1, 1, 1, 1, -y, x, 0, offset, 0);
-            if (i) indices.push(at - 2, at, at + 1, at - 2, at + 1, at - 1);
-        }
-    }
-    return mesh(vertices, indices);
-}
-
-// The creep ring of light on a unit circle scaled by the team ring: soft on both sides of a bright middle.
-function buildCreepGlow() {
-    const { color, core, from, peak, to, segments } = BLIGHT_LOOK.creep.glow,
-        bands = [
-            [from, rgb(color, 0)],
-            [peak - 0.22, rgb(color, 0.65)],
-            [peak, rgb(core, 0.95)],
-            [peak + 0.22, rgb(color, 0.65)],
-            [to, rgb(color, 0)],
-        ],
-        vertices = [],
-        indices = [];
-    for (let i = 0; i <= segments; i++) {
-        const angle = (i / segments) * Math.PI * 2,
-            x = Math.cos(angle),
-            y = Math.sin(angle);
-        for (const [radius, band] of bands)
-            vertices.push(x * radius, y * radius, ...band, 0, 0, 0, 0, 0);
-        if (!i) continue;
-        for (let k = 0; k < bands.length - 1; k++) {
-            const a = (i - 1) * bands.length + k,
-                b = i * bands.length + k;
-            indices.push(a, b, b + 1, a, b + 1, a + 1);
-        }
-    }
-    return mesh(vertices, indices);
-}
-// Three integers to a number in [0, 1), without building a string.
-function chance(a, b, c) {
-    const h = HashUtil.word(HashUtil.word(HashUtil.word(HashUtil.OFFSET, a), b), c);
-    return HashUtil.finish(h) / 4294967296;
-}
-const easeOut = (t) => 1 - (1 - t) * (1 - t);
-
 class BlightLook {
+    static rgb(hex, alpha = 1) {
+        return [
+            parseInt(hex.slice(1, 3), 16) / 255,
+            parseInt(hex.slice(3, 5), 16) / 255,
+            parseInt(hex.slice(5, 7), 16) / 255,
+            alpha,
+        ];
+    }
+    static mesh(vertices, indices) {
+        return {
+            vertices: new Float32Array(vertices),
+            indices: new Uint16Array(indices),
+            strideFloats: 11,
+            partCount: 1,
+            morphCount: 0,
+            nonScalingStroke: true,
+        };
+    }
+    // The broken ring on a unit circle; the stroke width is in CSS pixels (as the team ring's).
+    static buildRing() {
+        const vertices = [],
+            indices = [];
+        for (const [start, length] of BLIGHT_LOOK.arcs) {
+            const steps = Math.max(2, Math.round(length / 14));
+            for (let i = 0; i <= steps; i++) {
+                const angle = ((start + (length * i) / steps) * Math.PI) / 180,
+                    x = Math.cos(angle),
+                    y = Math.sin(angle),
+                    at = vertices.length / 11;
+                for (const offset of [BLIGHT_LOOK.ringHalfPx, -BLIGHT_LOOK.ringHalfPx])
+                    vertices.push(x, y, 1, 1, 1, 1, -y, x, 0, offset, 0);
+                if (i) indices.push(at - 2, at, at + 1, at - 2, at + 1, at - 1);
+            }
+        }
+        return BlightLook.mesh(vertices, indices);
+    }
+    // The creep ring of light on a unit circle scaled by the team ring: soft on both sides of a bright middle.
+    static buildCreepGlow() {
+        const { color, core, from, peak, to, segments } = BLIGHT_LOOK.creep.glow,
+            bands = [
+                [from, BlightLook.rgb(color, 0)],
+                [peak - 0.22, BlightLook.rgb(color, 0.65)],
+                [peak, BlightLook.rgb(core, 0.95)],
+                [peak + 0.22, BlightLook.rgb(color, 0.65)],
+                [to, BlightLook.rgb(color, 0)],
+            ],
+            vertices = [],
+            indices = [];
+        for (let i = 0; i <= segments; i++) {
+            const angle = (i / segments) * Math.PI * 2,
+                x = Math.cos(angle),
+                y = Math.sin(angle);
+            for (const [radius, band] of bands)
+                vertices.push(x * radius, y * radius, ...band, 0, 0, 0, 0, 0);
+            if (!i) continue;
+            for (let k = 0; k < bands.length - 1; k++) {
+                const a = (i - 1) * bands.length + k,
+                    b = i * bands.length + k;
+                indices.push(a, b, b + 1, a, b + 1, a + 1);
+            }
+        }
+        return BlightLook.mesh(vertices, indices);
+    }
+    // Three integers to a number in [0, 1), without building a string.
+    static chance(a, b, c) {
+        const h = HashUtil.word(HashUtil.word(HashUtil.word(HashUtil.OFFSET, a), b), c);
+        return HashUtil.finish(h) / 4294967296;
+    }
+    static easeOut(t) {
+        return 1 - (1 - t) * (1 - t);
+    }
+
     static freeMs = BLIGHT_LOOK.freeMs;
     static eventWaitMs = BLIGHT_LOOK.eventWaitMs;
     // How many motes each of `together` units freed on one tick blows off.
@@ -278,15 +280,20 @@ class BlightLook {
             : Math.max(minCount, Math.round((count * crowd) / together));
     }
     constructor(context) {
-        this.sacLumps = BLIGHT_LOOK.sac.lumps.map(([x, y, r, color]) => [x, y, r, rgb(color)]);
+        this.sacLumps = BLIGHT_LOOK.sac.lumps.map(([x, y, r, color]) => [
+            x,
+            y,
+            r,
+            BlightLook.rgb(color),
+        ]);
         const { soot, violet, glint, ring } = BLIGHT_LOOK.colors;
-        this.ringColor = rgb(ring);
-        this.moteColors = [rgb(soot), rgb(violet), rgb(glint)];
-        this.ring = context.createMesh(buildRing());
+        this.ringColor = BlightLook.rgb(ring);
+        this.moteColors = [BlightLook.rgb(soot), BlightLook.rgb(violet), BlightLook.rgb(glint)];
+        this.ring = context.createMesh(BlightLook.buildRing());
         this.matrix = new Float32Array(6);
         // One options record for every ring draw (nothing is allocated per ring).
         this.ringDraw = { transform: this.matrix };
-        this.glow = context.createMesh(buildCreepGlow());
+        this.glow = context.createMesh(BlightLook.buildCreepGlow());
     }
     // Boot: the meshes are uploaded and drawn once, so a match never prepares them.
     prepare(C) {
@@ -320,11 +327,11 @@ class BlightLook {
             ),
             rise = Math.max(spec.minRisePx * px, half * spec.rise);
         for (let i = 0; i < count; i++) {
-            const at = timeMs / spec.lifeMs + chance(seed, 70, 0) + i / count,
+            const at = timeMs / spec.lifeMs + BlightLook.chance(seed, 70, 0) + i / count,
                 cycle = Math.floor(at),
                 u = at - cycle,
                 // Left or right of the face, at least a plus's own half width out.
-                away = chance(seed, 71 + i, cycle) * 2 - 1,
+                away = BlightLook.chance(seed, 71 + i, cycle) * 2 - 1,
                 side = Math.sign(away) * Math.max(size, half * (0.45 + 0.3 * Math.abs(away)));
             const x = cx + side,
                 y = cy + half * 0.8 - rise * u;
@@ -347,7 +354,7 @@ class BlightLook {
     // The broken ring around the team ring (rx, ry: the team ring's radii on screen). `freeing` 0: whole.
     drawRing(C, x, y, rx, ry, seed, freeing) {
         const m = this.matrix,
-            turn = chance(seed, 1, 0) * Math.PI * 2,
+            turn = BlightLook.chance(seed, 1, 0) * Math.PI * 2,
             grow = BLIGHT_LOOK.ringScale * (1 + BLIGHT_LOOK.ringFreeGrow * freeing),
             cos = Math.cos(turn),
             sin = Math.sin(turn);
@@ -388,13 +395,13 @@ class BlightLook {
         if (freeing > 0) {
             if (freeing >= 1) return;
             // Blown off: every mote leaves sideways and up in the unit's own wind direction.
-            const wind = chance(seed, 3, 0) < 0.5 ? -1 : 1,
+            const wind = BlightLook.chance(seed, 3, 0) < 0.5 ? -1 : 1,
                 reach = Math.max(spec.free.minReachPx * px, half * spec.free.reach),
-                go = easeOut(freeing);
+                go = BlightLook.easeOut(freeing);
             for (let i = 0; i < freeMotes; i++) {
-                const r1 = chance(seed, 4, i),
-                    r2 = chance(seed, 5, i),
-                    r3 = chance(seed, 6, i),
+                const r1 = BlightLook.chance(seed, 4, i),
+                    r2 = BlightLook.chance(seed, 5, i),
+                    r3 = BlightLook.chance(seed, 6, i),
                     angle = ((-38 + (r1 * 2 - 1) * 46) * Math.PI) / 180,
                     far = reach * (0.45 + 0.75 * r2) * go,
                     // It leaves from the body's upper outline, never from over the face.
@@ -416,13 +423,15 @@ class BlightLook {
         const rise = Math.max(spec.minRisePx * px, half * spec.rise),
             sway = Math.max(spec.minSwayPx * px, half * spec.sway);
         for (let i = 0; i < count; i++) {
-            const life = spec.lifeMs[0] + (spec.lifeMs[1] - spec.lifeMs[0]) * chance(seed, 7, i),
-                at = timeMs + chance(seed, 8, i) * life,
+            const life =
+                    spec.lifeMs[0] +
+                    (spec.lifeMs[1] - spec.lifeMs[0]) * BlightLook.chance(seed, 7, i),
+                at = timeMs + BlightLook.chance(seed, 8, i) * life,
                 cycle = Math.floor(at / life),
                 u = at / life - cycle,
-                r1 = chance(seed, 10 + i, cycle),
-                r2 = chance(seed, 20 + i, cycle),
-                r3 = chance(seed, 30 + i, cycle),
+                r1 = BlightLook.chance(seed, 10 + i, cycle),
+                r2 = BlightLook.chance(seed, 20 + i, cycle),
+                r3 = BlightLook.chance(seed, 30 + i, cycle),
                 // Born on the body's upper outline (head and shoulders), never over the face.
                 from = ((-165 + 150 * r1) * Math.PI) / 180,
                 fadeOut = Math.min(1, Math.max(0, (u - 0.55) / 0.45));
@@ -438,17 +447,17 @@ class BlightLook {
         }
         // The puff.
         const puff = spec.puff,
-            when = timeMs + chance(seed, 9, 0) * puff.everyMs,
+            when = timeMs + BlightLook.chance(seed, 9, 0) * puff.everyMs,
             burst = Math.floor(when / puff.everyMs),
             t = (when - burst * puff.everyMs) / puff.ms;
         if (t >= 1) return;
-        const side = chance(seed, 40, burst) < 0.5 ? -1 : 1,
-            reach = Math.max(puff.minReachPx * px, half * puff.reach) * easeOut(t),
+        const side = BlightLook.chance(seed, 40, burst) < 0.5 ? -1 : 1,
+            reach = Math.max(puff.minReachPx * px, half * puff.reach) * BlightLook.easeOut(t),
             ox = cx + side * halfW * 0.55,
             oy = cy - half * 0.55;
         for (let i = 0; i < puff.count; i++) {
-            const r1 = chance(seed, 41 + i, burst),
-                r2 = chance(seed, 51 + i, burst),
+            const r1 = BlightLook.chance(seed, 41 + i, burst),
+                r2 = BlightLook.chance(seed, 51 + i, burst),
                 angle = ((-90 + side * 25 + (r1 * 2 - 1) * 60) * Math.PI) / 180;
             this.mote(
                 art,
@@ -506,13 +515,14 @@ class BlightLook {
             alpha = layer.alpha[0] + (layer.alpha[1] - layer.alpha[0]) * thick;
         for (let i = 0; i < count; i++) {
             const life =
-                    layer.lifeMs[0] + (layer.lifeMs[1] - layer.lifeMs[0]) * chance(seed, 60, i),
-                at = timeMs + chance(seed, 61, i) * life,
+                    layer.lifeMs[0] +
+                    (layer.lifeMs[1] - layer.lifeMs[0]) * BlightLook.chance(seed, 60, i),
+                at = timeMs + BlightLook.chance(seed, 61, i) * life,
                 cycle = Math.floor(at / life),
                 u = at / life - cycle,
-                r1 = chance(seed, 62 + i, cycle),
-                r2 = chance(seed, 162 + i, cycle),
-                r3 = chance(seed, 262 + i, cycle),
+                r1 = BlightLook.chance(seed, 62 + i, cycle),
+                r2 = BlightLook.chance(seed, 162 + i, cycle),
+                r3 = BlightLook.chance(seed, 262 + i, cycle),
                 // Its home in the cloud: even over the disc.
                 far = Math.sqrt(r1) * 0.95,
                 angle = r2 * Math.PI * 2,
@@ -608,7 +618,7 @@ class BlightFieldLook {
     }
     radius(field, now) {
         const share = Math.min(1, Math.max(0, now - field.changedAt) / BLIGHT_LOOK.field.moveMs);
-        return field.from + (field.to - field.from) * easeOut(share);
+        return field.from + (field.to - field.from) * BlightLook.easeOut(share);
     }
     tint(color, alpha) {
         const c = this.color;
@@ -660,8 +670,10 @@ class BlightFieldLook {
                     this.stamp[index] = pass;
                     if (!on) {
                         disc(
-                            (col + 0.5 + (chance(col, row, 6) - 0.5) * look.ash.spread) * size,
-                            (row + 0.5 + (chance(col, row, 7) - 0.5) * look.ash.spread) * size,
+                            (col + 0.5 + (BlightLook.chance(col, row, 6) - 0.5) * look.ash.spread) *
+                                size,
+                            (row + 0.5 + (BlightLook.chance(col, row, 7) - 0.5) * look.ash.spread) *
+                                size,
                             size * look.ash.radius,
                             this.tint(look.ash.color, fade),
                         );
@@ -684,15 +696,23 @@ class BlightFieldLook {
                         continue;
                     }
                     disc(
-                        (col + 0.5 + (chance(col, row, 1) - 0.5) * look.lump.spread) * size,
-                        (row + 0.5 + (chance(col, row, 2) - 0.5) * look.lump.spread) * size,
+                        (col + 0.5 + (BlightLook.chance(col, row, 1) - 0.5) * look.lump.spread) *
+                            size,
+                        (row + 0.5 + (BlightLook.chance(col, row, 2) - 0.5) * look.lump.spread) *
+                            size,
                         size * look.lump.radius * grown * (broken ? 0.45 : 1),
                         this.tint(broken ? look.dry.crack : look.lump.color, fade),
                     );
-                    if (!broken && chance(col, row, 3) < look.glint.chance)
+                    if (!broken && BlightLook.chance(col, row, 3) < look.glint.chance)
                         disc(
-                            (col + 0.5 + (chance(col, row, 4) - 0.5) * look.glint.spread) * size,
-                            (row + 0.5 + (chance(col, row, 5) - 0.5) * look.glint.spread) * size,
+                            (col +
+                                0.5 +
+                                (BlightLook.chance(col, row, 4) - 0.5) * look.glint.spread) *
+                                size,
+                            (row +
+                                0.5 +
+                                (BlightLook.chance(col, row, 5) - 0.5) * look.glint.spread) *
+                                size,
                             size * look.glint.radius,
                             look.glint.color,
                         );

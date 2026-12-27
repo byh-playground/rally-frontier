@@ -1,24 +1,24 @@
 import { DEFAULT_DIFFICULTY, CampaignPace } from '../definitions/campaign-pace.js';
 import { SUNSHINE, RosterRecord } from '../definitions/roster.js';
 
-// The arguments of Roster.recordClear for one finished match of a new-campaign stage (a stage that declares `act`,
-// campaign.js): `cleared` the stage was won, `sideGoal` the confirmed end state's side goal (SideGoal, the snapshot's
-// `sideGoal`, absent on a stage without one) and `difficulty` the one the match started on.
-export function clearRecord(stage, { cleared, sideGoal, difficulty }) {
-    return {
-        stageId: stage.id,
-        cleared,
-        sideGoal: sideGoal?.status === 'met',
-        hard: difficulty === 'hard',
-        ...(stage.region && { opensRegion: stage.region }),
-        grants: stage.rewardCard ? [stage.rewardCard] : [],
-    };
-}
-
 // The roster record of src/ui/player-saves.js: the single source of which cards the player owns, plus the new
 // campaign's progress and sunshine. Without a save, it lasts for this page only. Until the record loads (or when it
 // cannot be read) the player owns the starting set.
 export class Roster {
+    // The arguments of Roster.recordClear for one finished match of a new-campaign stage (a stage that declares `act`,
+    // campaign.js): `cleared` the stage was won, `sideGoal` the confirmed end state's side goal (SideGoal, the snapshot's
+    // `sideGoal`, absent on a stage without one) and `difficulty` the one the match started on.
+    static clearRecord(stage, { cleared, sideGoal, difficulty }) {
+        return {
+            stageId: stage.id,
+            cleared,
+            sideGoal: sideGoal?.status === 'met',
+            hard: difficulty === 'hard',
+            ...(stage.region && { opensRegion: stage.region }),
+            grants: stage.rewardCard ? [stage.rewardCard] : [],
+        };
+    }
+
     #owned = new Set(RosterRecord.startingOwned());
 
     constructor(save = null) {

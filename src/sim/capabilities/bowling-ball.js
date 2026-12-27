@@ -53,22 +53,24 @@ const EXCHANGE = { closing: 0, impulse: 0 };
 // Where in the tick (0..1) the step now running ends: the `at` of its events, for the presentation.
 let stepAt = 0;
 
-// exp(-x) for 0 ≤ x ≤ 0.2 by its series: basic arithmetic only.
-function decay(x) {
-    return 1 - x * (1 - (x / 2) * (1 - (x / 3) * (1 - (x / 4) * (1 - (x / 5) * (1 - x / 6)))));
-}
-// Turns (ball.vx, ball.vy) by a small angle (|turn| well under 0.3 rad a step), by series.
-function turnVelocity(ball, turn) {
-    const t2 = turn * turn,
-        c = 1 - (t2 / 2) * (1 - (t2 / 12) * (1 - t2 / 30)),
-        s = turn * (1 - (t2 / 6) * (1 - (t2 / 20) * (1 - t2 / 42))),
-        vx = ball.vx * c - ball.vy * s;
-    ball.vy = ball.vx * s + ball.vy * c;
-    ball.vx = vx;
-}
-const sign = (value) => (value > 0 ? 1 : value < 0 ? -1 : 0);
-
 class BowlingBall {
+    // exp(-x) for 0 ≤ x ≤ 0.2 by its series: basic arithmetic only.
+    static decay(x) {
+        return 1 - x * (1 - (x / 2) * (1 - (x / 3) * (1 - (x / 4) * (1 - (x / 5) * (1 - x / 6)))));
+    }
+    // Turns (ball.vx, ball.vy) by a small angle (|turn| well under 0.3 rad a step), by series.
+    static turnVelocity(ball, turn) {
+        const t2 = turn * turn,
+            c = 1 - (t2 / 2) * (1 - (t2 / 12) * (1 - t2 / 30)),
+            s = turn * (1 - (t2 / 6) * (1 - (t2 / 20) * (1 - t2 / 42))),
+            vx = ball.vx * c - ball.vy * s;
+        ball.vy = ball.vx * s + ball.vy * c;
+        ball.vx = vx;
+    }
+    static sign(value) {
+        return value > 0 ? 1 : value < 0 ? -1 : 0;
+    }
+
     static spec(kind) {
         const spec = BOWLING_BALLS[kind];
         if (!spec) throw new Error('알 수 없는 볼링공입니다: ' + kind);
@@ -152,16 +154,17 @@ class BowlingBall {
                 -spec.hook.maxRate,
                 Math.min(spec.hook.maxRate, ball.spin * spec.curve),
             ),
-            left = decay(h / tau);
+            left = BowlingBall.decay(h / tau);
         let turn = rate * tau * ball.charge * (1 - left);
         ball.charge *= left;
         if (ball.bite > 0) {
             const biteTau = spec.wall.biteMs / 1000,
-                biteLeft = decay(h / biteTau);
-            turn += sign(ball.spin) * spec.wall.bite * biteTau * ball.bite * (1 - biteLeft);
+                biteLeft = BowlingBall.decay(h / biteTau);
+            turn +=
+                BowlingBall.sign(ball.spin) * spec.wall.bite * biteTau * ball.bite * (1 - biteLeft);
             ball.bite = ball.bite * biteLeft < 0.02 ? 0 : ball.bite * biteLeft;
         }
-        turnVelocity(ball, turn);
+        BowlingBall.turnVelocity(ball, turn);
         const surface = sim.navigation.motion.surface,
             hit = (wallHit ??= new ContactHit());
         let remain = 1;
@@ -188,20 +191,20 @@ class BowlingBall {
             this.biteWall(spec, ball, nx, ny, inward);
             onWall?.(context, ball, nx, ny, inward, obstacle);
         }
-        const drag = decay(spec.drag * h);
+        const drag = BowlingBall.decay(spec.drag * h);
         ball.vx *= drag;
         ball.vy *= drag;
         let speed = fixedMath.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
         const coast = spec.coast;
         if (speed < coast.speed) {
             speed = this.brake(ball, speed, coast.decel * h * (1 - speed / coast.speed));
-            const fade = decay((h * 1000) / coast.spinFadeMs);
+            const fade = BowlingBall.decay((h * 1000) / coast.spinFadeMs);
             ball.charge *= fade;
             ball.bite *= fade;
         }
         // The drawn ball turns by its spin and by the ground it covers, the same way round.
         ball.phase +=
-            (sign(ball.spin) || 1) *
+            (BowlingBall.sign(ball.spin) || 1) *
             h *
             (spec.spinShowRate * this.spinLevel(ball) + speed / (spec.radius * 2));
         return speed;
@@ -218,7 +221,7 @@ class BowlingBall {
 
     // The spin gripping a wall it just bounced off (normal (nx, ny) into the field).
     static biteWall(spec, ball, nx, ny, inward) {
-        const turn = sign(ball.spin);
+        const turn = BowlingBall.sign(ball.spin);
         if (!turn || inward < spec.settleSpeed || ball.power < 0.1) return;
         const wall = spec.wall,
             power = ball.power * Math.abs(ball.spin),
@@ -372,7 +375,7 @@ class BowlingBall {
             nx,
             ny,
             speed: Math.round(inward),
-            spin: BowlingBall.spinLevel(ball) * sign(ball.spin),
+            spin: BowlingBall.spinLevel(ball) * BowlingBall.sign(ball.spin),
             isBuilding: !!building,
         });
         ball.wallTick = sim.tick;
@@ -435,7 +438,7 @@ class BowlingBall {
                 if (heavy) this.exchange(spec, ball, nx, ny, ux, uy, mass, fixed);
                 continue;
             }
-            const level = this.spinLevel(ball) * sign(ball.spin);
+            const level = this.spinLevel(ball) * BowlingBall.sign(ball.spin);
             this.exchange(spec, ball, nx, ny, ux, uy, mass, fixed);
             const { impulse, closing } = EXCHANGE,
                 // The spinning surface drags the soldier aside.

@@ -23,22 +23,23 @@ const ALLY_QUERY = new IndexList();
 const STATE_KEYS = 'allyIds,refreshClock,regenClock';
 const MAX_ALLIES = 4096;
 
-const validClock = (clock) => clock === null || (Number.isSafeInteger(clock) && clock >= 0);
-
-function hasId(sorted, id) {
-    let low = 0,
-        high = sorted.length - 1;
-    while (low <= high) {
-        const mid = (low + high) >> 1,
-            value = sorted[mid];
-        if (value === id) return true;
-        if (value < id) low = mid + 1;
-        else high = mid - 1;
-    }
-    return false;
-}
-
 export class HeroAllyAura {
+    static validClock(clock) {
+        return clock === null || (Number.isSafeInteger(clock) && clock >= 0);
+    }
+    static hasId(sorted, id) {
+        let low = 0,
+            high = sorted.length - 1;
+        while (low <= high) {
+            const mid = (low + high) >> 1,
+                value = sorted[mid];
+            if (value === id) return true;
+            if (value < id) low = mid + 1;
+            else high = mid - 1;
+        }
+        return false;
+    }
+
     static declared(type) {
         const growth = UnitDefinition.get(type)?.growth;
         return Object.values(growth || {}).some((unlocks) => unlocks.allyAura);
@@ -90,7 +91,7 @@ export class HeroAllyAura {
         for (const type of LaunchRules.heroTypes) {
             const unitId = sim.heroes[side][type]?.unitId;
             const aura = unitId == null ? null : sim.unitById.get(unitId)?.heroAura;
-            if (aura && hasId(aura.allyIds, id))
+            if (aura && HeroAllyAura.hasId(aura.allyIds, id))
                 aura.allyIds = aura.allyIds.filter((ally) => ally !== id);
         }
     }
@@ -138,7 +139,7 @@ export class HeroAllyAura {
             if (unitId == null || unitId === u.id) continue;
             const hero = sim.unitById.get(unitId);
             const ids = hero?.heroAura?.allyIds;
-            if (!ids?.length || !hero.alive || !hasId(ids, u.id)) continue;
+            if (!ids?.length || !hero.alive || !HeroAllyAura.hasId(ids, u.id)) continue;
             const spec = HeroGrowth.unlocked(hero, 'allyAura');
             if (spec?.[field] !== undefined) value = fold(value, spec[field]);
         }
@@ -169,8 +170,8 @@ export class HeroAllyAura {
             !this.declared(unit.type) ||
             !aura ||
             Object.keys(aura).sort().join(',') !== STATE_KEYS ||
-            !validClock(aura.refreshClock) ||
-            !validClock(aura.regenClock) ||
+            !HeroAllyAura.validClock(aura.refreshClock) ||
+            !HeroAllyAura.validClock(aura.regenClock) ||
             !Array.isArray(ids) ||
             ids.length > MAX_ALLIES ||
             ids.some(

@@ -15,6 +15,12 @@ const CHAIN_LINKS = Math.max(
     ),
 );
 class UnitRenderObject extends RenderField {
+    static unitRenderType(unit) {
+        return capabilityKeys.some((key) => Object.hasOwn(unit, key))
+            ? SpecialUnitRenderObject
+            : UnitRenderObject;
+    }
+
     static renderSchema = {
         tick: RenderField.LINEAR,
         plumExpires: RenderField.STEP,
@@ -125,11 +131,6 @@ class SpecialUnitRenderObject extends UnitRenderObject {
 const capabilityKeys = [
     ...new Set(Object.keys(SpecialUnitRenderObject.renderSchema).map((path) => path.split('.')[1])),
 ];
-function unitRenderType(unit) {
-    return capabilityKeys.some((key) => Object.hasOwn(unit, key))
-        ? SpecialUnitRenderObject
-        : UnitRenderObject;
-}
 
 class ThornRenderObject extends RenderField {
     static renderSchema = {
@@ -220,7 +221,7 @@ class BundleRenderObject extends RenderField {
 }
 const RENDER_TRACKS = Object.freeze({
     bundle: { type: BundleRenderObject, snapDistance: 180 },
-    unit: { typeFor: unitRenderType, snapDistance: 120 },
+    unit: { typeFor: UnitRenderObject.unitRenderType, snapDistance: 120 },
     projectile: { type: ProjectileRenderObject, snapDistance: 180 },
     unitLob: { type: UnitLobRenderObject, snapDistance: 180 },
     thorn: { type: ThornRenderObject, snapDistance: 180 },
@@ -229,3 +230,5 @@ const RENDER_TRACKS = Object.freeze({
 });
 
 export { RENDER_TRACKS };
+
+export { UnitRenderObject };

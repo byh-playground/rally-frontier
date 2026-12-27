@@ -1,10 +1,10 @@
 import { BUILDING_MATERIALS } from './world-materials.js';
-import { cannonAssetId, CannonMaterials } from './cannon-materials.js';
+import { CannonMaterials } from './cannon-materials.js';
 import { RallyGamekit } from '../core/gamekit.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { ConstructionRules } from '../sim/construction-rules.js';
 import { BLIGHT_LOOK } from './blight-look.js';
-import { MUZZLE_MAP_SIZE, muzzleEmissionAlpha, muzzleEmissionMap } from './muzzle-emission.js';
+import { MUZZLE_MAP_SIZE, MuzzleEmission } from './muzzle-emission.js';
 
 const PARTS = ['base', 'cradle', 'cradle-back', 'barrel', 'barrel-front', 'barrel-back'];
 // Each launch building draws one SVG. Its wear parts ride inside the drawn part they belong to,
@@ -19,35 +19,7 @@ const ASSETS = Object.freeze({
 });
 const exclusions = new Map(),
     shownWear = new WeakMap();
-function excludeFor(assetId, asset) {
-    let table = exclusions.get(assetId);
-    if (table) return table;
-    const all = asset.metadata.parts.map(({ id }) => id),
-        extras = ASSETS[assetId];
-    table = Object.fromEntries(
-        PARTS.map((part) => {
-            const own = new Set([part, ...(extras[part] || [])]);
-            return [part, new Set(all.filter((id) => !own.has(id)))];
-        }),
-    );
-    exclusions.set(assetId, table);
-    return table;
-}
-function assetFor(type) {
-    const id = cannonAssetId(type),
-        asset = globalThis.RallyVectorAssets?.[id];
-    if (!asset) throw new Error(`${id} vector asset is missing`);
-    return { id, asset };
-}
-// Wear stages: two thirds of health left shows the first wear, one third the failing art.
-function wearExpression(building, asset) {
-    const expressions = asset.metadata.expressions || {},
-        hp = Number(building.hp) || 0,
-        maxHp = Number(building.maxHp) || 1;
-    if (expressions.failing && hp * 3 <= maxHp) return 'failing';
-    if (expressions.worn && hp * 3 <= maxHp * 2) return 'worn';
-    return 'default';
-}
+
 const TEAM = Object.freeze({
     team: [48 / 255, 122 / 255, 240 / 255],
 });
@@ -67,55 +39,79 @@ const CONTACT_OUTLINE = Array.from({ length: CONTACT_STEPS }, (_, i) => {
     const a = (i / CONTACT_STEPS) * Math.PI * 2;
     return [Math.cos(a), Math.sin(a)];
 });
-const matrixAt = (a, b, c, d, sx, sy, x, y) => [
-    a,
-    b,
-    c,
-    d,
-    x - a * sx - c * sy,
-    y - b * sx - d * sy,
-];
 
 const FLASH_WHITE = Object.freeze([1, 1, 1, 1]);
-// An affine matrix [a, b, c, d, e, f] turned and scaled about a screen point, then moved.
-const moved = (m, pivot, turn, sx, sy, dx, dy) => {
-    const cos = Math.cos(turn),
-        sin = Math.sin(turn),
-        a = cos * sx,
-        b = sin * sx,
-        c = -sin * sy,
-        d = cos * sy,
-        tx = m[4] - pivot.x,
-        ty = m[5] - pivot.y;
-    return [
-        a * m[0] + c * m[1],
-        b * m[0] + d * m[1],
-        a * m[2] + c * m[3],
-        b * m[2] + d * m[3],
-        a * tx + c * ty + pivot.x + dx,
-        b * tx + d * ty + pivot.y + dy,
-    ];
-};
-
-// The same authored channel drives the actor and the projected muzzle. No independent VFX kick curve.
-function recoilAt(age, asset) {
-    const clip = asset.metadata.clips.fire;
-    if (!(age >= 0 && age < clip.durationMs)) return 0;
-    const keys = clip.keyframes;
-    for (let i = 1; i < keys.length; i++) {
-        if (age > keys[i].timeMs) continue;
-        const a = keys[i - 1],
-            b = keys[i],
-            t = (age - a.timeMs) / (b.timeMs - a.timeMs);
-        return a.parts.barrel.x + (b.parts.barrel.x - a.parts.barrel.x) * t;
-    }
-    return 0;
-}
 
 // One compiled SVG, independent ground/mount/shaft projections. The ground never turns or recoils.
 // Shaft direction and reach match the simulation's physical muzzle origin.
 // A near-facing shaft shows its bore, a far-facing shaft shows its closed rear cap instead.
 class BuildingArt {
+    static excludeFor(assetId, asset) {
+        let table = exclusions.get(assetId);
+        if (table) return table;
+        const all = asset.metadata.parts.map(({ id }) => id),
+            extras = ASSETS[assetId];
+        table = Object.fromEntries(
+            PARTS.map((part) => {
+                const own = new Set([part, ...(extras[part] || [])]);
+                return [part, new Set(all.filter((id) => !own.has(id)))];
+            }),
+        );
+        exclusions.set(assetId, table);
+        return table;
+    }
+    static assetFor(type) {
+        const id = CannonMaterials.cannonAssetId(type),
+            asset = globalThis.RallyVectorAssets?.[id];
+        if (!asset) throw new Error(`${id} vector asset is missing`);
+        return { id, asset };
+    }
+    // Wear stages: two thirds of health left shows the first wear, one third the failing art.
+    static wearExpression(building, asset) {
+        const expressions = asset.metadata.expressions || {},
+            hp = Number(building.hp) || 0,
+            maxHp = Number(building.maxHp) || 1;
+        if (expressions.failing && hp * 3 <= maxHp) return 'failing';
+        if (expressions.worn && hp * 3 <= maxHp * 2) return 'worn';
+        return 'default';
+    }
+    static matrixAt(a, b, c, d, sx, sy, x, y) {
+        return [a, b, c, d, x - a * sx - c * sy, y - b * sx - d * sy];
+    }
+    // An affine matrix [a, b, c, d, e, f] turned and scaled about a screen point, then moved.
+    static moved(m, pivot, turn, sx, sy, dx, dy) {
+        const cos = Math.cos(turn),
+            sin = Math.sin(turn),
+            a = cos * sx,
+            b = sin * sx,
+            c = -sin * sy,
+            d = cos * sy,
+            tx = m[4] - pivot.x,
+            ty = m[5] - pivot.y;
+        return [
+            a * m[0] + c * m[1],
+            b * m[0] + d * m[1],
+            a * m[2] + c * m[3],
+            b * m[2] + d * m[3],
+            a * tx + c * ty + pivot.x + dx,
+            b * tx + d * ty + pivot.y + dy,
+        ];
+    }
+    // The same authored channel drives the actor and the projected muzzle. No independent VFX kick curve.
+    static recoilAt(age, asset) {
+        const clip = asset.metadata.clips.fire;
+        if (!(age >= 0 && age < clip.durationMs)) return 0;
+        const keys = clip.keyframes;
+        for (let i = 1; i < keys.length; i++) {
+            if (age > keys[i].timeMs) continue;
+            const a = keys[i - 1],
+                b = keys[i],
+                t = (age - a.timeMs) / (b.timeMs - a.timeMs);
+            return a.parts.barrel.x + (b.parts.barrel.x - a.parts.barrel.x) * t;
+        }
+        return 0;
+    }
+
     constructor(renderer) {
         this.renderer = renderer;
         this.actors = new Map();
@@ -127,7 +123,7 @@ class BuildingArt {
         const atlas = renderer.vectorContext.device.textureAtlas;
         const region = atlas.allocate(MUZZLE_MAP_SIZE, MUZZLE_MAP_SIZE, { filter: 'linear' });
         try {
-            atlas.upload(region, muzzleEmissionMap());
+            atlas.upload(region, MuzzleEmission.resources.muzzleEmissionMap());
         } catch (error) {
             atlas.release(region);
             throw error;
@@ -142,7 +138,7 @@ class BuildingArt {
     }
     // Contact shade belongs to the ground triangle stream, never to the base's albedo.
     static drawGroundContact(r, building) {
-        const [rx, ry, dy] = CONTACT_SHADOW[cannonAssetId(building.type)];
+        const [rx, ry, dy] = CONTACT_SHADOW[CannonMaterials.cannonAssetId(building.type)];
         const opacity = building.construction
             ? Math.max(
                   0,
@@ -174,7 +170,7 @@ class BuildingArt {
     }
     // type picks the building's SVG; every launch cannon shares one projection.
     static pose({ x, y, sc, aim, type, fireAgeMs = Infinity }, matrices = false) {
-        const { asset } = assetFor(type);
+        const { asset } = BuildingArt.assetFor(type);
         const sockets = asset.metadata.sockets,
             GROUND = sockets.ground.point,
             TRUNNION = sockets.trunnion.point,
@@ -194,7 +190,7 @@ class BuildingArt {
             x: x + (TRUNNION[0] - GROUND[0]) * scale,
             y: y + (TRUNNION[1] - GROUND[1]) * scale,
         };
-        const recoil = recoilAt(fireAgeMs, asset),
+        const recoil = BuildingArt.recoilAt(fireAgeMs, asset),
             along = (point) => ({
                 x: pivot.x + ax * (point[0] - TRUNNION[0] + recoil) + nx * (point[1] - TRUNNION[1]),
                 y: pivot.y + ay * (point[0] - TRUNNION[0] + recoil) + ny * (point[1] - TRUNNION[1]),
@@ -219,8 +215,8 @@ class BuildingArt {
             face: dy >= 0 ? 'barrel-front' : 'barrel-back',
             ...(matrices
                 ? {
-                      base: matrixAt(scale, 0, 0, scale, GROUND[0], GROUND[1], x, y),
-                      cradle: matrixAt(
+                      base: BuildingArt.matrixAt(scale, 0, 0, scale, GROUND[0], GROUND[1], x, y),
+                      cradle: BuildingArt.matrixAt(
                           mountScale,
                           0,
                           0,
@@ -230,9 +226,18 @@ class BuildingArt {
                           pivot.x,
                           pivot.y,
                       ),
-                      barrel: matrixAt(ax, ay, nx, ny, TRUNNION[0], TRUNNION[1], pivot.x, pivot.y),
+                      barrel: BuildingArt.matrixAt(
+                          ax,
+                          ay,
+                          nx,
+                          ny,
+                          TRUNNION[0],
+                          TRUNNION[1],
+                          pivot.x,
+                          pivot.y,
+                      ),
                       // The cap has a different affine map. Anchor its posed source centre so inherited recoil agrees with the shaft.
-                      cap: matrixAt(
+                      cap: BuildingArt.matrixAt(
                           dx * faceWidth * scale,
                           dy * faceWidth * scale,
                           nx,
@@ -249,9 +254,9 @@ class BuildingArt {
     }
     draw(building, options) {
         const r = this.renderer,
-            { id: assetId, asset: source } = assetFor(building.type),
-            EXCLUDE = excludeFor(assetId, source),
-            expression = wearExpression(building, source);
+            { id: assetId, asset: source } = BuildingArt.assetFor(building.type),
+            EXCLUDE = BuildingArt.excludeFor(assetId, source),
+            expression = BuildingArt.wearExpression(building, source);
         let actors = this.actors.get(building.id);
         if (!actors) {
             actors = Object.fromEntries(
@@ -320,7 +325,7 @@ class BuildingArt {
                           ? fling.base
                           : fling.barrel,
                     pivot = part === 'base' ? pose.ground : pose.trunnion;
-                return moved(
+                return BuildingArt.moved(
                     matrix,
                     pivot,
                     thrownPart.turn,
@@ -331,7 +336,7 @@ class BuildingArt {
                 );
             }
             if (!body) return matrix;
-            return moved(
+            return BuildingArt.moved(
                 matrix,
                 pose.ground,
                 body.lean,
@@ -378,7 +383,9 @@ class BuildingArt {
         const form = BuildingDefinition.get(building.type);
         const drawMuzzle = () => {
             const alpha =
-                muzzleEmissionAlpha(options.fireAgeMs) * partOpacity('barrel-front') * whole;
+                MuzzleEmission.muzzleEmissionAlpha(options.fireAgeMs) *
+                partOpacity('barrel-front') *
+                whole;
             if (alpha <= 0 || fling || !pose.capVisible || pose.face !== 'barrel-front') return;
             const boreRadius = assetId === 'cannon' ? 28 : 20;
             const [x, y] = source.metadata.sockets.muzzle.point;

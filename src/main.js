@@ -12,7 +12,7 @@ import { RESOURCES, ResourceDisplay } from './ui/resource-display.js';
 import { CampaignCatalog } from './definitions/campaign.js';
 import { PVP_MAP_POOL, RangeUtil, SIM_TPS } from './core/game-rules.js';
 import { SimulationTiming } from './core/simulation-timing.js';
-import { createLocalPerfStats, createLocalBalanceStats } from './diagnostics/simulation-stats.js';
+import { SimulationTelemetry } from './diagnostics/simulation-stats.js';
 import './sim/strategy-sim.js';
 import { TerrainQuery, VisibilityPolicy } from './sim/entities.js';
 import { SoloBotProfiles } from './ai/solo-bot-profiles.js';
@@ -41,7 +41,7 @@ import { FruitHeroTrajectory } from './definitions/fruit-hero-trajectory.js';
 import { RoomTransport } from './net/rtc-transport.js';
 import { ONLINE_GAME_CODE, OnlineMatchSearch, OnlineQueuePresence } from './net/online-match.js';
 import { RecoveryTelemetry } from './diagnostics/recovery-telemetry.js';
-import { recordRecovery } from './diagnostics/recovery-flight-recorder.js';
+import { recoveryFlight } from './diagnostics/recovery-flight-recorder.js';
 import { ConnectionSideUtil } from './net/lobby-codec.js';
 import { CloneUtil, HashUtil, MapGeneration } from './sim/map-generation.js';
 import { AttackPresentationDefinition } from './definitions/attack-presentation.js';
@@ -55,7 +55,7 @@ import {
 } from './definitions/units.js';
 import { MapGeometry } from './sim/map-geometry.js';
 import { CAPTURE_RADIUS, LANE_CONTROL_POINTS } from './definitions/combat-rules.js';
-import { PerformanceTelemetry } from './diagnostics/performance-telemetry.js';
+import { performanceTelemetry } from './diagnostics/performance-telemetry.js';
 import { VIEW_H, VIEW_W, VISION_CELL } from './definitions/world-rules.js';
 import { WorldContext } from './sim/world-context.js';
 import {
@@ -70,7 +70,7 @@ import { NumberLook } from './render/number-look.js';
 import { SiegeLook } from './render/siege-look.js';
 import { BLACK_FOG_LOOK, BlackFogLook } from './render/black-fog-look.js';
 import { UnitMotionLook } from './render/unit-motion-look.js';
-import { drawUnitHealthBar, UnitHealthLook } from './render/unit-health-look.js';
+import { UnitHealthLook } from './render/unit-health-look.js';
 import { HudOccupancy } from './render/hud-occupancy.js';
 import { DEFAULT_LIVE_ZOOM, ViewZoom } from './render/view-zoom.js';
 import {
@@ -96,7 +96,7 @@ import { BlightField } from './sim/blight-field.js';
 import { GinkgoLook } from './render/ginkgo-look.js';
 import { BowlingLook } from './render/bowling-look.js';
 import { PlumLook } from './render/plum-look.js';
-import { mapLookFor } from './render/map-look.js';
+import { MapLook } from './render/map-look.js';
 import {
     FP,
     LAUNCH_HOLD_ARM_MS,
@@ -112,16 +112,16 @@ import { RallyUsageMetrics } from './session/usage-metrics.js';
 import { LaunchScreens } from './ui/launch-screens.js';
 import { CompactHud } from './ui/compact-hud.js';
 import { BattleFtue, BattleGuide } from './ui/battle-ftue.js';
-import { createShowcaseHost } from './ui/showcase-host.js';
+import { ShowcaseSurface } from './ui/showcase-host.js';
 import { DeckEditor } from './ui/deck-editor.js';
 import { CampaignDeck } from './ui/campaign-deck.js';
 import { CampaignUpgradeSheet } from './ui/campaign-upgrades.js';
 import { PlayerSaves } from './ui/player-saves.js';
 import { CampaignProgress } from './ui/campaign-progress.js';
-import { Roster, clearRecord } from './ui/roster.js';
+import { Roster } from './ui/roster.js';
 import { CampaignPresentation, CampaignGoalPresentation } from './ui/campaign-presentation.js';
-import { grainPortrait } from './ui/grain-portrait.js';
-import { readDevQuery } from './ui/dev-query.js';
+import { GrainPortrait } from './ui/grain-portrait.js';
+import { DevQuery } from './ui/dev-query.js';
 import { CampaignActs } from './ui/campaign-acts.js';
 import { AudioSystem } from './audio/audio-system.js';
 import { MusicPlayer } from './audio/music.js';
@@ -1164,7 +1164,7 @@ class GLRenderer {
         this.renderEntity = null;
         this.renderFatalReported = false;
         // How this map's ground and scenery are drawn (render/map-look.js), rebuilt by syncMapLook.
-        this.mapLook = mapLookFor(this, null);
+        this.mapLook = MapLook.mapLookFor(this, null);
         this.mapLookKey = '';
         // A debug scene may draw its map in another theme (`theme=<name>`): the renderer's choice alone, the
         // simulation and the map descriptor keep the map's own.
@@ -2946,7 +2946,7 @@ class GLRenderer {
         if (key === this.mapLookKey) return;
         this.mapLookKey = key;
         this.mapLook.dispose(this);
-        this.mapLook = mapLookFor(
+        this.mapLook = MapLook.mapLookFor(
             this,
             descriptor && theme !== descriptor.theme ? { ...descriptor, theme } : descriptor,
         );
@@ -5507,8 +5507,8 @@ class GLRenderer {
             else drawBuildingBar(ctx, bar);
         }
         for (const bar of bars) {
-            if (shader) shader.effect('unit-hp', drawUnitHealthBar, bar);
-            else drawUnitHealthBar(ctx, bar);
+            if (shader) shader.effect('unit-hp', UnitHealthLook.drawUnitHealthBar, bar);
+            else UnitHealthLook.drawUnitHealthBar(ctx, bar);
         }
         if (shader) shader.effect('creep-heal', (brush) => this.drawCreepHeals(brush));
         else this.drawCreepHeals(ctx);
@@ -11551,7 +11551,7 @@ class ConnectionPresentation {
         );
         UiRegistry.refs.synctestRunBtn.disabled =
             report?.status === 'running' || core.resimulating || active.disposed;
-        const perf = active.sim?.perfStats || createLocalPerfStats();
+        const perf = active.sim?.perfStats || SimulationTelemetry.emptyPerformance();
         const fmtMs = (v) => `${(Number(v) || 0).toFixed(2)}ms`;
         const avgCandidates = perf.spatialQueries
             ? perf.spatialCandidates / perf.spatialQueries
@@ -11575,12 +11575,12 @@ class ConnectionPresentation {
             : '-';
         const stats = active.performanceStats,
             t = stats.timings,
-            m = PerformanceTelemetry.runtimeMonitor;
+            m = performanceTelemetry.runtimeMonitor;
         const timing = (row) =>
             row?.samples
                 ? `${fmtMs(row.currentMs)} / ${fmtMs(row.ewmaMs)} / ${fmtMs(row.maxMs)}`
                 : translate('표본 수집 중');
-        PerformanceTelemetry.sampleConnection(active);
+        active.performanceStats.sampleConnection(active);
         text(
             'dbgPerfInputDelay',
             `${metrics.inputDelay}t · ${fmtMs((metrics.inputDelay * 1000) / active.sim.tps)}`,
@@ -11708,7 +11708,7 @@ class ConnectionPresentation {
         }
         UiRegistry.refs.dbgEndurancePeaks.textContent = `${perf.peakAliveUnits || 0} / ${perf.peakBuildings || 0} / ${perf.peakProjectiles || 0}`;
 
-        const bs = active.sim?.balanceStats || createLocalBalanceStats();
+        const bs = active.sim?.balanceStats || SimulationTelemetry.emptyBalance();
         const formatTickTime = (t) =>
             t == null ? '-' : `${ActiveSimulationTiming.ticksToSeconds(t).toFixed(1)}s`;
         const pairTicks = (a) => `${formatTickTime(a?.[0])} / ${formatTickTime(a?.[1])}`;
@@ -11914,7 +11914,7 @@ UiRegistry.refs.recoveryLogExportBtn?.addEventListener('click', (e) => {
 });
 UiRegistry.refs.balanceTelemetryExportBtn?.addEventListener('click', (e) => {
     e.preventDefault();
-    PerformanceTelemetry.exportBalanceTelemetry();
+    performanceTelemetry.exportBalanceTelemetry();
 });
 UiRegistry.refs.synctestRunBtn?.addEventListener('click', async () => {
     const session = MatchLifecycle.activeSession();
@@ -11929,7 +11929,7 @@ UiRegistry.refs.lockstepDebugResetBtn?.addEventListener('click', () => {
     ConnectionPresentation.renderLockstepDebugPanel();
 });
 UiRegistry.refs.performanceTimingExportBtn?.addEventListener('click', () =>
-    PerformanceTelemetry.exportTimingTelemetry(),
+    performanceTelemetry.exportTimingTelemetry(),
 );
 setInterval(() => {
     if (UiRuntimeState.value.options.lockstepDebugOpen)
@@ -12406,9 +12406,9 @@ class MatchLifecycle {
             deckOptions,
             options,
         );
-        session.onSimulationStarted = () => PerformanceTelemetry.startRuntimeMonitor();
+        session.onSimulationStarted = () => performanceTelemetry.startRuntimeMonitor();
         session.onSimulationFatal = (info) => {
-            PerformanceTelemetry.stopRuntimeMonitor();
+            performanceTelemetry.stopRuntimeMonitor();
             const sim = session.sim;
             DiagnosticPresentation.presentFatalDiagnostic({
                 kind: 'SSALKONGPANG_SIMULATION_FATAL',
@@ -12516,7 +12516,7 @@ class MatchLifecycle {
             });
         };
         sess.onResult = (w, reason = 'base-destroyed') => {
-            PerformanceTelemetry.stopRuntimeMonitor();
+            performanceTelemetry.stopRuntimeMonitor();
             // Authoritative result must not depend on which role is currently displayed.
             if (isCurrent()) MatchLifecycle.presentMatchResult(w, reason, r);
             if (sess.leaveAfterResult)
@@ -12678,7 +12678,7 @@ class MatchLifecycle {
         clearTimeout(attempt?.startTimer);
         if (attempt) ActiveViewState.roomCode = '';
         this.renderSingleStart();
-        PerformanceTelemetry.stopRuntimeMonitor();
+        performanceTelemetry.stopRuntimeMonitor();
         const errors = [];
         for (const session of sessions) {
             try {
@@ -12932,7 +12932,7 @@ class MatchLifecycle {
         if (cleared && stage.act && campaignProgress.records)
             sunshineToken.saved = roster
                 .recordClear(
-                    clearRecord(stage, {
+                    Roster.clearRecord(stage, {
                         cleared: true,
                         sideGoal: ActiveViewState.snap?.sideGoal,
                         difficulty: MatchLifecycle.campaignDifficulty,
@@ -13112,7 +13112,7 @@ class AppLifecycle {
         const seenTrans = new Set();
         for (const sess of sessions) {
             if (!sess?.sim || sess.simEnded || !sess.transport) continue;
-            recordRecovery('page.lifecycle-invalidates-connection', sess, sess.transport, {
+            recoveryFlight.record('page.lifecycle-invalidates-connection', sess, sess.transport, {
                 reason,
             });
             sess.markManualRecoveryNeeded(reason);
@@ -13198,7 +13198,8 @@ class AppLifecycle {
                     specs: GRAIN_SPRITES,
                     sheets: globalThis.RallySpriteCanvases,
                     unitName: (type) => UnitDefinition.get(type)?.name ?? type,
-                    unitPortrait: (type) => grainPortrait(type, globalThis.RallyVectorAssets[type]),
+                    unitPortrait: (type) =>
+                        GrainPortrait.grainPortrait(type, globalThis.RallyVectorAssets[type]),
                     buildings: BuildingDefinition.all,
                     fogSheet: globalThis.RallyBlackFogImage,
                 });
@@ -14820,7 +14821,7 @@ BattlePresentation.setupCanvas();
 // The AI remains the opposite real WebRTC peer.
 
 document.addEventListener('visibilitychange', () => {
-    recordRecovery(
+    recoveryFlight.record(
         'page.visibility',
         RecoveryTelemetry.localRecoverySession?.(),
         RecoveryTelemetry.localRecoverySession?.()?.transport,
@@ -14830,7 +14831,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 document.addEventListener('freeze', () => {
-    recordRecovery(
+    recoveryFlight.record(
         'page.freeze',
         RecoveryTelemetry.localRecoverySession?.(),
         RecoveryTelemetry.localRecoverySession?.()?.transport,
@@ -14839,7 +14840,7 @@ document.addEventListener('freeze', () => {
 });
 
 document.addEventListener('resume', () => {
-    recordRecovery(
+    recoveryFlight.record(
         'page.resume',
         RecoveryTelemetry.localRecoverySession?.(),
         RecoveryTelemetry.localRecoverySession?.()?.transport,
@@ -14847,7 +14848,7 @@ document.addEventListener('resume', () => {
 });
 
 window.addEventListener('pagehide', (e) => {
-    recordRecovery(
+    recoveryFlight.record(
         'page.pagehide',
         RecoveryTelemetry.localRecoverySession?.(),
         RecoveryTelemetry.localRecoverySession?.()?.transport,
@@ -14856,7 +14857,7 @@ window.addEventListener('pagehide', (e) => {
     if (e.persisted) AppLifecycle.invalidateLiveConnectionForLifecycle('pagehide-bfcache');
 });
 window.addEventListener('pageshow', (e) => {
-    recordRecovery(
+    recoveryFlight.record(
         'page.pageshow',
         RecoveryTelemetry.localRecoverySession?.(),
         RecoveryTelemetry.localRecoverySession?.()?.transport,
@@ -14866,7 +14867,7 @@ window.addEventListener('pageshow', (e) => {
         AppLifecycle.applyPageVisibility();
 });
 window.addEventListener('focus', () => {
-    recordRecovery(
+    recoveryFlight.record(
         'page.focus',
         RecoveryTelemetry.localRecoverySession?.(),
         RecoveryTelemetry.localRecoverySession?.()?.transport,
@@ -14875,7 +14876,7 @@ window.addEventListener('focus', () => {
         AppLifecycle.applyPageVisibility();
 });
 window.addEventListener('blur', () => {
-    recordRecovery(
+    recoveryFlight.record(
         'page.blur',
         RecoveryTelemetry.localRecoverySession?.(),
         RecoveryTelemetry.localRecoverySession?.()?.transport,
@@ -15172,7 +15173,7 @@ async function playBattlePreview() {
     root.dataset.battlePreview = 'loading';
     const stage = document.getElementById('titleBattle');
     document.body.append(stage);
-    const surface = createShowcaseHost(createShowcaseRenderer);
+    const surface = ShowcaseSurface.createHost(createShowcaseRenderer);
     const lifetime = new AbortController();
     let unbindShowcasePause = null;
     function close() {
@@ -15265,7 +15266,7 @@ async function startTitleApp() {
         version: PRODUCT_VERSION,
         isolated: navigator.webdriver === true,
     });
-    const dev = readDevQuery(location.search);
+    const dev = DevQuery.readDevQuery(location.search);
     // `?unlock=all` (testing): every stage opens, every card is usable, and nothing is recorded.
     CampaignActs.unlockAll = dev.unlockAll;
     if (dev.unlockAll) campaignProgress.enableDebugUnlock();
@@ -15293,7 +15294,7 @@ async function startTitleApp() {
             return stage ? msg('{0} 클리어 시 해금', translate(stage.title)) : '';
         },
         renderDetails: (type, host) => LaunchScreens.renderCardDetail(type, host),
-        portraitOf: (type) => grainPortrait(type, window.RallyVectorAssets[type]),
+        portraitOf: (type) => GrainPortrait.grainPortrait(type, window.RallyVectorAssets[type]),
     });
     CampaignDeck.install({
         roster,
@@ -15302,7 +15303,7 @@ async function startTitleApp() {
         heroTypes: LaunchRules.heroTypes,
         nameOf: (type) => translate(UnitDefinition.get(type)?.name || type),
         statsOf: (type) => ({ ...LaunchRules.payload(type), ...UnitDefinition.get(type) }),
-        portraitOf: (type) => grainPortrait(type, window.RallyVectorAssets[type]),
+        portraitOf: (type) => GrainPortrait.grainPortrait(type, window.RallyVectorAssets[type]),
     });
     CampaignUpgradeSheet.install({
         roster,
@@ -15310,11 +15311,11 @@ async function startTitleApp() {
         temporary: () => campaignProgress.debugUnlocked,
         heroTypes: LaunchRules.heroTypes,
         nameOf: (type) => translate(UnitDefinition.get(type)?.name || type),
-        portraitOf: (type) => grainPortrait(type, window.RallyVectorAssets[type]),
+        portraitOf: (type) => GrainPortrait.grainPortrait(type, window.RallyVectorAssets[type]),
         upgradeOf: (type) => UnitDefinition.get(type)?.campaignUpgrade ?? null,
         cards: () => LaunchRules.deck,
     });
-    const showcaseSurface = createShowcaseHost(createShowcaseRenderer);
+    const showcaseSurface = ShowcaseSurface.createHost(createShowcaseRenderer);
     addEventListener('pagehide', (event) => {
         if (!event.persisted) showcaseSurface.dispose();
     });
@@ -15493,7 +15494,7 @@ async function startTitleApp() {
                     : snap?.heroGrowth?.[side]?.[type];
                 return growth?.level ?? 1;
             },
-            portraitSource: (t) => grainPortrait(t, window.RallyVectorAssets[t]),
+            portraitSource: (t) => GrainPortrait.grainPortrait(t, window.RallyVectorAssets[t]),
             toggleMusic: () => {
                 musicPlayer.setEnabled(!musicPlayer.enabled);
                 keepSound('music', musicPlayer.enabled);

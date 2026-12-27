@@ -4,6 +4,24 @@ const CRITICAL_RATIO = 0.4;
 
 // Damage is tracked from simulation snapshots, including units outside the camera.
 export class UnitHealthLook {
+    static drawUnitHealthBar(ctx, { x, y, width, height, pixelRatio, ratio, opacity, faction }) {
+        const left = Math.round(x - width / 2),
+            top = Math.round(y),
+            border = Math.max(1, pixelRatio);
+        ctx.globalAlpha = opacity;
+        ctx.fillStyle = '#12171b';
+        ctx.fillRect(left - border, top - border, width + 2 * border, height + 2 * border);
+        if (faction === 'friendly' || faction === 'enemy') {
+            ctx.fillStyle = faction === 'friendly' ? '#76a9ff' : '#ff9088';
+            ctx.fillRect(left - 3 * border, top - border, 2 * border, height + 2 * border);
+        }
+        ctx.fillStyle = '#475159';
+        ctx.fillRect(left, top, width, height);
+        ctx.fillStyle = ratio <= CRITICAL_RATIO ? '#ef7464' : '#8fe27e';
+        ctx.fillRect(left, top, Math.max(pixelRatio, width * ratio), height);
+        ctx.globalAlpha = 1;
+    }
+
     previous = new Map();
     next = new Map();
 
@@ -36,25 +54,4 @@ export class UnitHealthLook {
             return { mode: 'recent', ratio, opacity: Math.min(1, (SHOW_MS - age) / FADE_MS) };
         return critical ? { mode: 'critical', ratio, opacity: 1 } : null;
     }
-}
-
-export function drawUnitHealthBar(
-    ctx,
-    { x, y, width, height, pixelRatio, ratio, opacity, faction },
-) {
-    const left = Math.round(x - width / 2),
-        top = Math.round(y),
-        border = Math.max(1, pixelRatio);
-    ctx.globalAlpha = opacity;
-    ctx.fillStyle = '#12171b';
-    ctx.fillRect(left - border, top - border, width + 2 * border, height + 2 * border);
-    if (faction === 'friendly' || faction === 'enemy') {
-        ctx.fillStyle = faction === 'friendly' ? '#76a9ff' : '#ff9088';
-        ctx.fillRect(left - 3 * border, top - border, 2 * border, height + 2 * border);
-    }
-    ctx.fillStyle = '#475159';
-    ctx.fillRect(left, top, width, height);
-    ctx.fillStyle = ratio <= CRITICAL_RATIO ? '#ef7464' : '#8fe27e';
-    ctx.fillRect(left, top, Math.max(pixelRatio, width * ratio), height);
-    ctx.globalAlpha = 1;
 }

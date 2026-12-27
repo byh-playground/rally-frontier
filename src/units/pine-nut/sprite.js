@@ -1,10 +1,6 @@
 import { fetchAsset, requireAsset } from '../../core/required-asset.js';
-import { drawUnitQuads } from '../../render/dead-unit-look.js';
-import {
-    bakeMuzzleWeapon,
-    muzzleEmissionAlpha,
-    muzzleEmissionMap,
-} from '../../render/muzzle-emission.js';
+import { DeadUnitLook } from '../../render/dead-unit-look.js';
+import { MuzzleEmission } from '../../render/muzzle-emission.js';
 
 const ROOT = new URL('../../../assets/sprites/pine-nut/', import.meta.url);
 const SHEET = [512, 272];
@@ -117,7 +113,7 @@ export async function loadPineNutSprite() {
             canvas.width = width;
             canvas.height = height;
             canvas.getContext('2d').drawImage(image, 0, 0);
-            bakeMuzzleWeapon(
+            MuzzleEmission.resources.bakeMuzzleWeapon(
                 canvas,
                 cells.carbine.slot,
                 cells.carbineEmitting.slot,
@@ -279,7 +275,7 @@ class PineNutSpriteRenderer {
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
         this.context.depth = depth;
-        drawUnitQuads(this.context, this.paint, {
+        DeadUnitLook.drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
             filter: this.region.filter,
             ...data,
@@ -295,7 +291,8 @@ class PineNutSpriteRenderer {
 
     drawFace(actor, matrix, depth, face) {
         // The hitscan sprite's fire clip is driven by the actual shot age in prepareWorldSpriteFrame.
-        const emitting = actor.currentClip === 'fire' && muzzleEmissionAlpha(actor.elapsed) > 0;
+        const emitting =
+            actor.currentClip === 'fire' && MuzzleEmission.muzzleEmissionAlpha(actor.elapsed) > 0;
         const front = emitting && !this.paint ? this.emittingFront : this.faces;
         this.draw(front[face] || front.neutral, matrix, depth, actor);
     }
@@ -314,7 +311,7 @@ export const SPRITE = Object.freeze({
     load: loadPineNutSprite,
     renderer: PineNutSpriteRenderer,
     portrait: pineNutPortrait,
-    muzzleEmissionMap,
+    muzzleEmissionMap: () => MuzzleEmission.resources.muzzleEmissionMap(),
     groundY: 0,
     // Drawn at 0.8 of the grain height: between a rice or pea soldier and a sunflower seed.
     artScale: (343.5 / 177) * 0.8,

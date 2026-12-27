@@ -20,18 +20,18 @@ const GROWTH_KEYS = 'kills,level';
 const AWAKEN_BLOCKS = Object.freeze(['spinAttack', 'fruitAttack']);
 const AWAKENED = new Map();
 
-// `base` with the fields of `patch` laid over it, nested plain objects merged field by field.
-function overlay(base, patch) {
-    const out = { ...base };
-    for (const [key, value] of Object.entries(patch))
-        out[key] =
-            value && typeof value === 'object' && !Array.isArray(value) && base?.[key]
-                ? overlay(base[key], value)
-                : value;
-    return Object.freeze(out);
-}
-
 export class HeroGrowth {
+    // `base` with the fields of `patch` laid over it, nested plain objects merged field by field.
+    static overlay(base, patch) {
+        const out = { ...base };
+        for (const [key, value] of Object.entries(patch))
+            out[key] =
+                value && typeof value === 'object' && !Array.isArray(value) && base?.[key]
+                    ? HeroGrowth.overlay(base[key], value)
+                    : value;
+        return Object.freeze(out);
+    }
+
     static maxLevel = HERO_LEVEL_KILLS.length;
 
     static initial() {
@@ -116,7 +116,10 @@ export class HeroGrowth {
             blocks = {};
             for (const key of AWAKEN_BLOCKS)
                 if (awaken[key])
-                    blocks[key] = overlay(UnitDefinition.get(unit.type)[key], awaken[key]);
+                    blocks[key] = HeroGrowth.overlay(
+                        UnitDefinition.get(unit.type)[key],
+                        awaken[key],
+                    );
             AWAKENED.set(unit.type, blocks);
         }
         return blocks[block];

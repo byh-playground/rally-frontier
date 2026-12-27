@@ -4,7 +4,7 @@ import { fetchArt } from '../../core/required-asset.js';
 // (body top to the feet's ground contact, 164 sheet units) shows rice's 343.5 at its own body size. Idle, walk and hurt
 // follow the sticky rice's poses; its attack swings the hammer. While it builds it takes the shared construction pose
 // (main.js constructionWorkPose: lean and squash toward the site), hammer in hand. No new art: part transforms only.
-import { drawUnitQuads } from '../../render/dead-unit-look.js';
+import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
 const ROOT = new URL('../../../assets/sprites/sesame/', import.meta.url);
 const SHEET_SIZE = [560, 262];
@@ -263,7 +263,7 @@ export class SesameSpriteRenderer {
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0) {
         this.context.depth = depth;
-        drawUnitQuads(this.context, this.paint, {
+        DeadUnitLook.drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
             filter: this.region.filter,
             ...data,

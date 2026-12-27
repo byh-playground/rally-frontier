@@ -53,12 +53,17 @@ const HIT_NUMBERS = 6;
 // (made on first use, since this module and navigation.js import each other).
 const NEARBY = new IndexList();
 let steerGoal = null;
-// Rehit window keys: the entity's EntityKey number (< 2^50, entities.js) times two, plus 0 for a unit and 1 for a
-// building, so every key is a distinct integer below 2^51, exact in a double.
-const unitHitKey = (unit) => EntityKey.number(unit.id) * 2;
-const buildingHitKey = (building) => EntityKey.number(building.id) * 2 + 1;
 
 class RollingBody {
+    // Rehit window keys: the entity's EntityKey number (< 2^50, entities.js) times two, plus 0 for a unit and 1 for a
+    // building, so every key is a distinct integer below 2^51, exact in a double.
+    static unitHitKey(unit) {
+        return EntityKey.number(unit.id) * 2;
+    }
+    static buildingHitKey(building) {
+        return EntityKey.number(building.id) * 2 + 1;
+    }
+
     static spec(unit) {
         return UnitDefinition.get(unit?.type)?.rolling || null;
     }
@@ -361,8 +366,8 @@ class RollingBody {
         }
         if (!(solver.closing(ev) > 0)) return false;
         // A strike is the first hit on a target outside the rolling body's rehit window.
-        const strikeB = rollingA && this.mayHit(sim, a, unitHitKey(b)),
-            strikeA = rollingB && this.mayHit(sim, b, unitHitKey(a));
+        const strikeB = rollingA && this.mayHit(sim, a, RollingBody.unitHitKey(b)),
+            strikeA = rollingB && this.mayHit(sim, b, RollingBody.unitHitKey(a));
         if (rollingA) a.rolling.bumpTick = sim.tick;
         if (rollingB) b.rolling.bumpTick = sim.tick;
         const gainA = !rollingA && strikeA ? KnockbackRules.gain.roll : 1,
@@ -497,7 +502,7 @@ class RollingBody {
             hostile = !!building && sim.isHostileCombatBuilding(unit.side, building);
         // The bump the sprite shows (sprite contract rolling).
         unit.rolling.wallTick = sim.tick;
-        if (!hostile || !this.mayHit(sim, unit, buildingHitKey(building))) return;
+        if (!hostile || !this.mayHit(sim, unit, RollingBody.buildingHitKey(building))) return;
         this.queue(
             sim,
             unit,

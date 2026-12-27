@@ -1,7 +1,7 @@
 import { fetchArt } from '../core/required-asset.js';
 import { msg, t } from '../i18n/locale.js';
 import { HeroBasicMotion } from './hero-basic-motion.js';
-import { drawUnitQuads } from './dead-unit-look.js';
+import { DeadUnitLook } from './dead-unit-look.js';
 import { HeroDashMotion } from './hero-dash-look.js';
 
 const ROOT = new URL('../../assets/sprites/', import.meta.url);
@@ -323,7 +323,7 @@ export class FruitSpriteRenderer {
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0, alpha = 1) {
         this.context.depth = depth;
-        drawUnitQuads(this.context, this.paint, {
+        DeadUnitLook.drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
             filter: this.region.filter,
             ...data,

@@ -2,7 +2,7 @@ import { HeroBasicMotion } from '../../render/hero-basic-motion.js';
 import { HeroDashMotion } from '../../render/hero-dash-look.js';
 
 import { WATERMELON_RIND_RADIUS_X } from './index.js';
-import { drawUnitQuads } from '../../render/dead-unit-look.js';
+import { DeadUnitLook } from '../../render/dead-unit-look.js';
 
 const PARTS = [
     { id: 'body', parent: null, pivot: [0, 0] },
@@ -344,7 +344,7 @@ export class WatermelonSpriteRenderer {
 
     draw(data, matrix, depth, actor = null, depthWriteAlphaThreshold = 0, alpha = 1) {
         this.context.depth = depth;
-        drawUnitQuads(this.context, this.paint, {
+        DeadUnitLook.drawUnitQuads(this.context, this.paint, {
             layer: this.region.layer,
             filter: this.region.filter,
             ...data,
