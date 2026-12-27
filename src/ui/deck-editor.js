@@ -1,6 +1,5 @@
 import { msg, t } from '../i18n/locale.js';
 import { ResourceDisplay } from './resource-display.js';
-import { updatePlayerSave } from './player-saves.js';
 
 // Saved player loadouts are local preferences (the decks record of src/ui/player-saves.js);
 // the match owns its immutable copy.
@@ -111,7 +110,7 @@ export class DeckEditor {
         if (!store || store.locked) return false;
         const { selected, decks } = structuredClone(this.state);
         try {
-            await updatePlayerSave(store, (draft) => {
+            await store.update((draft) => {
                 draft.selected = selected;
                 draft.decks = decks;
             });

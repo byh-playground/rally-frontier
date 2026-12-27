@@ -2984,7 +2984,7 @@ function coconutSpeeds(sim) {
     };
 }
 
-export function createDebugScenes({ createRenderer, createScenario, createPresentationView }) {
+export function createDebugScenes({ createRenderer, createScenario, FramePresentationView }) {
     // A full-window surface drawn by the match renderer under the virtual clock. `fog` (host|guest) draws that
     // side's fog of war; without it the scene shows everything, as the card previews do. `theme` draws the scene's
     // map in that map theme (definitions/map-themes.js) instead of the map's own: the renderer's choice alone, the
@@ -3234,7 +3234,7 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 prepareSimScene({
                     renderer: stage.renderer,
                     createScenario,
-                    createPresentationView,
+                    FramePresentationView,
                     sim,
                     seed: sim.seed,
                     endTick: Number.MAX_SAFE_INTEGER,
@@ -4695,7 +4695,7 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                     prepareSimScene({
                         renderer: stage.renderer,
                         createScenario,
-                        createPresentationView,
+                        FramePresentationView,
                         sim,
                         seed: sim.seed,
                         endTick: Number.MAX_SAFE_INTEGER,
@@ -4853,7 +4853,7 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                     prepareTitleScenes({
                         renderer: stage.renderer,
                         createScenario,
-                        createPresentationView,
+                        FramePresentationView,
                         advanceTick,
                         onError,
                     }),
@@ -4871,7 +4871,7 @@ export function createDebugScenes({ createRenderer, createScenario, createPresen
                 prepareUnitShowcase({
                     renderer: stage.renderer,
                     createScenario,
-                    createPresentationView,
+                    FramePresentationView,
                     unitType: type,
                     advanceTick,
                     onError,

@@ -1,5 +1,5 @@
 import { RallyGamekit } from '../core/gamekit.js';
-import { createPresentationView } from '../render/presentation-effects.js';
+import { FramePresentationView } from '../render/presentation-effects.js';
 import { prepareTitleScenes } from './title-scenes.js';
 
 // The card and title previews mount this through createShowcaseHost; the debug scenes open one directly.
@@ -48,7 +48,7 @@ async function prepareShowcaseScene({ surface, scene, signal, present }) {
         scenario = await prepare({
             renderer,
             createScenario: RallyGamekit.createScenario,
-            createPresentationView,
+            FramePresentationView,
             unitType: scene.unitType,
             signal,
             onError,

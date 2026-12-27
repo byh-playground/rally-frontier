@@ -46,11 +46,8 @@ import { PRODUCT_VERSION } from '../core/product-version.js';
 import { msg, t } from '../i18n/locale.js';
 import { RallyStateCodec } from '../core/rally-state-codec.js';
 import {
-    createFramePresentationJournal,
-    configureFramePresentationJournal,
-    emitFramePresentationEvents,
-    captureFramePresentationEvents,
-    attachPublishedVisibility,
+    FramePresentationEvent,
+    FramePresentationJournal,
 } from '../core/presentation-frame-event.js';
 import { UnitResultStats } from '../sim/unit-result-stats.js';
 import { RallyGamekit, RallyNetcode } from '../core/gamekit.js';
@@ -709,7 +706,7 @@ class GameSession {
         this.presentationEventsPublished = 0;
         this.presentationView = null;
         this.presentationDisplayConfigured = false;
-        this.presentationJournal = createFramePresentationJournal({
+        this.presentationJournal = new FramePresentationJournal({
             getView: () => this.presentationView,
             onImmediate: (record) => {
                 if (record.kind === 'audio' && !this.localVisible) return;
@@ -928,11 +925,10 @@ class GameSession {
     flushPresentationEvents(snapshot) {
         if (!this.presentationView) return;
         for (const frame of this.presentationPending.splice(0))
-            emitFramePresentationEvents(
-                this.presentationJournal,
+            this.presentationJournal.emitFrame(
                 this.presentationView,
                 frame.tick,
-                attachPublishedVisibility(frame.events, this.presentationView),
+                FramePresentationEvent.attachVisibility(frame.events, this.presentationView),
             );
         if (snapshot) {
             const immediate = this.presentationEventBuffer.splice(0);
@@ -1233,8 +1229,7 @@ class GameSession {
             decks: this.matchDecks,
             campaignUpgrades: this.matchConfig.campaignUpgrades ?? undefined,
         });
-        this.presentationDisplayConfigured = configureFramePresentationJournal(
-            this.presentationJournal,
+        this.presentationDisplayConfigured = this.presentationJournal.configureView(
             this.presentationView,
             this.sim.tps,
             this.localVisible,
@@ -1397,7 +1392,7 @@ class GameSession {
     }
     onNetcodeFrameApplied(frame) {
         frame.presentationEvents = this.presentationView
-            ? captureFramePresentationEvents(frame.events, this.sim)
+            ? FramePresentationEvent.capture(frame.events, this.sim)
             : frame.events;
         // Candidate resimulation은 commit 전까지 UI/AI/replay/VFX에 공개하지 않는다.
         if (frame.winner) {
@@ -1542,8 +1537,7 @@ class GameSession {
                     if (this.presentationView && this.localVisible)
                         this.presentationPending.push({ tick, events: frame.presentationEvents });
                     else
-                        emitFramePresentationEvents(
-                            this.presentationJournal,
+                        this.presentationJournal.emitFrame(
                             this.presentationView,
                             tick,
                             frame.presentationEvents,

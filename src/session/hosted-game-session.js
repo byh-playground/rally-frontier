@@ -1,10 +1,8 @@
 import { RallyGamekit, simulationWorkerUrl } from '../core/gamekit.js';
 import { CONFIG } from '../core/config.js';
 import {
-    attachPublishedVisibility,
-    configureFramePresentationJournal,
-    createFramePresentationJournal,
-    emitFramePresentationEvents,
+    FramePresentationEvent,
+    FramePresentationJournal,
 } from '../core/presentation-frame-event.js';
 import { SessionViewFrame } from './session-view-frame.js';
 
@@ -70,7 +68,7 @@ export class HostedGameSession {
         this.onNetworkHealth = () => {};
         this.onSimulationStarted = () => {};
         this.onSimulationFatal = () => {};
-        this.journal = createFramePresentationJournal({
+        this.journal = new FramePresentationJournal({
             getView: () => this.presentationView,
             onImmediate: (record) => {
                 if (record.kind !== 'audio' || this.localVisible)
@@ -261,11 +259,10 @@ export class HostedGameSession {
             if (tick <= this.journal.confirmedTick) continue;
             // Do not replay a stale audio batch received during background catch-up.
             const view = visible && this.localVisible ? this.presentationView : null;
-            emitFramePresentationEvents(
-                this.journal,
+            this.journal.emitFrame(
                 view,
                 tick,
-                view ? attachPublishedVisibility(events, view) : events,
+                view ? FramePresentationEvent.attachVisibility(events, view) : events,
             );
         }
         if (snapshot) snapshot.events.push(...this.presentationImmediate.splice(0));
@@ -298,8 +295,7 @@ export class HostedGameSession {
             this.sim.tick = pose.tick;
             this.sim.tps = pose.tps;
             if (!this.presentationDisplayConfigured)
-                this.presentationDisplayConfigured = configureFramePresentationJournal(
-                    this.journal,
+                this.presentationDisplayConfigured = this.journal.configureView(
                     this.presentationView,
                     pose.tps,
                     this.localVisible,

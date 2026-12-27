@@ -81,7 +81,7 @@ import {
 import { RenderStateStore } from './render/render-state-store.js';
 import { BuildingArt } from './render/building-art.js';
 import {
-    createPresentationView,
+    FramePresentationView,
     EffectObjectFactory,
     FloatingTextPresentationDefinition,
 } from './render/presentation-effects.js';
@@ -116,7 +116,7 @@ import { createShowcaseHost } from './ui/showcase-host.js';
 import { DeckEditor } from './ui/deck-editor.js';
 import { CampaignDeck } from './ui/campaign-deck.js';
 import { CampaignUpgradeSheet } from './ui/campaign-upgrades.js';
-import { loadPlayerSave, openPlayerSaves, updatePlayerSave } from './ui/player-saves.js';
+import { PlayerSaves } from './ui/player-saves.js';
 import { CampaignProgress } from './ui/campaign-progress.js';
 import { Roster, clearRecord } from './ui/roster.js';
 import { CampaignPresentation, mapAlerts } from './ui/campaign-presentation.js';
@@ -12434,7 +12434,7 @@ class MatchLifecycle {
             !sess.disposed &&
             ActiveViewState.session === sess &&
             ActiveViewState.transport === trans;
-        sess.presentationView = createPresentationView(
+        sess.presentationView = new FramePresentationView(
             sess,
             () => isCurrent() && ActiveViewState.renderer,
         );
@@ -13206,7 +13206,7 @@ class AppLifecycle {
                 openMotionBoard({
                     createRenderer,
                     createScenario: RallyGamekit.createScenario,
-                    createPresentationView,
+                    FramePresentationView,
                 });
                 AppLifecycle.finishBootGate();
                 return;
@@ -13216,7 +13216,7 @@ class AppLifecycle {
                 scenes: createDebugScenes({
                     createRenderer,
                     createScenario: RallyGamekit.createScenario,
-                    createPresentationView,
+                    FramePresentationView,
                 }),
             });
             await debug.done;
@@ -14046,10 +14046,12 @@ class LaunchPresentation {
             const hints = playerSaves.hints;
             if (hints.data?.volleyAim) return false;
             if (hints.data && !hints.locked)
-                void updatePlayerSave(hints, (draft) => {
-                    if (draft.volleyAim) return false;
-                    draft.volleyAim = true;
-                }).catch((error) => console.warn('안내 표시 기록 저장 실패', error));
+                void hints
+                    .update((draft) => {
+                        if (draft.volleyAim) return false;
+                        draft.volleyAim = true;
+                    })
+                    .catch((error) => console.warn('안내 표시 기록 저장 실패', error));
             hold.volleyHintUntil = now + 2600;
         }
         return now < (hold.volleyHintUntil || 0);
@@ -15126,7 +15128,7 @@ let usageMetrics = null;
 const debugAddress = new URLSearchParams(location.search).has('debug');
 const playerSaves = battlePreview
     ? null
-    : openPlayerSaves(RallyGamekit, {
+    : new PlayerSaves(RallyGamekit, {
           isolated: debugAddress || navigator.webdriver === true,
       });
 let guestProfileStore;
@@ -15231,9 +15233,9 @@ async function startTitleApp() {
     // The title screens and the deck read the unlocks, so the records load before the boot and the screens start.
     await Promise.all([
         roster.load(),
-        loadPlayerSave(playerSaves.decks, '덱 편성'),
-        loadPlayerSave(playerSaves.hints, '안내 표시'),
-        loadPlayerSave(playerSaves.sound, '소리 설정'),
+        playerSaves.decks.load('덱 편성'),
+        playerSaves.hints.load('안내 표시'),
+        playerSaves.sound.load('소리 설정'),
     ]);
     // Only an off switch is applied here: turning on would open the audio before the first touch.
     if (playerSaves.sound.data?.effects === false) audioSystem.setEnabled(false);
@@ -15242,9 +15244,11 @@ async function startTitleApp() {
     const keepSound = (key, on) => {
         const sound = playerSaves.sound;
         if (sound.data && !sound.locked)
-            void updatePlayerSave(sound, (draft) => {
-                draft[key] = on;
-            }).catch((error) => console.warn('소리 설정 저장 실패', error));
+            void sound
+                .update((draft) => {
+                    draft[key] = on;
+                })
+                .catch((error) => console.warn('소리 설정 저장 실패', error));
     };
     playerSaves.roster.onExternalChange(() => void roster.load());
     // Automated tests (navigator.webdriver) keep the batches in memory instead of the collection server.
