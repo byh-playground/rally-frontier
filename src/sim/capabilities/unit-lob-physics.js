@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 import { RallyGamekit } from '../../core/gamekit.js';
 import { LaunchImpact } from '../launch-impact.js';
 import { UnitMotion } from '../navigation.js';
@@ -49,7 +50,7 @@ export class UnitLobPhysics {
         const b = rx * dx + ry * dy,
             disc = b * b - a * c;
         if (disc < 0) return null;
-        const root = Math.sqrt(disc),
+        const root = fixedMath.sqrt(disc),
             start = Math.max(0, (-b - root) / a),
             end = Math.min(1, (-b + root) / a);
         return start <= end ? [start, end] : null;
@@ -127,7 +128,7 @@ export class UnitLobPhysics {
             relZ = relativeHeight(time);
         const relX = rx + (dx - tx) * time,
             relY = ry + (dy - ty) * time,
-            length = Math.hypot(relX, relY);
+            length = fixedMath.hypot(relX, relY);
         const cast = SweptCircleContact.cast(
             rx,
             ry,
@@ -313,7 +314,7 @@ export class UnitLobPhysics {
                     });
                 continue;
             }
-            const length = Math.hypot(g.x, g.z, 1);
+            const length = fixedMath.hypot(g.x, g.z, 1);
             best = this.earlier(best, {
                 t: time,
                 key: 'ground',
@@ -398,7 +399,7 @@ export class UnitLobPhysics {
                 });
         }
         const reach =
-            Math.hypot(dx, dy) / 2 +
+            fixedMath.hypot(dx, dy) / 2 +
             sim.maxUnitRadius +
             spec.radius +
             (sim.collisionMaxStepMovementFP || 0) / FP +
@@ -492,7 +493,7 @@ export class UnitLobPhysics {
         const buildingCount = sim.nearbyBuildingIndices(
             (shot.x + end.x) / 2,
             (shot.y + end.y) / 2,
-            Math.hypot(dx, dy) / 2 + sim.maxBuildingRadius + spec.radius,
+            fixedMath.hypot(dx, dy) / 2 + sim.maxBuildingRadius + spec.radius,
             BUILDING_QUERY,
         );
         for (let k = 0; k < buildingCount; k++) {

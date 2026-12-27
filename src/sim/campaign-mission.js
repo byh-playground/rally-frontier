@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 import { scaleFormations } from '../definitions/campaign-pace.js';
 import { CampaignDefense } from './campaign-defense.js';
 // The gap between the soldiers of a formation that names none.
@@ -93,7 +94,9 @@ export class CampaignMission {
 
     // The ground one formation stands on, as a circle around its middle (what a gathering fog covers, FogArrival).
     static formationRadius({ count, columns = count, spacing = FORMATION_SPACING }) {
-        return (Math.hypot(Math.min(columns, count), Math.ceil(count / columns)) * spacing) / 2;
+        return (
+            (fixedMath.hypot(Math.min(columns, count), Math.ceil(count / columns)) * spacing) / 2
+        );
     }
 
     // The mission's clock, the one place every mission timing a stage declares in ms reads its tick from (defence

@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // The blight's boss (깜부기에 지배당한 영웅): a hero the blight rules, which fights beside the enemy AI's soldiers in
 // the last stage of a chapter. The stage is won as any attack is, on the enemy main base falling; the boss is no goal.
 // A blighted stage declares it (campaign.js):
@@ -269,7 +270,7 @@ export class BlightBoss {
             const building = buildings[i],
                 range = this.towerRange(building);
             if (!range) continue;
-            const gap = Math.hypot(building.x - unit.x, building.y - unit.y) - range;
+            const gap = fixedMath.hypot(building.x - unit.x, building.y - unit.y) - range;
             if (gap >= rule.margin) continue;
             close++;
             if (
@@ -282,7 +283,7 @@ export class BlightBoss {
         }
         state.covered = close > 0 && !blocking;
         state.towerId = blocking ? blocking.id : null;
-        const atPlace = Math.hypot(boss.x - unit.x, boss.y - unit.y) <= rule.guard;
+        const atPlace = fixedMath.hypot(boss.x - unit.x, boss.y - unit.y) <= rule.guard;
         let next = state.escorted ? 'push' : 'gather';
         if (blocking && blockingGap < 0 && !atPlace) next = 'leave';
         else if (blocking && state.escorted) next = 'hold';
@@ -371,7 +372,7 @@ export class BlightBoss {
         return (
             sim.blightBoss.stance === 'gather' &&
             !found.isBuilding &&
-            Math.hypot(entity.x - unit.x, entity.y - unit.y) <= guard
+            fixedMath.hypot(entity.x - unit.x, entity.y - unit.y) <= guard
         );
     }
 
@@ -385,7 +386,7 @@ export class BlightBoss {
         for (let i = 0; i < buildings.length; i++) {
             const building = buildings[i],
                 range = this.towerRange(building);
-            if (range && Math.hypot(building.x - x, building.y - y) <= range) return false;
+            if (range && fixedMath.hypot(building.x - x, building.y - y) <= range) return false;
         }
         return true;
     }

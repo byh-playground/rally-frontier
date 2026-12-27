@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (moved from the index.html Development Contract):
 // - 수박의 구르는 몸은 Definition `rollAttack { speed, hitRadius, unfoldMs, damageRatio }`이다. 구르기는 두 가지다.
 //   착지 공격(HeroLandingStrike)의 빠지기(`mode: 'retreat'`)는 도약 없이 바로 구르고, 길 위 적 병력에게
@@ -351,7 +352,7 @@ export class HeroRollAttack {
             (roll.mode === 'siege' && roll.length !== siege.distance) ||
             !Number.isFinite(roll.dx) ||
             !Number.isFinite(roll.dy) ||
-            Math.abs(Math.hypot(roll.dx, roll.dy) - 1) > STOP_EPSILON ||
+            Math.abs(fixedMath.hypot(roll.dx, roll.dy) - 1) > STOP_EPSILON ||
             // Only a siege roll hops, and only it hits a building (one, then it stops).
             (roll.phase === 'hop' && roll.mode !== 'siege') ||
             !validIds(roll.hitIds) ||

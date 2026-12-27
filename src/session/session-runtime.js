@@ -173,6 +173,10 @@ class SessionRuntime {
             this.flushFrame();
             this.io.emit({
                 type: 'session-result',
+                worldReplay:
+                    session.localMatch || session.role === 'host'
+                        ? session.replayRecorder?.worldReplay(session.publishedGameTick)
+                        : null,
                 winner,
                 reason,
                 status: this.status(),

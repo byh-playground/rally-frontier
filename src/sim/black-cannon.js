@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // The blight's black cannons (검은 대포): temporary forward cannons the enemy grows and keeps firing from. A blighted
 // stage declares them (campaign.js):
 //     blackCannons: { max: 2, againMs: 8_000, shotDownMs: 15_000, startMs: [5_000, 20_000], warnMs: 3_000,
@@ -265,7 +266,7 @@ export class BlackCannon {
     static flightTicks(sim, base, aim) {
         const distance = Math.max(
                 0,
-                Math.hypot(aim.x - base.x, aim.y - base.y) - LaunchRules.muzzleReach(base),
+                fixedMath.hypot(aim.x - base.x, aim.y - base.y) - LaunchRules.muzzleReach(base),
             ),
             step = LaunchRules.shellSpeed(SEED) / sim.tps,
             arrival = Math.max(ARRIVAL, step);
@@ -340,7 +341,7 @@ export class BlackCannon {
         const to = sim.unitRallyPoint({ side: SIDE }),
             dx = to.x - cannon.x,
             dy = to.y - cannon.y,
-            length = Math.hypot(dx, dy) || 1,
+            length = fixedMath.hypot(dx, dy) || 1,
             reach = Math.max(LEAST_REACH, Math.min(spec.reach, length - SHORT_OF_TARGET));
         return {
             x: Math.round(cannon.x + (dx / length) * reach),

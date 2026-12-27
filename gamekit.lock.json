@@ -1,19 +1,19 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "sourceCommit": "cd5e14a04cde77d4adb49ee746455aab949da198",
-    "distCommit": "3f44007cd696ad207b4f31e05f2bb0e53efbe5a3",
+    "sourceCommit": "2a86626349ebd93d4da9effe96dc5fb75a40c140",
+    "distCommit": "e2246c0de8114081ada4e5b7d3a2bb2b99738438",
     "modules": {
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "89e8f228d133b268493d36be41a2b29c619486a24c837c2d30f1a604ce3436f6"
+            "sha256": "f321342ec1fae360ff2b7d8d300f92f1653a4ee107eb31e8cb2e6280af48e7a6"
         },
         "rollback": {
             "file": "rollback.js",
-            "sha256": "c7fb596b94043a56cbef1b23e759c5ebfd399ad2cc64d5c2b5ade9cc18597cf8"
+            "sha256": "a1ffa1a4115b938540be4c226ed6065588aecad2f7d7c7bd06d645379533a32b"
         },
         "deterministic": {
             "file": "deterministic.js",
-            "sha256": "fa267aa2732e6cad497d642e4fbe651441aca281c288df02ef517b7bae264e5b"
+            "sha256": "7c17463d030cc2164a7c1cc363e1585c393c480f416d4281dd251bdb4d580d06"
         },
         "simloop": {
             "file": "simloop.js",
@@ -29,7 +29,7 @@
         },
         "input": {
             "file": "input.js",
-            "sha256": "7cc493422795042cf504b4a30004d947c4ef972040645b3b1660242aedcb4e76"
+            "sha256": "bed90f7e7a38e9bbdfcfad8f51fa78bac36a517b3ccbf36c206713265b4cc7c2"
         },
         "rendering": {
             "file": "rendering.js",
@@ -69,7 +69,7 @@
         },
         "geometry": {
             "file": "geometry.js",
-            "sha256": "27312d0997f521340ae2a49daee7dc22e4a8c3e5d6563df0b20fb9d6af1484fa"
+            "sha256": "7bfb75c92b9aa6b20d8a933fa569cc1c3fd862607e567ca9bc04d7e9fbcaafb8"
         },
         "spatial": {
             "file": "spatial.js",
@@ -81,7 +81,7 @@
         },
         "pathfield": {
             "file": "pathfield.js",
-            "sha256": "82a94a10c565853e8e639549fe49b65df14f79433c26e3977e1424fc96230580"
+            "sha256": "ad089ffb1445d2273b58efb8000160f0a521312a32a89ca9ba08c22335b0f8d8"
         },
         "vision": {
             "file": "vision.js",
@@ -89,7 +89,7 @@
         },
         "contactSolver": {
             "file": "contact-solver.js",
-            "sha256": "33ded82f094647c2fb3fbaf30fea0138c034e3cde9d46bf12b91a4e5b5648bf0"
+            "sha256": "ba462b716ce8d010385082bc81c53ef4fb367b7054ba4150de6153c266760bb6"
         },
         "scenario": {
             "file": "scenario.js",
@@ -101,7 +101,7 @@
         },
         "metrics": {
             "file": "metrics.js",
-            "sha256": "6c64b88b29c72cd65eb3137f046174d8932ca39a0082a09645937891093499c0"
+            "sha256": "be554629cc726e2232a00c2ec35fbba48e6644b292d3c07fcb0a98f23b81b17a"
         },
         "save": {
             "file": "save.js",
@@ -114,7 +114,15 @@
         "simulationWorker": {
             "file": "simulation-host-worker.js",
             "sha256": "3c02962c933f83d21c74cb93a35757b6e3c1b9f2da65604569458e2ce60668d3"
+        },
+        "replay": {
+            "file": "replay.js",
+            "sha256": "cb6ade81f0433844337db5edc49167b1522fc527eb544cb6f09882c06149b65f"
+        },
+        "replayBuild": {
+            "file": "replay-build.mjs",
+            "sha256": "948081ecef55e39d602284bcf8c7063bfeb92dbe228d70129b6575c114e28b5f"
         }
     },
-    "distManifestSha256": "63691a1392a0747053bd6cd6ab00c811f756e71ce542dd091dfb1eef4743b634"
+    "distManifestSha256": "7055a406c12c7effc5c6ad6820682450694f5347c9f9ba368cc629ef201df05e"
 }

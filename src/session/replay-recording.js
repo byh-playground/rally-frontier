@@ -59,6 +59,7 @@ class ReplayPolicy {
 class ReplayRecorder {
     constructor({ seed, roomCode, sim, rules = null }) {
         this.seed = seed >>> 0;
+        this.tps = sim?.tps || SIM_TPS;
         this.roomCode = roomCode || null;
         this.rules = CloneUtil.clone(rules || sim?.rules || GameRuleDefinition.current);
         this.decks = LaunchRules.normalizeDeckPair(
@@ -118,6 +119,36 @@ class ReplayRecorder {
             reason,
             endTick: sim?.tick || 0,
             checksum: sim?.checksum?.() || null,
+        };
+    }
+    // Omit room codes, presentation and state snapshots. On a timeout the latest
+    // branch may still contain predictions, so use only a confirmed checkpoint.
+    worldReplay(confirmedTick) {
+        if (!this.result) return null;
+        const interrupted = this.result.reason === 'disconnect-timeout';
+        const limit = interrupted ? confirmedTick : this.result.endTick;
+        const checks = this.checkpoints
+            .filter((c) => c.tick <= limit)
+            .map(({ tick, checksum }) => ({ tick, checksum }));
+        const endTick = checks.at(-1)?.tick;
+        if (!endTick || (!interrupted && endTick !== this.result.endTick)) return null;
+        return {
+            protocol: REPLAY_PROTOCOL,
+            gameVersion: PRODUCT_VERSION,
+            mathVersion: RallyNetcode.DETERMINISTIC_MATH_VERSION,
+            seed: this.seed,
+            rules: this.rules,
+            decks: this.decks,
+            campaignUpgrades: this.campaignUpgrades,
+            tps: this.tps,
+            commands: this.commands
+                .filter((c) => c.tick <= endTick)
+                .map(({ tick, seq, actor, action }) => ({ tick, seq, actor, action })),
+            checks,
+            endTick,
+            winner: this.result.winner,
+            reason: this.result.reason,
+            interrupted,
         };
     }
     payload(liveSim = null) {

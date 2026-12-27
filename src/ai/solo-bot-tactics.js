@@ -1,10 +1,11 @@
+import { fixedMath } from '../core/simulation-math.js';
 import { FP } from '../core/config.js';
 import { LaunchRules } from '../sim/launch-rules.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
 import { UnitDefinition } from '../definitions/units.js';
 
 const FRONT_RADIUS = 240;
-const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const distance = (a, b) => fixedMath.hypot(a.x - b.x, a.y - b.y);
 const toward = (from, to, length) => {
     const span = Math.max(1, distance(from, to));
     return {

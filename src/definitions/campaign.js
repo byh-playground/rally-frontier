@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // The campaign: three acts of stages (CAMPAIGN_ACT_STAGES), the regions of act 2 (CAMPAIGN_REGIONS). Timing and
 // map seeds are provisional play-test values.
 import { LaunchRules } from '../sim/launch-rules.js';
@@ -1177,7 +1178,13 @@ export const CAMPAIGN_ACT_STAGES = Object.freeze([
 ]);
 // One shot of the black granary's last stage: `count` enemy soldiers fired onto the road to the player's outpost.
 function darkRain(atMs, type, count) {
-    return attack(atMs, { type, x: 1250, y: 2950, count, columns: Math.ceil(Math.sqrt(count)) });
+    return attack(atMs, {
+        type,
+        x: 1250,
+        y: 2950,
+        count,
+        columns: Math.ceil(fixedMath.sqrt(count)),
+    });
 }
 // What one broken sac of the nut forest's boss stage brings the player: 30 redbeans and 3 chestnuts where it stood.
 function sacHelp(x, y) {

@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (index.html Development Contract에서 이 능력으로 옮긴 규칙):
 // - 불 뿜기(Unit Definition `breathAttack`, 고추)는 지속 피해형 공격이다(`sustain`, SustainedAttack): 멈춰 서서
 //   조준 방향으로 부채꼴 불줄기(길이 `length`, 전체 각 `arcDegrees`)를 `sustain.durationMs` 동안 뿜고, 그동안
@@ -53,7 +54,7 @@ class UnitBreathAttack {
         if (unit.breath) this.setAim(unit.breath, x, y);
     }
     static setAim(breath, x, y) {
-        const length = Math.sqrt(x * x + y * y);
+        const length = fixedMath.sqrt(x * x + y * y);
         if (!length) return;
         breath.aimX = Math.round((x / length) * AIM_UNIT);
         breath.aimY = Math.round((y / length) * AIM_UNIT);
@@ -69,14 +70,14 @@ class UnitBreathAttack {
             return;
         }
         const step = (spec.turnDegreesPerSecond * DEGREE) / sim.tps,
-            c = Math.cos(step),
+            c = fixedMath.cos(step),
             dot = ax * dx + ay * dy;
-        if (dot > 0 && dot >= c * Math.sqrt((ax * ax + ay * ay) * want2)) {
+        if (dot > 0 && dot >= c * fixedMath.sqrt((ax * ax + ay * ay) * want2)) {
             this.setAim(breath, dx, dy);
             return;
         }
         // Exactly behind turns counter-clockwise.
-        const s = ax * dy - ay * dx < 0 ? -Math.sin(step) : Math.sin(step);
+        const s = ax * dy - ay * dx < 0 ? -fixedMath.sin(step) : fixedMath.sin(step);
         this.setAim(breath, ax * c - ay * s, ax * s + ay * c);
     }
     // Not breathing and no target in reach: the aim follows where the unit is heading (a target, or its rally point).
@@ -122,15 +123,15 @@ class UnitBreathAttack {
             reach = InteractionGeometry.reach(unit, entity, 'attack', range);
         if (px * px + py * py > reach * reach) return false;
         const breath = unit.breath,
-            aim = Math.sqrt(breath.aimX * breath.aimX + breath.aimY * breath.aimY);
+            aim = fixedMath.sqrt(breath.aimX * breath.aimX + breath.aimY * breath.aimY);
         if (!aim) return false;
         const half = (spec.arcDegrees * DEGREE) / 2;
         if (
             !this.sectorTouches(
                 breath.aimX / aim,
                 breath.aimY / aim,
-                Math.cos(half),
-                Math.sin(half),
+                fixedMath.cos(half),
+                fixedMath.sin(half),
                 length,
                 px,
                 py,
@@ -172,7 +173,7 @@ class UnitBreathAttack {
         const spec = d.breathAttack,
             length = this.length(unit, spec),
             breath = unit.breath,
-            aim = Math.sqrt(breath.aimX * breath.aimX + breath.aimY * breath.aimY),
+            aim = fixedMath.sqrt(breath.aimX * breath.aimX + breath.aimY * breath.aimY),
             pulse = breath.pulses++,
             // Fractional building damage carries over the pulses: floor((k + 1)·a·s) - floor(k·a·s).
             buildingDamage =

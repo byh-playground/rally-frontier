@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 import { BlightBoss } from './blight-boss.js';
 import { HeroRollAttack } from './capabilities/hero-roll-attack.js';
 import { FruitHeroAttack } from './capabilities/fruit-hero-attack.js';
@@ -112,7 +113,7 @@ export class HeroDeployment {
                     dash.endTick - dash.startTick !== time.ceilTicks(ms) ||
                     !Number.isFinite(dash.dx) ||
                     !Number.isFinite(dash.dy) ||
-                    Math.abs(Math.hypot(dash.dx, dash.dy) - 1) > 1e-6
+                    Math.abs(fixedMath.hypot(dash.dx, dash.dy) - 1) > 1e-6
                 )
                     throw new Error('게임 snapshot의 영웅 복귀 대시 상태가 잘못되었습니다.');
             }
@@ -281,7 +282,7 @@ export class HeroDeployment {
         return sim
             .launchCannons(unit.side)
             .map((cannon) => {
-                const distance = Math.hypot(cannon.x - unit.x, cannon.y - unit.y);
+                const distance = fixedMath.hypot(cannon.x - unit.x, cannon.y - unit.y);
                 const radius = sim.buildingClearanceDistance(unit, cannon) + RETURN_PADDING;
                 const goal = NavigationGoal.range(cannon.x, cannon.y, radius, 0, true, true);
                 // Stop slightly inside the actual recovery radius so fixed-point rounding can

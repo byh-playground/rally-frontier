@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (index.html Development Contract에서 능력 모듈로 옮긴 형식):
 // - 코코넛(Unit Definition rolling)은 한 번에 한 알을 싣는 묶음 투입탄이다(인구 예외 없음).
 //   일반 교전·이동 AI를 쓰지 않고 RollingBody가 매 틱 impactMotion 속도를 직접 쓴다.
@@ -84,7 +85,7 @@ class RollingBody {
     }
     // The launch direction, from the shell's flight, is the first heading.
     static aim(unit, dx, dy, launchPct) {
-        const length = Math.hypot(dx, dy);
+        const length = fixedMath.hypot(dx, dy);
         if (!unit.rolling || !(length > 0)) return;
         unit.rolling.dx = dx / length;
         unit.rolling.dy = dy / length;
@@ -186,13 +187,13 @@ class RollingBody {
             return;
         let vx = (m?.vxFP || 0) / FP,
             vy = (m?.vyFP || 0) / FP,
-            speed = Math.hypot(vx, vy);
+            speed = fixedMath.hypot(vx, vy);
         const slowScale = GinkgoCloud.moveScale(sim, unit);
         const topSpeed = spec.topSpeed * slowScale;
         const goal = this.steerPoint(sim, unit, vision);
         let gx = (goal?.x ?? unit.x) - unit.x,
             gy = (goal?.y ?? unit.y) - unit.y;
-        const goalLength = Math.hypot(gx, gy);
+        const goalLength = fixedMath.hypot(gx, gy);
         if (goalLength > 1e-9) {
             gx /= goalLength;
             gy /= goalLength;
@@ -202,7 +203,7 @@ class RollingBody {
         if (speed > 1e-9) {
             hx = vx / speed;
             hy = vy / speed;
-        } else if (!(Math.hypot(hx, hy) > 0)) {
+        } else if (!(fixedMath.hypot(hx, hy) > 0)) {
             hx = goalLength > 1e-9 ? gx : 1;
             hy = goalLength > 1e-9 ? gy : 0;
         }
@@ -233,7 +234,7 @@ class RollingBody {
                 const turn = cross >= 0 ? sin : -sin,
                     nx = hx * cos - hy * turn,
                     ny = hx * turn + hy * cos,
-                    length = Math.hypot(nx, ny);
+                    length = fixedMath.hypot(nx, ny);
                 hx = nx / length;
                 hy = ny / length;
             }
@@ -382,7 +383,7 @@ class RollingBody {
                 lift = Math.round(speed * KnockbackRules.liftRatio);
             return motion.resolveKnockback(
                 unit,
-                Math.round(Math.hypot(speed, lift)),
+                Math.round(fixedMath.hypot(speed, lift)),
                 lift,
                 sourceId,
                 x,
@@ -470,7 +471,7 @@ class RollingBody {
                 const reach = radius + sim.unitRadius(other);
                 let dx = other.x - u.x,
                     dy = other.y - u.y;
-                const distance = Math.hypot(dx, dy);
+                const distance = fixedMath.hypot(dx, dy);
                 if (distance >= reach) continue;
                 if (distance > 1e-9) {
                     dx /= distance;
@@ -567,7 +568,7 @@ class RollingBody {
             typeof rolling.kicked !== 'boolean' ||
             !Number.isFinite(rolling.dx) ||
             !Number.isFinite(rolling.dy) ||
-            Math.hypot(rolling.dx, rolling.dy) > 1 + 1e-9 ||
+            fixedMath.hypot(rolling.dx, rolling.dy) > 1 + 1e-9 ||
             !tickOrNull(rolling.bumpTick) ||
             !tickOrNull(rolling.wallTick) ||
             !Array.isArray(rolling.hits) ||

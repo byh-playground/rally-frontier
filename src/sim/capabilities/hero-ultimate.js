@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (HeroUltimate):
 // - 영웅 정의의 `growth[레벨].ultimate { cooldownMs, checkMs, <한 방>: spec }`은 그 레벨부터 영웅이 스스로 쓰는 한
 //   방이다(HeroGrowth.unlocked, 정의 검사는 defineUnit). 플레이어 명령·자원 비용이 없다. 한 방 필드 하나가 한 방이다.
@@ -37,7 +38,7 @@ const RAIN_KEYS = 'dropped,endTick,startTick,x,y';
 // The nearest enemies a boomerang line or a berry rain is aimed at, at most.
 const MAX_CANDIDATES = 16;
 // The rain's berries fall on a sunflower spiral: even over the disc, the same every time.
-const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+const GOLDEN_ANGLE = Math.PI * (3 - fixedMath.sqrt(5));
 
 function nearer(a, b) {
     return a.d2 - b.d2 || (a.unit.id < b.unit.id ? -1 : 1);
@@ -148,7 +149,7 @@ export class HeroUltimate {
             sy += ry;
         }
         if (count <= spec.moreThan) return null;
-        const length = Math.hypot(sx, sy);
+        const length = fixedMath.hypot(sx, sy);
         const dx = length ? sx / length : -home.dx,
             dy = length ? sy / length : -home.dy;
         // A boss does not rush in alone (BlightBoss `advance`).
@@ -176,7 +177,7 @@ export class HeroUltimate {
             const end = FruitHeroAttack.boomerangTurnPoint(sim, unit, target, spec.length);
             const ex = end.x - unit.x,
                 ey = end.y - unit.y,
-                length = Math.hypot(ex, ey);
+                length = fixedMath.hypot(ex, ey);
             if (!length) continue;
             const ux = ex / length,
                 uy = ey / length;
@@ -204,7 +205,7 @@ export class HeroUltimate {
         const { x, y } = enemies[0].unit,
             dx = x - unit.x,
             dy = y - unit.y,
-            length = Math.sqrt(dx * dx + dy * dy) || 1;
+            length = fixedMath.sqrt(dx * dx + dy * dy) || 1;
         if (!HeroBowling.spinBall(sim, unit, spec, dx / length, dy / length)) return null;
         return { count: enemies.length, x, y, onRelease: true };
     }
@@ -256,13 +257,13 @@ export class HeroUltimate {
         );
         for (; rain.dropped < due; rain.dropped++) {
             const k = rain.dropped,
-                r = spec.radius * Math.sqrt((k + 0.5) / spec.berries),
+                r = spec.radius * fixedMath.sqrt((k + 0.5) / spec.berries),
                 angle = k * GOLDEN_ANGLE;
             FruitHeroAttack.rainBerry(
                 sim,
                 unit,
-                rain.x + Math.cos(angle) * r,
-                rain.y + Math.sin(angle) * r,
+                rain.x + fixedMath.cos(angle) * r,
+                rain.y + fixedMath.sin(angle) * r,
                 spec,
                 k,
             );

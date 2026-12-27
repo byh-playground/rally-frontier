@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // Units, buildings, projectiles, the vision policy and terrain queries.
 import { RangeUtil } from '../core/game-rules.js';
 import {
@@ -171,7 +172,7 @@ class Projectile {
             : (this.flightArc?.height ??
               LaunchRules.arcHeight(
                   this.arcDistance ??
-                      Math.hypot(
+                      fixedMath.hypot(
                           (Number(this.lockedAimX) || 0) - (Number(this.launchX) || 0),
                           (Number(this.lockedAimY) || 0) - (Number(this.launchY) || 0),
                       ),

@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Campaign upgrade `interceptFan { shots, arcDegrees }` (해바라기씨 · 요격 부채):
 // - 강화가 켜진 편의 연사(UnitBurstAttack)가 공중 표적(적 투입탄·나는 적)을 쏘는 발마다 씨앗이 모두 `shots`발 나간다.
 //   가운데 한 발은 지금까지의 그 한 발이고, 나머지는 조준 방향 좌우 `arcDegrees` 부채꼴 안, 대공 사거리(burstAttack.
@@ -24,7 +25,7 @@ export class UpgradeInterceptFan {
             range = definition.burstAttack.airRange,
             aimX = burst.aimX - unit.x,
             aimY = burst.aimY - unit.y,
-            aim = Math.hypot(aimX, aimY) || 1,
+            aim = fixedMath.hypot(aimX, aimY) || 1,
             half = (spec.arcDegrees * Math.PI) / 360,
             extra = spec.shots - 1;
         PICKED.length = 0;
@@ -40,8 +41,8 @@ export class UpgradeInterceptFan {
                     (k % 2 ? 1 : -1) *
                     ((Math.floor(k / 2) + 1) / (Math.floor(extra / 2) + 1)) *
                     half,
-                cos = Math.cos(turn),
-                sin = Math.sin(turn);
+                cos = fixedMath.cos(turn),
+                sin = fixedMath.sin(turn);
             sim.events.push({
                 type: 'upgradeFanShot',
                 sourceId: unit.id,
@@ -66,7 +67,7 @@ export class UpgradeInterceptFan {
     }
     // The nearest visible air target inside the fan that is neither the main one nor picked already, or null.
     static next(sim, unit, main, vision, range, ux, uy, half) {
-        const cos = Math.cos(half),
+        const cos = fixedMath.cos(half),
             rangeSquared = range * range;
         let best = null,
             bestDistance = Infinity;
@@ -79,7 +80,7 @@ export class UpgradeInterceptFan {
                 distance = dx * dx + dy * dy;
             if (
                 distance > rangeSquared ||
-                dx * ux + dy * uy < cos * Math.sqrt(distance) ||
+                dx * ux + dy * uy < cos * fixedMath.sqrt(distance) ||
                 !sim.canSeeCombatTarget(unit.side, shell, vision)
             )
                 continue;
@@ -99,7 +100,7 @@ export class UpgradeInterceptFan {
                 distance = dx * dx + dy * dy;
             if (
                 distance > rangeSquared ||
-                dx * ux + dy * uy < cos * Math.sqrt(distance) ||
+                dx * ux + dy * uy < cos * fixedMath.sqrt(distance) ||
                 !sim.canSeeCombatTarget(unit.side, flyer, vision)
             )
                 continue;

@@ -9,7 +9,14 @@ const mode = process.env.QA_SIMULATION_MODE || 'transfer';
 assert(['shared', 'transfer', 'inline'].includes(mode));
 const output = path.join(root, '.qa', 'simulation-host-' + mode);
 // Read only: the page still enters through native controls and the actual host.
-const observer = `window.__simulationHostQA = {
+const observer = `
+const sent = [], send = RallyGamekit.MemoryAdapter.prototype.send;
+RallyGamekit.MemoryAdapter.prototype.send = function(body) {
+    const batch = JSON.parse(body);
+    if (batch.matches.length) sent.push(batch);
+    return send.call(this, body);
+};
+window.__simulationHostQA = {
   state() {
     const session=ActiveViewState.session,core=session?.netcodeSession;
     return {mode:session?.host?.mode,tick:session?.sim?.tick,tps:session?.sim?.tps,
@@ -28,6 +35,10 @@ const observer = `window.__simulationHostQA = {
   sameWorld() {
     return ActiveViewState.renderer.world===this.world &&
       ActiveViewState.snap.mapDescriptor===this.map;
+  },
+  archive(){
+    const session=ActiveViewState.session;
+    return sent.length && {payload:session.worldReplay, encoded:sent[0].matches[0].replay, sent};
   },
   payload:()=>ReplayPresentation.currentReplayPayload(),
   replay() { const player=ReplayPresentation.replayPlayer; return player && {tick:player.sim.tick,checksum:player.sim.checksum()}; }
@@ -141,6 +152,13 @@ async function main() {
         assert.equal(result.reason, 'surrender');
         assert.equal(result.winner, running.role === 'host' ? 'guest' : 'host');
         const replay = await eventually(page, () => window.__simulationHostQA.payload());
+        const world = await eventually(page, () => window.__simulationHostQA.archive());
+        assert.equal(world.sent.length, 1);
+        assert.equal(world.sent[0].matches[0].summary.ticks, result.tick);
+        assert.equal(world.payload.endTick, result.tick);
+        assert.equal(world.payload.winner, result.winner);
+        assert(!('roomCode' in world.payload));
+        fs.writeFileSync(path.join(output, 'world.json'), JSON.stringify(world));
         await page.locator('#replayWatchBtn').click();
         await eventually(page, () => window.__simulationHostQA.replay());
         await page.locator('#replayTimeInput').fill(String(replay.result.endTick / running.tps));

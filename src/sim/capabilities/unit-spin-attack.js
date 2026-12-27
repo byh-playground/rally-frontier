@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (moved from the index.html Development Contract):
 // - 도토리 회전은 지속 피해형 공격이다(Definition `sustain`, SustainedAttack): 준비(sustain.windupMs) 뒤
 //   sustain.durationMs 동안 sustain.tickMs마다 회전 타격, 회복(sustain.recoverMs) 뒤 sustain.cooldownMs 대기.
@@ -347,10 +348,10 @@ export class UnitSpinAttack {
                 continue;
             const dx = target.x - unit.x,
                 dy = target.y - unit.y,
-                distance = Math.hypot(dx, dy),
+                distance = fixedMath.hypot(dx, dy),
                 radius = sim.unitRadius(target),
-                angle = Math.atan2(dy, dx) - midpoint;
-            const padding = distance <= radius ? Math.PI : Math.asin(radius / distance);
+                angle = fixedMath.atan2(dy, dx) - midpoint;
+            const padding = distance <= radius ? Math.PI : fixedMath.asin(radius / distance);
             // Doubling folds both opposing arm angles onto the same interval.
             const offset = Math.abs(RallyGamekit.angleDelta(2 * angle, 0)) / 2;
             if (offset > halfArc + padding) continue;

@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // A bowling ball rolling over the field (numbers: definitions/bowling-balls.js, ported from the duck bowling game's
 // dynamics.mjs and sim.mjs). It is not a unit: nothing targets it and it takes no turn.
 // - `sim.bowling { serial, balls, thrown }` is the only state and exists only once a ball was thrown in the match.
@@ -102,7 +103,7 @@ class BowlingBall {
         const { kind, side, sourceId = null, sourceType, x, y, dx, dy, spin } = throwing,
             { speedScale = 1, chain = 0 } = throwing;
         const spec = this.spec(kind),
-            length = Math.sqrt(dx * dx + dy * dy);
+            length = fixedMath.sqrt(dx * dx + dy * dy);
         if (
             !(length > 0) ||
             !(spin >= -2 && spin <= 2) ||
@@ -190,7 +191,7 @@ class BowlingBall {
         const drag = decay(spec.drag * h);
         ball.vx *= drag;
         ball.vy *= drag;
-        let speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+        let speed = fixedMath.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
         const coast = spec.coast;
         if (speed < coast.speed) {
             speed = this.brake(ball, speed, coast.decel * h * (1 - speed / coast.speed));
@@ -224,7 +225,7 @@ class BowlingBall {
             kick = turn * wall.grip * inward * power;
         ball.vx += -ny * kick;
         ball.vy += nx * kick;
-        const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+        const speed = fixedMath.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
         if (speed > 0) {
             const gained = Math.max(speed, Math.min(spec.speed, speed * (1 + wall.regain * power)));
             ball.vx *= gained / speed;
@@ -298,7 +299,7 @@ class BowlingBall {
         }
         const steps = Math.ceil(1000 / sim.tps / spec.stepMs),
             h = 1 / (sim.tps * steps),
-            speedNow = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy),
+            speedNow = fixedMath.sqrt(ball.vx * ball.vx + ball.vy * ball.vy),
             // Everything the ball can reach this tick, with room for the speed a wall gives back.
             reach = (Math.max(speedNow, spec.speed) * 1.5) / sim.tps + spec.radius,
             count = sim.nearbyUnits(
@@ -316,7 +317,7 @@ class BowlingBall {
             stepAt = k / steps;
             speed = this.advance(sim, spec, ball, h, this.wallStruck, sim);
             this.strike(sim, state, spec, ball, count);
-            speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+            speed = fixedMath.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
             if (sim.tick >= ball.endTick) speed = this.brake(ball, speed, spec.brakeDecel * h);
             this.sample(ball, k);
         }
@@ -413,8 +414,8 @@ class BowlingBall {
                 dy = unit.y - ball.y,
                 d2 = dx * dx + dy * dy;
             if (d2 >= reach * reach || UnitMotion.heightFP(unit) > spec.radius * 2 * FP) continue;
-            const d = Math.sqrt(d2),
-                speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+            const d = fixedMath.sqrt(d2),
+                speed = fixedMath.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
             if (!(speed > 0)) return;
             const nx = d > 1e-6 ? dx / d : ball.vx / speed,
                 ny = d > 1e-6 ? dy / d : ball.vy / speed,
@@ -549,7 +550,7 @@ class BowlingBall {
             count = sim.nearbyUnits(
                 x0 + mx / 2,
                 y0 + my / 2,
-                Math.sqrt(mx * mx + my * my) / 2 + radius + sim.maxUnitRadius,
+                fixedMath.sqrt(mx * mx + my * my) / 2 + radius + sim.maxUnitRadius,
                 unit.side,
                 CHAIN_NEARBY,
             );
@@ -575,7 +576,7 @@ class BowlingBall {
                 continue;
             let nx = other.x - (x0 + mx * t),
                 ny = other.y - (y0 + my * t);
-            const length = Math.sqrt(nx * nx + ny * ny);
+            const length = fixedMath.sqrt(nx * nx + ny * ny);
             if (!(length > 1e-6)) continue;
             nx /= length;
             ny /= length;

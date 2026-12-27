@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (moved from the index.html Development Contract):
 // - 조의 공격은 기존 충돌 해소 후 실제 접근·병사 또는 건물 외곽 접촉 시에만 피해를 준다.
 //   타격 뒤 후퇴하고 재돌진하며, 후퇴·충전 상태와 타격 시각은 저장·복원·리플레이에 포함한다.
@@ -41,7 +42,7 @@ export class ContactMelee {
     static touching(sim, u, target, isBuilding) {
         return (
             sim.interactionDistance(u, target, 'attack', 0) >= 0 &&
-            Math.hypot(target.x - u.x, target.y - u.y) <=
+            fixedMath.hypot(target.x - u.x, target.y - u.y) <=
                 this.contactDistance(sim, u, target, isBuilding) +
                     ConstructionRules.contactTolerance
         );
@@ -114,7 +115,7 @@ export class ContactMelee {
     static beginRecovery(sim, u, target, cooldownMs, rebound = null) {
         const dx = u.x - target.x,
             dy = u.y - target.y,
-            length = Math.hypot(dx, dy) || 1;
+            length = fixedMath.hypot(dx, dy) || 1;
         if (rebound) {
             const mass = sim.mass(u),
                 speed = LaunchImpactRules.speedForDistance(rebound.distance, rebound.lift, sim.tps);
@@ -173,7 +174,7 @@ export class ContactMelee {
                 continue;
             }
             if (!ContactMelee.touching(sim, u, target, attack.isBuilding)) continue;
-            const afterDistance = Math.hypot(target.x - u.x, target.y - u.y);
+            const afterDistance = fixedMath.hypot(target.x - u.x, target.y - u.y);
             u.combat.cancelWindup();
             if (
                 attack.isBuilding &&
@@ -188,7 +189,7 @@ export class ContactMelee {
             const definition = UnitDefinition.get(u.type);
             const dx = target.x - attack.fromX,
                 dy = target.y - attack.fromY,
-                length = Math.hypot(dx, dy) || 1,
+                length = fixedMath.hypot(dx, dy) || 1,
                 sourceApproach = ((u.x - attack.fromX) * dx + (u.y - attack.fromY) * dy) / length;
             if (attack.beforeDistance - afterDistance < 1 / FP || sourceApproach < 1 / FP) {
                 ContactMelee.beginRecovery(

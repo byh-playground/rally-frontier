@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Where a self-destructing leaper comes down (Definition `leapAttack.aimBurst`).
 // Contract:
 // - 후보는 도약 거리 안의 보이는 적 지상 병사다. 그 병사 앞(몸이 닿는 거리)으로 뛰었을 때의 실제 착지 지점
@@ -58,7 +59,7 @@ export class BurstLeapAim {
             const dx = target.x - unit.x,
                 dy = target.y - unit.y,
                 d2 = dx * dx + dy * dy,
-                distance = Math.sqrt(d2);
+                distance = fixedMath.sqrt(d2);
             if (
                 distance === 0 ||
                 distance > sim.interactionDistance(unit, target, 'attack', attackRange) + spec.range

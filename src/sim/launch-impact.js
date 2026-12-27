@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 import { CannonRider } from './capabilities/cannon-rider.js';
 import { HeroDeployment } from './hero-deployment.js';
 import { HeroLandingStrike } from './capabilities/hero-landing-strike.js';
@@ -43,11 +44,11 @@ class LaunchImpact {
         },
     ) {
         if (!u?.alive) return;
-        let length = Math.hypot(dx, dy);
+        let length = fixedMath.hypot(dx, dy);
         if (length < 0.001) {
             const angle = ((HashUtil.hash(u.id + '|' + sourceId) % 8) * Math.PI) / 4;
-            dx = Math.cos(angle);
-            dy = Math.sin(angle);
+            dx = fixedMath.cos(angle);
+            dy = fixedMath.sin(angle);
             length = 1;
         }
         const mass = sim.mass(u),
@@ -80,19 +81,19 @@ class LaunchImpact {
     // distanceToBody's surfaceDistance alone, for a caller that tests many bodies and keeps no record.
     static surfaceDistance(sim, entity, x, y, impactHeightFP, isBuilding = false) {
         const radius = this.bodyRadius(sim, entity, isBuilding);
-        return Math.hypot(
-            Math.max(0, Math.hypot(entity.x - x, entity.y - y) - radius),
+        return fixedMath.hypot(
+            Math.max(0, fixedMath.hypot(entity.x - x, entity.y - y) - radius),
             this.verticalGap(sim, entity, radius, impactHeightFP, isBuilding),
         );
     }
     static distanceToBody(sim, entity, x, y, impactHeightFP, isBuilding = false) {
         const radius = this.bodyRadius(sim, entity, isBuilding),
             verticalGap = this.verticalGap(sim, entity, radius, impactHeightFP, isBuilding);
-        const planar = Math.hypot(entity.x - x, entity.y - y);
-        const surfaceDistance = Math.hypot(Math.max(0, planar - radius), verticalGap);
+        const planar = fixedMath.hypot(entity.x - x, entity.y - y);
+        const surfaceDistance = fixedMath.hypot(Math.max(0, planar - radius), verticalGap);
         return {
             surfaceDistance,
-            falloffDistance: Math.hypot(
+            falloffDistance: fixedMath.hypot(
                 isBuilding ? Math.max(0, planar - radius) : planar,
                 verticalGap,
             ),
@@ -123,7 +124,7 @@ class LaunchImpact {
     static deploymentOrigin(sim, p, x, y) {
         const dx = p.lockedAimX - p.launchX,
             dy = p.lockedAimY - p.launchY,
-            length = Math.hypot(dx, dy);
+            length = fixedMath.hypot(dx, dy);
         if (!length) return { x, y };
         const ux = dx / length,
             uy = dy / length;
@@ -154,7 +155,7 @@ class LaunchImpact {
                     outside = radius + 2 / FP;
                 back = Math.max(
                     back,
-                    along + Math.sqrt(along * along + outside * outside - offsetSquared),
+                    along + fixedMath.sqrt(along * along + outside * outside - offsetSquared),
                 );
             }
             if (!back) break;
@@ -181,7 +182,7 @@ class LaunchImpact {
             LaunchRules.grain(type).land === 'burst'
                 ? { x: p.lockedAimX - p.launchX, y: p.lockedAimY - p.launchY }
                 : null;
-        const line = direction && (Math.hypot(direction.x, direction.y) || 1);
+        const line = direction && (fixedMath.hypot(direction.x, direction.y) || 1);
         sim.launchDeployments.push({
             projectileId: p.id,
             side: p.side,
@@ -263,8 +264,8 @@ class LaunchImpact {
         }
         // A smaller squad is thrown proportionally less far so it lands about as dense as millet's.
         const across = grain.spreadAcross ?? 1,
-            spread = Math.sqrt(grain.count / LaunchImpactRules.burstSquad);
-        const radii = spots.map((spot) => Math.hypot(spot.x - group.x, spot.y - group.y)),
+            spread = fixedMath.sqrt(grain.count / LaunchImpactRules.burstSquad);
+        const radii = spots.map((spot) => fixedMath.hypot(spot.x - group.x, spot.y - group.y)),
             closest = Math.min(...radii),
             radiusSpan = Math.max(...radii) - closest;
         const body = this.shellKnockback(sim, group);
@@ -298,7 +299,7 @@ class LaunchImpact {
                     side = (dy * group.dirX - dx * group.dirY) * across;
                 dx = group.dirX * along - group.dirY * side;
                 dy = group.dirY * along + group.dirX * side;
-                stretch = Math.hypot(dx, dy) / radii[i];
+                stretch = fixedMath.hypot(dx, dy) / radii[i];
             }
             const radialSpeed =
                 LaunchImpactRules.deploymentSpeed *
@@ -308,7 +309,7 @@ class LaunchImpact {
                 (radiusSpan ? (radii[i] - closest) / radiusSpan : 0);
             const forward =
                 group.emergencyDropHeightFP == null ? (grain.forwardDeploySpeed ?? 0) : 0;
-            const radialLength = Math.hypot(dx, dy) || 1;
+            const radialLength = fixedMath.hypot(dx, dy) || 1;
             const vx =
                 (dx / radialLength) * radialSpeed + (group.dirX ?? 0) * forward * releaseScale;
             const vy =
@@ -321,7 +322,7 @@ class LaunchImpact {
                     kind: 'deploy',
                     dx: vx,
                     dy: vy,
-                    speed: Math.hypot(vx, vy),
+                    speed: fixedMath.hypot(vx, vy),
                     lift:
                         fallDamage == null && !grain.rollingDeployPct
                             ? LaunchImpactRules.deploymentLift * releaseScale
@@ -471,7 +472,7 @@ class LaunchImpact {
                         b.alive !== false &&
                         BuildingDefinition.isMainBase(b.type),
                 ) || { x: group.x, y: group.y - 1 };
-                const length = Math.hypot(enemy.x - group.x, enemy.y - group.y) || 1;
+                const length = fixedMath.hypot(enemy.x - group.x, enemy.y - group.y) || 1;
                 this.start(sim, u, {
                     kind: 'deploy',
                     dx: (enemy.x - group.x) / length,
@@ -511,10 +512,10 @@ class LaunchImpact {
         sim.launchDeployments.length = write;
     }
     static projectileHeight(state, p, x, y) {
-        const distance = Math.hypot(p.lockedAimX - p.launchX, p.lockedAimY - p.launchY) || 1;
+        const distance = fixedMath.hypot(p.lockedAimX - p.launchX, p.lockedAimY - p.launchY) || 1;
         const progress = Math.max(
             0,
-            Math.min(1, Math.hypot(x - p.launchX, y - p.launchY) / distance),
+            Math.min(1, fixedMath.hypot(x - p.launchX, y - p.launchY) / distance),
         );
         const atlas = WorldContext.forState(state).terrain.surfaces,
             ground =
@@ -557,7 +558,7 @@ class LaunchImpact {
                 return false;
         }
         const length2 = dx * dx + dy * dy,
-            reach = Math.sqrt(length2) / 2 + sim.maxBuildingRadius;
+            reach = fixedMath.sqrt(length2) / 2 + sim.maxBuildingRadius;
         const buildingCount = sim.nearbyBuildingIndices(
             (x + group.x) / 2,
             (y + group.y) / 2,
@@ -580,7 +581,10 @@ class LaunchImpact {
                       ),
                   )
                 : 0;
-            if (Math.hypot(group.x + dx * t - building.x, group.y + dy * t - building.y) <= radius)
+            if (
+                fixedMath.hypot(group.x + dx * t - building.x, group.y + dy * t - building.y) <=
+                radius
+            )
                 return false;
         }
         return true;
@@ -627,7 +631,7 @@ class LaunchImpact {
                 if (flightHeight < floorHeight - 1 / FP) {
                     // A cliff side is struck at the shot's height, never at the plateau top.
                     // Keep the release origin on the incoming free side of the discontinuity.
-                    const length = Math.hypot(dx, dy) || 1;
+                    const length = fixedMath.hypot(dx, dy) || 1;
                     x = Math.round((contactX - dx / length / FP) * FP) / FP;
                     y = Math.round((contactY - dy / length / FP) * FP) / FP;
                     const free = (px, py) => atlas.heightAt(px, py) < floorHeight - 1 / FP;
@@ -653,12 +657,14 @@ class LaunchImpact {
                                       )
                                     : 0;
                                 if (
-                                    Math.hypot(a.x + ex * t - contactX, a.y + ey * t - contactY) >
-                                        0.02 ||
+                                    fixedMath.hypot(
+                                        a.x + ex * t - contactX,
+                                        a.y + ey * t - contactY,
+                                    ) > 0.02 ||
                                     den === 0
                                 )
                                     continue;
-                                const len = Math.sqrt(den),
+                                const len = fixedMath.sqrt(den),
                                     sign = ey * dx - ex * dy > 0 ? -1 : 1,
                                     nx = (ey / len) * sign,
                                     ny = (-ex / len) * sign;
@@ -716,7 +722,7 @@ class LaunchImpact {
             if (a > 0.000001) {
                 const disc = b * b - a * c;
                 if (disc < 0) return;
-                const root = Math.sqrt(disc);
+                const root = fixedMath.sqrt(disc);
                 entry = Math.max(0, (-b - root) / a);
                 exit = Math.min(1, (-b + root) / a);
                 if (entry > exit) return;
@@ -728,15 +734,16 @@ class LaunchImpact {
             const heightAt = (t) => this.projectileHeight(sim, p, p.x + dx * t, p.y + dy * t);
             // Split the shared concave parabola at its apex. Each remaining interval is monotone,
             // so a slab entry can be found for an ascending OR descending shot without sampling gaps.
-            const distance = Math.hypot(p.lockedAimX - p.launchX, p.lockedAimY - p.launchY) || 1;
+            const distance =
+                fixedMath.hypot(p.lockedAimX - p.launchX, p.lockedAimY - p.launchY) || 1;
             const fromGround = sim.world.terrain.surfaces.heightAt(p.launchX, p.launchY),
                 toGround =
                     sim.world.terrain.surfaces.heightAt(p.lockedAimX, p.lockedAimY) +
                     LaunchRules.arrivalHeightOf(p);
             const arc = p.arcHeight,
                 startHeight = LaunchRules.startHeightOf(p),
-                q0 = Math.hypot(p.x - p.launchX, p.y - p.launchY) / distance;
-            const q1 = Math.hypot(toX - p.launchX, toY - p.launchY) / distance;
+                q0 = fixedMath.hypot(p.x - p.launchX, p.y - p.launchY) / distance;
+            const q1 = fixedMath.hypot(toX - p.launchX, toY - p.launchY) / distance;
             const peak =
                 (4 * arc - 2 * startHeight + toGround - fromGround) / (2 * (4 * arc - startHeight));
             const peakFraction = q1 > q0 ? (peak - q0) / (q1 - q0) : -1;
@@ -791,7 +798,7 @@ class LaunchImpact {
         const cx = (p.x + toX) / 2,
             cy = (p.y + toY) / 2,
             reach =
-                Math.sqrt(length2) / 2 +
+                fixedMath.sqrt(length2) / 2 +
                 sim.maxUnitRadius +
                 LaunchImpactRules.projectileRadius +
                 (sim.collisionMaxStepMovementFP || 0) / FP;
@@ -812,7 +819,9 @@ class LaunchImpact {
         const buildingCount = sim.nearbyBuildingIndices(
             cx,
             cy,
-            Math.sqrt(length2) / 2 + sim.maxBuildingRadius + LaunchImpactRules.projectileRadius,
+            fixedMath.sqrt(length2) / 2 +
+                sim.maxBuildingRadius +
+                LaunchImpactRules.projectileRadius,
             CONTACT_BUILDING_QUERY,
         );
         for (let k = 0; k < buildingCount; k++) {

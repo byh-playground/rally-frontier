@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // Seeded frontier map generation.
 import { GameRuleDefinition, GameRuleRuntime, RangeUtil } from '../core/game-rules.js';
 import { TerrainQuery } from './entities.js';
@@ -296,8 +297,8 @@ class FrontierTerrainLayout {
                     !banks.slice(i + 1).some((l) => polygonsOverlap(b.points, l.points)),
             );
         const bridgeClear = (terrain.bridges || []).every((b) => {
-            const ca = Math.cos(b.angle),
-                sa = Math.sin(b.angle),
+            const ca = fixedMath.cos(b.angle),
+                sa = fixedMath.sin(b.angle),
                 p = [
                     [-1, -1],
                     [1, -1],
@@ -380,7 +381,7 @@ class FrontierTerrainLayout {
             outerWidth = riverHalfWidth + riverBankWidth;
         // Caps extend along the tangent as well as across it. Reserve the maximum
         // possible cap extent before smoothing; paired contours are never clamped.
-        const startX = Math.max(0.075, (outerWidth * Math.hypot(1, 0.72) + 20) / w);
+        const startX = Math.max(0.075, (outerWidth * fixedMath.hypot(1, 0.72) + 20) / w);
         const templates = [
             [
                 [startX, 0.66],
@@ -573,7 +574,7 @@ class MapGeneration {
         };
         const axisX = guest.x - host.x,
             axisY = guest.y - host.y,
-            axisLen = Math.hypot(axisX, axisY) || 1;
+            axisLen = fixedMath.hypot(axisX, axisY) || 1;
         const ux = axisX / axisLen,
             uy = axisY / axisLen,
             nx = -uy,
@@ -717,8 +718,8 @@ class MapGeneration {
         const crossings = MapGeometry.laneRiverCrossings(desc.laneControlPoints, terrain);
         let bridgeLevelOverlap = false;
         for (const b of terrain.bridges || []) {
-            const ca = Math.cos(b.angle || 0),
-                sa = Math.sin(b.angle || 0),
+            const ca = fixedMath.cos(b.angle || 0),
+                sa = fixedMath.sin(b.angle || 0),
                 probes = [
                     [0, 0],
                     [b.halfLength, 0],
@@ -1003,9 +1004,9 @@ class MapGeneration {
         return eligible
             .slice(0, 2)
             .map((c, i) => {
-                const angle = Math.atan2(c.tangent.y, c.tangent.x),
-                    ca = Math.cos(-angle),
-                    sa = Math.sin(-angle);
+                const angle = fixedMath.atan2(c.tangent.y, c.tangent.x),
+                    ca = fixedMath.cos(-angle),
+                    sa = fixedMath.sin(-angle);
                 const project = (p) => {
                     const ox = p.x - c.x,
                         oy = p.y - c.y;
@@ -1028,15 +1029,15 @@ class MapGeneration {
                 // every bank polygon before fixing the actual level-0 bridge footprint.
                 const endcapsClear = (halfLength) =>
                     [-1, 1].every((sign) => {
-                        const ex = x + sign * halfLength * Math.cos(angle),
-                            ey = y + sign * halfLength * Math.sin(angle);
+                        const ex = x + sign * halfLength * fixedMath.cos(angle),
+                            ey = y + sign * halfLength * fixedMath.sin(angle);
                         const a = {
-                                x: ex - halfWidth * Math.sin(angle),
-                                y: ey + halfWidth * Math.cos(angle),
+                                x: ex - halfWidth * fixedMath.sin(angle),
+                                y: ey + halfWidth * fixedMath.cos(angle),
                             },
                             b = {
-                                x: ex + halfWidth * Math.sin(angle),
-                                y: ey - halfWidth * Math.cos(angle),
+                                x: ex + halfWidth * fixedMath.sin(angle),
+                                y: ey - halfWidth * fixedMath.cos(angle),
                             };
                         return banks.every(
                             (bank) =>
@@ -1052,7 +1053,7 @@ class MapGeneration {
                         );
                     });
                 let halfLength = Math.max(120, Math.ceil(bankSpan + bankOverhang));
-                const extent = Math.ceil(Math.hypot(ctx.width, ctx.height));
+                const extent = Math.ceil(fixedMath.hypot(ctx.width, ctx.height));
                 while (halfLength < extent && !endcapsClear(halfLength)) halfLength++;
                 return {
                     id: `bridge-${c.laneKey}-${i}`,
@@ -1069,8 +1070,8 @@ class MapGeneration {
                 };
             })
             .filter((b) => {
-                const ca = Math.cos(b.angle),
-                    sa = Math.sin(b.angle),
+                const ca = fixedMath.cos(b.angle),
+                    sa = fixedMath.sin(b.angle),
                     points = [
                         [-1, -1],
                         [1, -1],

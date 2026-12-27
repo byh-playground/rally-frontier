@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (HeroLandingStrike):
 // - 영웅 포탄(payload.landingStrike)은 일반 착탄 충격(impact·splash)이 없다. 그 대신 영웅이 포탄에서 나와 땅에 닿는
 //   순간(LaunchImpact.deploy) 한 번, 포탄이 닿은 자리에서 자기 범위 공격을 하고 자기 본진 쪽으로 빠진다.
@@ -24,12 +25,12 @@ export class HeroLandingStrike {
         const points = [{ x, y }],
             scatter = strike.scatter;
         if (!scatter) return points;
-        const start = Math.atan2(-dy, -dx);
+        const start = fixedMath.atan2(-dy, -dx);
         for (let i = 0; i < scatter.count; i++) {
             const angle = start + (i * 2 * Math.PI) / scatter.count;
             points.push({
-                x: Math.round((x + Math.cos(angle) * scatter.ring) * FP) / FP,
-                y: Math.round((y + Math.sin(angle) * scatter.ring) * FP) / FP,
+                x: Math.round((x + fixedMath.cos(angle) * scatter.ring) * FP) / FP,
+                y: Math.round((y + fixedMath.sin(angle) * scatter.ring) * FP) / FP,
             });
         }
         return points;
@@ -42,7 +43,7 @@ export class HeroLandingStrike {
         );
         const dx = base ? base.x - x : 0,
             dy = base ? base.y - y : side === 0 ? 1 : -1,
-            length = Math.hypot(dx, dy) || 1;
+            length = fixedMath.hypot(dx, dy) || 1;
         return { dx: dx / length, dy: dy / length };
     }
 

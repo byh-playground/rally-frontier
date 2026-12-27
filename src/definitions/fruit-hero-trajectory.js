@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // The warning, collision and sprite all sample the same world-space path.
 export function fruitProjectilePosition(shot, tick) {
     const returning = shot.turnTick !== null && tick > shot.turnTick;
@@ -8,7 +9,7 @@ export function fruitProjectilePosition(shot, tick) {
     const t = Math.max(0, Math.min(1, (tick - firstTick) / (lastTick - firstTick)));
     const dx = end.x - start.x;
     const dy = end.y - start.y;
-    const distance = Math.hypot(dx, dy) || 1;
+    const distance = fixedMath.hypot(dx, dy) || 1;
     const arc = 4 * t * (1 - t);
     const lateral = (arc * shot.curve) / distance;
     return {

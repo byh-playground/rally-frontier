@@ -4,6 +4,7 @@ import {
     GAMEKIT_BUNDLE_FILE,
     GAMEKIT_SESSION_BUNDLE_FILE,
     SESSION_MODULE_NAMES,
+    BROWSER_MODULE_NAMES,
     decodeGamekitBundle,
     moduleFiles as gamekitModuleFiles,
     validateLock,
@@ -138,9 +139,8 @@ try {
     });
     RALLY_NETCODE_URL = 'gamekit:' + gamekitSource.distCommit;
     // Import only immutable official ESM bytes from the pinned dist; keep source files unchanged.
-    const moduleFiles = Object.entries(gamekitModuleFiles).filter(
-        ([name]) =>
-            name !== 'simulationWorker' && (!SIM_WORKER || SESSION_MODULE_NAMES.includes(name)),
+    const moduleFiles = Object.entries(gamekitModuleFiles).filter(([name]) =>
+        (SIM_WORKER ? SESSION_MODULE_NAMES : BROWSER_MODULE_NAMES).includes(name),
     );
     const base = (sdkBase = gamekitReleaseBase(gamekitSource));
     const bundleUrl = base + (SIM_WORKER ? GAMEKIT_SESSION_BUNDLE_FILE : GAMEKIT_BUNDLE_FILE);
@@ -242,6 +242,7 @@ try {
     );
     globalThis.RallyGamekit = RallyGamekit;
     const requiredGameKit = ['PresentationEventQueue', 'angleDelta'];
+    if (!SIM_WORKER) requiredGameKit.push('GameReplayRecorder');
     if (!SIM_WORKER)
         requiredGameKit.push(
             'PresentationRuntime',

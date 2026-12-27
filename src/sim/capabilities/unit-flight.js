@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (index.html Development Contract에서 이 능력으로 옮긴 규칙):
 // - 나는 병종(Unit Definition `flight`)은 투입 뒤 한 번만 난다. 땅에 떨어진 투입 넉백이 끝나면 떠올라 지상 유닛이
 //   걸어갈 목표(교전 목표, 없으면 집결 지점)로 맵 안에서 곧장 날아간다. 벽·절벽·건물·유닛에 막히지 않는다.
@@ -160,7 +161,7 @@ class UnitFlight {
         const radius = sim.unitRadius(unit),
             dx = Math.min(sim.world.width - radius, Math.max(radius, tx)) - unit.x,
             dy = Math.min(sim.world.height - radius, Math.max(radius, ty)) - unit.y,
-            distance = Math.hypot(dx, dy),
+            distance = fixedMath.hypot(dx, dy),
             step = speed / sim.tps,
             t = distance <= step ? 1 : step / distance;
         SPOT.x = unit.x + dx * t;

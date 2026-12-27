@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 import { FP } from '../../core/config.js';
 import { SimulationTiming } from '../../core/simulation-timing.js';
 import { BuildingDefinition } from '../../definitions/buildings.js';
@@ -134,7 +135,8 @@ export class FruitHeroAttack {
                   target,
                   Math.max(
                       definition.range,
-                      Math.hypot(target.x - unit.x, target.y - unit.y) + spec.passiveFollowThrough,
+                      fixedMath.hypot(target.x - unit.x, target.y - unit.y) +
+                          spec.passiveFollowThrough,
                   ),
               )
             : worldPoint(sim, target, isBuilding);
@@ -161,9 +163,9 @@ export class FruitHeroAttack {
                 }),
             );
         if (proc && spec.lob) {
-            const heading = Math.atan2(target.y - unit.y, target.x - unit.x);
-            const dx = Math.cos(heading) * spec.lob.radius;
-            const dy = Math.sin(heading) * spec.lob.radius;
+            const heading = fixedMath.atan2(target.y - unit.y, target.x - unit.x);
+            const dx = fixedMath.cos(heading) * spec.lob.radius;
+            const dy = fixedMath.sin(heading) * spec.lob.radius;
             for (const offset of [-1, 0, 1]) {
                 const impact = impactPoint(sim, target.x + dx * offset, target.y + dy * offset);
                 fruit.projectiles.push(
@@ -309,10 +311,10 @@ export class FruitHeroAttack {
     static boomerangTurnPoint(sim, unit, target, reach) {
         const dx = target.x - unit.x;
         const dy = target.y - unit.y;
-        const distance = Math.hypot(dx, dy);
+        const distance = fixedMath.hypot(dx, dy);
         const angle = (HashUtil.hash(unit.id + '|' + target.id) % 8) * (Math.PI / 4);
-        const ux = distance ? dx / distance : Math.cos(angle);
-        const uy = distance ? dy / distance : Math.sin(angle);
+        const ux = distance ? dx / distance : fixedMath.cos(angle);
+        const uy = distance ? dy / distance : fixedMath.sin(angle);
         const { width, height, terrain } = sim.world;
         const limitX = ux > 0 ? (width - unit.x) / ux : ux < 0 ? -unit.x / ux : Infinity;
         const limitY = uy > 0 ? (height - unit.y) / uy : uy < 0 ? -unit.y / uy : Infinity;
@@ -432,7 +434,7 @@ export class FruitHeroAttack {
     static sweep(sim, unit, shot, from, to, returning, damage) {
         const hits = returning ? shot.backHitIds : shot.outHitIds;
         const contacts = [];
-        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        const length = fixedMath.hypot(to.x - from.x, to.y - from.y);
         const radius = shot.radius + sim.maxUnitRadius + sim.collisionMaxStepMovementFP / FP;
         const found = sim.nearbyUnits(from.x, from.y, length + radius, 1 - unit.side, SWEEP_QUERY);
         for (let k = 0; k < found; k++) {
@@ -444,7 +446,7 @@ export class FruitHeroAttack {
             contacts.push({
                 target,
                 point,
-                distance: Math.hypot(point.x - from.x, point.y - from.y),
+                distance: fixedMath.hypot(point.x - from.x, point.y - from.y),
             });
         }
         contacts.sort((a, b) => a.distance - b.distance || (a.target.id < b.target.id ? -1 : 1));

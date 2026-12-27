@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 import {
     halfTurn,
     neutralCapturePoint,
@@ -20,8 +21,8 @@ export function kingsHillMapLayout() {
     const hill = Array.from({ length: 8 }, (_, k) => {
         const angle = ((22.5 + 45 * k) * Math.PI) / 180;
         return {
-            x: Math.round(center.x + 560 * Math.cos(angle)),
-            y: Math.round(center.y + 560 * Math.sin(angle)),
+            x: Math.round(center.x + 560 * fixedMath.cos(angle)),
+            y: Math.round(center.y + 560 * fixedMath.sin(angle)),
         };
     });
     // Edge k faces 45·(k+1)°: 1 south and 3 west face the host, 5 north and 7 east the guest.

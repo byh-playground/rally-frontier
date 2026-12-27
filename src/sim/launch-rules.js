@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // Cannon launch rules: income, wallet and grain data.
 import { RangeUtil } from '../core/game-rules.js';
 import { BuildingDefinition } from '../definitions/buildings.js';
@@ -48,7 +49,7 @@ class LaunchRules {
         let distance = this.captureHoldRadius;
         for (const point of points) {
             if (point.owner != null || !point.enabled) continue;
-            const candidate = Math.hypot(point.x - x, point.y - y);
+            const candidate = fixedMath.hypot(point.x - x, point.y - y);
             if (candidate < distance) {
                 closest = point.id;
                 distance = candidate;
@@ -282,7 +283,7 @@ class LaunchRules {
             horizontal = Math.round(speed * spec.horizontalPct) / 100,
             start = LaunchImpactRules.projectileRadius + 2,
             gravity = LaunchImpactRules.gravity;
-        const seconds = (upward + Math.sqrt(upward ** 2 + 2 * gravity * start)) / gravity;
+        const seconds = (upward + fixedMath.sqrt(upward ** 2 + 2 * gravity * start)) / gravity;
         return {
             distance: horizontal * seconds,
             speed: horizontal,
@@ -293,7 +294,7 @@ class LaunchRules {
     static bouncePreview(type, aim, cannon, world, shots) {
         const dx = aim.x - cannon.x,
             dy = aim.y - cannon.y,
-            length = Math.hypot(dx, dy) || 1,
+            length = fixedMath.hypot(dx, dy) || 1,
             ux = dx / length,
             uy = dy / length,
             muzzle = this.muzzleReach(cannon);
@@ -311,7 +312,7 @@ class LaunchRules {
             if (stopped) return { x: last.x, y: last.y, ...shot };
             const legX = target.x - x,
                 legY = target.y - y,
-                distance = Math.hypot(legX, legY) || 1,
+                distance = fixedMath.hypot(legX, legY) || 1,
                 progress = LaunchImpactRules.groundContactProgress(arcHeight, startHeight);
             x += legX * progress;
             y += legY * progress;
@@ -335,8 +336,8 @@ class LaunchRules {
                     nextY = y + (legY / distance) * leg.distance;
                 target = this.boundedPoint(nextX, nextY, world);
                 stopped =
-                    Math.hypot(target.x - nextX, target.y - nextY) > 1 ||
-                    Math.hypot(target.x - x, target.y - y) < 2;
+                    fixedMath.hypot(target.x - nextX, target.y - nextY) > 1 ||
+                    fixedMath.hypot(target.x - x, target.y - y) < 2;
                 speed = leg.speed;
                 startHeight = leg.startHeight;
                 arcHeight = leg.height;
@@ -387,7 +388,7 @@ class LaunchRules {
             n = shots.length,
             dx = aim.x - cannon.x,
             dy = aim.y - cannon.y,
-            len = Math.hypot(dx, dy);
+            len = fixedMath.hypot(dx, dy);
         if (n === 1 || len === 0) return shots.map((shot) => ({ x: aim.x, y: aim.y, ...shot }));
         if (fire.mode === 'bounce') return this.bouncePreview(type, aim, cannon, world, shots);
         const ux = dx / len,
@@ -403,7 +404,7 @@ class LaunchRules {
         // The greatest root puts every shell at least len away and one exactly len away.
         const roots = offsets
             .filter(({ lateral }) => Math.abs(lateral) <= len)
-            .map(({ forward, lateral }) => Math.sqrt(len * len - lateral * lateral) - forward);
+            .map(({ forward, lateral }) => fixedMath.sqrt(len * len - lateral * lateral) - forward);
         const along = roots.length ? Math.max(...roots) : len;
         return shots.map((shot, i) => {
             const { forward, lateral } = offsets[i];
@@ -490,11 +491,11 @@ class LaunchRules {
     static target(cannon, x, y, holdMs, world, fallback, type, level = 0) {
         let dx = x - cannon.x,
             dy = y - cannon.y,
-            len = Math.hypot(dx, dy);
+            len = fixedMath.hypot(dx, dy);
         if (len < 1) {
             dx = fallback.x - cannon.x;
             dy = fallback.y - cannon.y;
-            len = Math.hypot(dx, dy) || 1;
+            len = fixedMath.hypot(dx, dy) || 1;
         }
         const reach = this.reach(holdMs, type, level);
         return {

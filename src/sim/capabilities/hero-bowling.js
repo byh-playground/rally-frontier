@@ -1,3 +1,4 @@
+import { fixedMath } from '../../core/simulation-math.js';
 // Contract (HeroBowling):
 // - 영웅 정의의 `bowlingAttack { ball, every, windupMs, swingMs, followMs, holdMs }`는 근접 평타를 치고 every번째 평타 자리에
 //   볼링공(BowlingBall)을 던지는 영웅이다. 평타를 칠 때마다 게이지(`heroBowl.gauge`)가 한 칸 차고, every-1칸이면 다음
@@ -80,7 +81,7 @@ export class HeroBowling {
         if (state.gauge >= full) {
             const dx = target.x - unit.x,
                 dy = target.y - unit.y,
-                length = Math.sqrt(dx * dx + dy * dy) || 1,
+                length = fixedMath.sqrt(dx * dx + dy * dy) || 1,
                 delivery = {
                     ball: spec.ball,
                     chain: 0,
@@ -342,7 +343,7 @@ export class HeroBowling {
         if (ball.mode !== 'rest') return;
         const dx = ball.x - unit.x,
             dy = ball.y - unit.y,
-            distance = Math.sqrt(dx * dx + dy * dy);
+            distance = fixedMath.sqrt(dx * dx + dy * dy);
         if (ball.chain >= spec.chain) {
             state.ballId = null;
             return;
@@ -423,7 +424,7 @@ export class HeroBowling {
         const reach = this.pickupDistance(sim, unit, ball),
             bx = ball.x - unit.x,
             by = ball.y - unit.y,
-            distance = Math.sqrt(bx * bx + by * by);
+            distance = fixedMath.sqrt(bx * bx + by * by);
         if (distance <= reach) {
             this.pickup(sim, unit, state, action, ball, spec);
             return;
@@ -442,7 +443,7 @@ export class HeroBowling {
         const { dx, dy, step, travel } = dash;
         action.dx = dx;
         action.dy = dy;
-        const left = Math.sqrt((ball.x - unit.x) ** 2 + (ball.y - unit.y) ** 2);
+        const left = fixedMath.sqrt((ball.x - unit.x) ** 2 + (ball.y - unit.y) ** 2);
         if (left <= reach) this.pickup(sim, unit, state, action, ball, spec);
         else if (travel < Math.min(STUCK, step)) this.giveUp(state);
     }
@@ -451,7 +452,7 @@ export class HeroBowling {
         const balls = sim.bowling.balls,
             dx = ball.x - unit.x,
             dy = ball.y - unit.y,
-            length = Math.sqrt(dx * dx + dy * dy) || 1;
+            length = fixedMath.sqrt(dx * dx + dy * dy) || 1;
         balls.splice(balls.indexOf(ball), 1);
         state.ballId = null;
         action.dx = dx / length;

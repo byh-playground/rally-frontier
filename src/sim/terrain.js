@@ -1,3 +1,4 @@
+import { fixedMath } from '../core/simulation-math.js';
 // Terrain geometry, battlefield projection and the terrain surface atlas.
 import { RangeUtil } from '../core/game-rules.js';
 import { MapGeometry } from './map-geometry.js';
@@ -301,7 +302,7 @@ class TerrainSurfaceAtlas {
             segments = 3;
         const add = (q) => {
             const last = out[out.length - 1];
-            if (!last || Math.hypot(last.x - q.x, last.y - q.y) > 0.01) out.push(q);
+            if (!last || fixedMath.hypot(last.x - q.x, last.y - q.y) > 0.01) out.push(q);
         };
         for (let i = 0; i < n; i++) {
             const prev = src[(i + n - 1) % n],
@@ -315,8 +316,8 @@ class TerrainSurfaceAtlas {
                 ay = prev.y - p.y,
                 bx = next.x - p.x,
                 by = next.y - p.y,
-                la = Math.hypot(ax, ay),
-                lb = Math.hypot(bx, by);
+                la = fixedMath.hypot(ax, ay),
+                lb = fixedMath.hypot(bx, by);
             if (la < 1 || lb < 1) {
                 add({ ...p });
                 continue;
@@ -345,7 +346,8 @@ class TerrainSurfaceAtlas {
         }
         if (
             out.length > 2 &&
-            Math.hypot(out[0].x - out[out.length - 1].x, out[0].y - out[out.length - 1].y) < 0.01
+            fixedMath.hypot(out[0].x - out[out.length - 1].x, out[0].y - out[out.length - 1].y) <
+                0.01
         )
             out.pop();
         return out;
@@ -354,7 +356,7 @@ class TerrainSurfaceAtlas {
     static wall(a, b, id) {
         const dx = b.x - a.x,
             dy = b.y - a.y,
-            len = Math.hypot(dx, dy);
+            len = fixedMath.hypot(dx, dy);
         if (len < 0.01) return null;
         const x = (-dy / len) * 2,
             y = (dx / len) * 2;
@@ -630,7 +632,7 @@ class TerrainSurfaceAtlas {
                                     length;
                                 if (t <= 0 || t >= 1) continue;
                                 if (
-                                    Math.hypot(
+                                    fixedMath.hypot(
                                         v.x - start.x - dx * t,
                                         v.y - start.y - dy * t,
                                         v.z - start.z - dz * t,
@@ -708,8 +710,8 @@ class TerrainSurfaceAtlas {
         this.faces = [];
         this.seams = [];
         this.bridges = (map?.terrain?.bridges || []).map((b, i) => {
-            const ca = Math.cos(b.angle || 0),
-                sa = Math.sin(b.angle || 0),
+            const ca = fixedMath.cos(b.angle || 0),
+                sa = fixedMath.sin(b.angle || 0),
                 points = [
                     [-1, -1],
                     [1, -1],
@@ -904,7 +906,7 @@ class TerrainSurfaceAtlas {
                         hiB = raised ? ib : b,
                         dx = (hiA.x + hiB.x - loA.x - loB.x) / 2,
                         dy = (hiA.y + hiB.y - loA.y - loB.y) / 2,
-                        run = Math.hypot(dx, dy);
+                        run = fixedMath.hypot(dx, dy);
                     const ramp = assignBounds({
                         id: layer.id + ':bank:' + i,
                         bank: true,
@@ -947,7 +949,7 @@ class TerrainSurfaceAtlas {
                     b = layer.points[(edge + 1) % layer.points.length],
                     dx = b.x - a.x,
                     dy = b.y - a.y,
-                    len = Math.hypot(dx, dy),
+                    len = fixedMath.hypot(dx, dy),
                     nx = (-dy / len) * sign,
                     ny = (dx / len) * sign;
                 layer.topPoints.push(a);
@@ -1122,7 +1124,7 @@ class TerrainSurfaceAtlas {
                     b = bridge.points[(edge + 1) % 4],
                     dx = b.x - a.x,
                     dy = b.y - a.y,
-                    len = Math.hypot(dx, dy),
+                    len = fixedMath.hypot(dx, dy),
                     outX = dy / len,
                     outY = -dx / len,
                     cuts = TerrainSurfaceAtlas.segmentCuts(a.x, a.y, b.x, b.y, terrainPolygons);
@@ -1362,7 +1364,7 @@ class TerrainSurfaceAtlas {
                 if (special?.kind === 'seam') continue;
                 const dx = b.x - a.x,
                     dy = b.y - a.y,
-                    len = Math.hypot(dx, dy);
+                    len = fixedMath.hypot(dx, dy);
                 if (len < 0.01) continue;
                 let lowA,
                     lowB,
