@@ -47,7 +47,7 @@ class ForwardCannon {
         // A potato fired to stand up as another cannon (the blight's black one) carries its name.
         const building = unit.rootsAs ?? spec.building,
             definition = BuildingDefinition.get(building);
-        unit.alive = false;
+        unit.completeRooting();
         const cannon = sim.addBuilding(
             new Building({
                 id: building + '-' + ++sim.seq,

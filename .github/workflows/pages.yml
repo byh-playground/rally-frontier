@@ -40,7 +40,7 @@ jobs:
               run: npm run build
             - name: Verify native ESM cold start in Chrome
               if: github.event_name == 'pull_request'
-              run: node --test scripts/browser-cold-start.cjs
+              run: node --test scripts/browser-cold-start.cjs scripts/unit-health-combat.test.mjs
     prepare:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         needs: verify

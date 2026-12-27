@@ -303,7 +303,7 @@ export class BlightField {
                 continue;
             }
             if (unit.hp < unit.maxHp && BlightField.shelters(sim, unit))
-                unit.hp = Math.min(unit.maxHp, unit.hp + BlightField.regen(unit.maxHp, pulse));
+                unit.recoverHealth(BlightField.regen(unit.maxHp, pulse));
         }
         const count = HURT.count;
         if (!count) return;

@@ -212,7 +212,7 @@ class LaunchImpact {
             Math.min(1, (dropHeight - safeHeight) / (maxDamageHeight - safeHeight)),
         );
         const damage = Math.floor(unit.hp * progress * maxDamageRatio);
-        unit.hp -= damage;
+        unit.loseHealth(damage);
         return damage;
     }
     // A burst landing (land 'burst'): reserve every spot packed around the impact before creating any
@@ -435,7 +435,7 @@ class LaunchImpact {
             if (group.passengerHp == null)
                 UnitResultStats.add(sim.unitResultStats, group.side, group.type, 'deployed');
             else {
-                u.hp = group.passengerHp;
+                u.restorePassengerHealth(group.passengerHp);
                 // How the soldier flew decides when it picks a cannon again.
                 CannonRider.land(sim, u, UnitDefinition.get(u.type).cannonRider, group.ride);
             }

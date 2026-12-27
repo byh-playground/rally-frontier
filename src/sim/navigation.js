@@ -557,8 +557,7 @@ class UnitMotion {
         if (u.heroRoll) HeroRollAttack.cancel(u);
         if (!UnitMotion.isGrounded(u)) {
             u.combat.cancelWindup();
-            u.combat.attackArcTargetId = null;
-            u.combat.attackArcUntilTick = 0;
+            u.combat.clearAttackArc();
         }
     }
     integrateImpulse(u) {

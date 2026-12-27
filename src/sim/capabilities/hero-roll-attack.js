@@ -54,8 +54,7 @@ export class HeroRollAttack {
         this.start(sim, unit, 'siege', dx, dy, spec.distance);
         unit.heroRoll.phase = 'hop';
         unit.heroRoll.phaseEndTick = sim.tick + sim.time.ceilTicks(spec.hopMs);
-        unit.combat.attackArcTargetId = null;
-        unit.combat.attackArcUntilTick = 0;
+        unit.combat.clearAttackArc();
     }
 
     // A roll with no hop, straight along (dx, dy) for `length` (the landing strike's retreat).
@@ -80,7 +79,7 @@ export class HeroRollAttack {
         };
         unit.combat.cancelWindup();
         unit.constructionWork = null;
-        unit.target = null;
+        unit.clearCombatTarget();
     }
 
     // What the rolling body is in this roll: its speed, hit radius, unit damage and building damage (0: none).

@@ -157,9 +157,7 @@ export class HeroGrowth {
         growth.level = level;
         // The full health rises to the new level's and the current health by the same amount.
         const maxHp = this.maxHp(hero.type, level),
-            hpGain = maxHp - hero.maxHp;
-        hero.hp += hpGain;
-        hero.maxHp = maxHp;
+            hpGain = hero.increaseHealthCapacity(maxHp);
         sim.events.push({
             type: 'heroLevelUp',
             side: hero.side,

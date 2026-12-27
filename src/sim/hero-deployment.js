@@ -229,8 +229,10 @@ export class HeroDeployment {
         const hero = sim.heroes[side][type];
         if (!hero || hero.sortieId !== group.projectileId || unit.type !== type) return false;
         // The body comes out with its level's full health (HeroGrowth.maxHp) and the health it kept.
-        unit.maxHp = HeroGrowth.slotMaxHp(sim, side, type);
-        unit.hp = this.reserveHp(sim, side, type);
+        unit.restoreHeroLandingHealth(
+            HeroGrowth.slotMaxHp(sim, side, type),
+            this.reserveHp(sim, side, type),
+        );
         sim.heroRecovery[side][type] = null;
         hero.unitId = unit.id;
         // The growth record goes with the hero onto the field.
@@ -335,7 +337,7 @@ export class HeroDeployment {
         }
         unit.combat.cancelWindup();
         unit.constructionWork = null;
-        unit.target = null;
+        unit.clearCombatTarget();
         if (
             !UnitMotion.isGrounded(unit) ||
             (unit.impactMotion && sim.tick < unit.impactMotion.recoverUntilTick)
@@ -425,9 +427,7 @@ export class HeroDeployment {
         sim.heroGrowth[side][type] = unit.heroGrowth;
         this.endSortie(unit);
         this.dock(sim, side, type, unit.hp);
-        unit.alive = false;
-        unit.hp = 0;
-        unit.impactMotion = null;
+        unit.retireForTransport();
         sim.syncUnitSpatial(unit);
         sim.events.push({
             type: 'heroRecovered',

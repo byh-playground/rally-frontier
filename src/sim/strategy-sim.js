@@ -1186,9 +1186,9 @@ class StrategySim {
             throw new Error(`편을 바꿀 수 없는 병종입니다: ${u.type}`);
         // The attack it was making: the wind-up, a locked burst, a running spin, breath or chain, a charge,
         // a leap (pending or in the air: the body flies on, the landing is no attack).
-        u.target = null;
+        u.clearCombatTarget();
         u.combat.cancelWindup();
-        delete u.combat.burstAttack;
+        u.combat.clearBurst();
         if (d.spinAttack) UnitSpinAttack.cancel(this, u);
         if (d.burstAttack) UnitBurstAttack.cancel(this, u, d);
         if (d.breathAttack) UnitBreathAttack.stop(this, u, d);
@@ -1258,17 +1258,11 @@ class StrategySim {
     }
 
     tickAttackTimers(u) {
-        u.combat.lastTimerTick = this.tick;
-        if (u.hitFlash > 0) u.hitFlash--;
-        if (u.attackFlash > 0) u.attackFlash--;
+        u.advanceAttackTimers(this.tick);
     }
     startAttackWindup(u, target, targetKind, d) {
         if (!u || !target) return false;
-        u.combat.attackWindupStartedAt = this.tick;
-        u.combat.attackWindupUntil = this.tick + this.attackWindupTicksFor(d);
-        u.combat.attackWindupTargetId = target.id;
-        u.combat.attackWindupTargetKind = targetKind;
-        u.target = target.id;
+        u.beginAttackWindup(this.tick, this.attackWindupTicksFor(d), target.id, targetKind);
         return true;
     }
     attackWindupTarget(u) {
@@ -1289,7 +1283,7 @@ class StrategySim {
         if ((u.combat.attackWindupUntil || 0) > 0) {
             if (!this.tickAttackWindup(u)) return false;
             u.combat.cancelWindup();
-            u.target = target.id;
+            u.selectCombatTarget(target.id);
             return true;
         }
         if (this.attackCoolingDown(u, d)) return false;
@@ -1336,13 +1330,15 @@ class StrategySim {
             effectiveMs,
             u.combat.attackCooldownPhase || 0,
         );
-        u.combat.attackCooldownPhase = scheduled.carry;
         const windupTicks = d.attackIntervalMs == null ? 0 : this.attackWindupTicksFor(d);
-        u.combat.cooldownUntil = this.tick + Math.max(1, scheduled.ticks - windupTicks);
-        u.combat.moveRecoveryUntil = this.tick + this.attackMoveRecoveryDurationTicks(u, d);
-        if (d.rollAttack || d.fruitAttack || d.rapidHitscan || d.bowlingAttack)
-            u.combat.basicAttackTick = this.tick;
-        u.attackFlash = 1;
+        u.combat.commitAttackTiming(
+            this.tick,
+            scheduled,
+            windupTicks,
+            this.attackMoveRecoveryDurationTicks(u, d),
+            d.rollAttack || d.fruitAttack || d.rapidHitscan || d.bowlingAttack,
+        );
+        u.attackPerformed();
     }
 
     pointClearForUnit(type, x, y, ignoreBuildingId = null, reserved = []) {
@@ -2092,10 +2088,7 @@ class StrategySim {
         if (!target || target.alive === false) return null;
 
         if (UnitDefinition.get(target.type)?.spinAttack) UnitSpinAttack.cancel(this, target);
-        target.hp = 0;
-        target.alive = false;
-        target.constructionWork = null;
-        delete target.harvestJob;
+        target.markDefeated();
         UnitFlight.onDeath(this, target);
         HeroDeployment.unitDied(this, target);
         if ((sourceSide === 0 || sourceSide === 1) && target.side === 1 - sourceSide)
@@ -2248,7 +2241,8 @@ class StrategySim {
         dmg += plumBonus;
 
         const hpBefore = Math.max(0, target.hp || 0);
-        target.hp -= dmg;
+        if (isBuilding) target.hp -= dmg;
+        else target.loseHealth(dmg);
         const dealt = Math.min(hpBefore, dmg);
         if ((sourceSide === 0 || sourceSide === 1) && target.side === 1 - sourceSide)
             UnitResultStats.add(
@@ -2264,8 +2258,7 @@ class StrategySim {
         if (!isBuilding && target.campaignUpgrade)
             UpgradeShellShards.onDamaged(this, target, dealt);
         if (!isBuilding) {
-            target.hitFlash = 4;
-            target.combat.recordImpact(this, 4);
+            target.hitReceived(this);
             if (dealt > 0 && target.hp > 0 && !options?.ambient && target.harvestJob)
                 OutpostHarvest.onDamaged(this, target, sourceSide, sourceEntityId);
             const work = target.constructionWork;
@@ -2640,7 +2633,7 @@ class StrategySim {
         if (this.blightBoss && BlightBoss.leaves(this, u)) {
             UnitSpinAttack.cancel(this, u);
             u.combat.cancelWindup();
-            u.target = null;
+            u.clearCombatTarget();
             const place = this.rules.campaign.boss;
             if (UnitMotion.isGrounded(u))
                 this.moveToward(
@@ -2728,7 +2721,7 @@ class StrategySim {
         }
         if (targetKind === 'projectile') {
             u.combat.cancelWindup();
-            u.target = null;
+            u.clearCombatTarget();
         }
 
         if (activeSite || harvesting) {
@@ -2783,7 +2776,7 @@ class StrategySim {
             const air = UnitChainAttack.airTarget(this, u, d, vision[u.side]);
             if (air) {
                 u.constructionWork = null;
-                u.target = air.id;
+                u.selectCombatTarget(air.id);
                 return UnitChainAttack.update(this, u, air, false, d, vision[u.side]);
             }
         }
@@ -2799,7 +2792,7 @@ class StrategySim {
         if (!found) {
             u.combat.cancelWindup();
             if (d.contactMelee) ContactMelee.cancelCharge(u);
-            u.target = null;
+            u.clearCombatTarget();
             // A running breath (a sustained attack) burns out its time where it stands, aim held.
             if (d.breathAttack && UnitBreathAttack.burning(this, u))
                 return UnitBreathAttack.burn(this, u, d);
@@ -2813,7 +2806,7 @@ class StrategySim {
 
         if (!activeSite) u.constructionWork = null;
         const t = found.entity;
-        u.target = t.id;
+        u.selectCombatTarget(t.id);
         // Authoritative second gate: a target picked earlier this tick must still be attackable and visible.
         if (
             !found.isBuilding &&
@@ -2823,7 +2816,7 @@ class StrategySim {
         ) {
             u.combat.cancelWindup();
             if (d.contactMelee) ContactMelee.cancelCharge(u);
-            u.target = null;
+            u.clearCombatTarget();
             if (d.breathAttack && UnitBreathAttack.burning(this, u))
                 return UnitBreathAttack.burn(this, u, d);
             if (!activeSite && OutpostHarvest.work(this, u, moveSpeed, pendingHarvestDeliveries))

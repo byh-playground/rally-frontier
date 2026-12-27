@@ -424,10 +424,10 @@ export class BlightBoss {
             state.subduedTick = sim.tick;
             return false;
         }
-        unit.hp = 0;
+        unit.subdueHealth();
         if (state.subduedTick !== null) return true;
         state.subduedTick = sim.tick;
-        unit.target = null;
+        unit.clearCombatTarget();
         unit.combat.cancelWindup();
         if (UnitDefinition.get(unit.type).spinAttack) UnitSpinAttack.cancel(sim, unit);
         HeroDeployment.stopAbilities(unit);

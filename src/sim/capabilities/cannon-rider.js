@@ -355,7 +355,7 @@ class CannonRider {
         };
         unit.combat.cancelWindup();
         unit.constructionWork = null;
-        unit.target = null;
+        unit.clearCombatTarget();
     }
 
     static launch(sim, unit, cannon, spec) {
@@ -392,9 +392,7 @@ class CannonRider {
         const memo = IN_FLIGHT.get(sim);
         if (ride.flight === 'enemy' && memo?.tick === sim.tick) memo.ids.add(cannon.id);
         // The soldier is now the shell's passenger; it lands as a new soldier with the same health.
-        unit.alive = false;
-        unit.hp = 0;
-        unit.impactMotion = null;
+        unit.retireForTransport();
         sim.syncUnitSpatial(unit);
     }
 
@@ -408,7 +406,7 @@ class CannonRider {
                 return false;
             }
             unit.combat.cancelWindup();
-            unit.target = null;
+            unit.clearCombatTarget();
             if (ride.phase === 'wait') {
                 // Aim again after the preceding enemy shot has struck or been intercepted.
                 if (!this.shellInFlight(sim, cannon))
@@ -449,7 +447,7 @@ class CannonRider {
     static walk(sim, unit, spec, cannon, sources) {
         unit.combat.cancelWindup();
         unit.constructionWork = null;
-        unit.target = null;
+        unit.clearCombatTarget();
         if (
             !UnitMotion.isGrounded(unit) ||
             (unit.impactMotion && sim.tick < unit.impactMotion.recoverUntilTick)

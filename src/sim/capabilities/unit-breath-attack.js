@@ -179,7 +179,7 @@ class UnitBreathAttack {
             buildingDamage =
                 Math.floor((pulse + 1) * d.atk * spec.buildingDamageScale) -
                 Math.floor(pulse * d.atk * spec.buildingDamageScale);
-        unit.attackFlash = 1;
+        unit.attackPerformed();
         const event = {
             type: 'breathPulse',
             side: unit.side,

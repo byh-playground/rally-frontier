@@ -121,7 +121,7 @@ class UnitFlight {
             return true;
         }
         const found = this.target(sim, unit, vision);
-        unit.target = found ? found.entity.id : null;
+        unit.selectCombatTarget(found ? found.entity.id : null);
         if (found && sim.combatTargetInAttackRange(unit, found)) {
             this.alight(sim, unit);
             return true;
