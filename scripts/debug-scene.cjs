@@ -1,5 +1,5 @@
 // Opens one debug scene address (src/debug-scenes.js) in headless Chromium and prints its state as JSON.
-// A tool, not a test: it never passes or fails a result. See AGENTS.md "디버그 장면".
+// A tool, not a test: it never passes or fails a result. See DEBUG-SCENES.md.
 //
 //   node scripts/debug-scene.cjs "<query>" [--ticks N] [--capture out.png] [--compare <checkout>] [--repeat N] [--gpu]
 //
