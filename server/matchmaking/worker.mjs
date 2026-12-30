@@ -1,4 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
+import { createCloudflareGroupMatchmakingAdapter } from '../../.cache/matchmaking/group-game-server-cloudflare.mjs';
+import { GROUP_PATH, GROUP_ORIGIN, GROUP_PROFILES } from './group-config.mjs';
 import { createCloudflareMatchmakingAdapter } from '../../.cache/matchmaking/game-server-cloudflare.mjs';
 import {
     MATCHMAKING_GAMES,
@@ -85,11 +87,26 @@ const { MatchmakingPool, worker } = createCloudflareMatchmakingAdapter({
     games: MATCHMAKING_GAMES,
 });
 
-export { MatchmakingPool };
+const { GroupMatchmakingPool, worker: groupWorker } = createCloudflareGroupMatchmakingAdapter({
+    durableObjectBase: DurableObject,
+    binding: 'GROUP_MATCHMAKING',
+    origins: [GROUP_ORIGIN],
+    path: GROUP_PATH,
+    profiles: GROUP_PROFILES,
+});
+
+export { MatchmakingPool, GroupMatchmakingPool };
 
 const endpoint = new PublicMatchmakingEndpoint(worker);
 export default {
     fetch(request, env) {
+        const path = new URL(request.url).pathname;
+        if (path === GROUP_PATH || path === GROUP_PATH + '/status') {
+            const admission = new Request(request);
+            admission.headers.delete('Cookie');
+            admission.headers.delete('Authorization');
+            return groupWorker.fetch(admission, env);
+        }
         return endpoint.fetch(request, env);
     },
 };

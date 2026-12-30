@@ -36,14 +36,18 @@ GameKit이 교차 출처 격리 가능 시 SAB를, 격리가 없는 Pages에서�
 
 ## 운영
 
-공용 매칭 Worker의 [허용 목록](../server/matchmaking/worker.mjs)에는 쌀콩팡(`ssalkongpang`), 넘모리(`numori`), 장기모리(`janggimori`)가 등록돼 있다. 같은 Pages 출처를 사용해도 게임 코드·호환 버전·모드가 모두 같은 사용자끼리만 배정한다.
+공용 매칭 Worker는 게임 코드·호환 버전·모드가 같은 사용자끼리만 배정한다. 다음 두 경로의 허용 출처와 대기열은 분리돼 있다.
 
-PR에서는 기존 문법·포맷 검사만 실행한다. main의 [배포 워크플로](../.github/workflows/pages.yml)는 먼저 정적 파일을 준비하고, [GameKit 공통 작업](https://github.com/byh-playground/bloom-reference/blob/212d73f6567e203e78a9d83fd6e366d74000365d/.github/workflows/game-worker.yml)에서 매칭 Worker를 배포하거나 재사용한다. 공개 상태와 매칭 검증이 성공해야 Pages를 게시한다. 인증은 byh-playground 조직의 Actions 시크릿을 사용한다.
+- `/matchmaking`은 기존 [1대1 게임 목록](../src/net/matchmaking-config.js)과 `MatchmakingPool`을 쓴다. 두 사람에게 같은 방 코드와 서로 다른 역할을 전달한다.
+- `/matchmaking/group`은 별도 `GroupMatchmakingPool`과 [다인 설정](../server/matchmaking/group-config.mjs)을 쓴다. 컴온은 `https://openbaeseongjin.github.io`에서만 요청할 수 있다. 예를 들어 세 명이 모였을 때 가장 먼저 기다린 사람이 빈자리 채우기를 누르면 세 사람에게 같은 초대를 보낸다. 모두 수락하면 매칭이 끝난다. 봇 실행, 직접 연결과 출발 카운트다운은 클라이언트가 맡는다.
+- 각 경로 뒤에 `/status`를 붙여 대기 여부를 조회한다. 다인 응답에는 인원과 정원도 포함된다. 조회만으로 대기열에 들어가지는 않는다.
+
+[배포 워크플로](../.github/workflows/pages.yml)는 매칭 코드가 바뀐 PR에서 Wrangler의 로컬 Durable Objects로 두 경로를 검사한다. main에서는 Pages 게시 후 [공통 작업](https://github.com/byh-playground/bloom-reference/blob/212d73f6567e203e78a9d83fd6e366d74000365d/.github/workflows/game-worker.yml)이 매칭 Worker를 배포하거나 재사용하고 공개 주소를 검증한다. 인증은 byh-playground 조직의 Actions 시크릿을 사용한다.
 
 - [매칭 설정](../src/net/matchmaking-config.js)에서 클라이언트의 공개 주소, 게임 코드, 허용 출처와 매처 프로토콜을 읽는다. [Wrangler 설정](../server/matchmaking/wrangler.toml)의 Worker 이름과 클라이언트가 가리키는 주소가 다르면 게시를 중단한다.
 - [공개 상태](https://bloom-matchmaking.byh-playground.workers.dev/health)는 매처 프로토콜과 바인딩 가용성, 배포 커밋을 반환한다. 서로 다른 제품 버전의 매칭 분리는 기존 대기열의 `PRODUCT_VERSION` 기준을 유지한다.
-- `npm run prepare:matchmaking`은 게임과 같은 고정 GameKit 배포본의 매니페스트, 서버 어댑터와 검증용 transport의 SHA-256을 확인한다. 공통 작업의 상태 조회용 transport는 CI에서만 쓴다. 매처 파일과 검증 도구는 Pages에 복사하지 않는다.
-- `npm run smoke:matchmaking`은 `RELAY_HEALTH_URL`을 기준으로 매 실행마다 별도의 검증용 버전에서 대기 여부, 취소 후 해제, 두 소켓의 동일한 방 배정과 대기열 비우기를 확인한다. 검증용 대기열에는 실제 게임 버전이 들어가지 않는다. 매칭 서버를 내리면 새 온라인 매칭만 멈추며 이미 연결된 P2P 경기와 친구 대전은 매처를 사용하지 않는다.
+- `npm run prepare:matchmaking`은 [게임 고정본](../gamekit.lock.json)에서 1대1 어댑터와 transport를, [다인 고정본](../server/matchmaking/gamekit.lock.json)에서 다인 어댑터와 transport를 가져온다. 각 매니페스트와 파일의 SHA-256을 대조한다. 다인 고정본은 GameKit에서 `node project/gamekit-pin.mjs --lock <버전> game-server-cloudflare transport`로 생성하고 같은 태그의 `manifest.json` 원본 바이트의 SHA-256을 `distManifestSha256`에 기록한다. 매처 파일과 검증 도구는 Pages에 복사하지 않는다.
+- `npm run smoke:matchmaking`은 `RELAY_HEALTH_URL`을 기준으로 매 실행마다 별도의 검증용 버전에서 대기 여부, 취소 후 해제, 두 소켓의 동일한 방 배정과 대기열 비우기를 확인한다. [다인 검사](../server/matchmaking/group-smoke.mjs)는 출처 분리, 방장 지정, 빈자리 채우기, 초대 확인과 인계를 검증한다. 검증용 대기열에는 실제 게임 버전이 들어가지 않는다. 매칭 서버를 내리면 새 온라인 매칭만 멈추며 이미 연결된 P2P 경기와 친구 대전은 매처를 사용하지 않는다.
 
 로컬에서는 저장소 루트에서 다음을 실행한다. 마지막 명령은 개발 서버를 실행한 상태로 다른 터미널에서 입력한다.
 

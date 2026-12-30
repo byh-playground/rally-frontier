@@ -11,3 +11,11 @@ class_name = "MatchmakingPool"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["MatchmakingPool"]
+
+[[durable_objects.bindings]]
+name = "GROUP_MATCHMAKING"
+class_name = "GroupMatchmakingPool"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["GroupMatchmakingPool"]
