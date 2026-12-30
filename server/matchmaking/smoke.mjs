@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket } from 'ws';
+import { GROUP_ORIGIN } from './group-config.mjs';
+import { GroupQueueProbe } from './group-smoke.mjs';
 import { checkOneToOneQueue, findOneToOneRoom } from '../../.cache/matchmaking/transport.mjs';
 import {
     MATCHMAKING_GAMES,
@@ -89,6 +91,7 @@ class PublicQueueProbe {
         for (const origin of [
             null,
             'null',
+            GROUP_ORIGIN,
             'https://example.com',
             'https://opengamesandbox.com',
             'https://itch.zone',
@@ -144,3 +147,4 @@ class PublicQueueProbe {
 }
 const probe = new PublicQueueProbe(url);
 for (const gameCode of MATCHMAKING_GAMES) await probe.verify(gameCode);
+await new GroupQueueProbe(url).verify(MATCHMAKING_ORIGIN);

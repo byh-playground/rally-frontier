@@ -1,0 +1,10 @@
+{
+    "repository": "byh-playground/bloom-gamekit",
+    "version": "0.86.0",
+    "tag": "0.86.0",
+    "modules": {
+        "game-server-cloudflare": "https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@0.86.0/game-server-cloudflare.js",
+        "transport": "https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@0.86.0/transport.js"
+    },
+    "distManifestSha256": "c06a57ddc371735bae6a5b5c84ac61cd856a8d28267be49417e80acc10243108"
+}
